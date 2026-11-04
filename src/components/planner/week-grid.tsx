@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { utcMsToLocal } from "@/lib/time";
+import { utcMsToLocal, WEEKDAY_CHARS } from "@/lib/time";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import { describeCheck, type CheckStatus } from "@/lib/slots";
 import {
@@ -21,7 +21,6 @@ export type DragState = { payload: DragPayload; blockId?: string };
 
 export type BlockMenuAction = "done" | "delete";
 
-const WEEKDAY_CHARS = ["一", "二", "三", "四", "五", "六", "日"];
 const HOURS = Array.from(
   { length: GRID_END_HOUR - GRID_START_HOUR },
   (_, i) => GRID_START_HOUR + i,
@@ -60,6 +59,7 @@ const SHADE_CLASS: Record<CheckStatus, string> = {
   clash: "bg-amber-400/45",
   after_deadline: "",
   outside_window: "",
+  crosses_midnight: "",
 };
 const HATCH =
   "repeating-linear-gradient(45deg, rgb(113 113 122 / 0.45) 0 3px, transparent 3px 6px)";

@@ -25,6 +25,8 @@ export type DragPayload = {
 };
 
 const DEFAULT_MINUTES = 60;
+/** A whole item is dragged as one block of at most this long. */
+const MAX_ITEM_DRAG_MINUTES = 120;
 const MS_PER_DAY = 86_400_000;
 
 const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`);
@@ -113,7 +115,10 @@ function InboxRow({
       <div className="flex flex-wrap items-center gap-2">
         {handle({
           itemId: item.id,
-          minutes: item.estimateMinutes ?? DEFAULT_MINUTES,
+          minutes: Math.min(
+            item.estimateMinutes ?? DEFAULT_MINUTES,
+            MAX_ITEM_DRAG_MINUTES,
+          ),
           deadline,
           title: item.title,
         })}

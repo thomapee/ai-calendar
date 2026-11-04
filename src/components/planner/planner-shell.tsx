@@ -7,12 +7,8 @@ import {
   placeBlockAction,
   setBlockStatusAction,
 } from "@/app/actions/items";
-import {
-  buttonClass,
-  ErrorText,
-  SAVE_FAILED,
-  useAction,
-} from "@/components/use-action";
+import { buttonClass, ErrorText, useAction } from "@/components/use-action";
+import { SAVE_FAILED } from "@/lib/messages";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { InboxItem } from "@/server/planner/items";
 import { Inbox, type DragPayload } from "./inbox";

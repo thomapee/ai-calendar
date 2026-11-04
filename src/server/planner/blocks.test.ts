@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { openDb, type Db } from "../db/client";
 import { blocks } from "../db/schema";
 import { deleteBlock, moveBlock, placeBlock, setBlockStatus } from "./blocks";
-import { addSession, createCourse } from "./courses";
+import { addSession, createCommitment, createCourse } from "./courses";
 import { createItem } from "./items";
 import { updateSettings } from "./settings";
+import { blockInput } from "./validation";
 
 const TZ = "Asia/Taipei";
 // Wednesday 2026-11-04, Taipei (UTC+8).
@@ -285,5 +286,116 @@ describe("block status and delete", () => {
     expect(deleteBlock(db, placed.data.blockId).ok).toBe(true);
     expect(blockCount(db)).toBe(0);
     expect(revision(db)).toBe(before + 2);
+  });
+});
+
+describe("core placement rules, for placing and moving", () => {
+  // `itemId` is due 18:00 on 2026-11-04 and the class runs 10:20-12:10.
+  const scenarios = [
+    { name: "a class", start: "11:00", end: "12:00" },
+    { name: "a commitment", start: "09:00", end: "10:00" },
+    { name: "another planned block", start: "16:30", end: "17:30" },
+    { name: "the deadline", start: "17:30", end: "18:30" },
+    { name: "the study window", start: "06:00", end: "07:00" },
+  ];
+
+  function world() {
+    const w = setup();
+    createCommitment(w.db, {
+      title: "社團",
+      kind: "club",
+      weekday: 3,
+      startTime: "08:30",
+      endTime: "09:30",
+    });
+    const other = placeBlock(
+      w.db,
+      {
+        itemId: w.free,
+        start: at("16:00"),
+        end: at("17:00"),
+        confirmed: false,
+      },
+      TZ,
+    );
+    if (!other.ok) throw new Error("setup failed");
+    return w;
+  }
+
+  describe.each(scenarios)("$name", ({ start, end }) => {
+    it("placeBlock asks first, saves nothing, then saves when confirmed", () => {
+      const { db, itemId } = world();
+      const count = blockCount(db);
+      const before = revision(db);
+      const input = { itemId, start: at(start), end: at(end) };
+
+      const refused = placeBlock(db, { ...input, confirmed: false }, TZ);
+      expect(refused).toMatchObject({ ok: false, needsConfirm: true });
+      expect(blockCount(db)).toBe(count);
+      expect(revision(db)).toBe(before);
+
+      expect(placeBlock(db, { ...input, confirmed: true }, TZ).ok).toBe(true);
+      expect(blockCount(db)).toBe(count + 1);
+      expect(revision(db)).toBe(before + 1);
+    });
+
+    it("moveBlock asks first, leaves the block, then moves it when confirmed", () => {
+      const { db, itemId } = world();
+      const placed = placeBlock(
+        db,
+        { itemId, start: at("14:00"), end: at("15:00"), confirmed: false },
+        TZ,
+      );
+      if (!placed.ok) throw new Error("setup failed");
+      const id = placed.data.blockId;
+      const startOf = () =>
+        db.select().from(blocks).where(eq(blocks.id, id)).get()?.start;
+      const original = startOf();
+      const before = revision(db);
+      const input = { blockId: id, start: at(start), end: at(end) };
+
+      const refused = moveBlock(db, { ...input, confirmed: false }, TZ);
+      expect(refused).toMatchObject({ ok: false, needsConfirm: true });
+      expect(startOf()).toBe(original);
+      expect(revision(db)).toBe(before);
+
+      expect(moveBlock(db, { ...input, confirmed: true }, TZ).ok).toBe(true);
+      expect(startOf()).toBe(new Date(at(start)).toISOString());
+      expect(revision(db)).toBe(before + 1);
+    });
+  });
+});
+
+describe("which blocks count as busy", () => {
+  const slot = { start: at("14:00"), end: at("15:00"), confirmed: false };
+
+  it("ignores a done block", () => {
+    const { db, free } = setup();
+    const first = placeBlock(db, { itemId: free, ...slot }, TZ);
+    if (!first.ok) throw new Error("setup failed");
+    setBlockStatus(db, first.data.blockId, "done");
+    expect(placeBlock(db, { itemId: free, ...slot }, TZ).ok).toBe(true);
+  });
+
+  it("still counts a missed block", () => {
+    const { db, free } = setup();
+    const first = placeBlock(db, { itemId: free, ...slot }, TZ);
+    if (!first.ok) throw new Error("setup failed");
+    setBlockStatus(db, first.data.blockId, "missed");
+    expect(placeBlock(db, { itemId: free, ...slot }, TZ)).toMatchObject({
+      ok: false,
+      needsConfirm: true,
+    });
+  });
+});
+
+describe("blockInput", () => {
+  it("defaults confirmed to false", () => {
+    const parsed = blockInput.parse({
+      itemId: "i1",
+      start: at("14:00"),
+      end: at("15:00"),
+    });
+    expect(parsed.confirmed).toBe(false);
   });
 });

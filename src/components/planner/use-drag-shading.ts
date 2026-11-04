@@ -10,6 +10,7 @@ import { GRID_END_HOUR, GRID_START_HOUR, SNAP_MINUTES } from "./grid-geometry";
 import type { DragPayload } from "./inbox";
 
 const MS_PER_MINUTE = 60_000;
+const MINUTES_PER_DAY = 24 * 60;
 
 export function minutesToTime(minutes: number): string {
   const h = String(Math.floor(minutes / 60)).padStart(2, "0");
@@ -31,6 +32,9 @@ export function checkAt(
   tz: string,
   ignoreId?: string,
 ): Check {
+  if (startMin + payload.minutes > MINUTES_PER_DAY) {
+    return { status: "crosses_midnight", clashes: [] };
+  }
   const start = startMs(day, startMin, tz);
   return checkCandidate(
     { start, end: start + payload.minutes * MS_PER_MINUTE },

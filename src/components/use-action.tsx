@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, useTransition, type FormEvent } from "react";
+import { SAVE_FAILED } from "@/lib/messages";
 import type { ActionResult } from "@/server/planner/validation";
-
-export const SAVE_FAILED = "儲存失敗，請重新整理後再試";
 
 /**
  * Runs server actions inside a transition and keeps the last error text.

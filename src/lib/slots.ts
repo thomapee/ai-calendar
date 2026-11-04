@@ -8,7 +8,8 @@ export type Busy = Interval & {
   kind: "class" | "commitment" | "block";
   title: string;
 };
-export type CheckStatus = "ok" | "after_deadline" | "clash" | "outside_window";
+export type CheckStatus =
+  "ok" | "after_deadline" | "clash" | "outside_window" | "crosses_midnight";
 export type Check = { status: CheckStatus; clashes: Busy[] };
 
 const MS_PER_MINUTE = 60_000;
@@ -98,6 +99,8 @@ export function describeCheck(
     }
     case "outside_window":
       return "不在可讀書時段";
+    case "crosses_midnight":
+      return "時段不能跨過午夜";
   }
 }
 

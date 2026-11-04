@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import {
   addSessionAction,
   createCourseAction,
@@ -104,6 +105,7 @@ function SessionForm({ courseId }: { courseId: string }) {
 
 function CourseCard({ course }: { course: CourseWithSessions }) {
   const { error, run, pending } = useAction();
+  const [confirming, setConfirming] = useState(false);
   return (
     <li className="flex flex-col gap-2 rounded border border-zinc-300 p-3 dark:border-zinc-700">
       <div className="flex items-center gap-2">
@@ -113,14 +115,40 @@ function CourseCard({ course }: { course: CourseWithSessions }) {
           style={{ backgroundColor: course.color }}
         />
         <strong>{course.name}</strong>
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={pending}
-          onClick={() => run(() => deleteCourseAction(course.id))}
-        >
-          刪除課程
-        </button>
+        {confirming ? (
+          <>
+            <span className="text-sm">
+              {`確定刪除「${course.name}」及其上課時間？`}
+            </span>
+            <button
+              type="button"
+              className={buttonClass}
+              disabled={pending}
+              onClick={() => {
+                setConfirming(false);
+                run(() => deleteCourseAction(course.id));
+              }}
+            >
+              刪除
+            </button>
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => setConfirming(false)}
+            >
+              取消
+            </button>
+          </>
+        ) : (
+          <button
+            type="button"
+            className={buttonClass}
+            disabled={pending}
+            onClick={() => setConfirming(true)}
+          >
+            刪除課程
+          </button>
+        )}
         <ErrorText error={error} />
       </div>
       <ul className="flex flex-col gap-1">

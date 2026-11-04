@@ -1,8 +1,8 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { setItemStatusAction } from "@/app/actions/items";
 import type { InboxItem } from "@/server/planner/items";
-import { Inbox } from "./inbox";
+import { Inbox, type DragPayload } from "./inbox";
 
 vi.mock("@/app/actions/items");
 
@@ -135,5 +135,46 @@ describe("Inbox", () => {
     expect(
       await screen.findByText("儲存失敗，請重新整理後再試"),
     ).toBeInTheDocument();
+  });
+
+  it("caps a dragged item at 120 minutes, defaults to 60, keeps step minutes", () => {
+    const onDragStart = vi.fn<(p: DragPayload) => void>();
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        onDragStart={onDragStart}
+        items={[
+          item({
+            id: "big",
+            title: "大作業",
+            estimateMinutes: 600,
+            steps: [
+              {
+                id: "s1",
+                itemId: "big",
+                title: "查資料",
+                minutes: 180,
+                position: 0,
+                status: "todo",
+                scheduled: false,
+              },
+            ],
+          }),
+          item({ id: "small", title: "小作業", estimateMinutes: 45 }),
+          item({ id: "none", title: "沒估時" }),
+        ]}
+      />,
+    );
+    const dragMinutes = (label: string) => {
+      fireEvent.dragStart(screen.getByLabelText(label), {
+        dataTransfer: { setData: vi.fn() },
+      });
+      return onDragStart.mock.lastCall?.[0].minutes;
+    };
+    expect(dragMinutes("拖曳 大作業")).toBe(120);
+    expect(dragMinutes("拖曳 小作業")).toBe(45);
+    expect(dragMinutes("拖曳 沒估時")).toBe(60);
+    expect(dragMinutes("拖曳 查資料")).toBe(180);
   });
 });

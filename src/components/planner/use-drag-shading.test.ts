@@ -1,7 +1,8 @@
 import { localToUtcMs } from "@/lib/time";
 import type { WeekData } from "@/lib/week-types";
 import type { DragPayload } from "./inbox";
-import { shadeDay } from "./use-drag-shading";
+import { describeCheck } from "@/lib/slots";
+import { checkAt, shadeDay } from "./use-drag-shading";
 
 const tz = "Asia/Taipei";
 const days = [
@@ -75,5 +76,18 @@ describe("shadeDay", () => {
   it("never reports after_deadline without a deadline", () => {
     const entries = shadeDay("2026-11-19", payload, week, tz);
     expect(entries.some((e) => e.status === "after_deadline")).toBe(false);
+  });
+});
+
+describe("checkAt past midnight", () => {
+  it("reports a block that would pass 24:00 instead of a window problem", () => {
+    const check = checkAt("2026-11-16", 23 * 60 + 30, payload, week, tz);
+    expect(check.status).toBe("crosses_midnight");
+    expect(describeCheck(check, { tz })).toBe("時段不能跨過午夜");
+  });
+
+  it("does not treat a block ending exactly at 24:00 as crossing", () => {
+    const check = checkAt("2026-11-16", 23 * 60, payload, week, tz);
+    expect(check.status).toBe("outside_window");
   });
 });

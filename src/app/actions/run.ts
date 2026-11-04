@@ -1,8 +1,7 @@
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
+import { SAVE_FAILED } from "@/lib/messages";
 import type { ActionResult } from "@/server/planner/validation";
-
-const SAVE_FAILED = "儲存失敗，請重新整理後再試";
 
 /**
  * Parses `raw`, runs `write` and revalidates `paths` on success. Never throws:
