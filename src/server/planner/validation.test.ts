@@ -1,0 +1,90 @@
+import { describe, expect, it } from "vitest";
+import {
+  commitmentInput,
+  courseInput,
+  sessionInput,
+  settingsInput,
+} from "./validation";
+
+const windows = Object.fromEntries(
+  ["1", "2", "3", "4", "5", "6", "7"].map((d) => [
+    d,
+    { start: "08:00", end: "22:00" },
+  ]),
+);
+const base = { semesterStart: "2026-09-01", semesterEnd: "2027-01-10" };
+
+function firstMessage(r: {
+  success: boolean;
+  error?: { issues: { message: string }[] };
+}) {
+  return r.error?.issues[0]?.message;
+}
+
+describe("validation", () => {
+  it("rejects a session whose end is not after its start", () => {
+    const r = sessionInput.safeParse({
+      courseId: "c",
+      weekday: 1,
+      startTime: "10:00",
+      endTime: "10:00",
+    });
+    expect(r.success).toBe(false);
+    expect(firstMessage(r)).toBe("結束時間必須晚於開始時間");
+  });
+
+  it("rejects a commitment whose end is not after its start", () => {
+    const r = commitmentInput.safeParse({
+      title: "打工",
+      kind: "job",
+      weekday: 2,
+      startTime: "18:00",
+      endTime: "17:00",
+    });
+    expect(firstMessage(r)).toBe("結束時間必須晚於開始時間");
+  });
+
+  it("accepts valid input and rejects bad colors and weekdays", () => {
+    expect(
+      courseInput.safeParse({ name: "微積分", color: "#aabbcc" }).success,
+    ).toBe(true);
+    expect(
+      courseInput.safeParse({ name: "微積分", color: "red" }).success,
+    ).toBe(false);
+    expect(
+      sessionInput.safeParse({
+        courseId: "c",
+        weekday: 8,
+        startTime: "08:10",
+        endTime: "09:00",
+      }).success,
+    ).toBe(false);
+  });
+
+  it("rejects a semester ending before it starts", () => {
+    const r = settingsInput.safeParse({
+      semesterStart: "2026-09-01",
+      semesterEnd: "2026-08-01",
+      studyWindows: windows,
+    });
+    expect(firstMessage(r)).toBe("學期結束日必須晚於開始日");
+  });
+
+  it("validates study windows", () => {
+    const ok = settingsInput.safeParse({
+      ...base,
+      studyWindows: { ...windows, "7": null },
+    });
+    const reversed = settingsInput.safeParse({
+      ...base,
+      studyWindows: { ...windows, "3": { start: "22:00", end: "08:00" } },
+    });
+    const missingDays = settingsInput.safeParse({
+      ...base,
+      studyWindows: { "1": null },
+    });
+    expect(ok.success).toBe(true);
+    expect(reversed.success).toBe(false);
+    expect(missingDays.success).toBe(false);
+  });
+});
