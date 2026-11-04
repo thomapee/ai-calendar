@@ -40,3 +40,6 @@ next-env.d.ts
 .claude/settings.local.json
 .claude/.checks-pending
 CLAUDE.local.md
+
+# local planner database
+/.data/

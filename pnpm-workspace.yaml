@@ -2,6 +2,8 @@ allowBuilds:
   sharp: false
   unrs-resolver: false
   lefthook: false
+  better-sqlite3: true
+  esbuild: true
 minimumReleaseAgeExclude:
   - "@next/env@16.4.5"
   - "@next/eslint-plugin-next@16.4.5"
