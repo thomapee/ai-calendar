@@ -2,29 +2,35 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(uv sync)",
-      "Bash(uv sync *)",
-      "Bash(uv run pytest)",
-      "Bash(uv run pytest *)",
-      "Bash(uv run ruff *)",
-      "Bash(uv run mypy)",
-      "Bash(uv run mypy *)",
-      "Bash(uv run todo *)",
+      "Bash(pnpm install)",
+      "Bash(pnpm install --frozen-lockfile)",
+      "Bash(pnpm dev *)",
+      "Bash(pnpm build)",
+      "Bash(pnpm lint)",
+      "Bash(pnpm lint:fix)",
+      "Bash(pnpm format)",
+      "Bash(pnpm format:check)",
+      "Bash(pnpm typecheck)",
+      "Bash(pnpm test)",
+      "Bash(pnpm test *)",
+      "Bash(pnpm test:*)",
+      "Bash(pnpm check)",
+      "Bash(pnpm exec vitest *)",
+      "Bash(pnpm exec playwright test *)",
+      "Bash(pnpm exec eslint *)",
+      "Bash(pnpm exec prettier *)",
+      "Bash(pnpm exec tsc *)",
       "Bash(git status)",
       "Bash(git status *)",
       "Bash(git diff)",
       "Bash(git diff *)",
       "Bash(git log *)",
+      "Bash(git show *)",
+      "Bash(git branch *)",
       "Bash(git switch *)",
       "Bash(git add *)",
       "Bash(git commit *)",
       "Bash(rg *)"
-    ],
-    "ask": [
-      "Bash(git push *)",
-      "Bash(uv add *)",
-      "Bash(uv remove *)",
-      "Bash(gh pr create *)"
     ],
     "deny": [
       "Read(./.env)",
@@ -33,6 +39,15 @@
       "Bash(git push -f *)",
       "Bash(git reset --hard *)",
       "Bash(rm -rf *)"
+    ],
+    "ask": [
+      "Bash(pnpm add *)",
+      "Bash(pnpm remove *)",
+      "Bash(pnpm update *)",
+      "Bash(git push *)",
+      "Bash(git merge *)",
+      "Bash(git rebase *)",
+      "Bash(gh pr create *)"
     ]
   },
   "hooks": {
@@ -42,7 +57,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" --quiet python \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect_files.py\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.mjs\""
           }
         ]
       }
@@ -53,7 +68,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" --quiet python \"$CLAUDE_PROJECT_DIR/.claude/hooks/format_file.py\""
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-file.mjs\""
           }
         ]
       }
@@ -63,11 +78,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" --quiet python \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop_checks.py\"",
-            "timeout": 120
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-checks.mjs\"",
+            "timeout": 180
           }
         ]
       }
     ]
+  },
+  "enabledPlugins": {
+    "superpowers@anthropic-plugin-directory": true,
+    "frontend-design@anthropic-plugin-directory": true,
+    "context7@anthropic-plugin-directory": true,
+    "typescript-lsp@anthropic-plugin-directory": true
   }
 }
