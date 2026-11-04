@@ -87,4 +87,24 @@ describe("validation", () => {
     expect(reversed.success).toBe(false);
     expect(missingDays.success).toBe(false);
   });
+
+  it("rejects impossible calendar dates", () => {
+    const r = settingsInput.safeParse({
+      semesterStart: "2026-02-31",
+      semesterEnd: "2027-01-10",
+      studyWindows: windows,
+    });
+    expect(r.success).toBe(false);
+    expect(firstMessage(r)).toBe("日期格式不正確");
+  });
+
+  it("reports an invalid weekday in Traditional Chinese", () => {
+    const r = sessionInput.safeParse({
+      courseId: "c",
+      weekday: "x",
+      startTime: "08:10",
+      endTime: "09:00",
+    });
+    expect(firstMessage(r)).toBe("星期不正確");
+  });
 });

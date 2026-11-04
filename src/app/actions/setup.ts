@@ -1,8 +1,5 @@
 "use server";
 
-// Server actions must be async even though better-sqlite3 is synchronous.
-/* eslint-disable @typescript-eslint/require-await */
-
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
 import { getDb } from "@/server/db/client";
@@ -18,6 +15,7 @@ import { updateSettings } from "@/server/planner/settings";
 import {
   commitmentInput,
   courseInput,
+  idInput,
   sessionInput,
   settingsInput,
   type ActionResult,
@@ -37,18 +35,15 @@ function run<S extends z.ZodType, T>(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "輸入無效" };
   }
-  const data = write(parsed.data);
+  let data: T;
+  try {
+    data = write(parsed.data);
+  } catch (error) {
+    console.error(error);
+    return { ok: false, error: "儲存失敗，請重新整理後再試" };
+  }
   revalidateSetup();
   return { ok: true, data };
-}
-
-function removeById(id: unknown, remove: (id: string) => void): ActionResult {
-  if (typeof id !== "string" || id === "") {
-    return { ok: false, error: "輸入無效" };
-  }
-  remove(id);
-  revalidateSetup();
-  return { ok: true, data: undefined };
 }
 
 export async function createCourseAction(
@@ -58,7 +53,7 @@ export async function createCourseAction(
 }
 
 export async function deleteCourseAction(id: unknown): Promise<ActionResult> {
-  return removeById(id, (v) => deleteCourse(getDb(), v));
+  return run(idInput, id, (v) => deleteCourse(getDb(), v));
 }
 
 export async function addSessionAction(
@@ -68,7 +63,7 @@ export async function addSessionAction(
 }
 
 export async function deleteSessionAction(id: unknown): Promise<ActionResult> {
-  return removeById(id, (v) => deleteSession(getDb(), v));
+  return run(idInput, id, (v) => deleteSession(getDb(), v));
 }
 
 export async function createCommitmentAction(
@@ -80,7 +75,7 @@ export async function createCommitmentAction(
 export async function deleteCommitmentAction(
   id: unknown,
 ): Promise<ActionResult> {
-  return removeById(id, (v) => deleteCommitment(getDb(), v));
+  return run(idInput, id, (v) => deleteCommitment(getDb(), v));
 }
 
 export async function updateSettingsAction(

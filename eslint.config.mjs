@@ -24,6 +24,11 @@ const eslintConfig = defineConfig([
       "@typescript-eslint/switch-exhaustiveness-check": "error",
     },
   },
+  {
+    // Server actions must be async, but better-sqlite3 is synchronous.
+    files: ["src/app/actions/**/*.ts"],
+    rules: { "@typescript-eslint/require-await": "off" },
+  },
   // Must stay last: turns off stylistic rules that Prettier owns.
   prettier,
   globalIgnores([
