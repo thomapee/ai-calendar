@@ -1,6 +1,6 @@
 # Student Planner — MVP design
 
-- Status: draft for owner review
+- Status: approved by owner 2026-11-04
 - Date: 2026-11-04
 - Working name: 學習排程（暫名）; final zh-TW name TBD by the owner, not blocking
 - Related: [ADR 0001](../../adr/0001-web-stack-and-tooling.md),
@@ -28,7 +28,9 @@ Differentiators:
    截止日和 LINE 的訊息進到同一個清單，什麼時候做由你決定。」)
 2. **The student places time, with live guidance**: drag items onto the week; code shows free
    time, clashes and the deadline while dragging. Nothing is auto-scheduled.
-3. **A real agent, not a chatbot**: an embedded DeepSeek Harness (dsh) agent with a
+3. **A real agent that knows your coursework**: 「用 AI 做」 on any assignment opens the
+   embedded DeepSeek Harness (dsh) agent already loaded with that assignment (brief, due date,
+   steps, course folder), so it can research, draft and produce the report itself. It has a
    Claude-Code-like experience (files, shell, web, subagents) that also knows the student's
    calendar, and can only change it through previews the student approves.
 4. **No guilt pile**: unfinished work returns to the inbox; overdue items are shown once with a
@@ -55,7 +57,7 @@ change previews or a real agent.
 | **隨手記** capture | Capture box above the inbox in the main window                       | Paste text, type a line, or drop a screenshot/PDF. One model call returns an item card with editable fields; confirming saves it to the inbox.                                                                                                                                                                                                                                                                          |
 | **自己排** arrange | Main window, whenever the student wants                              | Inbox (待安排) on the left sorted by due date, week view in the centre. Drag an item or one of its steps onto the week; free time, class clashes and after-deadline time are shaded while dragging. Drop creates a study block. 「拆一下」 asks the model for 2–8 steps with minute estimates, shown as a draft to accept.                                                                                              |
 | **明天** check-in  | First time the main window is shown each day (no push notifications) | A compact panel: tomorrow's classes and blocks, items due within 3 days, and each block that ended unfinished since the last visit with three buttons: 重排 / 不做了 / 已完成, plus 「全部放回待安排」 for the whole list. Each overdue block is asked about exactly once. 重排 cancels the block and returns its step (or item) to the inbox unscheduled; 不做了 marks the step or item dropped; 已完成 marks it done. |
-| **隨時問** agent   | `Ctrl+K` or the agent tab                                            | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in a chosen folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                               |
+| **隨時問** agent   | Agent tab, or 「用 AI 做」 on an item                                | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in a chosen folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                               |
 
 Interaction details (layouts, buttons, panels, shortcuts) are refined during implementation;
 these principles are fixed: the AI never places or moves a block by itself; nothing nags (no default
@@ -84,6 +86,11 @@ preview.
   study blocks (move, resize, delete, mark done), 明天 check-in with overdue handling.
 - Agent tab: embedded dsh web UI with the planner tools, zh-TW language pack, workspace folder
   picker, first-run privacy notice.
+- 「用 AI 做」 on an item: opens a new dsh session whose first message carries the item (title,
+  brief/notes, due, steps, course) and points at the course's folder in the workspace
+  (`工作區<課程名稱>`, created on demand); the agent can tick steps done through the planner
+  tool `complete_step`, which only marks progress and never touches blocks. Deliverables are
+  files in that folder; the target is the formats students hand in (.docx, .pptx, .pdf, .md).
 - Change previews from the agent: diff list (add / move / remove), conflicts flagged,
   apply / adjust / cancel.
 - Phone reach: one-way push of classes, commitments, deadlines and study blocks into a
@@ -215,6 +222,7 @@ times are ISO-8601 with offset.
 | `find_free_slots`   | free intervals of at least N minutes, flagged after an item's deadline | read         |
 | `create_item_draft` | new item card for the student to confirm                               | draft        |
 | `split_item_draft`  | 2–8 steps with minutes for an item                                     | draft        |
+| `complete_step`     | mark a step done (progress only)                                       | progress     |
 | `propose_changes`   | add / move / remove blocks; returns preview id and conflicts           | preview only |
 
 There is no apply tool. Applying a preview re-checks the base revision (stale → re-validate and
@@ -293,7 +301,8 @@ show the conflicts again) and runs as one transaction.
 0. **Live spike** (needs the owner's API key): capture accuracy and latency (text and image
    separately), split quality in zh-TW, screenshot timetables, cost per call; dsh web booting on
    Windows with the planner MCP row, the model proxy, workspace sandbox and approval defaults;
-   which dsh config screens can be hidden; feasibility of the preview card bridge and a
+   which dsh config screens can be hidden; whether dsh can produce .docx/.pptx deliverables
+   (built-in tools or a skill) and what to add if not; opening a session with prefilled context; feasibility of the preview card bridge and a
    session-scoped allow. Findings → ADR 0003.
 1. **Desktop shell**: Electron, Next standalone in a utility process, token gate, safeStorage,
    unsigned NSIS installer, desktop smoke test.
