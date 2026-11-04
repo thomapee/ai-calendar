@@ -1,0 +1,180 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { setItemStatusAction } from "@/app/actions/items";
+import type { InboxItem } from "@/server/planner/items";
+import { Inbox, type DragPayload } from "./inbox";
+
+vi.mock("@/app/actions/items");
+
+const TZ = "Asia/Taipei";
+// 2026-11-16 12:00 in Taipei.
+const NOW = Date.parse("2026-11-16T04:00:00Z");
+
+function item(over: Partial<InboxItem>): InboxItem {
+  return {
+    id: "i1",
+    kind: "assignment",
+    title: "作業一",
+    courseId: null,
+    due: null,
+    notes: null,
+    estimateMinutes: null,
+    status: "open",
+    origin: "manual",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    courseName: null,
+    courseColor: null,
+    steps: [],
+    ...over,
+  };
+}
+
+describe("Inbox", () => {
+  beforeEach(() => {
+    vi.mocked(setItemStatusAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+  });
+
+  it("renders items in the given order", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[
+          item({ id: "a", title: "第一項" }),
+          item({ id: "b", title: "第二項" }),
+        ]}
+      />,
+    );
+    const titles = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(titles[0]).toContain("第一項");
+    expect(titles[1]).toContain("第二項");
+  });
+
+  it("shows days left for a future due date", () => {
+    // 2026-11-20 23:59 Taipei is 4 calendar days after 11/16.
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[item({ due: "2026-11-20T15:59:00.000Z" })]}
+      />,
+    );
+    expect(screen.getByText(/還有 4 天/)).toBeInTheDocument();
+    expect(screen.getByText(/11\/20（五）23:59/)).toBeInTheDocument();
+  });
+
+  it("shows 今天截止 when due later today", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[item({ due: "2026-11-16T15:59:00.000Z" })]}
+      />,
+    );
+    expect(screen.getByText(/今天截止/)).toBeInTheDocument();
+  });
+
+  it("shows 已過期 for a past due date", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[item({ due: "2026-11-14T15:59:00.000Z" })]}
+      />,
+    );
+    expect(screen.getByText(/已過期/)).toBeInTheDocument();
+  });
+
+  it("shows the empty state", () => {
+    render(<Inbox tz={TZ} items={[]} />);
+    expect(
+      screen.getByText("待安排是空的。新增一項作業或考試開始吧。"),
+    ).toBeInTheDocument();
+  });
+
+  it("marks scheduled steps as 已排", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[
+          item({
+            steps: [
+              {
+                id: "s1",
+                itemId: "i1",
+                title: "查資料",
+                minutes: 45,
+                position: 0,
+                status: "todo",
+                scheduled: true,
+              },
+            ],
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("已排")).toBeInTheDocument();
+    expect(screen.getByText(/45 分鐘/)).toBeInTheDocument();
+  });
+
+  it("completes an item with its id", async () => {
+    render(<Inbox tz={TZ} now={NOW} items={[item({ id: "item-9" })]} />);
+    const row = screen.getByRole("listitem");
+    await userEvent.click(within(row).getByRole("button", { name: "完成" }));
+    expect(setItemStatusAction).toHaveBeenCalledWith("item-9", "done");
+  });
+
+  it("shows a save error when an action throws", async () => {
+    vi.mocked(setItemStatusAction).mockRejectedValue(new Error("network"));
+    render(<Inbox tz={TZ} now={NOW} items={[item({})]} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "完成" })[0]!);
+    expect(
+      await screen.findByText("儲存失敗，請重新整理後再試"),
+    ).toBeInTheDocument();
+  });
+
+  it("caps a dragged item at 120 minutes, defaults to 60, keeps step minutes", () => {
+    const onDragStart = vi.fn<(p: DragPayload) => void>();
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        onDragStart={onDragStart}
+        items={[
+          item({
+            id: "big",
+            title: "大作業",
+            estimateMinutes: 600,
+            steps: [
+              {
+                id: "s1",
+                itemId: "big",
+                title: "查資料",
+                minutes: 180,
+                position: 0,
+                status: "todo",
+                scheduled: false,
+              },
+            ],
+          }),
+          item({ id: "small", title: "小作業", estimateMinutes: 45 }),
+          item({ id: "none", title: "沒估時" }),
+        ]}
+      />,
+    );
+    const dragMinutes = (label: string) => {
+      fireEvent.dragStart(screen.getByLabelText(label), {
+        dataTransfer: { setData: vi.fn() },
+      });
+      return onDragStart.mock.lastCall?.[0].minutes;
+    };
+    expect(dragMinutes("拖曳 大作業")).toBe(120);
+    expect(dragMinutes("拖曳 小作業")).toBe(45);
+    expect(dragMinutes("拖曳 沒估時")).toBe(60);
+    expect(dragMinutes("拖曳 查資料")).toBe(180);
+  });
+});

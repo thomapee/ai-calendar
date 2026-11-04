@@ -5,6 +5,7 @@ const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./e2e",
+  globalSetup: "./e2e/global-setup.ts",
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -21,7 +22,9 @@ export default defineConfig({
       ? `pnpm build && pnpm start --port ${PORT}`
       : `pnpm dev --port ${PORT}`,
     url: `${baseURL}/api/health`,
-    reuseExistingServer: !process.env.CI,
+    // Never reuse a running server: it would point at the developer's real database.
+    reuseExistingServer: false,
+    env: { PLANNER_DB_PATH: ".data/e2e.db" },
     timeout: 180_000,
   },
 });

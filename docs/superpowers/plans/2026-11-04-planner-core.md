@@ -395,3 +395,9 @@ test.prop([arbBusyList, arbRange])(
 3. **ai-capture**: AI runtime, capture box (text/screenshot/PDF), split, zh-Hant enforcement, eval script — after the live spike with the owner's API key.
 4. **agent**: planner MCP server, previews and apply, model proxy, embedded dsh web, zh-TW language pack, 用 AI 做.
 5. **phone-reach**: Google OAuth and one-way calendar push.
+
+### Carry-overs from the planner-core final review
+
+- desktop-shell: require PLANNER_DB_PATH (userData) in the packaged app and fail loudly without it; include `drizzle/**` via outputFileTracingIncludes; exclude `.data/**` from tracing (Turbopack traces the whole project because of mkdirSync in src/server/db/client.ts) and inspect `.next/standalone`; implement DB file backup before migrations and the migration-failure screen (spec §10, ADR 0002); keep getDb on globalThis and close on quit; per-run E2E DB file (globalSetup runs after webServer starts).
+- planner-intake: DST-zone tests for time helpers; warn when a due moves earlier than existing blocks; item editing that can clear due/notes/course; events before 07:00 and overlapping events layout; keyboard-accessible block menu; tests for step 完成/不做了 paths, outside-window/bottom-edge/stray drops.
+- agent: unify not-found/revision conventions across repos (setup deletes currently return void and bump on missing ids; dangling FKs surface as 儲存失敗); decide whether step/item writes bump the revision; placeBlock/moveBlock should refuse done/dropped items and non-planned blocks; isoInstant round-trip refine (2026-02-30T00:00Z rolls over); find_free_slots consistent with checkCandidate's single-window rule; deterministic event order in get_week; server-side trim and action-layer tests.

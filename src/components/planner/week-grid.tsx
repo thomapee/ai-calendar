@@ -1,0 +1,292 @@
+"use client";
+
+import Link from "next/link";
+import { useMemo, useState } from "react";
+import { utcMsToLocal, WEEKDAY_CHARS } from "@/lib/time";
+import type { WeekData, WeekEvent } from "@/lib/week-types";
+import { describeCheck, type CheckStatus } from "@/lib/slots";
+import {
+  GRID_END_HOUR,
+  GRID_START_HOUR,
+  PX_PER_HOUR,
+  SNAP_MINUTES,
+  localMinutesToY,
+  yToLocalMinutes,
+} from "./grid-geometry";
+import type { DragPayload } from "./inbox";
+import { checkAt, shadeDay } from "./use-drag-shading";
+
+/** What is being dragged; `blockId` is set when an existing block is moved. */
+export type DragState = { payload: DragPayload; blockId?: string };
+
+export type BlockMenuAction = "done" | "delete";
+
+const HOURS = Array.from(
+  { length: GRID_END_HOUR - GRID_START_HOUR },
+  (_, i) => GRID_START_HOUR + i,
+);
+const GRID_HEIGHT = (GRID_END_HOUR - GRID_START_HOUR) * PX_PER_HOUR;
+
+function minutesOfDay(ms: number, tz: string): number {
+  const [h = 0, m = 0] = utcMsToLocal(ms, tz).time.split(":").map(Number);
+  return h * 60 + m;
+}
+
+function eventStyle(event: WeekEvent, tz: string): React.CSSProperties {
+  const startMin = minutesOfDay(event.start, tz);
+  const endMin = startMin + (event.end - event.start) / 60_000;
+  const top = Math.max(0, localMinutesToY(startMin));
+  const bottom = Math.min(GRID_HEIGHT, localMinutesToY(endMin));
+  const style: React.CSSProperties = {
+    top: `${top}px`,
+    height: `${Math.max(bottom - top, 12)}px`,
+  };
+  if (event.kind === "class" && event.color) {
+    style.backgroundColor = `color-mix(in srgb, ${event.color} 25%, transparent)`;
+    style.borderColor = event.color;
+  }
+  return style;
+}
+
+const KIND_CLASS: Record<WeekEvent["kind"], string> = {
+  class: "border-l-4 border-zinc-400",
+  commitment: "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100",
+  block: "border-2 border-dashed border-sky-500 bg-background",
+};
+
+const SHADE_CLASS: Record<CheckStatus, string> = {
+  ok: "bg-emerald-400/25",
+  clash: "bg-amber-400/45",
+  after_deadline: "",
+  outside_window: "",
+  crosses_midnight: "",
+};
+const HATCH =
+  "repeating-linear-gradient(45deg, rgb(113 113 122 / 0.45) 0 3px, transparent 3px 6px)";
+const SLOT_PX = (SNAP_MINUTES / 60) * PX_PER_HOUR;
+const LAST_START = GRID_END_HOUR * 60 - SNAP_MINUTES;
+
+type Hover = { date: string; startMin: number };
+
+export function WeekGrid({
+  week,
+  tz,
+  drag = null,
+  onBlockDragStart,
+  onDropAt,
+  onBlockAction,
+}: {
+  week: WeekData;
+  tz: string;
+  drag?: DragState | null;
+  onBlockDragStart?: (event: WeekEvent) => void;
+  onDropAt?: (date: string, startMin: number) => void;
+  onBlockAction?: (blockId: string, action: BlockMenuAction) => void;
+}) {
+  const [hover, setHover] = useState<Hover | null>(null);
+  const [menuId, setMenuId] = useState<string | null>(null);
+
+  const shading = useMemo(
+    () =>
+      drag
+        ? week.days.map((date) =>
+            shadeDay(date, drag.payload, week, tz, drag.blockId),
+          )
+        : null,
+    [drag, week, tz],
+  );
+
+  const slotAt = (e: React.DragEvent<HTMLDivElement>) =>
+    Math.min(
+      LAST_START,
+      yToLocalMinutes(e.clientY - e.currentTarget.getBoundingClientRect().top),
+    );
+
+  const ghostCheck =
+    drag && hover
+      ? checkAt(
+          hover.date,
+          hover.startMin,
+          drag.payload,
+          week,
+          tz,
+          drag.blockId,
+        )
+      : null;
+
+  return (
+    <div className="flex flex-col gap-3">
+      {!week.semesterSet && (
+        <p className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
+          <Link href="/settings" className="underline">
+            先到設定填寫學期開始與結束日期，課表才會顯示。
+          </Link>
+        </p>
+      )}
+      <div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] text-xs">
+        <div />
+        {week.days.map((date, i) => (
+          <div
+            key={date}
+            className="border-b border-zinc-300 py-1 text-center font-medium dark:border-zinc-700"
+          >
+            {`${WEEKDAY_CHARS[i]} ${Number(date.slice(8))}`}
+          </div>
+        ))}
+        <div className="relative" style={{ height: GRID_HEIGHT }}>
+          {HOURS.map((h) => (
+            <span
+              key={h}
+              className="absolute right-1 -translate-y-1/2 text-zinc-500"
+              style={{ top: localMinutesToY(h * 60) }}
+            >
+              {String(h).padStart(2, "0")}
+            </span>
+          ))}
+        </div>
+        {week.days.map((date, dayIndex) => (
+          <div
+            key={date}
+            data-testid="day-column"
+            className="relative border-l border-zinc-200 dark:border-zinc-800"
+            style={{ height: GRID_HEIGHT }}
+            onDragOver={(e) => {
+              if (!drag) return;
+              e.preventDefault();
+              const startMin = slotAt(e);
+              if (hover?.date !== date || hover.startMin !== startMin) {
+                setHover({ date, startMin });
+              }
+            }}
+            onDragLeave={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setHover(null);
+              }
+            }}
+            onDrop={(e) => {
+              if (!drag) return;
+              e.preventDefault();
+              setHover(null);
+              onDropAt?.(date, slotAt(e));
+            }}
+          >
+            {shading?.[dayIndex]?.map(({ startMin, status }) =>
+              status === "outside_window" ? null : (
+                <div
+                  key={startMin}
+                  data-shade={status}
+                  className={`pointer-events-none absolute inset-x-0 ${SHADE_CLASS[status]}`}
+                  style={{
+                    top: localMinutesToY(startMin),
+                    height: SLOT_PX,
+                    ...(status === "after_deadline"
+                      ? { backgroundImage: HATCH }
+                      : {}),
+                  }}
+                />
+              ),
+            )}
+            {HOURS.map((h) => (
+              <div
+                key={h}
+                className="absolute inset-x-0 border-t border-zinc-100 dark:border-zinc-900"
+                style={{ top: localMinutesToY(h * 60) }}
+              />
+            ))}
+            {week.events
+              .filter((e) => utcMsToLocal(e.start, tz).date === date)
+              .map((e) => {
+                const movable =
+                  e.kind === "block" &&
+                  e.blockStatus === "planned" &&
+                  e.itemId !== undefined;
+                return (
+                  <div
+                    key={e.id}
+                    className={`absolute inset-x-0.5 overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : ""}`}
+                    style={eventStyle(e, tz)}
+                    draggable={movable && onBlockDragStart ? true : undefined}
+                    onDragStart={(ev) => {
+                      if (!movable || !onBlockDragStart) return;
+                      ev.dataTransfer.setData("text/plain", e.title);
+                      ev.dataTransfer.effectAllowed = "move";
+                      setMenuId(null);
+                      onBlockDragStart(e);
+                    }}
+                    onClick={
+                      movable && onBlockAction
+                        ? () => setMenuId(menuId === e.id ? null : e.id)
+                        : undefined
+                    }
+                  >
+                    <span className="block font-medium">
+                      {e.kind === "block" && e.blockStatus === "done"
+                        ? `✓ ${e.title}`
+                        : e.title}
+                    </span>
+                    {e.location && (
+                      <span className="block text-zinc-600 dark:text-zinc-400">
+                        {e.location}
+                      </span>
+                    )}
+                  </div>
+                );
+              })}
+            {onBlockAction &&
+              week.events
+                .filter(
+                  (e) =>
+                    e.id === menuId && utcMsToLocal(e.start, tz).date === date,
+                )
+                .map((e) => (
+                  <div
+                    key={`menu-${e.id}`}
+                    role="menu"
+                    className="absolute inset-x-1 z-20 flex gap-1 rounded border border-zinc-300 bg-background p-1 shadow dark:border-zinc-700"
+                    style={{ top: eventStyle(e, tz).top }}
+                  >
+                    {(
+                      [
+                        ["done", "完成"],
+                        ["delete", "刪除"],
+                      ] as const
+                    ).map(([action, label]) => (
+                      <button
+                        key={action}
+                        type="button"
+                        role="menuitem"
+                        className="rounded border border-zinc-300 px-1 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
+                        onClick={() => {
+                          setMenuId(null);
+                          onBlockAction(e.id, action);
+                        }}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+            {drag && hover && ghostCheck && hover.date === date && (
+              <div
+                data-testid="drag-ghost"
+                className="pointer-events-none absolute inset-x-0.5 z-10 overflow-hidden rounded border-2 border-sky-500 bg-sky-200/60 px-1 text-xs leading-tight dark:bg-sky-900/60"
+                style={{
+                  top: localMinutesToY(hover.startMin),
+                  height: Math.max(
+                    (drag.payload.minutes / 60) * PX_PER_HOUR,
+                    SLOT_PX,
+                  ),
+                }}
+              >
+                {describeCheck(ghostCheck, {
+                  tz,
+                  deadline: drag.payload.deadline,
+                })}
+              </div>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
