@@ -25,6 +25,8 @@ stack decisions and their reasons live in `docs/adr/`.
 
 ## How to work here
 
+- Follow the `karpathy-guidelines` skill on every code change: surface assumptions, minimum
+  code, surgical diffs (every changed line traces to the request), verifiable success criteria.
 - Before using a Next.js API, read the matching guide in `node_modules/next/dist/docs/`
   (see AGENTS.md) or query context7; do not rely on memory for Next 16 behavior.
 - Server Components by default; add `"use client"` only for interactivity, as low in the tree

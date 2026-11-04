@@ -40,7 +40,8 @@ docs/adr/           architecture decision records
 
 - `CLAUDE.md`: project rules Claude reads every session.
 - `.claude/settings.json`: shared permissions, hooks and enabled plugins
-  (superpowers, frontend-design, context7, typescript-lsp).
+  (superpowers, frontend-design, context7, typescript-lsp, andrej-karpathy-skills,
+  pr-review-toolkit, claude-md-management).
 - `/verify` skill: runs the full gate including build and E2E.
 - `code-reviewer` agent: independent read-only review of a diff.
 - The typescript-lsp plugin needs `npm install -g typescript-language-server typescript@5`.
