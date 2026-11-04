@@ -127,4 +127,13 @@ describe("Inbox", () => {
     await userEvent.click(within(row).getByRole("button", { name: "完成" }));
     expect(setItemStatusAction).toHaveBeenCalledWith("item-9", "done");
   });
+
+  it("shows a save error when an action throws", async () => {
+    vi.mocked(setItemStatusAction).mockRejectedValue(new Error("network"));
+    render(<Inbox tz={TZ} now={NOW} items={[item({})]} />);
+    await userEvent.click(screen.getAllByRole("button", { name: "完成" })[0]!);
+    expect(
+      await screen.findByText("儲存失敗，請重新整理後再試"),
+    ).toBeInTheDocument();
+  });
 });

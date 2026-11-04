@@ -3,6 +3,8 @@
 import { useState, useTransition, type FormEvent } from "react";
 import type { ActionResult } from "@/server/planner/validation";
 
+export const SAVE_FAILED = "儲存失敗，請重新整理後再試";
+
 /**
  * Runs server actions inside a transition and keeps the last error text.
  * `submit` handles a form: it passes the form data to `call`, clears the form
@@ -14,12 +16,16 @@ export function useAction() {
 
   function run(call: () => Promise<ActionResult<unknown>>, onOk?: () => void) {
     startTransition(async () => {
-      const result = await call();
-      if (result.ok) {
-        setError(null);
-        onOk?.();
-      } else {
-        setError(result.error);
+      try {
+        const result = await call();
+        if (result.ok) {
+          setError(null);
+          onOk?.();
+        } else {
+          setError(result.error);
+        }
+      } catch {
+        setError(SAVE_FAILED);
       }
     });
   }

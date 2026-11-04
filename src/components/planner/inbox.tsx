@@ -91,27 +91,32 @@ function InboxRow({
 }) {
   const { error, pending, run } = useAction();
   const deadline = item.due === null ? null : Date.parse(item.due);
-  const drag = (payload: DragPayload) =>
-    onDragStart
-      ? {
-          draggable: true,
-          onDragStart: (e: React.DragEvent) => {
-            e.stopPropagation();
-            onDragStart(payload);
-          },
-        }
-      : {};
+  // Only a small handle is draggable: inputs inside a draggable ancestor misbehave.
+  const handle = (payload: DragPayload) =>
+    onDragStart ? (
+      <span
+        draggable
+        aria-label={`拖曳 ${payload.title}`}
+        title="拖曳到週曆"
+        className="cursor-grab px-1 select-none"
+        onDragStart={(e) => {
+          e.dataTransfer.setData("text/plain", payload.title);
+          e.dataTransfer.effectAllowed = "move";
+          onDragStart(payload);
+        }}
+      >
+        ⠿
+      </span>
+    ) : null;
   return (
-    <li
-      className="flex flex-col gap-2 rounded border border-zinc-300 p-3 dark:border-zinc-700"
-      {...drag({
-        itemId: item.id,
-        minutes: item.estimateMinutes ?? DEFAULT_MINUTES,
-        deadline,
-        title: item.title,
-      })}
-    >
+    <li className="flex flex-col gap-2 rounded border border-zinc-300 p-3 dark:border-zinc-700">
       <div className="flex flex-wrap items-center gap-2">
+        {handle({
+          itemId: item.id,
+          minutes: item.estimateMinutes ?? DEFAULT_MINUTES,
+          deadline,
+          title: item.title,
+        })}
         {item.courseColor && (
           <span
             aria-label={item.courseName ?? undefined}
@@ -148,14 +153,14 @@ function InboxRow({
             <li
               key={s.id}
               className={`flex flex-wrap items-center gap-2 text-sm ${s.scheduled ? "opacity-50" : ""}`}
-              {...drag({
+            >
+              {handle({
                 itemId: item.id,
                 stepId: s.id,
                 minutes: s.minutes,
                 deadline,
                 title: s.title,
               })}
-            >
               <span>{s.title}</span>
               <span>{s.minutes} 分鐘</span>
               {s.scheduled && <span>已排</span>}

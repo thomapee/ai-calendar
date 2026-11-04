@@ -5,10 +5,12 @@ import { getWeek } from "@/server/calendar/week";
 import { listCourses } from "@/server/planner/courses";
 import { listInbox } from "@/server/planner/items";
 import { addDays, mondayOf, todayIn } from "@/lib/time";
-import { Inbox } from "./inbox";
 import { ItemForm } from "./item-form";
-import { WeekGrid } from "./week-grid";
+import { PlannerShell } from "./planner-shell";
 import { WeekNav } from "./week-nav";
+
+/** Read once per request after `connection()`; passed down so client and server agree. */
+const currentTime = () => Date.now();
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -38,15 +40,13 @@ export async function PlannerData({
           設定
         </Link>
       </div>
-      <div className="flex flex-col gap-6 lg:flex-row">
-        <div className="min-w-0 flex-1">
-          <WeekGrid week={week} tz={tz} />
-        </div>
-        <aside className="flex w-full flex-col gap-4 lg:w-80">
-          <ItemForm courses={courses} />
-          <Inbox items={listInbox(db)} tz={tz} />
-        </aside>
-      </div>
+      <PlannerShell
+        items={listInbox(db)}
+        week={week}
+        tz={tz}
+        now={currentTime()}
+        itemForm={<ItemForm courses={courses} />}
+      />
     </main>
   );
 }

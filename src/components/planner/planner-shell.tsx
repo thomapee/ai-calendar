@@ -1,0 +1,176 @@
+"use client";
+
+import { useEffect, useState, useTransition, type ReactNode } from "react";
+import {
+  deleteBlockAction,
+  moveBlockAction,
+  placeBlockAction,
+  setBlockStatusAction,
+} from "@/app/actions/items";
+import {
+  buttonClass,
+  ErrorText,
+  SAVE_FAILED,
+  useAction,
+} from "@/components/use-action";
+import type { WeekData, WeekEvent } from "@/lib/week-types";
+import type { InboxItem } from "@/server/planner/items";
+import { Inbox, type DragPayload } from "./inbox";
+import { startMs } from "./use-drag-shading";
+import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
+
+const MS_PER_MINUTE = 60_000;
+
+type Slot = { start: string; end: string };
+type Request =
+  | ({ kind: "place"; itemId: string; stepId?: string } & Slot)
+  | ({ kind: "move"; blockId: string } & Slot);
+type Notice = { message: string; confirm?: Request };
+
+function blockPayload(event: WeekEvent, items: InboxItem[]): DragPayload {
+  const due = items.find((i) => i.id === event.itemId)?.due;
+  return {
+    itemId: event.itemId ?? "",
+    stepId: event.stepId,
+    minutes: (event.end - event.start) / MS_PER_MINUTE,
+    deadline: due ? Date.parse(due) : null,
+    title: event.title,
+  };
+}
+
+/** Owns the drag state shared by the inbox (source) and the week grid (target). */
+export function PlannerShell({
+  items,
+  week,
+  tz,
+  now,
+  itemForm,
+}: {
+  items: InboxItem[];
+  week: WeekData;
+  tz: string;
+  now: number;
+  itemForm: ReactNode;
+}) {
+  const [drag, setDrag] = useState<DragState | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [pending, startTransition] = useTransition();
+  const blockAction = useAction();
+
+  // dragend fires on the source element, which may have been re-rendered away.
+  useEffect(() => {
+    if (!drag) return;
+    const clear = () => setDrag(null);
+    window.addEventListener("dragend", clear);
+    return () => window.removeEventListener("dragend", clear);
+  }, [drag]);
+
+  function send(request: Request, confirmed: boolean) {
+    startTransition(async () => {
+      try {
+        const slot = { start: request.start, end: request.end, confirmed };
+        const result =
+          request.kind === "place"
+            ? await placeBlockAction({
+                itemId: request.itemId,
+                stepId: request.stepId,
+                ...slot,
+              })
+            : await moveBlockAction({ blockId: request.blockId, ...slot });
+        if (result.ok) setNotice(null);
+        else
+          setNotice({
+            message: result.error,
+            confirm: result.needsConfirm ? request : undefined,
+          });
+      } catch {
+        setNotice({ message: SAVE_FAILED });
+      }
+    });
+  }
+
+  function onDropAt(date: string, startMin: number) {
+    if (!drag) return;
+    const { payload, blockId } = drag;
+    setDrag(null);
+    const start = startMs(date, startMin, tz);
+    const slot = {
+      start: new Date(start).toISOString(),
+      end: new Date(start + payload.minutes * MS_PER_MINUTE).toISOString(),
+    };
+    send(
+      blockId
+        ? { kind: "move", blockId, ...slot }
+        : {
+            kind: "place",
+            itemId: payload.itemId,
+            stepId: payload.stepId,
+            ...slot,
+          },
+      false,
+    );
+  }
+
+  function onBlockAction(blockId: string, action: BlockMenuAction) {
+    blockAction.run(() =>
+      action === "done"
+        ? setBlockStatusAction(blockId, "done")
+        : deleteBlockAction(blockId),
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6 lg:flex-row">
+      <div className="flex min-w-0 flex-1 flex-col gap-3">
+        {notice && (
+          <div
+            role="alert"
+            className="flex flex-wrap items-center gap-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+          >
+            <span>{notice.message}</span>
+            {notice.confirm && (
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={pending}
+                onClick={() => notice.confirm && send(notice.confirm, true)}
+              >
+                仍要放
+              </button>
+            )}
+            <button
+              type="button"
+              className={buttonClass}
+              onClick={() => setNotice(null)}
+            >
+              {notice.confirm ? "取消" : "關閉"}
+            </button>
+          </div>
+        )}
+        <ErrorText error={blockAction.error} />
+        <WeekGrid
+          week={week}
+          tz={tz}
+          drag={drag}
+          onBlockDragStart={(event) =>
+            setDrag({
+              payload: blockPayload(event, items),
+              blockId: event.id,
+            })
+          }
+          onDropAt={onDropAt}
+          onBlockAction={onBlockAction}
+        />
+      </div>
+      <aside className="flex w-full flex-col gap-4 lg:w-80">
+        {itemForm}
+        <Inbox
+          items={items}
+          tz={tz}
+          now={now}
+          onDragStart={(payload) => setDrag({ payload })}
+        />
+      </aside>
+    </div>
+  );
+}
