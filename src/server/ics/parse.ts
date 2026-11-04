@@ -18,17 +18,25 @@ export type ParsedEvent = {
 };
 
 const MAX_OCCURRENCES = 500;
+const MAX_ITERATIONS = 50_000;
 const OVERRIDE_LOOKAHEAD_MS = 30 * 86_400_000;
 const UNTITLED = "（無標題）";
 const pad = (n: number): string => String(n).padStart(2, "0");
 
+const zoneCache = new Map<string, boolean>();
+
 function isIanaZone(name: string): boolean {
-  try {
-    new Intl.DateTimeFormat("en", { timeZone: name });
-    return true;
-  } catch {
-    return false;
+  let ok = zoneCache.get(name);
+  if (ok === undefined) {
+    try {
+      new Intl.DateTimeFormat("en", { timeZone: name });
+      ok = true;
+    } catch {
+      ok = false;
+    }
+    zoneCache.set(name, ok);
   }
+  return ok;
 }
 
 /** Calendar date of an ical.js time as "YYYY-MM-DD". */
@@ -86,15 +94,13 @@ function span(comp: ICAL.Component, tz: string) {
   return { start, end, allDay };
 }
 
-function registerTimezones(root: ICAL.Component): string[] {
-  const ids: string[] = [];
+function registerTimezones(root: ICAL.Component, ids: string[]): void {
   for (const vtz of root.getAllSubcomponents("vtimezone")) {
     const id = vtz.getFirstPropertyValue("tzid");
     if (typeof id !== "string") continue;
     ICAL.TimezoneService.register(vtz);
     ids.push(id);
   }
-  return ids;
 }
 
 export function parseIcs(
@@ -109,33 +115,33 @@ export function parseIcs(
     throw new IcsError();
   }
   if (root.name !== "vcalendar") throw new IcsError();
+  if (!isIanaZone(tz)) throw new RangeError(`Unknown time zone: ${tz}`);
 
   const registered: string[] = [];
   try {
-    registered.push(...registerTimezones(root));
+    try {
+      registerTimezones(root, registered);
+    } catch {
+      throw new IcsError();
+    }
     return collect(root, range, tz);
-  } catch (e) {
-    if (e instanceof IcsError) throw e;
-    throw new IcsError();
   } finally {
     for (const id of registered) ICAL.TimezoneService.remove(id);
   }
 }
+
+type Group = { master?: ICAL.Component; overrides: ICAL.Component[] };
+
+const isCancelled = (c: ICAL.Component): boolean =>
+  c.getFirstPropertyValue("status") === "CANCELLED";
 
 function collect(
   root: ICAL.Component,
   range: { from: number; to: number },
   tz: string,
 ): ParsedEvent[] {
-  const inRange = (start: number, end: number) =>
-    start < range.to && (end > range.from || start >= range.from);
-
-  const byUid = new Map<
-    string,
-    { master?: ICAL.Component; overrides: ICAL.Component[] }
-  >();
+  const byUid = new Map<string, Group>();
   for (const comp of root.getAllSubcomponents("vevent")) {
-    if (comp.getFirstPropertyValue("status") === "CANCELLED") continue;
     const uid = comp.getFirstPropertyValue("uid");
     if (typeof uid !== "string" || !comp.hasProperty("dtstart")) continue;
     const entry = byUid.get(uid) ?? { overrides: [] };
@@ -145,54 +151,78 @@ function collect(
   }
 
   const out: ParsedEvent[] = [];
-  for (const [uid, { master, overrides }] of byUid) {
-    if (!master) {
-      // Override without its master: treat each as a standalone occurrence.
-      for (const comp of overrides) {
-        const s = span(comp, tz);
-        if (!inRange(s.start, s.end)) continue;
-        out.push({
-          key: `${uid}#${new Date(s.start).toISOString()}`,
-          uid,
-          title: titleOf(comp),
-          ...s,
-        });
-      }
-      continue;
+  for (const [uid, group] of byUid) {
+    try {
+      out.push(...expandGroup(uid, group, range, tz));
+    } catch {
+      // A malformed event is skipped; the rest of the calendar still imports.
     }
+  }
+  return out.sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
+}
 
-    const event = new ICAL.Event(master, { exceptions: overrides });
-    if (!event.isRecurring()) {
-      const s = span(master, tz);
-      if (inRange(s.start, s.end)) {
-        out.push({ key: uid, uid, title: titleOf(master), ...s });
-      }
-      continue;
-    }
+function expandGroup(
+  uid: string,
+  { master, overrides }: Group,
+  range: { from: number; to: number },
+  tz: string,
+): ParsedEvent[] {
+  const inRange = (start: number, end: number) =>
+    start < range.to && (end > range.from || start >= range.from);
+  const out: ParsedEvent[] = [];
 
-    const base = span(master, tz);
-    const length = base.end - base.start;
-    const iter = event.iterator();
-    let emitted = 0;
-    for (let next = iter.next(); next; next = iter.next()) {
-      const original = toMs(next, tzidOf(master, "dtstart"), tz);
-      // Small look-ahead so an override moved into the range is still found.
-      if (original >= range.to + OVERRIDE_LOOKAHEAD_MS) break;
-      const details = event.getOccurrenceDetails(next);
-      const item = details.item;
-      const s =
-        item.component === master
-          ? { start: original, end: original + length, allDay: base.allDay }
-          : span(item.component, tz);
+  if (!master) {
+    // Override without its master: treat each as a standalone occurrence.
+    for (const comp of overrides) {
+      if (isCancelled(comp)) continue;
+      const s = span(comp, tz);
       if (!inRange(s.start, s.end)) continue;
       out.push({
         key: `${uid}#${new Date(s.start).toISOString()}`,
         uid,
-        title: titleOf(item.component),
+        title: titleOf(comp),
         ...s,
       });
-      if (++emitted >= MAX_OCCURRENCES) break;
     }
+    return out;
   }
-  return out.sort((a, b) => a.start - b.start || a.key.localeCompare(b.key));
+  if (isCancelled(master)) return out;
+
+  const event = new ICAL.Event(master, { exceptions: overrides });
+  if (!event.isRecurring()) {
+    const s = span(master, tz);
+    if (inRange(s.start, s.end)) {
+      out.push({ key: uid, uid, title: titleOf(master), ...s });
+    }
+    return out;
+  }
+
+  const base = span(master, tz);
+  const length = base.end - base.start;
+  const masterTzid = tzidOf(master, "dtstart");
+  const iter = event.iterator();
+  let emitted = 0;
+  let iterations = 0;
+  for (let next = iter.next(); next; next = iter.next()) {
+    if (++iterations > MAX_ITERATIONS) break;
+    const original = toMs(next, masterTzid, tz);
+    // Small look-ahead so an override moved into the range is still found.
+    if (original >= range.to + OVERRIDE_LOOKAHEAD_MS) break;
+    const item = event.getOccurrenceDetails(next).item;
+    // A cancelled override removes that occurrence of the master.
+    if (item.component !== master && isCancelled(item.component)) continue;
+    const s =
+      item.component === master
+        ? { start: original, end: original + length, allDay: base.allDay }
+        : span(item.component, tz);
+    if (!inRange(s.start, s.end)) continue;
+    out.push({
+      key: `${uid}#${new Date(s.start).toISOString()}`,
+      uid,
+      title: titleOf(item.component),
+      ...s,
+    });
+    if (++emitted >= MAX_OCCURRENCES) break;
+  }
+  return out;
 }

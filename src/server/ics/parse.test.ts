@@ -7,6 +7,9 @@ import { IcsError, parseIcs } from "./parse";
 const fixture = (name: string): string =>
   readFileSync(join(__dirname, "fixtures", name), "utf8");
 
+const calendar = (...lines: string[]): string =>
+  ["BEGIN:VCALENDAR", "VERSION:2.0", ...lines, "END:VCALENDAR"].join("\r\n");
+
 const TZ = "Asia/Taipei";
 const range = {
   from: Date.UTC(2026, 10, 15),
@@ -106,6 +109,99 @@ describe("parseIcs", () => {
       TZ,
     );
     expect(events).toHaveLength(500);
+  });
+
+  it("skips a malformed event and keeps the rest", () => {
+    const ics = calendar(
+      "BEGIN:VEVENT",
+      "UID:bad@example.com",
+      "DTSTART:20261118T0900",
+      "SUMMARY:Bad",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:good@example.com",
+      "DTSTART:20261118T010000Z",
+      "SUMMARY:Good",
+      "END:VEVENT",
+    );
+    expect(parseIcs(ics, range, TZ).map((e) => e.uid)).toEqual([
+      "good@example.com",
+    ]);
+  });
+
+  it("removes an occurrence whose override is cancelled", () => {
+    const ics = calendar(
+      "BEGIN:VEVENT",
+      "UID:c@example.com",
+      "DTSTART:20261116T060000Z",
+      "RRULE:FREQ=WEEKLY;COUNT=3",
+      "SUMMARY:Class",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:c@example.com",
+      "RECURRENCE-ID:20261123T060000Z",
+      "DTSTART:20261123T060000Z",
+      "STATUS:CANCELLED",
+      "SUMMARY:Class",
+      "END:VEVENT",
+    );
+    const events = parseIcs(
+      ics,
+      { from: range.from, to: Date.UTC(2026, 11, 10) },
+      TZ,
+    );
+    expect(events.map((e) => e.start)).toEqual([
+      Date.UTC(2026, 10, 16, 6),
+      Date.UTC(2026, 10, 30, 6),
+    ]);
+  });
+
+  it("bounds work for an unbounded minutely rule", () => {
+    const ics = calendar(
+      "BEGIN:VEVENT",
+      "UID:m@example.com",
+      "DTSTART:20200101T000000Z",
+      "RRULE:FREQ=MINUTELY",
+      "SUMMARY:Spam",
+      "END:VEVENT",
+    );
+    const t0 = Date.now();
+    expect(() => parseIcs(ics, range, TZ)).not.toThrow();
+    expect(Date.now() - t0).toBeLessThan(5000);
+  });
+
+  it("does not leak a VTIMEZONE into the next parse", () => {
+    const event = [
+      "BEGIN:VEVENT",
+      "UID:z@example.com",
+      "DTSTART;TZID=Custom/Odd:20261118T100000",
+      "SUMMARY:Odd",
+      "END:VEVENT",
+    ];
+    const withZone = calendar(
+      "BEGIN:VTIMEZONE",
+      "TZID:Custom/Odd",
+      "BEGIN:STANDARD",
+      "TZOFFSETFROM:+0530",
+      "TZOFFSETTO:+0530",
+      "DTSTART:19700101T000000",
+      "END:STANDARD",
+      "END:VTIMEZONE",
+      ...event,
+    );
+    expect(parseIcs(withZone, range, TZ)[0]?.start).toBe(
+      Date.UTC(2026, 10, 18, 4, 30),
+    );
+    // Unknown zone and no VTIMEZONE: falls back to tz (Taipei, +08:00).
+    expect(parseIcs(calendar(...event), range, TZ)[0]?.start).toBe(
+      Date.UTC(2026, 10, 18, 2),
+    );
+  });
+
+  it("rethrows non-calendar errors such as an invalid tz", () => {
+    expect(() =>
+      parseIcs(fixture("cool-deadlines.ics"), range, "Not/AZone"),
+    ).toThrow(RangeError);
   });
 
   it("rejects text that is not a calendar", () => {
