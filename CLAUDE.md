@@ -1,8 +1,27 @@
-# webapp
+# Student Planner (學習排程，暫名)
 
-Full-stack web app: Next.js 16 (App Router, Cache Components) + React 19 + TypeScript strict +
-Tailwind CSS 4, managed with **pnpm** (never npm or yarn). Product scope is not defined yet;
-stack decisions and their reasons live in `docs/adr/`.
+Windows desktop planner for Taiwanese university students: a weekly timetable the student
+arranges themself, AI that captures and splits work, and an embedded DeepSeek Harness agent.
+Next.js 16 (App Router, Cache Components) + React 19 + TypeScript strict + Tailwind CSS 4 on
+**pnpm** (never npm or yarn); Electron shell and SQLite per ADR 0002.
+
+## Where things are
+
+- Product spec (binding): `docs/superpowers/specs/2026-11-04-student-planner-design.md`
+- Implementation plans, one per subsystem: `docs/superpowers/plans/`
+- Decisions: `docs/adr/` (new significant decision → new ADR)
+- Pure shared logic: `src/lib/`; server-only domain code: `src/server/`; UI: `src/app/`,
+  `src/components/`
+
+## Workflow
+
+1. New feature or subsystem: brainstorm → spec (owner approves) → plan in
+   `docs/superpowers/plans/` (owner approves) → execute.
+2. Execute a plan on its own branch `feat/<plan-name>` with subagent-driven development: one
+   implementer subagent per task, a reviewer subagent per task, a final whole-branch review,
+   then merge to `main` with `--no-ff`. Scratch artifacts live in `.superpowers/` (ignored).
+3. Use the `product-critic` agent at design milestones and after each plan lands.
+4. Small fixes: `fix/…` branch, test first, `verify` skill, merge.
 
 @AGENTS.md
 
