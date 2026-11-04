@@ -69,3 +69,23 @@ describe("time helpers", () => {
     );
   });
 });
+
+describe("DST round trip", () => {
+  it("round-trips local wall time on both sides of the 2026-11-01 New York change", () => {
+    const tz = "America/New_York";
+    for (const [date, time] of [
+      ["2026-10-31", "12:00"],
+      ["2026-11-02", "12:00"],
+    ] as const) {
+      const local = utcMsToLocal(localToUtcMs(date, time, tz), tz);
+      expect(local.date).toBe(date);
+      expect(local.time).toBe(time);
+    }
+    expect(localToUtcMs("2026-10-31", "12:00", tz)).toBe(
+      Date.UTC(2026, 9, 31, 16),
+    );
+    expect(localToUtcMs("2026-11-02", "12:00", tz)).toBe(
+      Date.UTC(2026, 10, 2, 17),
+    );
+  });
+});
