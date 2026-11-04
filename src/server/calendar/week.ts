@@ -131,6 +131,8 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
     events,
     windows,
     semesterSet,
-    semesterWeek: semesterWeek(weekStart, semesterStart),
+    semesterWeek: semesterSet
+      ? semesterWeek(weekStart, semesterStart, semesterEnd)
+      : null,
   };
 }

@@ -14,20 +14,26 @@ import { localToUtcMs } from "@/lib/time";
 const KIND_LABELS = { assignment: "作業", exam: "考試", other: "其他" };
 const DEFAULT_DUE_TIME = "23:59";
 
-/** Local due date + time in the browser's zone to an ISO instant. */
-function dueInstant(data: FormData): string | undefined {
+const DUE_INVALID = "截止時間格式不正確";
+
+/**
+ * Local due date + time in `tz` to an ISO instant. No date means no deadline
+ * (`undefined`); a date that cannot be converted is `null`.
+ */
+function dueInstant(data: FormData, tz: string): string | undefined | null {
   const date = field(data, "dueDate");
   if (!date) return undefined;
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const time = field(data, "dueTime") || DEFAULT_DUE_TIME;
   const ms = localToUtcMs(date, time, tz);
-  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
 }
 
 export function ItemForm({
   courses,
+  tz,
 }: {
   courses: Array<{ id: string; name: string }>;
+  tz: string;
 }) {
   const { error, pending, submit } = useAction();
   return (
@@ -35,12 +41,16 @@ export function ItemForm({
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) =>
         submit(e, (data) => {
+          const due = dueInstant(data, tz);
+          if (due === null) {
+            return Promise.resolve({ ok: false as const, error: DUE_INVALID });
+          }
           const estimate = field(data, "estimateMinutes");
           return createItemAction({
             kind: field(data, "kind"),
             title: field(data, "title"),
             courseId: optionalText(data, "courseId"),
-            due: dueInstant(data),
+            due,
             estimateMinutes: estimate ? Number(estimate) : undefined,
           });
         })

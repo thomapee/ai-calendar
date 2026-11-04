@@ -63,15 +63,27 @@ export function todayIn(tz: string, now: number = Date.now()): string {
   return utcMsToLocal(now, tz).date;
 }
 
-/** 1-based semester week; null when unset or `date` is before the start. */
+/** Appends the app's time zone: the one the runtime reports (expected Asia/Taipei). */
+export function appTimeZone(): string {
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/**
+ * 1-based semester week, counted from the Monday of the start's week; null
+ * when unset, before that week, or (if `semesterEnd` is given) after the
+ * week containing the end.
+ */
 export function semesterWeek(
   date: string,
   semesterStart: string | null,
+  semesterEnd?: string | null,
 ): number | null {
-  if (!semesterStart || date < semesterStart) return null;
-  const days =
-    (dateToUtcMs(mondayOf(date)) - dateToUtcMs(mondayOf(semesterStart))) /
-    MS_PER_DAY;
+  if (!semesterStart) return null;
+  const monday = mondayOf(date);
+  const startMonday = mondayOf(semesterStart);
+  if (monday < startMonday) return null;
+  if (semesterEnd && monday > mondayOf(semesterEnd)) return null;
+  const days = (dateToUtcMs(monday) - dateToUtcMs(startMonday)) / MS_PER_DAY;
   return Math.floor(days / 7) + 1;
 }
 

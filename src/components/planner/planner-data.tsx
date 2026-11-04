@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getWeek } from "@/server/calendar/week";
 import { listCourses } from "@/server/planner/courses";
 import { listInbox } from "@/server/planner/items";
-import { addDays, mondayOf, todayIn } from "@/lib/time";
+import { addDays, appTimeZone, mondayOf, todayIn } from "@/lib/time";
 import { ItemForm } from "./item-form";
 import { PlannerShell } from "./planner-shell";
 import { WeekNav } from "./week-nav";
@@ -26,7 +26,7 @@ export async function PlannerData({
   searchParams: PageProps<"/">["searchParams"];
 }) {
   await connection();
-  const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const tz = appTimeZone();
   const { week: weekParam } = await searchParams;
   const weekStart = mondayOf(parseWeekParam(weekParam, todayIn(tz)));
   const db = getDb();
@@ -45,7 +45,7 @@ export async function PlannerData({
         week={week}
         tz={tz}
         now={currentTime()}
-        itemForm={<ItemForm courses={courses} />}
+        itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>
   );

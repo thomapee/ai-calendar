@@ -1,5 +1,6 @@
 "use server";
 
+import { appTimeZone } from "@/lib/time";
 import { getDb } from "@/server/db/client";
 import {
   deleteBlock,
@@ -29,8 +30,6 @@ import {
   type ActionResult,
 } from "@/server/planner/validation";
 import { run, runAction } from "./run";
-
-const localTz = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 
 export async function createItemAction(
   input: unknown,
@@ -76,12 +75,14 @@ export async function deleteStepAction(id: unknown): Promise<ActionResult> {
 }
 
 export async function placeBlockAction(input: unknown): Promise<PlaceResult> {
-  return runAction(blockInput, input, (v) => placeBlock(getDb(), v, localTz()));
+  return runAction(blockInput, input, (v) =>
+    placeBlock(getDb(), v, appTimeZone()),
+  );
 }
 
 export async function moveBlockAction(input: unknown): Promise<PlaceResult> {
   return runAction(moveBlockInput, input, (v) =>
-    moveBlock(getDb(), v, localTz()),
+    moveBlock(getDb(), v, appTimeZone()),
   );
 }
 

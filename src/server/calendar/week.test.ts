@@ -221,3 +221,20 @@ describe("getWeek without a semester", () => {
     expect(week.events.filter((e) => e.kind === "commitment")).toHaveLength(1);
   });
 });
+
+describe("getWeek semester week", () => {
+  it("is null when only the start is set", () => {
+    seed(false);
+    db.update(s.settings)
+      .set({ semesterStart: "2026-09-14" })
+      .where(eq(s.settings.id, 1))
+      .run();
+    expect(getWeek(db, "2026-11-16", TZ).semesterWeek).toBeNull();
+  });
+
+  it("is null after the week of the semester end", () => {
+    seed();
+    expect(getWeek(db, "2027-01-04", TZ).semesterWeek).toBe(17);
+    expect(getWeek(db, "2027-01-11", TZ).semesterWeek).toBeNull();
+  });
+});

@@ -51,6 +51,15 @@ describe("time helpers", () => {
     expect(semesterWeek("2026-11-16", null)).toBeNull();
   });
 
+  it("counts a mid-week start from its Monday and stops after the end week", () => {
+    // 2026-09-16 is a Wednesday; the week of Monday 09-14 is week 1.
+    expect(semesterWeek("2026-09-14", "2026-09-16")).toBe(1);
+    expect(semesterWeek("2026-09-07", "2026-09-16")).toBeNull();
+    // End 2027-01-10 is a Sunday in the week of Monday 2027-01-04.
+    expect(semesterWeek("2027-01-04", "2026-09-14", "2027-01-10")).toBe(17);
+    expect(semesterWeek("2027-01-11", "2026-09-14", "2027-01-10")).toBeNull();
+  });
+
   it("formats a due date", () => {
     expect(formatDue(Date.UTC(2026, 10, 20, 15, 59), "Asia/Taipei")).toBe(
       "11/20（五）23:59",
