@@ -8,3 +8,4 @@ test-results/
 next-env.d.ts
 # Generated and re-written by `next dev`
 AGENTS.md
+.superpowers/
