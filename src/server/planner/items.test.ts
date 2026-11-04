@@ -1,8 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { openDb, type Db } from "../db/client";
-import { placeBlock } from "./blocks";
+import { blocks } from "../db/schema";
+import { placeBlock, setBlockStatus } from "./blocks";
 import {
   addStep,
   createItem,
@@ -122,5 +123,57 @@ describe("writes on a missing id", () => {
       "2026-11-19T00:00:00.000Z",
     );
     expect(revision(db)).toBe(before + 2);
+  });
+});
+
+describe("setItemStatus and planned blocks", () => {
+  const NOW = Date.parse(at("12:00"));
+  const place = (db: Db, itemId: string, start: string, end: string) => {
+    const r = placeBlock(db, { itemId, start, end, confirmed: true }, TZ);
+    if (!r.ok) throw new Error("setup failed");
+    return r.data.blockId;
+  };
+  const statusOf = (db: Db, id: string) =>
+    db.select().from(blocks).where(eq(blocks.id, id)).get()?.status;
+
+  it.each(["dropped", "done"] as const)(
+    "cancels future planned blocks when the item becomes %s",
+    (status) => {
+      const db = openDb(":memory:");
+      const { early } = seed(db);
+      const future = place(db, early, at("14:00"), at("15:00"));
+      const past = place(db, early, at("08:00"), at("09:00"));
+      const doneBlock = place(db, early, at("16:00"), at("17:00"));
+      setBlockStatus(db, doneBlock, "done");
+      const before = revision(db);
+
+      expect(setItemStatus(db, early, status, NOW).ok).toBe(true);
+
+      expect(statusOf(db, future)).toBe("cancelled");
+      expect(statusOf(db, past)).toBe("planned");
+      expect(statusOf(db, doneBlock)).toBe("done");
+      expect(revision(db)).toBe(before + 1);
+
+      const other = createItem(db, { kind: "other", title: "別的" });
+      const again = placeBlock(
+        db,
+        {
+          itemId: other,
+          start: at("14:00"),
+          end: at("15:00"),
+          confirmed: false,
+        },
+        TZ,
+      );
+      expect(again.ok).toBe(true);
+    },
+  );
+
+  it("leaves planned blocks alone when the item is reopened", () => {
+    const db = openDb(":memory:");
+    const { early } = seed(db);
+    const future = place(db, early, at("14:00"), at("15:00"));
+    setItemStatus(db, early, "open", NOW);
+    expect(statusOf(db, future)).toBe("planned");
   });
 });

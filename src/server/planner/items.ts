@@ -1,4 +1,4 @@
-import { asc, eq, max } from "drizzle-orm";
+import { and, asc, eq, gt, max } from "drizzle-orm";
 import { ulid } from "ulid";
 import { bumpRevision, type Db } from "../db/client";
 import { blocks, courses, items, steps } from "../db/schema";
@@ -60,6 +60,7 @@ export function setItemStatus(
   db: Db,
   id: string,
   status: Item["status"],
+  now: number = Date.now(),
 ): ActionResult {
   return db.transaction((tx) => {
     const { changes } = tx
@@ -68,6 +69,19 @@ export function setItemStatus(
       .where(eq(items.id, id))
       .run();
     if (changes === 0) return { ok: false, error: NOT_FOUND_ITEM };
+    // Abandoned work must not keep occupying the week.
+    if (status === "done" || status === "dropped") {
+      tx.update(blocks)
+        .set({ status: "cancelled" })
+        .where(
+          and(
+            eq(blocks.itemId, id),
+            eq(blocks.status, "planned"),
+            gt(blocks.start, new Date(now).toISOString()),
+          ),
+        )
+        .run();
+    }
     bumpRevision(tx);
     return { ok: true, data: undefined };
   });
