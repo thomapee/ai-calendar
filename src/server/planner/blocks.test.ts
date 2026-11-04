@@ -3,7 +3,7 @@ import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { openDb, type Db } from "../db/client";
 import { blocks } from "../db/schema";
-import { moveBlock, placeBlock } from "./blocks";
+import { deleteBlock, moveBlock, placeBlock, setBlockStatus } from "./blocks";
 import { addSession, createCourse } from "./courses";
 import { createItem } from "./items";
 import { updateSettings } from "./settings";
@@ -254,5 +254,36 @@ describe("moveBlock", () => {
         TZ,
       ),
     ).toEqual({ ok: false, error: "找不到這個時段" });
+  });
+});
+
+describe("block status and delete", () => {
+  it("report not found for a missing id without bumping the revision", () => {
+    const { db } = setup();
+    const before = revision(db);
+    expect(setBlockStatus(db, "nope", "done")).toEqual({
+      ok: false,
+      error: "找不到這個時段",
+    });
+    expect(deleteBlock(db, "nope")).toEqual({
+      ok: false,
+      error: "找不到這個時段",
+    });
+    expect(revision(db)).toBe(before);
+  });
+
+  it("changes and deletes an existing block", () => {
+    const { db, free } = setup();
+    const placed = placeBlock(
+      db,
+      { itemId: free, start: at("14:00"), end: at("15:00"), confirmed: false },
+      TZ,
+    );
+    if (!placed.ok) throw new Error("setup failed");
+    const before = revision(db);
+    expect(setBlockStatus(db, placed.data.blockId, "cancelled").ok).toBe(true);
+    expect(deleteBlock(db, placed.data.blockId).ok).toBe(true);
+    expect(blockCount(db)).toBe(0);
+    expect(revision(db)).toBe(before + 2);
   });
 });

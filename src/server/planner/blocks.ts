@@ -5,11 +5,13 @@ import { mondayOf, utcMsToLocal } from "@/lib/time";
 import { getWeek } from "../calendar/week";
 import { bumpRevision, type Db } from "../db/client";
 import { blocks, items, steps } from "../db/schema";
-import type { BlockInput, MoveBlockInput } from "./validation";
+import type { ActionResult, BlockInput, MoveBlockInput } from "./validation";
 
 export type PlaceResult =
   | { ok: true; data: { blockId: string } }
   | { ok: false; error: string; needsConfirm?: boolean };
+
+const NOT_FOUND_BLOCK = "找不到這個時段";
 
 type Block = typeof blocks.$inferSelect;
 
@@ -107,7 +109,7 @@ export function moveBlock(
     .from(blocks)
     .where(eq(blocks.id, input.blockId))
     .get();
-  if (!block) return { ok: false, error: "找不到這個時段" };
+  if (!block) return { ok: false, error: NOT_FOUND_BLOCK };
 
   const slot = validateSlot(
     db,
@@ -132,17 +134,25 @@ export function moveBlock(
 export function setBlockStatus(
   db: Db,
   id: string,
-  status: Block["status"],
-): void {
-  db.transaction((tx) => {
-    tx.update(blocks).set({ status }).where(eq(blocks.id, id)).run();
+  status: Exclude<Block["status"], "planned">,
+): ActionResult {
+  return db.transaction((tx) => {
+    const { changes } = tx
+      .update(blocks)
+      .set({ status })
+      .where(eq(blocks.id, id))
+      .run();
+    if (changes === 0) return { ok: false, error: NOT_FOUND_BLOCK };
     bumpRevision(tx);
+    return { ok: true, data: undefined };
   });
 }
 
-export function deleteBlock(db: Db, id: string): void {
-  db.transaction((tx) => {
-    tx.delete(blocks).where(eq(blocks.id, id)).run();
+export function deleteBlock(db: Db, id: string): ActionResult {
+  return db.transaction((tx) => {
+    const { changes } = tx.delete(blocks).where(eq(blocks.id, id)).run();
+    if (changes === 0) return { ok: false, error: NOT_FOUND_BLOCK };
     bumpRevision(tx);
+    return { ok: true, data: undefined };
   });
 }

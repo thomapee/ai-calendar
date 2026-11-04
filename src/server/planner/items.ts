@@ -2,7 +2,7 @@ import { asc, eq, max } from "drizzle-orm";
 import { ulid } from "ulid";
 import { bumpRevision, type Db } from "../db/client";
 import { blocks, courses, items, steps } from "../db/schema";
-import type { ItemInput, StepInput } from "./validation";
+import type { ActionResult, ItemInput, StepInput } from "./validation";
 
 export type Item = typeof items.$inferSelect;
 export type Step = typeof steps.$inferSelect;
@@ -12,8 +12,9 @@ export type InboxItem = Item & {
   steps: Array<Step & { scheduled: boolean }>;
 };
 
-const normalizeDue = (due: string | undefined) =>
-  due === undefined ? undefined : new Date(due).toISOString();
+const NOT_FOUND_ITEM = "找不到這個項目";
+const NOT_FOUND_STEP = "找不到這個步驟";
+const normalizeDue = (due: string) => new Date(due).toISOString();
 
 export function createItem(db: Db, input: ItemInput): string {
   const id = ulid();
@@ -24,7 +25,7 @@ export function createItem(db: Db, input: ItemInput): string {
         kind: input.kind,
         title: input.title,
         courseId: input.courseId ?? null,
-        due: normalizeDue(input.due) ?? null,
+        due: input.due === undefined ? null : normalizeDue(input.due),
         notes: input.notes ?? null,
         estimateMinutes: input.estimateMinutes ?? null,
         createdAt: new Date().toISOString(),
@@ -39,13 +40,19 @@ export function updateItem(
   db: Db,
   id: string,
   patch: Partial<ItemInput>,
-): void {
-  db.transaction((tx) => {
-    tx.update(items)
-      .set({ ...patch, due: normalizeDue(patch.due) })
+): ActionResult {
+  const { due, ...rest } = patch;
+  const changes =
+    due === undefined ? rest : { ...rest, due: normalizeDue(due) };
+  return db.transaction((tx) => {
+    const { changes: n } = tx
+      .update(items)
+      .set(changes)
       .where(eq(items.id, id))
       .run();
+    if (n === 0) return { ok: false, error: NOT_FOUND_ITEM };
     bumpRevision(tx);
+    return { ok: true, data: undefined };
   });
 }
 
@@ -53,10 +60,16 @@ export function setItemStatus(
   db: Db,
   id: string,
   status: Item["status"],
-): void {
-  db.transaction((tx) => {
-    tx.update(items).set({ status }).where(eq(items.id, id)).run();
+): ActionResult {
+  return db.transaction((tx) => {
+    const { changes } = tx
+      .update(items)
+      .set({ status })
+      .where(eq(items.id, id))
+      .run();
+    if (changes === 0) return { ok: false, error: NOT_FOUND_ITEM };
     bumpRevision(tx);
+    return { ok: true, data: undefined };
   });
 }
 
@@ -86,17 +99,25 @@ export function setStepStatus(
   db: Db,
   id: string,
   status: Step["status"],
-): void {
-  db.transaction((tx) => {
-    tx.update(steps).set({ status }).where(eq(steps.id, id)).run();
+): ActionResult {
+  return db.transaction((tx) => {
+    const { changes } = tx
+      .update(steps)
+      .set({ status })
+      .where(eq(steps.id, id))
+      .run();
+    if (changes === 0) return { ok: false, error: NOT_FOUND_STEP };
     bumpRevision(tx);
+    return { ok: true, data: undefined };
   });
 }
 
-export function deleteStep(db: Db, id: string): void {
-  db.transaction((tx) => {
-    tx.delete(steps).where(eq(steps.id, id)).run();
+export function deleteStep(db: Db, id: string): ActionResult {
+  return db.transaction((tx) => {
+    const { changes } = tx.delete(steps).where(eq(steps.id, id)).run();
+    if (changes === 0) return { ok: false, error: NOT_FOUND_STEP };
     bumpRevision(tx);
+    return { ok: true, data: undefined };
   });
 }
 

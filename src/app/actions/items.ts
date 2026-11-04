@@ -42,7 +42,7 @@ export async function updateItemAction(
   id: unknown,
   patch: unknown,
 ): Promise<ActionResult> {
-  return run(itemPatchInput, { id, patch }, (v) =>
+  return runAction(itemPatchInput, { id, patch }, (v) =>
     updateItem(getDb(), v.id, v.patch),
   );
 }
@@ -51,7 +51,7 @@ export async function setItemStatusAction(
   id: unknown,
   status: unknown,
 ): Promise<ActionResult> {
-  return run(itemStatusInput, { id, status }, (v) =>
+  return runAction(itemStatusInput, { id, status }, (v) =>
     setItemStatus(getDb(), v.id, v.status),
   );
 }
@@ -66,13 +66,13 @@ export async function setStepStatusAction(
   id: unknown,
   status: unknown,
 ): Promise<ActionResult> {
-  return run(stepStatusInput, { id, status }, (v) =>
+  return runAction(stepStatusInput, { id, status }, (v) =>
     setStepStatus(getDb(), v.id, v.status),
   );
 }
 
 export async function deleteStepAction(id: unknown): Promise<ActionResult> {
-  return run(idInput, id, (v) => deleteStep(getDb(), v));
+  return runAction(idInput, id, (v) => deleteStep(getDb(), v));
 }
 
 export async function placeBlockAction(input: unknown): Promise<PlaceResult> {
@@ -89,11 +89,11 @@ export async function setBlockStatusAction(
   id: unknown,
   status: unknown,
 ): Promise<ActionResult> {
-  return run(blockStatusInput, { id, status }, (v) =>
+  return runAction(blockStatusInput, { id, status }, (v) =>
     setBlockStatus(getDb(), v.id, v.status),
   );
 }
 
 export async function deleteBlockAction(id: unknown): Promise<ActionResult> {
-  return run(idInput, id, (v) => deleteBlock(getDb(), v));
+  return runAction(idInput, id, (v) => deleteBlock(getDb(), v));
 }

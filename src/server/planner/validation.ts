@@ -110,8 +110,12 @@ export const settingsInput = z
 
 export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 
+const ISO_INSTANT =
+  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
+/** ISO-8601 instant with an explicit `Z` or `±hh:mm` offset. */
 const isoInstant = z
   .string({ error: "時間格式不正確" })
+  .regex(ISO_INSTANT, "時間格式不正確")
   .refine((v) => !Number.isNaN(Date.parse(v)), { message: "時間格式不正確" });
 
 export const itemInput = z.object(
@@ -138,7 +142,14 @@ export const itemInput = z.object(
 );
 
 export const itemPatchInput = z.object(
-  { id: idInput, patch: itemInput.partial() },
+  {
+    id: idInput,
+    patch: itemInput
+      .partial()
+      .refine((p) => Object.values(p).some((v) => v !== undefined), {
+        message: "沒有要更新的內容",
+      }),
+  },
   { error: BAD_INPUT },
 );
 
@@ -198,9 +209,8 @@ export const moveBlockInput = z.object(
 export const blockStatusInput = z.object(
   {
     id: idInput,
-    status: z.enum(["planned", "done", "missed", "cancelled"], {
-      error: BAD_INPUT,
-    }),
+    // Back to "planned" is not allowed: it would skip the placement checks.
+    status: z.enum(["done", "missed", "cancelled"], { error: "狀態不正確" }),
   },
   { error: BAD_INPUT },
 );

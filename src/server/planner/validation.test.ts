@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  blockInput,
+  blockStatusInput,
   commitmentInput,
   courseInput,
+  itemInput,
+  itemPatchInput,
   sessionInput,
   settingsInput,
 } from "./validation";
@@ -130,5 +134,46 @@ describe("validation", () => {
     ]) {
       expect(firstMessage(schema.safeParse(null))).toBe("輸入無效");
     }
+  });
+});
+
+describe("instant and status schemas", () => {
+  const block = { itemId: "i", end: "2026-11-04T10:00:00Z", confirmed: false };
+
+  it("accepts instants with an explicit offset", () => {
+    for (const start of [
+      "2026-11-17T11:30:00.000Z",
+      "2026-11-04T09:00:00+08:00",
+    ]) {
+      expect(blockInput.safeParse({ ...block, start }).success).toBe(true);
+    }
+  });
+
+  it("rejects instants without an offset or not real", () => {
+    for (const start of ["2026-11-04T10:00", "2026", "2026-13-45T10:00:00Z"]) {
+      const r = blockInput.safeParse({ ...block, start });
+      expect(r.success).toBe(false);
+      expect(r.error?.issues[0]?.message).toBe("時間格式不正確");
+    }
+    expect(
+      itemInput.safeParse({ kind: "other", title: "x", due: "2026-11-04" })
+        .success,
+    ).toBe(false);
+  });
+
+  it("rejects an empty item patch", () => {
+    const r = itemPatchInput.safeParse({ id: "i", patch: {} });
+    expect(r.error?.issues[0]?.message).toBe("沒有要更新的內容");
+    expect(
+      itemPatchInput.safeParse({ id: "i", patch: { title: "x" } }).success,
+    ).toBe(true);
+  });
+
+  it("does not allow setting a block back to planned", () => {
+    const r = blockStatusInput.safeParse({ id: "b", status: "planned" });
+    expect(r.error?.issues[0]?.message).toBe("狀態不正確");
+    expect(
+      blockStatusInput.safeParse({ id: "b", status: "cancelled" }).success,
+    ).toBe(true);
   });
 });

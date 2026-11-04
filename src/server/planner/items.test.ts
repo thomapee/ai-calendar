@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { sql } from "drizzle-orm";
 import { openDb, type Db } from "../db/client";
 import { placeBlock } from "./blocks";
 import {
@@ -9,6 +10,7 @@ import {
   listInbox,
   setItemStatus,
   setStepStatus,
+  updateItem,
 } from "./items";
 
 const TZ = "Asia/Taipei";
@@ -72,5 +74,53 @@ describe("listInbox", () => {
     expect(listInbox(db).map((i) => i.id)).toContain(early);
     deleteStep(db, a);
     expect(listInbox(db)[0]?.steps).toEqual([]);
+  });
+});
+
+const revision = (db: Db) =>
+  Number(
+    db.get<{ value: string }>(
+      sql`SELECT value FROM meta WHERE key = 'calendar_revision'`,
+    ).value,
+  );
+
+describe("writes on a missing id", () => {
+  it("report not found and do not bump the revision", () => {
+    const db = openDb(":memory:");
+    const before = revision(db);
+    expect(updateItem(db, "nope", { title: "x" })).toEqual({
+      ok: false,
+      error: "找不到這個項目",
+    });
+    expect(setItemStatus(db, "nope", "done")).toEqual({
+      ok: false,
+      error: "找不到這個項目",
+    });
+    expect(setStepStatus(db, "nope", "done")).toEqual({
+      ok: false,
+      error: "找不到這個步驟",
+    });
+    expect(deleteStep(db, "nope")).toEqual({
+      ok: false,
+      error: "找不到這個步驟",
+    });
+    expect(revision(db)).toBe(before);
+  });
+
+  it("updates only the given fields and bumps once", () => {
+    const db = openDb(":memory:");
+    const { early } = seed(db);
+    const before = revision(db);
+    expect(updateItem(db, early, { title: "改名" }).ok).toBe(true);
+    const item = listInbox(db).find((i) => i.id === early);
+    expect(item?.title).toBe("改名");
+    expect(item?.due).toBe("2026-11-18T15:59:00.000Z");
+    expect(updateItem(db, early, { due: "2026-11-19T08:00:00+08:00" }).ok).toBe(
+      true,
+    );
+    expect(listInbox(db).find((i) => i.id === early)?.due).toBe(
+      "2026-11-19T00:00:00.000Z",
+    );
+    expect(revision(db)).toBe(before + 2);
   });
 });
