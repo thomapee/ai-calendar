@@ -31,12 +31,15 @@ function run<S extends z.ZodType, T>(
   raw: unknown,
   write: (input: z.infer<S>) => T,
 ): ActionResult<T> {
-  const parsed = schema.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "輸入無效" };
-  }
   let data: T;
   try {
+    const parsed = schema.safeParse(raw);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        error: parsed.error.issues[0]?.message ?? "輸入無效",
+      };
+    }
     data = write(parsed.data);
   } catch (error) {
     console.error(error);

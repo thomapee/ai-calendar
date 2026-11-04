@@ -107,4 +107,28 @@ describe("validation", () => {
     });
     expect(firstMessage(r)).toBe("星期不正確");
   });
+
+  it.each(["2026-02-31", "2026-13-01", "2026-01-32", "2026-00-10", ""])(
+    "rejects the invalid date %j without throwing",
+    (bad) => {
+      const r = settingsInput.safeParse({
+        semesterStart: bad,
+        semesterEnd: "2027-01-10",
+        studyWindows: windows,
+      });
+      expect(r.success).toBe(false);
+      expect(firstMessage(r)).toBe("日期格式不正確");
+    },
+  );
+
+  it("reports non-object input in Traditional Chinese", () => {
+    for (const schema of [
+      courseInput,
+      sessionInput,
+      commitmentInput,
+      settingsInput,
+    ]) {
+      expect(firstMessage(schema.safeParse(null))).toBe("輸入無效");
+    }
+  });
 });

@@ -6,15 +6,20 @@ export type ActionResult<T = void> =
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const END_BEFORE_START = "結束時間必須晚於開始時間";
+const BAD_INPUT = "輸入無效";
 const BAD_TIME = "時間格式不正確";
 
 const time = z.string({ error: BAD_TIME }).regex(HHMM, BAD_TIME);
 const date = z
   .string({ error: "日期格式不正確" })
   .regex(DATE, "日期格式不正確")
-  .refine((v) => new Date(`${v}T00:00:00Z`).toISOString().slice(0, 10) === v, {
-    message: "日期格式不正確",
-  });
+  .refine(
+    (v) => {
+      const d = new Date(`${v}T00:00:00Z`);
+      return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+    },
+    { message: "日期格式不正確" },
+  );
 const weekday = z
   .number({ error: "星期不正確" })
   .int("星期不正確")
@@ -24,40 +29,49 @@ const nameField = (error: string) =>
   z.string({ error }).min(1, error).max(40, error);
 
 export const timeRange = z
-  .object({ startTime: time, endTime: time })
+  .object({ startTime: time, endTime: time }, { error: BAD_INPUT })
   .refine((v) => v.endTime > v.startTime, {
     message: END_BEFORE_START,
     path: ["endTime"],
   });
 
-export const courseInput = z.object({
-  name: nameField("名稱需為 1–40 個字"),
-  code: z
-    .string({ error: "課程代碼不正確" })
-    .max(20, "課程代碼最多 20 字")
-    .optional(),
-  color: z
-    .string({ error: "顏色格式不正確" })
-    .regex(/^#[0-9a-fA-F]{6}$/, "顏色格式不正確"),
-});
+export const courseInput = z.object(
+  {
+    name: nameField("名稱需為 1–40 個字"),
+    code: z
+      .string({ error: "課程代碼不正確" })
+      .max(20, "課程代碼最多 20 字")
+      .optional(),
+    color: z
+      .string({ error: "顏色格式不正確" })
+      .regex(/^#[0-9a-fA-F]{6}$/, "顏色格式不正確"),
+  },
+  { error: BAD_INPUT },
+);
 
 export const sessionInput = z
-  .object({
-    courseId: z.string({ error: "請選擇課程" }).min(1, "請選擇課程"),
-    weekday,
-    location: z
-      .string({ error: "地點不正確" })
-      .max(40, "地點最多 40 字")
-      .optional(),
-  })
+  .object(
+    {
+      courseId: z.string({ error: "請選擇課程" }).min(1, "請選擇課程"),
+      weekday,
+      location: z
+        .string({ error: "地點不正確" })
+        .max(40, "地點最多 40 字")
+        .optional(),
+    },
+    { error: BAD_INPUT },
+  )
   .and(timeRange);
 
 export const commitmentInput = z
-  .object({
-    title: nameField("名稱需為 1–40 個字"),
-    kind: z.enum(["job", "club", "other"], { error: "類型不正確" }),
-    weekday,
-  })
+  .object(
+    {
+      title: nameField("名稱需為 1–40 個字"),
+      kind: z.enum(["job", "club", "other"], { error: "類型不正確" }),
+      weekday,
+    },
+    { error: BAD_INPUT },
+  )
   .and(timeRange);
 
 const WINDOWS_BAD = "可讀書時段格式不正確";
@@ -70,28 +84,31 @@ const studyWindow = z
   .nullable();
 
 export const settingsInput = z
-  .object({
-    semesterStart: date,
-    semesterEnd: date,
-    studyWindows: z.object(
-      {
-        "1": studyWindow,
-        "2": studyWindow,
-        "3": studyWindow,
-        "4": studyWindow,
-        "5": studyWindow,
-        "6": studyWindow,
-        "7": studyWindow,
-      },
-      { error: WINDOWS_BAD },
-    ),
-  })
+  .object(
+    {
+      semesterStart: date,
+      semesterEnd: date,
+      studyWindows: z.object(
+        {
+          "1": studyWindow,
+          "2": studyWindow,
+          "3": studyWindow,
+          "4": studyWindow,
+          "5": studyWindow,
+          "6": studyWindow,
+          "7": studyWindow,
+        },
+        { error: WINDOWS_BAD },
+      ),
+    },
+    { error: BAD_INPUT },
+  )
   .refine((s) => s.semesterEnd > s.semesterStart, {
     message: "學期結束日必須晚於開始日",
     path: ["semesterEnd"],
   });
 
-export const idInput = z.string({ error: "輸入無效" }).min(1, "輸入無效");
+export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 
 export type CourseInput = z.infer<typeof courseInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
