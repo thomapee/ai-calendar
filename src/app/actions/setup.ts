@@ -1,7 +1,7 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import type { z } from "zod";
+import { run } from "./run";
 import { getDb } from "@/server/db/client";
 import {
   addSession,
@@ -21,68 +21,48 @@ import {
   type ActionResult,
 } from "@/server/planner/validation";
 
-function revalidateSetup(): void {
-  revalidatePath("/");
-  revalidatePath("/settings");
-}
+const SETUP_PATHS = ["/", "/settings"];
 
-function run<S extends z.ZodType, T>(
+const save = <S extends z.ZodType, T>(
   schema: S,
   raw: unknown,
   write: (input: z.infer<S>) => T,
-): ActionResult<T> {
-  let data: T;
-  try {
-    const parsed = schema.safeParse(raw);
-    if (!parsed.success) {
-      return {
-        ok: false,
-        error: parsed.error.issues[0]?.message ?? "輸入無效",
-      };
-    }
-    data = write(parsed.data);
-  } catch (error) {
-    console.error(error);
-    return { ok: false, error: "儲存失敗，請重新整理後再試" };
-  }
-  revalidateSetup();
-  return { ok: true, data };
-}
+) => run(schema, raw, write, SETUP_PATHS);
 
 export async function createCourseAction(
   input: unknown,
 ): Promise<ActionResult<string>> {
-  return run(courseInput, input, (v) => createCourse(getDb(), v));
+  return save(courseInput, input, (v) => createCourse(getDb(), v));
 }
 
 export async function deleteCourseAction(id: unknown): Promise<ActionResult> {
-  return run(idInput, id, (v) => deleteCourse(getDb(), v));
+  return save(idInput, id, (v) => deleteCourse(getDb(), v));
 }
 
 export async function addSessionAction(
   input: unknown,
 ): Promise<ActionResult<string>> {
-  return run(sessionInput, input, (v) => addSession(getDb(), v));
+  return save(sessionInput, input, (v) => addSession(getDb(), v));
 }
 
 export async function deleteSessionAction(id: unknown): Promise<ActionResult> {
-  return run(idInput, id, (v) => deleteSession(getDb(), v));
+  return save(idInput, id, (v) => deleteSession(getDb(), v));
 }
 
 export async function createCommitmentAction(
   input: unknown,
 ): Promise<ActionResult<string>> {
-  return run(commitmentInput, input, (v) => createCommitment(getDb(), v));
+  return save(commitmentInput, input, (v) => createCommitment(getDb(), v));
 }
 
 export async function deleteCommitmentAction(
   id: unknown,
 ): Promise<ActionResult> {
-  return run(idInput, id, (v) => deleteCommitment(getDb(), v));
+  return save(idInput, id, (v) => deleteCommitment(getDb(), v));
 }
 
 export async function updateSettingsAction(
   input: unknown,
 ): Promise<ActionResult> {
-  return run(settingsInput, input, (v) => updateSettings(getDb(), v));
+  return save(settingsInput, input, (v) => updateSettings(getDb(), v));
 }

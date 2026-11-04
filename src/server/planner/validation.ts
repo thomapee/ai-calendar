@@ -110,7 +110,106 @@ export const settingsInput = z
 
 export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 
+const isoInstant = z
+  .string({ error: "時間格式不正確" })
+  .refine((v) => !Number.isNaN(Date.parse(v)), { message: "時間格式不正確" });
+
+export const itemInput = z.object(
+  {
+    kind: z.enum(["assignment", "exam", "other"], { error: "類型不正確" }),
+    title: z
+      .string({ error: "標題需為 1–120 個字" })
+      .min(1, "標題需為 1–120 個字")
+      .max(120, "標題需為 1–120 個字"),
+    courseId: z.string({ error: "請選擇課程" }).min(1, "請選擇課程").optional(),
+    due: isoInstant.optional(),
+    notes: z
+      .string({ error: "備註不正確" })
+      .max(2000, "備註最多 2000 字")
+      .optional(),
+    estimateMinutes: z
+      .number({ error: "預估時間需為 5–6000 分鐘" })
+      .int("預估時間需為 5–6000 分鐘")
+      .min(5, "預估時間需為 5–6000 分鐘")
+      .max(6000, "預估時間需為 5–6000 分鐘")
+      .optional(),
+  },
+  { error: BAD_INPUT },
+);
+
+export const itemPatchInput = z.object(
+  { id: idInput, patch: itemInput.partial() },
+  { error: BAD_INPUT },
+);
+
+export const itemStatusInput = z.object(
+  {
+    id: idInput,
+    status: z.enum(["open", "done", "dropped"], { error: BAD_INPUT }),
+  },
+  { error: BAD_INPUT },
+);
+
+export const stepInput = z.object(
+  {
+    itemId: idInput,
+    title: z
+      .string({ error: "步驟需為 1–80 個字" })
+      .min(1, "步驟需為 1–80 個字")
+      .max(80, "步驟需為 1–80 個字"),
+    minutes: z
+      .number({ error: "步驟時間需為 5–600 分鐘" })
+      .int("步驟時間需為 5–600 分鐘")
+      .min(5, "步驟時間需為 5–600 分鐘")
+      .max(600, "步驟時間需為 5–600 分鐘"),
+  },
+  { error: BAD_INPUT },
+);
+
+export const stepStatusInput = z.object(
+  {
+    id: idInput,
+    status: z.enum(["todo", "done", "dropped"], { error: BAD_INPUT }),
+  },
+  { error: BAD_INPUT },
+);
+
+export const blockInput = z.object(
+  {
+    itemId: idInput,
+    stepId: idInput.optional(),
+    start: isoInstant,
+    end: isoInstant,
+    confirmed: z.boolean({ error: BAD_INPUT }).default(false),
+  },
+  { error: BAD_INPUT },
+);
+
+export const moveBlockInput = z.object(
+  {
+    blockId: idInput,
+    start: isoInstant,
+    end: isoInstant,
+    confirmed: z.boolean({ error: BAD_INPUT }).default(false),
+  },
+  { error: BAD_INPUT },
+);
+
+export const blockStatusInput = z.object(
+  {
+    id: idInput,
+    status: z.enum(["planned", "done", "missed", "cancelled"], {
+      error: BAD_INPUT,
+    }),
+  },
+  { error: BAD_INPUT },
+);
+
 export type CourseInput = z.infer<typeof courseInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
 export type CommitmentInput = z.infer<typeof commitmentInput>;
 export type SettingsInput = z.infer<typeof settingsInput>;
+export type ItemInput = z.infer<typeof itemInput>;
+export type StepInput = z.infer<typeof stepInput>;
+export type BlockInput = z.infer<typeof blockInput>;
+export type MoveBlockInput = z.infer<typeof moveBlockInput>;
