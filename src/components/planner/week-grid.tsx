@@ -52,6 +52,7 @@ const KIND_CLASS: Record<WeekEvent["kind"], string> = {
   class: "border-l-4 border-zinc-400",
   commitment: "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100",
   block: "border-2 border-dashed border-sky-500 bg-background",
+  imported: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
 };
 
 const SHADE_CLASS: Record<CheckStatus, string> = {

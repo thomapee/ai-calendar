@@ -63,6 +63,10 @@ const items: InboxItem[] = [
     status: "open",
     origin: "manual",
     createdAt: "2026-11-01T00:00:00.000Z",
+    sourceId: null,
+    eventKey: null,
+    editedFields: "[]",
+    sourceRemoved: false,
     courseName: null,
     courseColor: null,
     steps: [

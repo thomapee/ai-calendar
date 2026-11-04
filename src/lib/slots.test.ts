@@ -180,6 +180,7 @@ describe("toBusy", () => {
     id: string,
     kind: WeekEvent["kind"],
     blockStatus?: WeekEvent["blockStatus"],
+    allDay?: boolean,
   ): WeekEvent => ({
     id,
     kind,
@@ -188,6 +189,7 @@ describe("toBusy", () => {
     end: h(2),
     color: null,
     blockStatus,
+    allDay,
   });
   it("keeps everything except done blocks", () => {
     const out = toBusy([
@@ -205,5 +207,13 @@ describe("toBusy", () => {
       start: h(1),
       end: h(2),
     });
+  });
+  it("drops all-day imported events and keeps timed ones", () => {
+    const out = toBusy([
+      ev("t", "imported", undefined, false),
+      ev("a", "imported", undefined, true),
+    ]);
+    expect(out.map((b) => b.id)).toEqual(["t"]);
+    expect(out[0]?.kind).toBe("imported");
   });
 });

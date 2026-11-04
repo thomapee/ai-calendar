@@ -3,6 +3,7 @@ import {
   primaryKey,
   sqliteTable,
   text,
+  unique,
 } from "drizzle-orm/sqlite-core";
 
 export type StudyWindows = Record<
@@ -64,24 +65,63 @@ export const commitments = sqliteTable("commitments", {
   endTime: text("end_time").notNull(),
 });
 
-export const items = sqliteTable("items", {
+export const calendarSources = sqliteTable("calendar_sources", {
   id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["assignment", "exam", "other"] }).notNull(),
-  title: text("title").notNull(),
-  courseId: text("course_id").references(() => courses.id, {
-    onDelete: "set null",
-  }),
-  due: text("due"),
-  notes: text("notes"),
-  estimateMinutes: integer("estimate_minutes"),
-  status: text("status", { enum: ["open", "done", "dropped"] })
-    .notNull()
-    .default("open"),
-  origin: text("origin", { enum: ["manual", "capture", "ics", "agent"] })
-    .notNull()
-    .default("manual"),
+  label: text("label").notNull(),
+  kind: text("kind", { enum: ["ics_file", "ics_url"] }).notNull(),
+  role: text("role", { enum: ["busy", "deadlines"] }).notNull(),
+  url: text("url"),
+  lastRefreshed: text("last_refreshed"),
+  lastError: text("last_error"),
   createdAt: text("created_at").notNull(),
 });
+
+export const importedEvents = sqliteTable(
+  "imported_events",
+  {
+    id: text("id").primaryKey(),
+    sourceId: text("source_id")
+      .notNull()
+      .references(() => calendarSources.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    title: text("title").notNull(),
+    start: text("start").notNull(),
+    end: text("end").notNull(),
+    allDay: integer("all_day", { mode: "boolean" }).notNull().default(false),
+  },
+  (t) => [unique().on(t.sourceId, t.eventKey)],
+);
+
+export const items = sqliteTable(
+  "items",
+  {
+    id: text("id").primaryKey(),
+    kind: text("kind", { enum: ["assignment", "exam", "other"] }).notNull(),
+    title: text("title").notNull(),
+    courseId: text("course_id").references(() => courses.id, {
+      onDelete: "set null",
+    }),
+    due: text("due"),
+    notes: text("notes"),
+    estimateMinutes: integer("estimate_minutes"),
+    status: text("status", { enum: ["open", "done", "dropped"] })
+      .notNull()
+      .default("open"),
+    origin: text("origin", { enum: ["manual", "capture", "ics", "agent"] })
+      .notNull()
+      .default("manual"),
+    createdAt: text("created_at").notNull(),
+    sourceId: text("source_id").references(() => calendarSources.id, {
+      onDelete: "set null",
+    }),
+    eventKey: text("event_key"),
+    editedFields: text("edited_fields").notNull().default("[]"),
+    sourceRemoved: integer("source_removed", { mode: "boolean" })
+      .notNull()
+      .default(false),
+  },
+  (t) => [unique().on(t.sourceId, t.eventKey)],
+);
 
 export const steps = sqliteTable("steps", {
   id: text("id").primaryKey(),
