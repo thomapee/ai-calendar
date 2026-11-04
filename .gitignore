@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# App data
+todo.json
+*.tmp
+
+# Secrets
+.env
+.env.*
+
+# Claude Code personal files (shared config in .claude/settings.json IS committed)
+.claude/settings.local.json
+CLAUDE.local.md
