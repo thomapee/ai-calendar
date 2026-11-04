@@ -88,7 +88,7 @@ preview.
   picker, first-run privacy notice.
 - 「用 AI 做」 on an item: opens a new dsh session whose first message carries the item (title,
   brief/notes, due, steps, course) and points at the course's folder in the workspace
-  (`工作區<課程名稱>`, created on demand); the agent can tick steps done through the planner
+  (`工作區/<課程名稱>/`, created on demand); the agent can tick steps done through the planner
   tool `complete_step`, which only marks progress and never touches blocks. Deliverables are
   files in that folder; the target is the formats students hand in (.docx, .pptx, .pdf, .md).
 - Change previews from the agent: diff list (add / move / remove), conflicts flagged,
