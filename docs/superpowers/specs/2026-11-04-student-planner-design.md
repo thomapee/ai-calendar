@@ -23,7 +23,7 @@ work into steps, and answers or acts on requests; the student decides when thing
 Differentiators:
 
 1. **One inbox for everything, with near-zero entry effort**: NTU COOL / Moodle deadlines arrive
-   on their own through the course calendar feed, and a global hotkey on the PC turns a pasted
+   on their own through the course calendar feed, and a capture box in the app turns a pasted
    LINE message, a screenshot or one typed line into a structured item. (Trial pitch: 「COOL 的
    截止日和 LINE 的訊息進到同一個清單，什麼時候做由你決定。」)
 2. **The student places time, with live guidance**: drag items onto the week; code shows free
@@ -41,7 +41,7 @@ change previews or a real agent.
 ## 2. Users and phase-1 constraints
 
 - The owner plus a few classmates (closed trial).
-- Windows 10/11 desktop app; capture is PC-only. No phone app: the plan reaches the phone by a
+- Windows 10/11 desktop app; capture happens in the desktop app. No phone app: the plan reaches the phone by a
   one-way push into a dedicated Google Calendar (see §4).
 - Single user per install, local-first: SQLite file in the app's user-data folder. No accounts.
 - Each user supplies their own DeepSeek API key (`deepseek-flash` = DeepSeek-V4.1-Flash-1017).
@@ -50,14 +50,15 @@ change previews or a real agent.
 
 ## 3. Moments of use
 
-| Moment             | Trigger                                                                               | What happens                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------ | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **隨手記** capture | `Ctrl+Alt+Space` (configurable global shortcut; works while the app sits in the tray) | Small always-on-top box. Paste text, type a line, or drop a screenshot/PDF. One model call returns an item card; fields are editable; `Enter` saves it to the inbox, `Esc` discards.                                                                                                                                                                                                                                    |
-| **自己排** arrange | Main window, whenever the student wants                                               | Inbox (待安排) on the left sorted by due date, week view in the centre. Drag an item or one of its steps onto the week; free time, class clashes and after-deadline time are shaded while dragging. Drop creates a study block. 「拆一下」 asks the model for 2–8 steps with minute estimates, shown as a draft to accept.                                                                                              |
-| **明天** check-in  | First time the main window is shown each day (no push notifications)                  | A compact panel: tomorrow's classes and blocks, items due within 3 days, and each block that ended unfinished since the last visit with three buttons: 重排 / 不做了 / 已完成, plus 「全部放回待安排」 for the whole list. Each overdue block is asked about exactly once. 重排 cancels the block and returns its step (or item) to the inbox unscheduled; 不做了 marks the step or item dropped; 已完成 marks it done. |
-| **隨時問** agent   | `Ctrl+K` or the agent tab                                                             | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in a chosen folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                               |
+| Moment             | Trigger                                                              | What happens                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **隨手記** capture | Capture box above the inbox in the main window                       | Paste text, type a line, or drop a screenshot/PDF. One model call returns an item card with editable fields; confirming saves it to the inbox.                                                                                                                                                                                                                                                                          |
+| **自己排** arrange | Main window, whenever the student wants                              | Inbox (待安排) on the left sorted by due date, week view in the centre. Drag an item or one of its steps onto the week; free time, class clashes and after-deadline time are shaded while dragging. Drop creates a study block. 「拆一下」 asks the model for 2–8 steps with minute estimates, shown as a draft to accept.                                                                                              |
+| **明天** check-in  | First time the main window is shown each day (no push notifications) | A compact panel: tomorrow's classes and blocks, items due within 3 days, and each block that ended unfinished since the last visit with three buttons: 重排 / 不做了 / 已完成, plus 「全部放回待安排」 for the whole list. Each overdue block is asked about exactly once. 重排 cancels the block and returns its step (or item) to the inbox unscheduled; 不做了 marks the step or item dropped; 已完成 marks it done. |
+| **隨時問** agent   | `Ctrl+K` or the agent tab                                            | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in a chosen folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                               |
 
-Principles: the AI never places or moves a block by itself; nothing nags (no default
+Interaction details (layouts, buttons, panels, shortcuts) are refined during implementation;
+these principles are fixed: the AI never places or moves a block by itself; nothing nags (no default
 notifications, no growing overdue list); every AI result is either an answer, a draft or a
 preview.
 
@@ -79,15 +80,10 @@ preview.
     Refreshed on app start, every 6 hours while running, and on demand.
 - Items: assignment / exam / other, with optional course, due time, notes, estimate; may start
   vague (no due date) and be completed later. Steps (子任務) with minute estimates.
-- Quick capture window, split (拆一下), week view with drag-to-arrange and live slot shading,
+- Capture box, split (拆一下), week view with drag-to-arrange and live slot shading,
   study blocks (move, resize, delete, mark done), 明天 check-in with overdue handling.
-- App lifecycle: tray icon; closing the window keeps the app in the tray (so the shortcut keeps
-  working); 「結束」 in the tray menu quits; optional start with Windows (off by default).
 - Agent tab: embedded dsh web UI with the planner tools, zh-TW language pack, workspace folder
   picker, first-run privacy notice.
-- 簡易助理 fallback: a minimal panel of our own (one request box, text answer, preview) using the
-  direct AI runtime and the same planner tools, used automatically when dsh is unavailable and
-  selectable in settings.
 - Change previews from the agent: diff list (add / move / remove), conflicts flagged,
   apply / adjust / cancel.
 - Phone reach: one-way push of classes, commitments, deadlines and study blocks into a
@@ -130,7 +126,7 @@ preview.
 ```
 ┌────────────────────────────── Electron app ──────────────────────────────┐
 │ main process (desktop/)                                                  │
-│  windows (main, capture), global shortcut, single-instance, safeStorage  │
+│  main window, single-instance lock, safeStorage                         │
 │  spawns + supervises both children, injects per-launch tokens            │
 │     │ utilityProcess                        │ child process (bundled node)│
 │     ▼                                       ▼                            │
@@ -267,16 +263,16 @@ show the conflicts again) and runs as one transaction.
 
 ## 10. Error handling (messages in zh-Hant)
 
-| Situation                                | Behaviour                                                                                                       |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| No / invalid API key                     | Capture and agent show a link to settings; everything else works.                                               |
-| Network, timeout, 429, 5xx (direct call) | Up to 2 retries with backoff, then a retry button; the student's input is kept.                                 |
-| Invalid model JSON after retry           | 「AI 回應格式有誤」 with retry; input kept.                                                                     |
-| dsh exits or does not print its URL      | Agent tab shows status and 「重新啟動」; automatic restart with backoff (max 3); 簡易助理 takes over meanwhile. |
-| Google push fails / token revoked        | Keep local data; mark records unsynced; banner with 「重新連結 Google」; retry later.                           |
-| Stale preview                            | Re-validate against the current calendar; show new conflicts; never apply silently.                             |
-| .ics invalid or URL unreachable          | Keep previous imported events; show the error with the source label.                                            |
-| Migration failure                        | Do not open the main UI; show the error and the DB/backup paths.                                                |
+| Situation                                | Behaviour                                                                                                                   |
+| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| No / invalid API key                     | Capture and agent show a link to settings; everything else works.                                                           |
+| Network, timeout, 429, 5xx (direct call) | Up to 2 retries with backoff, then a retry button; the student's input is kept.                                             |
+| Invalid model JSON after retry           | 「AI 回應格式有誤」 with retry; input kept.                                                                                 |
+| dsh exits or does not print its URL      | Agent tab shows status and 「重新啟動」; automatic restart with backoff (max 3). Capture, split and arranging keep working. |
+| Google push fails / token revoked        | Keep local data; mark records unsynced; banner with 「重新連結 Google」; retry later.                                       |
+| Stale preview                            | Re-validate against the current calendar; show new conflicts; never apply silently.                                         |
+| .ics invalid or URL unreachable          | Keep previous imported events; show the error with the source label.                                                        |
+| Migration failure                        | Do not open the main UI; show the error and the DB/backup paths.                                                            |
 
 ## 11. Testing
 
@@ -300,12 +296,12 @@ show the conflicts again) and runs as one transaction.
    which dsh config screens can be hidden; feasibility of the preview card bridge and a
    session-scoped allow. Findings → ADR 0003.
 1. **Desktop shell**: Electron, Next standalone in a utility process, token gate, safeStorage,
-   tray and window lifecycle, unsigned NSIS installer, desktop smoke test.
+   unsigned NSIS installer, desktop smoke test.
 2. **Data and calendar**: schema, courses/sessions/commitments, items/steps, week view and
    inbox, .ics import (busy and deadline roles) and export.
 3. **Arrange**: `slots`, drag-to-arrange with shading, blocks, 明天 panel and overdue handling.
-4. **Direct AI**: `AiRuntime`, capture window (global shortcut), split, zh-Hant enforcement.
-5. **Planner MCP, previews, 簡易助理**: tools, preview panel, apply transaction, fallback panel.
+4. **Direct AI**: `AiRuntime`, capture box, split, zh-Hant enforcement.
+5. **Planner MCP and previews**: tools, preview panel, apply transaction.
 6. **Agent tab**: dsh runtime packaging, model proxy, profile patch, embedding, privacy notice,
    zh-TW language pack, preview card, contract test.
 7. **Phone reach**: Google OAuth (testing mode), dedicated calendar, one-way push.
