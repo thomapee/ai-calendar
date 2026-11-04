@@ -1,0 +1,32 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { addSessionAction } from "@/app/actions/setup";
+import type { Course, Session } from "@/server/planner/courses";
+import { CourseForm } from "./course-form";
+
+vi.mock("@/app/actions/setup");
+
+const course: Course & { sessions: Session[] } = {
+  id: "c1",
+  name: "微積分",
+  code: null,
+  color: "#3b82f6",
+  sessions: [],
+};
+
+describe("CourseForm", () => {
+  it("shows the action error next to the session form", async () => {
+    vi.mocked(addSessionAction).mockResolvedValue({
+      ok: false,
+      error: "結束時間必須晚於開始時間",
+    });
+    render(<CourseForm courses={[course]} />);
+    await userEvent.click(screen.getByRole("button", { name: "新增上課時間" }));
+    expect(
+      await screen.findByText("結束時間必須晚於開始時間"),
+    ).toBeInTheDocument();
+    expect(addSessionAction).toHaveBeenCalledWith(
+      expect.objectContaining({ courseId: "c1", weekday: 1 }),
+    );
+  });
+});

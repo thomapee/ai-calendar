@@ -1,7 +1,7 @@
 import { TZDate } from "@date-fns/tz";
 
 const MS_PER_DAY = 86_400_000;
-const WEEKDAY_CHARS = ["一", "二", "三", "四", "五", "六", "日"];
+export const WEEKDAY_CHARS = ["一", "二", "三", "四", "五", "六", "日"];
 
 /** Splits "a-b-c" or "a:b" into numbers; missing parts become 0. */
 function nums(s: string, sep: string): number[] {

@@ -1,0 +1,43 @@
+import Link from "next/link";
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { CommitmentForm } from "@/components/setup/commitment-form";
+import { CourseForm } from "@/components/setup/course-form";
+import { SettingsForm } from "@/components/setup/settings-form";
+import { getDb } from "@/server/db/client";
+import { listCommitments, listCourses } from "@/server/planner/courses";
+import { getSettings } from "@/server/planner/settings";
+
+async function SettingsData() {
+  await connection();
+  const db = getDb();
+  return (
+    <>
+      <SettingsForm settings={getSettings(db)} />
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">課程與上課時間</h2>
+        <CourseForm courses={listCourses(db)} />
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">固定行程（打工、社團）</h2>
+        <CommitmentForm commitments={listCommitments(db)} />
+      </section>
+    </>
+  );
+}
+
+export default function SettingsPage() {
+  return (
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-4 py-6">
+      <header className="flex items-center justify-between">
+        <h1 className="text-2xl font-semibold">設定</h1>
+        <Link href="/" className="text-sm underline">
+          回到時程表
+        </Link>
+      </header>
+      <Suspense fallback={<p>載入中…</p>}>
+        <SettingsData />
+      </Suspense>
+    </main>
+  );
+}

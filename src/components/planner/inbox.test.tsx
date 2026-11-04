@@ -1,0 +1,130 @@
+import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { setItemStatusAction } from "@/app/actions/items";
+import type { InboxItem } from "@/server/planner/items";
+import { Inbox } from "./inbox";
+
+vi.mock("@/app/actions/items");
+
+const TZ = "Asia/Taipei";
+// 2026-11-16 12:00 in Taipei.
+const NOW = Date.parse("2026-11-16T04:00:00Z");
+
+function item(over: Partial<InboxItem>): InboxItem {
+  return {
+    id: "i1",
+    kind: "assignment",
+    title: "作業一",
+    courseId: null,
+    due: null,
+    notes: null,
+    estimateMinutes: null,
+    status: "open",
+    origin: "manual",
+    createdAt: "2026-11-01T00:00:00.000Z",
+    courseName: null,
+    courseColor: null,
+    steps: [],
+    ...over,
+  };
+}
+
+describe("Inbox", () => {
+  beforeEach(() => {
+    vi.mocked(setItemStatusAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+  });
+
+  it("renders items in the given order", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[
+          item({ id: "a", title: "第一項" }),
+          item({ id: "b", title: "第二項" }),
+        ]}
+      />,
+    );
+    const titles = screen.getAllByRole("listitem").map((li) => li.textContent);
+    expect(titles[0]).toContain("第一項");
+    expect(titles[1]).toContain("第二項");
+  });
+
+  it("shows days left for a future due date", () => {
+    // 2026-11-20 23:59 Taipei is 4 calendar days after 11/16.
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[item({ due: "2026-11-20T15:59:00.000Z" })]}
+      />,
+    );
+    expect(screen.getByText(/還有 4 天/)).toBeInTheDocument();
+    expect(screen.getByText(/11\/20（五）23:59/)).toBeInTheDocument();
+  });
+
+  it("shows 今天截止 when due later today", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[item({ due: "2026-11-16T15:59:00.000Z" })]}
+      />,
+    );
+    expect(screen.getByText(/今天截止/)).toBeInTheDocument();
+  });
+
+  it("shows 已過期 for a past due date", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[item({ due: "2026-11-14T15:59:00.000Z" })]}
+      />,
+    );
+    expect(screen.getByText(/已過期/)).toBeInTheDocument();
+  });
+
+  it("shows the empty state", () => {
+    render(<Inbox tz={TZ} items={[]} />);
+    expect(
+      screen.getByText("待安排是空的。新增一項作業或考試開始吧。"),
+    ).toBeInTheDocument();
+  });
+
+  it("marks scheduled steps as 已排", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[
+          item({
+            steps: [
+              {
+                id: "s1",
+                itemId: "i1",
+                title: "查資料",
+                minutes: 45,
+                position: 0,
+                status: "todo",
+                scheduled: true,
+              },
+            ],
+          }),
+        ]}
+      />,
+    );
+    expect(screen.getByText("已排")).toBeInTheDocument();
+    expect(screen.getByText(/45 分鐘/)).toBeInTheDocument();
+  });
+
+  it("completes an item with its id", async () => {
+    render(<Inbox tz={TZ} now={NOW} items={[item({ id: "item-9" })]} />);
+    const row = screen.getByRole("listitem");
+    await userEvent.click(within(row).getByRole("button", { name: "完成" }));
+    expect(setItemStatusAction).toHaveBeenCalledWith("item-9", "done");
+  });
+});
