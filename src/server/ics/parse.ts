@@ -18,7 +18,10 @@ export type ParsedEvent = {
 };
 
 const MAX_OCCURRENCES = 500;
-const MAX_ITERATIONS = 50_000;
+/** Work budget for one whole parse, shared by every event in the file. */
+const MAX_TOTAL_ITERATIONS = 200_000;
+const MAX_TOTAL_OCCURRENCES = 20_000;
+const TOO_COMPLEX = "行事曆太複雜，無法匯入";
 const OVERRIDE_LOOKAHEAD_MS = 30 * 86_400_000;
 const UNTITLED = "（無標題）";
 const pad = (n: number): string => String(n).padStart(2, "0");
@@ -131,6 +134,15 @@ export function parseIcs(
 }
 
 type Group = { master?: ICAL.Component; overrides: ICAL.Component[] };
+type Budget = { iterations: number; occurrences: number };
+
+function spendIteration(budget: Budget): void {
+  if (--budget.iterations < 0) throw new IcsError(TOO_COMPLEX);
+}
+
+function spendOccurrence(budget: Budget): void {
+  if (--budget.occurrences < 0) throw new IcsError(TOO_COMPLEX);
+}
 
 const isCancelled = (c: ICAL.Component): boolean =>
   c.getFirstPropertyValue("status") === "CANCELLED";
@@ -150,11 +162,17 @@ function collect(
     byUid.set(uid, entry);
   }
 
+  const budget: Budget = {
+    iterations: MAX_TOTAL_ITERATIONS,
+    occurrences: MAX_TOTAL_OCCURRENCES,
+  };
   const out: ParsedEvent[] = [];
   for (const [uid, group] of byUid) {
     try {
-      out.push(...expandGroup(uid, group, range, tz));
-    } catch {
+      out.push(...expandGroup(uid, group, range, tz, budget));
+    } catch (error) {
+      // The work budget ran out: the whole calendar is refused.
+      if (error instanceof IcsError) throw error;
       // A malformed event is skipped; the rest of the calendar still imports.
     }
   }
@@ -166,6 +184,7 @@ function expandGroup(
   { master, overrides }: Group,
   range: { from: number; to: number },
   tz: string,
+  budget: Budget,
 ): ParsedEvent[] {
   const inRange = (start: number, end: number) =>
     start < range.to && (end > range.from || start >= range.from);
@@ -177,6 +196,7 @@ function expandGroup(
       if (isCancelled(comp)) continue;
       const s = span(comp, tz);
       if (!inRange(s.start, s.end)) continue;
+      spendOccurrence(budget);
       out.push({
         key: `${uid}#${new Date(s.start).toISOString()}`,
         uid,
@@ -192,6 +212,7 @@ function expandGroup(
   if (!event.isRecurring()) {
     const s = span(master, tz);
     if (inRange(s.start, s.end)) {
+      spendOccurrence(budget);
       out.push({ key: uid, uid, title: titleOf(master), ...s });
     }
     return out;
@@ -202,13 +223,14 @@ function expandGroup(
   const masterTzid = tzidOf(master, "dtstart");
   const iter = event.iterator();
   let emitted = 0;
-  let iterations = 0;
   for (let next = iter.next(); next; next = iter.next()) {
-    if (++iterations > MAX_ITERATIONS) break;
+    spendIteration(budget);
     const original = toMs(next, masterTzid, tz);
     // Small look-ahead so an override moved into the range is still found.
     if (original >= range.to + OVERRIDE_LOOKAHEAD_MS) break;
-    const item = event.getOccurrenceDetails(next).item;
+    // Only overrides can change an occurrence; skip the lookup without them.
+    const item =
+      overrides.length > 0 ? event.getOccurrenceDetails(next).item : event;
     // A cancelled override removes that occurrence of the master.
     if (item.component !== master && isCancelled(item.component)) continue;
     const s =
@@ -216,6 +238,7 @@ function expandGroup(
         ? { start: original, end: original + length, allDay: base.allDay }
         : span(item.component, tz);
     if (!inRange(s.start, s.end)) continue;
+    spendOccurrence(budget);
     out.push({
       key: `${uid}#${new Date(s.start).toISOString()}`,
       uid,
