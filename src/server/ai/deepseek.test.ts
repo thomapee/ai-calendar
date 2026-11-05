@@ -308,11 +308,74 @@ describe("callJson error codes", () => {
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it("maps 400 without an image to unavailable, not retried", async () => {
+  it("maps 400 without an image to non-retryable unavailable", async () => {
     const s = setup([status(400)]);
     const r = await run(s);
-    expect(r).toMatchObject({ ok: false, code: "unavailable" });
+    expect(r).toEqual({
+      ok: false,
+      code: "unavailable",
+      error: "AI 暫時無法回應，請稍後再試",
+      retryable: false,
+    });
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps 404 to non-retryable unavailable", async () => {
+    const s = setup([status(404)]);
+    const r = await run(s);
+    expect(r).toMatchObject({
+      ok: false,
+      code: "unavailable",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps 402 to no_credit without retrying", async () => {
+    const s = setup([status(402)]);
+    const r = await run(s);
+    expect(r).toEqual({
+      ok: false,
+      code: "no_credit",
+      error: "DeepSeek 帳戶餘額不足",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(rows()[0]?.error).toBe("no_credit");
+  });
+
+  it("releases the body of a non-ok response", async () => {
+    const res = status(503);
+    const cancel = vi.spyOn(res.body!, "cancel");
+    const s = setup([res, status(503), status(503)]);
+    await run(s);
+    expect(cancel).toHaveBeenCalled();
+  });
+
+  it("still returns the AI result and logs when the usage insert fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = setup([reply('{"ok":true}')]);
+    const brokenDb = {
+      insert: () => {
+        throw new Error("disk full");
+      },
+    } as unknown as Db;
+    const r = await callJson({
+      db: brokenDb,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl: s.fetchImpl,
+      sleep: s.sleep,
+    });
+    expect(r).toEqual({ ok: true, data: { ok: true } });
+    expect(log).toHaveBeenCalledWith(
+      "ai_usage insert failed",
+      expect.any(Error),
+    );
+    log.mockRestore();
   });
 
   it("gives no_key without fetching and records the code", async () => {

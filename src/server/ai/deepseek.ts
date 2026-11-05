@@ -5,7 +5,12 @@ import { aiUsage } from "../db/schema";
 import { toTaiwanDeep } from "./zh";
 
 export type AiErrorCode =
-  "no_key" | "bad_key" | "unavailable" | "bad_output" | "bad_image";
+  | "no_key"
+  | "bad_key"
+  | "no_credit"
+  | "unavailable"
+  | "bad_output"
+  | "bad_image";
 
 export type AiFailure = {
   ok: false;
@@ -48,6 +53,12 @@ const FAILURES: Record<AiErrorCode, AiFailure> = {
     error: "DeepSeek API 金鑰無效",
     retryable: false,
   },
+  no_credit: {
+    ok: false,
+    code: "no_credit",
+    error: "DeepSeek 帳戶餘額不足",
+    retryable: false,
+  },
   bad_image: {
     ok: false,
     code: "bad_image",
@@ -83,7 +94,13 @@ type Usage = {
 
 type Transport =
   | { kind: "ok"; content: string; usage: Usage | undefined }
-  | { kind: "fail"; code: AiErrorCode; retry: boolean };
+  | {
+      kind: "fail";
+      code: AiErrorCode;
+      retry: boolean;
+      /** Overrides the code's default `retryable` for the caller. */
+      retryable?: boolean;
+    };
 
 export async function callJson<T>(
   opts: Opts<T>,
@@ -116,8 +133,10 @@ export async function callJson<T>(
           createdAt: new Date().toISOString(),
         })
         .run();
-    } catch {
+    } catch (e) {
       // Usage bookkeeping must never turn a finished AI call into a failure.
+      // The row holds no key or content, so logging the error is safe.
+      console.error("ai_usage insert failed", e);
     }
     return r;
   };
@@ -152,21 +171,17 @@ export async function callJson<T>(
         }),
         signal: ctl.signal,
       });
-      if (res.status === 401 || res.status === 403)
-        return { kind: "fail", code: "bad_key", retry: false };
-      if (res.status === 400)
-        return {
-          kind: "fail",
-          code: hasImage ? "bad_image" : "unavailable",
-          retry: false,
-        };
       if (!res.ok) {
-        // 429 and 5xx are worth retrying; other statuses (402, 404, ...) are not.
-        return {
-          kind: "fail",
-          code: "unavailable",
-          retry: res.status === 429 || res.status >= 500,
-        };
+        await res.body?.cancel();
+        if (res.status === 401 || res.status === 403)
+          return { kind: "fail", code: "bad_key", retry: false };
+        if (res.status === 402)
+          return { kind: "fail", code: "no_credit", retry: false };
+        if (res.status === 400 && hasImage)
+          return { kind: "fail", code: "bad_image", retry: false };
+        // 429 and 5xx are worth retrying; any other status is final.
+        const retry = res.status === 429 || res.status >= 500;
+        return { kind: "fail", code: "unavailable", retry, retryable: retry };
       }
       const json = (await res.json()) as {
         choices?: Array<{ message?: { content?: string | null } }>;
@@ -199,7 +214,12 @@ export async function callJson<T>(
 
   for (let v = 0; v < 2; v++) {
     const t = await request();
-    if (t.kind === "fail") return finish(FAILURES[t.code]);
+    if (t.kind === "fail")
+      return finish(
+        t.retryable === false
+          ? { ...FAILURES[t.code], retryable: false }
+          : FAILURES[t.code],
+      );
     if (t.usage) {
       totals.seen = true;
       totals.prompt += t.usage.prompt_tokens ?? 0;
