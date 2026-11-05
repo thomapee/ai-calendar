@@ -4,13 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb, type Db } from "../db/client";
 import { classSkips, items } from "../db/schema";
 import { addSession, createCourse } from "../planner/courses";
-import { getDraft, listPendingDrafts } from "../planner/drafts";
+import { createDraft, getDraft, listPendingDrafts } from "../planner/drafts";
 import { createItem } from "../planner/items";
+import { confirmItemsInput } from "../planner/validation";
 import {
   captureToDraft,
   confirmItemDraft,
   duplicateOf,
   removeDraftCard,
+  retryDraftCapture,
   type DraftItemCard,
 } from "./capture-drafts";
 
@@ -231,5 +233,120 @@ describe("duplicateOf", () => {
     expect(
       duplicateOf(db, { title: "別的事", courseId: null, due: null }, TZ),
     ).toBeNull();
+  });
+});
+
+describe("retryDraftCapture", () => {
+  const deps = (fetchImpl: typeof fetch) => ({ now: NOW, tz: TZ, fetchImpl });
+
+  it("discards the old draft and returns a new pending one on success", async () => {
+    const old = await draftWith([card("甲")]);
+    const r = await retryDraftCapture(
+      db,
+      old.id,
+      deps(modelReply({ items: [card("乙")] })),
+    );
+    if (!r.ok || !r.data) throw new Error("expected a new draft");
+    expect(r.data.id).not.toBe(old.id);
+    expect(r.data.status).toBe("pending");
+    expect(getDraft(db, old.id)?.status).toBe("discarded");
+  });
+
+  it("keeps the old draft and its source when the retry finds nothing", async () => {
+    const old = await draftWith([card("甲")]);
+    const r = await retryDraftCapture(
+      db,
+      old.id,
+      deps(modelReply({ items: [] })),
+    );
+    expect(r).toEqual({ ok: true, data: null });
+    const kept = getDraft(db, old.id);
+    expect(kept?.status).toBe("pending");
+    expect(kept?.source).toEqual({ text: "x" });
+  });
+
+  it("keeps the old draft and returns the AiFailure unchanged", async () => {
+    const old = await draftWith([card("甲")]);
+    const r = await retryDraftCapture(
+      db,
+      old.id,
+      deps(modelReply({ nonsense: true })),
+    );
+    expect(r).toMatchObject({ ok: false, code: "bad_output", retryable: true });
+    expect(getDraft(db, old.id)?.status).toBe("pending");
+  });
+
+  it("refuses a non-pending, source-less or unknown draft", async () => {
+    const f = deps(modelReply({ items: [] }));
+    const done = await draftWith([card("甲")]);
+    removeDraftCard(db, done.id, 0);
+    const noSource = createDraft(
+      db,
+      { kind: "item", payload: { items: [] }, source: null },
+      NOW,
+    );
+    for (const id of [done.id, noSource.id, "missing"]) {
+      expect(await retryDraftCapture(db, id, f)).toEqual({
+        ok: false,
+        error: MSG,
+      });
+    }
+  });
+});
+
+describe("confirmItemDraft draft kind", () => {
+  it("refuses a draft that is not an item draft", () => {
+    const d = createDraft(
+      db,
+      { kind: "timetable", payload: { sessions: [] }, source: null },
+      NOW,
+    );
+    expect(
+      confirmItemDraft(db, {
+        draftId: d.id,
+        items: [{ kind: "other", title: "x" }],
+      }),
+    ).toEqual({ ok: false, error: MSG });
+    expect(getDraft(db, d.id)?.status).toBe("pending");
+    expect(db.select().from(items).all()).toHaveLength(0);
+  });
+});
+
+describe("confirmItemsInput skip pair", () => {
+  const base = { draftId: "d", items: [{ kind: "other", title: "x" }] };
+  it("needs both skipSessionId and skipDate or neither", () => {
+    const withItem = (extra: object) => ({
+      ...base,
+      items: [{ ...base.items[0], ...extra }],
+    });
+    expect(confirmItemsInput.safeParse(base).success).toBe(true);
+    expect(
+      confirmItemsInput.safeParse(
+        withItem({ skipSessionId: "s", skipDate: "2026-11-09" }),
+      ).success,
+    ).toBe(true);
+    for (const half of [{ skipSessionId: "s" }, { skipDate: "2026-11-09" }]) {
+      const r = confirmItemsInput.safeParse(withItem(half));
+      expect(r.success).toBe(false);
+      expect(r.error?.issues[0]?.message).toBe("輸入無效");
+    }
+  });
+});
+
+describe("duplicateOf time zones", () => {
+  it("compares local days in the given zone", () => {
+    const courseId = createCourse(db, { name: "微積分", color: "#112233" });
+    createItem(db, {
+      kind: "assignment",
+      title: "習題",
+      courseId,
+      due: "2026-11-19T17:00:00Z",
+    });
+    const other = (due: string) =>
+      duplicateOf(db, { title: "不同", courseId, due }, TZ);
+    // Different UTC days, same Taipei day (11-20).
+    expect(other("2026-11-20T02:00:00Z")).not.toBeNull();
+    // Same UTC day as the item (11-19), but 11-19 22:00 is a different Taipei day.
+    expect(other("2026-11-19T14:00:00Z")).toBeNull();
   });
 });

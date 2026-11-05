@@ -58,10 +58,16 @@ export function duplicateOf(
   db: Db,
   card: Pick<ItemCard, "title" | "courseId" | "due">,
   tz: string = appTimeZone(),
+  open: Array<{
+    id: string;
+    title: string;
+    courseId: string | null;
+    due: string | null;
+  }> = listInbox(db),
 ): Duplicate {
   const key = normalizeName(card.title);
   const day = card.due ? utcMsToLocal(Date.parse(card.due), tz).date : null;
-  const hit = listInbox(db).find(
+  const hit = open.find(
     (i) =>
       normalizeName(i.title) === key ||
       (card.courseId !== null &&
@@ -110,9 +116,10 @@ export async function captureToDraft(
       ),
     };
   }
+  const open = listInbox(db);
   const items: DraftItemCard[] = result.items.map((c) => ({
     ...c,
-    duplicate: duplicateOf(db, c, deps.tz),
+    duplicate: duplicateOf(db, c, deps.tz, open),
   }));
   return {
     ok: true,
@@ -145,7 +152,7 @@ export async function retryDraftCapture(
           },
         };
   const r = await captureToDraft(db, input, deps);
-  if (r.ok) discardDraft(db, draftId);
+  if (r.ok && r.data !== null) discardDraft(db, draftId);
   return r;
 }
 
@@ -164,7 +171,10 @@ export function confirmItemDraft(
 ): ActionResult<number> {
   try {
     return db.transaction((tx) => {
-      if (!markDraft(tx, input.draftId, "confirmed")) {
+      if (
+        getDraft(tx, input.draftId)?.kind !== "item" ||
+        !markDraft(tx, input.draftId, "confirmed")
+      ) {
         throw new ConfirmAbort(ALREADY_HANDLED);
       }
       let changed = false;

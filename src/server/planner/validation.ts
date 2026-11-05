@@ -354,10 +354,16 @@ export const confirmItemsInput = z.object(
     draftId: idInput,
     items: z
       .array(
-        itemInput.extend({
-          skipSessionId: idInput.optional(),
-          skipDate: date.optional(),
-        }),
+        itemInput
+          .extend({
+            skipSessionId: idInput.optional(),
+            skipDate: date.optional(),
+          })
+          .refine(
+            (i) =>
+              (i.skipSessionId === undefined) === (i.skipDate === undefined),
+            { message: BAD_INPUT },
+          ),
         { error: BAD_INPUT },
       )
       .min(1, BAD_INPUT)
