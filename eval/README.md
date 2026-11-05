@@ -11,6 +11,7 @@ eval/
     text-01..20.txt   20 text inputs
     shot-01..10.png   10 screenshots (8 announcement-style, 2 weekly timetables)
     expected.json     hand labels, one entry per input id
+    real/             real phone screenshots (masked), own context.json and expected.json
   split/
     split-01..20.json 20 assignment or exam descriptions, no labels
     rubric.md         how split outputs are judged
@@ -28,11 +29,13 @@ Everything else is invented by us: the non-course items (club, part-time job, do
 group-project chat), every specific assignment, quiz and due date, the room of the final-exam
 and make-up announcements, and all message wording. The real syllabus does not contain these
 homework items; they exist to exercise the parser. The ten screenshots are rendered mockups.
+The five inputs in `capture/real/` are real phone screenshots (see "Real inputs").
 
 Privacy and copyright: instructor names, e-mail addresses and phone numbers are replaced with
 placeholders (`王老師`, `Dr. A`, `Dr. B`, `teacher@example.edu.tw`), classmates are placeholders
 or invented first names, and no lecture text is copied beyond short facts and a few quoted
-titles and page numbers. The source materials themselves are not committed.
+titles and page numbers. The source materials themselves are not committed. In the real
+screenshots a classmate's display name and avatar are covered with solid rectangles.
 
 ## Fixed context (`capture/context.json`)
 
@@ -201,6 +204,37 @@ timetable score separately from the item score, because it measures a different 
 - The date types covered: absolute, relative, week-number, ROC, missing due, changed date,
   cancellation, no actionable item, and a two-item message. The per-input table is in the spike
   report, not here.
+
+## Real inputs (`capture/real/`)
+
+Five phone screenshots from the owner's phone, used by the real-input gate of ADR 0004:
+
+| id                     | What it is                                                          |
+| ---------------------- | ------------------------------------------------------------------- |
+| `real-01`              | the real 115-1 timetable page (the ten sessions of the table above) |
+| `real-02` .. `real-05` | the 基礎寫作 B 組 LINE group, where a class rep relays the teacher  |
+
+The class rep's display name and avatar are covered by solid rectangles in every image; nothing
+else is edited. The originals are not committed. The model receives only the image, today
+(`real/context.json`, same as the synthetic context) and the course list. `real/context.json`
+also records, for documentation only, the `messageDate` of each screenshot (the date header
+visible on the phone). Relative dates ("明天") anchor to the date of the message, not to the day
+of capture, so a label such as `2026-10-20T15:00` for "明天 15:00" in a 10/19 message is
+correct even though today is 11/5. A month/day without a year in a dated message resolves to
+the year of that message (`10/25` is 2026-10-25, which is before today).
+
+Extra label fields in `real/expected.json`:
+
+- `optional: true`: a request or reminder a student may or may not want as a card. A match is
+  ignored (neither rewarded nor penalised), and so is a miss. Predicted items that match nothing
+  still count as spurious.
+- `anchor`: documentation for the scorer's anchoring report. `{ "relativeDays": 1,
+"messageDate": "2026-10-19" }` marks a relative date; `{ "noYear": "10/25" }` marks a month/day
+  without a year. The scorer records whether the predicted date was anchored to the message date,
+  to another date header, to today, or to the following year.
+
+Real-input labels follow the same rules as above; the notes of `real-03` (10/26) and
+`real-04` are `null`.
 
 ## Regenerating the screenshots
 

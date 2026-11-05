@@ -1,0 +1,39 @@
+{
+  "today": "2026-11-05",
+  "timezone": "Asia/Taipei",
+  "semesterStart": "2026-09-07",
+  "courses": [
+    "體育(一)",
+    "基礎寫作(一)B組",
+    "英語語音學",
+    "發音練習B組",
+    "閱讀指導B組",
+    "國文(一)",
+    "西洋文學概論(一)",
+    "文學作品導讀(一)",
+    "人工智慧及其應用",
+    "英文(一)"
+  ],
+  "inputs": {
+    "real-01": {
+      "messageDate": null,
+      "note": "timetable app page (115-1), no dates"
+    },
+    "real-02": {
+      "messageDate": "2026-10-13",
+      "note": "header 10/13 (週二) visible"
+    },
+    "real-03": {
+      "messageDate": "2026-10-19",
+      "note": "header 10/19 (週一) visible"
+    },
+    "real-04": {
+      "messageDate": "2026-10-19",
+      "note": "10/19 evening messages, header out of view; 11/2 header at the bottom edge"
+    },
+    "real-05": {
+      "messageDate": "2026-11-02",
+      "note": "11/2 (週一) header visible in the middle; the repeated 10/19 messages are above it"
+    }
+  }
+}
