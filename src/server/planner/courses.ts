@@ -90,6 +90,20 @@ function sessionExists(tx: Pick<Db, "select">, id: string): boolean {
  * Skips the class occurrence inside the caller's transaction; does not bump the
  * revision. `changed` is false when the skip already existed.
  */
+/** The session's ISO weekday (1 = Monday), or null when it does not exist. */
+export function sessionWeekday(
+  tx: Pick<Db, "select">,
+  id: string,
+): number | null {
+  return (
+    tx
+      .select({ weekday: classSessions.weekday })
+      .from(classSessions)
+      .where(eq(classSessions.id, id))
+      .get()?.weekday ?? null
+  );
+}
+
 export function insertClassSkip(
   tx: Db,
   sessionId: string,

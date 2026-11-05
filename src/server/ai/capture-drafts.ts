@@ -1,5 +1,5 @@
 import { nextCourseColor } from "@/lib/course-colors";
-import { appTimeZone, todayIn, utcMsToLocal } from "@/lib/time";
+import { appTimeZone, todayIn, utcMsToLocal, weekdayOf } from "@/lib/time";
 import { bumpRevision, type Db } from "../db/client";
 import type { DraftSource } from "../db/schema";
 import {
@@ -7,6 +7,7 @@ import {
   insertCourse,
   insertSession,
   listCourses,
+  sessionWeekday,
 } from "../planner/courses";
 import {
   ALREADY_HANDLED,
@@ -137,6 +138,8 @@ export async function captureToDraft(
   };
 }
 
+const WRONG_SKIP_DAY = "停課日期不是這堂課的上課日";
+
 class ConfirmAbort extends Error {}
 
 /**
@@ -161,6 +164,10 @@ export function confirmItemDraft(
       let changed = false;
       for (const { skipSessionId, skipDate, ...item } of input.items) {
         if (skipSessionId !== undefined && skipDate !== undefined) {
+          const weekday = sessionWeekday(tx, skipSessionId);
+          if (weekday !== null && weekday !== weekdayOf(skipDate)) {
+            throw new ConfirmAbort(WRONG_SKIP_DAY);
+          }
           const r = insertClassSkip(tx, skipSessionId, skipDate);
           if (!r.ok) throw new ConfirmAbort(r.error);
           changed ||= r.data.changed;

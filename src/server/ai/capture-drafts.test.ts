@@ -187,6 +187,36 @@ describe("confirmItemDraft", () => {
     expect(getDraft(db, draft.id)?.status).toBe("pending");
     expect(revision(db)).toBe(before);
   });
+
+  it("rolls everything back when the skip date is not the session's weekday", async () => {
+    const courseId = createCourse(db, { name: "微積分", color: "#112233" });
+    // A Monday session; 2026-11-10 is a Tuesday.
+    const sessionId = addSession(db, {
+      courseId,
+      weekday: 1,
+      startTime: "08:10",
+      endTime: "10:00",
+    });
+    const draft = await draftWith([card("停課")]);
+    const before = revision(db);
+    const r = confirmItemDraft(db, {
+      draftId: draft.id,
+      items: [
+        { kind: "other", title: "甲" },
+        {
+          kind: "other",
+          title: "微積分停課",
+          skipSessionId: sessionId,
+          skipDate: "2026-11-10",
+        },
+      ],
+    });
+    expect(r).toEqual({ ok: false, error: "停課日期不是這堂課的上課日" });
+    expect(db.select().from(items).all()).toHaveLength(0);
+    expect(db.select().from(classSkips).all()).toHaveLength(0);
+    expect(getDraft(db, draft.id)?.status).toBe("pending");
+    expect(revision(db)).toBe(before);
+  });
 });
 
 describe("removeDraftCard", () => {
