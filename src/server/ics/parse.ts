@@ -2,8 +2,8 @@ import ICAL from "ical.js";
 import { localToUtcMs, addDays } from "@/lib/time";
 
 export class IcsError extends Error {
-  constructor() {
-    super("不是有效的行事曆檔案");
+  constructor(message = "不是有效的行事曆檔案") {
+    super(message);
     this.name = "IcsError";
   }
 }

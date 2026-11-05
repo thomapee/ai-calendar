@@ -223,3 +223,49 @@ export type ItemInput = z.infer<typeof itemInput>;
 export type StepInput = z.infer<typeof stepInput>;
 export type BlockInput = z.infer<typeof blockInput>;
 export type MoveBlockInput = z.infer<typeof moveBlockInput>;
+
+const MAX_ICS_BYTES = 5 * 1024 * 1024;
+const BAD_LABEL = "名稱需為 1–40 個字";
+const BAD_URL = "網址格式不正確";
+const FILE_TOO_BIG = "檔案太大（上限 5 MB）";
+
+const sourceLabel = z
+  .string({ error: BAD_LABEL })
+  .min(1, BAD_LABEL)
+  .max(40, BAD_LABEL);
+const sourceUrl = z.string({ error: BAD_URL }).refine((v) => {
+  try {
+    const u = new URL(v);
+    return (
+      ["http:", "https:", "webcal:"].includes(u.protocol) && u.hostname !== ""
+    );
+  } catch {
+    return false;
+  }
+}, BAD_URL);
+const fileText = z
+  .string({ error: BAD_INPUT })
+  .refine((v) => new TextEncoder().encode(v).length <= MAX_ICS_BYTES, {
+    message: FILE_TOO_BIG,
+  });
+
+export const sourceInput = z
+  .object(
+    {
+      label: sourceLabel,
+      role: z.enum(["busy", "deadlines"], { error: "類型不正確" }),
+      url: sourceUrl.optional(),
+      fileText: fileText.optional(),
+    },
+    { error: BAD_INPUT },
+  )
+  .refine((v) => (v.url === undefined) !== (v.fileText === undefined), {
+    message: "請提供網址或檔案其中一項",
+  });
+
+export const reuploadInput = z.object(
+  { id: idInput, fileText },
+  { error: BAD_INPUT },
+);
+
+export type SourceInput = z.infer<typeof sourceInput>;
