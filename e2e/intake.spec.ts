@@ -183,6 +183,9 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
 // so the imported deadline is completed even when the test above fails midway.
 test.afterEach(async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByTestId("day-column")).toHaveCount(7);
+  // The 明天 panel is modal; it would block the click below.
+  await closeCheckinIfOpen(page);
   const item = page
     .getByRole("region", { name: "待安排" })
     .getByRole("listitem")
