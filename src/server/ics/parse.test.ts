@@ -240,20 +240,27 @@ describe("parseIcs", () => {
     }
   });
 
-  it("still reaches the window for an old hourly rule within budget", () => {
-    const ics = calendar(
-      "BEGIN:VEVENT",
-      "UID:h@example.com",
-      "DTSTART:20200101T000000Z",
-      "RRULE:FREQ=HOURLY",
-      "SUMMARY:Hourly",
-      "END:VEVENT",
-    );
-    const day = { from: range.from, to: range.from + 86_400_000 };
-    const events = parseIcs(ics, day, TZ);
-    expect(events).toHaveLength(24);
-    expect(events[0]?.start).toBe(range.from);
-  });
+  // About 60k real expansions (0.4 s alone). No stub: reaching the window
+  // through the real expander is the point, so the timeout leaves headroom
+  // for a loaded machine instead.
+  it(
+    "still reaches the window for an old hourly rule within budget",
+    { timeout: 30_000 },
+    () => {
+      const ics = calendar(
+        "BEGIN:VEVENT",
+        "UID:h@example.com",
+        "DTSTART:20200101T000000Z",
+        "RRULE:FREQ=HOURLY",
+        "SUMMARY:Hourly",
+        "END:VEVENT",
+      );
+      const day = { from: range.from, to: range.from + 86_400_000 };
+      const events = parseIcs(ics, day, TZ);
+      expect(events).toHaveLength(24);
+      expect(events[0]?.start).toBe(range.from);
+    },
+  );
 
   it("caps emitted occurrences across the whole calendar", () => {
     const series = Array.from({ length: 41 }, (_, i) => [
