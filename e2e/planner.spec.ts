@@ -1,20 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import { localMinutesToY } from "../src/components/planner/grid-geometry";
+import { closeCheckinIfOpen, column, saveSettings } from "./helpers";
 
 const MONDAY = 0;
 const TUESDAY = 1;
 const WEDNESDAY = 2;
-
-const column = (page: Page, index: number) =>
-  page.getByTestId("day-column").nth(index);
-
-async function saveSettings(page: Page) {
-  const saved = page.waitForResponse(
-    (r) => r.request().method() === "POST" && r.url().endsWith("/settings"),
-  );
-  await page.getByRole("button", { name: "儲存設定" }).click();
-  await saved;
-}
 
 test("plan a week: setup, add work, drag onto the grid, clash, done", async ({
   page,
@@ -50,11 +40,7 @@ test("plan a week: setup, add work, drag onto the grid, clash, done", async ({
   // 2. The week shows the class, the commitment and the semester week
   await page.goto("/?week=2026-11-16");
   await expect(page.getByText("第 10 週")).toBeVisible();
-  // A fresh database makes this the first visit of the day: the 明天 panel opens.
-  const checkinDialog = page.getByRole("dialog", { name: /^明天/ });
-  await expect(checkinDialog).toBeVisible();
-  await checkinDialog.getByRole("button", { name: "知道了" }).click();
-  await expect(checkinDialog).toHaveCount(0);
+  await closeCheckinIfOpen(page);
   await expect(column(page, MONDAY).getByText("統計學")).toBeVisible();
   await expect(column(page, WEDNESDAY).getByText("打工")).toBeVisible();
 
