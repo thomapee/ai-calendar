@@ -87,7 +87,6 @@ export function semesterWeek(
   return Math.floor(days / 7) + 1;
 }
 
-/** Formats a deadline as "11/20（五）23:59". */
 /** "HH:MM–HH:MM" in local time. */
 export function formatTimeRange(
   start: number,
@@ -97,6 +96,7 @@ export function formatTimeRange(
   return `${utcMsToLocal(start, tz).time}–${utcMsToLocal(end, tz).time}`;
 }
 
+/** Formats a deadline as "11/20（五）23:59". */
 export function formatDue(ms: number, tz: string): string {
   const { date, time, weekday } = utcMsToLocal(ms, tz);
   const [, m = 1, d = 1] = nums(date, "-");
