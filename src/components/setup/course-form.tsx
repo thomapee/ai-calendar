@@ -6,6 +6,7 @@ import {
   createCourseAction,
   deleteCourseAction,
   deleteSessionAction,
+  removeClassSkipAction,
 } from "@/app/actions/setup";
 import {
   buttonClass,
@@ -15,29 +16,58 @@ import {
   optionalText,
   useAction,
 } from "@/components/use-action";
-import { WEEKDAY_CHARS } from "@/lib/time";
-import type { Course, Session } from "@/server/planner/courses";
+import { WEEKDAY_CHARS, weekdayOf } from "@/lib/time";
+import type { Course, SessionWithSkips } from "@/server/planner/courses";
 
-type CourseWithSessions = Course & { sessions: Session[] };
+type CourseWithSessions = Course & { sessions: SessionWithSkips[] };
 
-function SessionRow({ session }: { session: Session }) {
+/** `2026-11-20` as `11/20（五）`. */
+function skipLabel(date: string): string {
+  const day = WEEKDAY_CHARS[weekdayOf(date) - 1];
+  return `${Number(date.slice(5, 7))}/${Number(date.slice(8))}（${day}）`;
+}
+
+function SessionRow({ session }: { session: SessionWithSkips }) {
   const { error, run, pending } = useAction();
   return (
-    <li className="flex flex-wrap items-center gap-2 text-sm">
-      <span>
-        週{WEEKDAY_CHARS[session.weekday - 1]} {session.startTime}–
-        {session.endTime}
-        {session.location ? `　${session.location}` : ""}
-      </span>
-      <button
-        type="button"
-        className={buttonClass}
-        disabled={pending}
-        onClick={() => run(() => deleteSessionAction(session.id))}
-      >
-        刪除
-      </button>
-      <ErrorText error={error} />
+    <li className="flex flex-col gap-1 text-sm">
+      <div className="flex flex-wrap items-center gap-2">
+        <span>
+          週{WEEKDAY_CHARS[session.weekday - 1]} {session.startTime}–
+          {session.endTime}
+          {session.location ? `　${session.location}` : ""}
+        </span>
+        <button
+          type="button"
+          className={buttonClass}
+          disabled={pending}
+          onClick={() => run(() => deleteSessionAction(session.id))}
+        >
+          刪除
+        </button>
+        <ErrorText error={error} />
+      </div>
+      {session.skips.length > 0 && (
+        <ul className="ml-4 flex flex-col gap-1">
+          {session.skips.map((date) => (
+            <li key={date} className="flex items-center gap-2">
+              <span>{`${skipLabel(date)}停課`}</span>
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={pending}
+                onClick={() =>
+                  run(() =>
+                    removeClassSkipAction({ sessionId: session.id, date }),
+                  )
+                }
+              >
+                恢復
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </li>
   );
 }

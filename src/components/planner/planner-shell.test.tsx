@@ -13,6 +13,7 @@ import {
   placeBlockAction,
   setBlockStatusAction,
 } from "@/app/actions/items";
+import { addClassSkipAction } from "@/app/actions/setup";
 import { refreshStaleSourcesAction } from "@/app/actions/calendar";
 import { closeCheckinAction } from "@/app/actions/checkin";
 import type { Checkin } from "@/server/planner/checkin";
@@ -23,6 +24,7 @@ import { PlannerShell } from "./planner-shell";
 
 vi.mock("@/app/actions/items");
 vi.mock("@/app/actions/calendar");
+vi.mock("@/app/actions/setup");
 vi.mock("@/app/actions/checkin");
 
 const { refresh, router } = vi.hoisted(() => {
@@ -297,6 +299,223 @@ describe("PlannerShell drag and drop", () => {
       within(screen.getByRole("menu")).getByRole("menuitem", { name: "刪除" }),
     );
     expect(deleteBlockAction).toHaveBeenCalledWith("b1");
+  });
+});
+
+function pointerAt(
+  type: "pointerDown" | "pointerMove" | "pointerUp",
+  target: Element,
+  clientY: number,
+) {
+  const event = createEvent[type](target);
+  Object.defineProperty(event, "clientY", { value: clientY });
+  fireEvent(target, event);
+}
+
+function renderWeek(value: WeekData) {
+  return render(
+    <PlannerShell
+      checkin={checkin}
+      items={items}
+      week={value}
+      tz={tz}
+      now={NOW}
+      itemForm={null}
+      courses={[]}
+    />,
+  );
+}
+
+describe("PlannerShell resize and event menus", () => {
+  const blockStart = localToUtcMs("2026-11-17", "19:00", tz);
+  const isoAfter = (minutes: number) =>
+    new Date(blockStart + minutes * 60_000).toISOString();
+
+  beforeEach(() => {
+    vi.mocked(moveBlockAction).mockReset();
+    vi.mocked(moveBlockAction).mockResolvedValue({
+      ok: true,
+      data: { blockId: "b1" },
+    });
+  });
+
+  it("resizes a block from its bottom handle, keeping the original start", async () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    // 24px is 30 minutes at 48px per hour.
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerMove", handle, 124);
+    pointerAt("pointerUp", handle, 124);
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenCalledWith({
+        blockId: "b1",
+        start: isoAfter(0),
+        end: isoAfter(90),
+        confirmed: false,
+      }),
+    );
+  });
+
+  it("never resizes below 15 minutes", async () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerMove", handle, -500);
+    pointerAt("pointerUp", handle, -500);
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenCalledWith(
+        expect.objectContaining({ end: isoAfter(15) }),
+      ),
+    );
+  });
+
+  it("sends nothing when the handle is released where it started", () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerUp", handle, 100);
+    expect(moveBlockAction).not.toHaveBeenCalled();
+  });
+
+  it("extends and shortens by 15 minutes from the menu", async () => {
+    renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenLastCalledWith({
+        blockId: "b1",
+        start: isoAfter(0),
+        end: isoAfter(75),
+        confirmed: false,
+      }),
+    );
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "縮短 15 分" }));
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ end: isoAfter(45) }),
+      ),
+    );
+  });
+
+  it("disables 縮短 15 分 on a 15-minute block", async () => {
+    renderWeek({
+      ...week,
+      events: [{ ...week.events[0]!, end: blockStart + 15 * 60_000 }],
+    });
+    await userEvent.click(screen.getByText("複習"));
+    expect(screen.getByRole("menuitem", { name: "縮短 15 分" })).toBeDisabled();
+  });
+
+  it("sends a refused resize through the notice and confirm bar", async () => {
+    vi.mocked(moveBlockAction).mockResolvedValueOnce({
+      ok: false,
+      needsConfirm: true,
+      error: "會撞到 統計學（10:20–12:10）",
+    });
+    renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "仍要放" }),
+    );
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenLastCalledWith({
+        blockId: "b1",
+        start: isoAfter(0),
+        end: isoAfter(75),
+        confirmed: true,
+      }),
+    );
+  });
+
+  it("opens the menu with Enter, focuses its first item and closes with Escape", async () => {
+    renderShell();
+    const block = screen.getByRole("button", { name: /複習/ });
+    block.focus();
+    await userEvent.keyboard("{Enter}");
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "完成" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(block).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("closes the menu on an outside click", async () => {
+    renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await userEvent.click(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("skips a single class occurrence from its menu", async () => {
+    vi.mocked(addClassSkipAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+    renderWeek({
+      ...week,
+      events: [
+        {
+          id: "s9:2026-11-18",
+          sessionId: "s9",
+          kind: "class",
+          title: "統計學",
+          start: localToUtcMs("2026-11-18", "10:20", tz),
+          end: localToUtcMs("2026-11-18", "12:10", tz),
+          color: null,
+        },
+      ],
+    });
+    await userEvent.click(screen.getByText("統計學"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "這次停課" }));
+    expect(addClassSkipAction).toHaveBeenCalledWith({
+      sessionId: "s9",
+      date: "2026-11-18",
+    });
+  });
+});
+
+describe("PlannerShell drop edge cases", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the server's midnight refusal for a drop that would pass 24:00", async () => {
+    vi.mocked(placeBlockAction).mockResolvedValue({
+      ok: false,
+      error: "時段不能跨過午夜",
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    renderShell();
+    fireEvent.dragStart(screen.getByLabelText("拖曳 寫摘要"), {
+      dataTransfer: dataTransfer(),
+    });
+    const column = screen.getAllByTestId("day-column")[0]!;
+    // 23:45 is (1425 - 420) / 60 * 48 = 804px; the 30-minute step would end at 00:15.
+    dragAt("dragOver", column, 804);
+    dragAt("drop", column, 804);
+    expect(await screen.findByText("時段不能跨過午夜")).toBeInTheDocument();
+  });
+
+  it("ignores a drop when nothing is being dragged", () => {
+    vi.mocked(placeBlockAction).mockClear();
+    vi.mocked(moveBlockAction).mockClear();
+    renderShell();
+    dragAt("drop", screen.getAllByTestId("day-column")[0]!, 144);
+    expect(placeBlockAction).not.toHaveBeenCalled();
+    expect(moveBlockAction).not.toHaveBeenCalled();
   });
 });
 

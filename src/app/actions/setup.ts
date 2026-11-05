@@ -1,18 +1,21 @@
 "use server";
 
 import type { z } from "zod";
-import { run } from "./run";
+import { run, runAction } from "./run";
 import { getDb } from "@/server/db/client";
 import {
+  addClassSkip,
   addSession,
   createCommitment,
   createCourse,
   deleteCommitment,
   deleteCourse,
   deleteSession,
+  removeClassSkip,
 } from "@/server/planner/courses";
 import { updateSettings } from "@/server/planner/settings";
 import {
+  classSkipInput,
   commitmentInput,
   courseInput,
   idInput,
@@ -47,6 +50,28 @@ export async function addSessionAction(
 
 export async function deleteSessionAction(id: unknown): Promise<ActionResult> {
   return save(idInput, id, (v) => deleteSession(getDb(), v));
+}
+
+export async function addClassSkipAction(
+  input: unknown,
+): Promise<ActionResult> {
+  return runAction(
+    classSkipInput,
+    input,
+    (v) => addClassSkip(getDb(), v.sessionId, v.date),
+    SETUP_PATHS,
+  );
+}
+
+export async function removeClassSkipAction(
+  input: unknown,
+): Promise<ActionResult> {
+  return runAction(
+    classSkipInput,
+    input,
+    (v) => removeClassSkip(getDb(), v.sessionId, v.date),
+    SETUP_PATHS,
+  );
 }
 
 export async function createCommitmentAction(

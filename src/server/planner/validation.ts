@@ -108,6 +108,11 @@ export const settingsInput = z
     path: ["semesterEnd"],
   });
 
+export const classSkipInput = z.object(
+  { sessionId: z.string({ error: BAD_INPUT }).min(1, BAD_INPUT), date },
+  { error: BAD_INPUT },
+);
+
 export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 
 const ISO_INSTANT =

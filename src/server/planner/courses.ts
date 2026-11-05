@@ -1,11 +1,17 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { ulid } from "ulid";
 import { bumpRevision, type Db } from "../db/client";
-import { classSessions, commitments, courses } from "../db/schema";
-import type { CommitmentInput, CourseInput, SessionInput } from "./validation";
+import { classSessions, classSkips, commitments, courses } from "../db/schema";
+import type {
+  ActionResult,
+  CommitmentInput,
+  CourseInput,
+  SessionInput,
+} from "./validation";
 
 export type Course = typeof courses.$inferSelect;
 export type Session = typeof classSessions.$inferSelect;
+export type SessionWithSkips = Session & { skips: string[] };
 export type Commitment = typeof commitments.$inferSelect;
 
 export function createCourse(db: Db, input: CourseInput): string {
@@ -56,6 +62,53 @@ export function deleteSession(db: Db, id: string): void {
   });
 }
 
+const NO_SUCH_SESSION = "找不到這堂課";
+
+/** Skips the class occurrence of `sessionId` on local `date`; repeating it is harmless. */
+export function addClassSkip(
+  db: Db,
+  sessionId: string,
+  date: string,
+): ActionResult {
+  return db.transaction((tx) => {
+    const session = tx
+      .select({ id: classSessions.id })
+      .from(classSessions)
+      .where(eq(classSessions.id, sessionId))
+      .get();
+    if (!session) return { ok: false, error: NO_SUCH_SESSION };
+    tx.insert(classSkips)
+      .values({ sessionId, date })
+      .onConflictDoNothing()
+      .run();
+    bumpRevision(tx);
+    return { ok: true, data: undefined };
+  });
+}
+
+/** Restores a skipped occurrence. */
+export function removeClassSkip(
+  db: Db,
+  sessionId: string,
+  date: string,
+): ActionResult {
+  return db.transaction((tx) => {
+    const session = tx
+      .select({ id: classSessions.id })
+      .from(classSessions)
+      .where(eq(classSessions.id, sessionId))
+      .get();
+    if (!session) return { ok: false, error: NO_SUCH_SESSION };
+    tx.delete(classSkips)
+      .where(
+        and(eq(classSkips.sessionId, sessionId), eq(classSkips.date, date)),
+      )
+      .run();
+    bumpRevision(tx);
+    return { ok: true, data: undefined };
+  });
+}
+
 export function createCommitment(db: Db, input: CommitmentInput): string {
   const id = ulid();
   db.transaction((tx) => {
@@ -79,8 +132,21 @@ const byWeekdayThenStart = (
   b: { weekday: number; startTime: string },
 ) => a.weekday - b.weekday || a.startTime.localeCompare(b.startTime);
 
-export function listCourses(db: Db): Array<Course & { sessions: Session[] }> {
-  const sessions = db.select().from(classSessions).all();
+export function listCourses(
+  db: Db,
+): Array<Course & { sessions: SessionWithSkips[] }> {
+  const skips = db.select().from(classSkips).all();
+  const sessions = db
+    .select()
+    .from(classSessions)
+    .all()
+    .map((s) => ({
+      ...s,
+      skips: skips
+        .filter((k) => k.sessionId === s.id)
+        .map((k) => k.date)
+        .sort(),
+    }));
   return db
     .select()
     .from(courses)

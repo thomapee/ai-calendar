@@ -7,6 +7,7 @@ export type WeekEvent = {
   start: number;
   end: number;
   color: string | null;
+  sessionId?: string;
   itemId?: string;
   stepId?: string;
   blockStatus?: "planned" | "done" | "missed";

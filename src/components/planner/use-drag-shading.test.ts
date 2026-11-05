@@ -73,6 +73,22 @@ describe("shadeDay", () => {
     expect(thursday.every((e) => e.status === "after_deadline")).toBe(true);
   });
 
+  it("marks starts outside the study windows as outside_window", () => {
+    const narrow: WeekData = {
+      ...week,
+      windows: [
+        {
+          start: localToUtcMs("2026-11-17", "09:00", tz),
+          end: localToUtcMs("2026-11-17", "18:00", tz),
+        },
+      ],
+    };
+    const entries = shadeDay("2026-11-17", payload, narrow, tz);
+    expect(statusAt(entries, 7, 0)).toBe("outside_window");
+    expect(statusAt(entries, 9, 0)).toBe("ok");
+    expect(statusAt(entries, 17, 15)).toBe("outside_window");
+  });
+
   it("never reports after_deadline without a deadline", () => {
     const entries = shadeDay("2026-11-19", payload, week, tz);
     expect(entries.some((e) => e.status === "after_deadline")).toBe(false);

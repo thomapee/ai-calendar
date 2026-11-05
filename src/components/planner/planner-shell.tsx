@@ -10,6 +10,7 @@ import {
   placeBlockAction,
   setBlockStatusAction,
 } from "@/app/actions/items";
+import { addClassSkipAction } from "@/app/actions/setup";
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
 import { SAVE_FAILED } from "@/lib/messages";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
@@ -144,6 +145,24 @@ export function PlannerShell({
     );
   }
 
+  function onResize(blockId: string, endMs: number) {
+    const block = week.events.find((e) => e.id === blockId);
+    if (!block) return;
+    send(
+      {
+        kind: "move",
+        blockId,
+        start: new Date(block.start).toISOString(),
+        end: new Date(endMs).toISOString(),
+      },
+      false,
+    );
+  }
+
+  function onSkipClass(sessionId: string, date: string) {
+    blockAction.run(() => addClassSkipAction({ sessionId, date }));
+  }
+
   return (
     <>
       <div className="flex items-center justify-between">
@@ -204,6 +223,8 @@ export function PlannerShell({
             }
             onDropAt={onDropAt}
             onBlockAction={onBlockAction}
+            onResize={onResize}
+            onSkipClass={onSkipClass}
           />
         </div>
         <aside className="flex w-full flex-col gap-4 lg:w-80">

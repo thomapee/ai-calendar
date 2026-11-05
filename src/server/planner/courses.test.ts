@@ -2,8 +2,9 @@
 import { eq, sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { openDb, type Db } from "../db/client";
-import { blocks, items } from "../db/schema";
+import { blocks, classSkips, items } from "../db/schema";
 import {
+  addClassSkip,
   addSession,
   createCommitment,
   createCourse,
@@ -12,6 +13,7 @@ import {
   deleteSession,
   listCommitments,
   listCourses,
+  removeClassSkip,
 } from "./courses";
 
 const revision = (db: Db) =>
@@ -81,5 +83,59 @@ describe("course repository", () => {
     const db = openDb(":memory:");
     expect(() => addSession(db, { courseId: "missing", ...slot })).toThrow();
     expect(revision(db)).toBe(0);
+  });
+});
+
+describe("class skips", () => {
+  function setup() {
+    const db = openDb(":memory:");
+    const courseId = createCourse(db, { name: "微積分", color: "#112233" });
+    const sessionId = addSession(db, { courseId, ...slot });
+    return { db, sessionId };
+  }
+
+  it("adds a skip once, bumping the revision each time", () => {
+    const { db, sessionId } = setup();
+    const before = revision(db);
+    expect(addClassSkip(db, sessionId, "2026-11-23")).toEqual({
+      ok: true,
+      data: undefined,
+    });
+    expect(addClassSkip(db, sessionId, "2026-11-23").ok).toBe(true);
+    expect(revision(db)).toBe(before + 2);
+    expect(db.select().from(classSkips).all()).toHaveLength(1);
+  });
+
+  it("refuses a missing session without bumping", () => {
+    const { db } = setup();
+    const before = revision(db);
+    expect(addClassSkip(db, "missing", "2026-11-23")).toEqual({
+      ok: false,
+      error: "找不到這堂課",
+    });
+    expect(removeClassSkip(db, "missing", "2026-11-23")).toEqual({
+      ok: false,
+      error: "找不到這堂課",
+    });
+    expect(revision(db)).toBe(before);
+  });
+
+  it("removes a skip and bumps once", () => {
+    const { db, sessionId } = setup();
+    addClassSkip(db, sessionId, "2026-11-23");
+    const before = revision(db);
+    expect(removeClassSkip(db, sessionId, "2026-11-23").ok).toBe(true);
+    expect(db.select().from(classSkips).all()).toEqual([]);
+    expect(revision(db)).toBe(before + 1);
+  });
+
+  it("lists each session's skips in ascending date order", () => {
+    const { db, sessionId } = setup();
+    addClassSkip(db, sessionId, "2026-12-07");
+    addClassSkip(db, sessionId, "2026-11-23");
+    expect(listCourses(db)[0]?.sessions[0]?.skips).toEqual([
+      "2026-11-23",
+      "2026-12-07",
+    ]);
   });
 });

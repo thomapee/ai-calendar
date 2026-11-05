@@ -68,6 +68,7 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
         start: localToUtcMs(date, session.startTime, tz),
         end: localToUtcMs(date, session.endTime, tz),
         color: session.color,
+        sessionId: session.id,
         location: session.location,
       });
     }

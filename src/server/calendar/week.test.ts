@@ -113,6 +113,7 @@ describe("getWeek", () => {
     const tue = classes.find((e) => e.id === "s-tue:2026-11-17");
     expect(tue).toMatchObject({
       title: "統計學",
+      sessionId: "s-tue",
       color: "#3b82f6",
       location: "A101",
       start: localToUtcMs("2026-11-17", "08:10", TZ),
