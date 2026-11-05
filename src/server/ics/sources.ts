@@ -113,7 +113,7 @@ function syncDeadlines(
   range: Range,
   tz: string,
   now: number,
-): RefreshSummary {
+): { summary: RefreshSummary; changed: boolean } {
   const existing = new Map(
     tx
       .select()
@@ -128,6 +128,7 @@ function syncDeadlines(
     removed: 0,
     warnings: [],
   };
+  let restored = 0;
 
   for (const e of events) {
     const due = iso(dueOf(e, tz));
@@ -158,6 +159,7 @@ function syncDeadlines(
         .run();
     }
     if (title !== old.title || newDue !== old.due) summary.updated++;
+    else if (old.sourceRemoved) restored++;
     if (
       newDue !== null &&
       old.due !== null &&
@@ -190,27 +192,34 @@ function syncDeadlines(
       .run();
   }
   summary.removed = gone.length;
-  return summary;
+  return {
+    summary,
+    changed: summary.added + summary.updated + summary.removed + restored > 0,
+  };
 }
 
-/** Writes parsed events for `source` and stamps it fresh; the caller bumps the revision. */
+/**
+ * Writes parsed events for `source` and stamps it fresh. `changed` tells the
+ * caller whether planner data changed and the revision must be bumped: busy
+ * rows are always rewritten; a deadlines refresh may change nothing.
+ */
 function writeImport(
   tx: Db,
   source: Pick<Source, "id" | "role">,
   events: ParsedEvent[],
   tz: string,
   now: number,
-): RefreshSummary {
+): { summary: RefreshSummary; changed: boolean } {
   const unique = dedupe(events);
-  const summary =
+  const result =
     source.role === "busy"
-      ? replaceBusy(tx, source.id, unique)
+      ? { summary: replaceBusy(tx, source.id, unique), changed: true }
       : syncDeadlines(tx, source.id, unique, importRange(tz, now), tz, now);
   tx.update(calendarSources)
     .set({ lastRefreshed: iso(now), lastError: null })
     .where(eq(calendarSources.id, source.id))
     .run();
-  return summary;
+  return result;
 }
 
 function commit(
@@ -221,8 +230,8 @@ function commit(
   now: number,
 ): RefreshSummary {
   return db.transaction((tx) => {
-    const summary = writeImport(tx, source, events, tz, now);
-    bumpRevision(tx);
+    const { summary, changed } = writeImport(tx, source, events, tz, now);
+    if (changed) bumpRevision(tx);
     return summary;
   });
 }
@@ -244,8 +253,8 @@ function recordError(db: Db, id: string, error: string): void {
 }
 
 /**
- * Parses `text` and applies it to the source in one transaction with one
- * revision bump. Throws `IcsError` (before writing anything) for bad input.
+ * Parses `text` and applies it to the source in one transaction, bumping the
+ * revision once when planner data changed. Throws `IcsError` (before writing anything) for bad input.
  */
 export function applyIcs(
   db: Db,
@@ -286,9 +295,16 @@ export async function addSource(
           createdAt: iso(now),
         })
         .run();
-      const result = writeImport(tx, { id, role: input.role }, events, tz, now);
+      const { summary } = writeImport(
+        tx,
+        { id, role: input.role },
+        events,
+        tz,
+        now,
+      );
+      // A new source is always a change, even with nothing to import.
       bumpRevision(tx);
-      return result;
+      return summary;
     });
     return { ok: true, data: { id, summary } };
   } catch (error) {

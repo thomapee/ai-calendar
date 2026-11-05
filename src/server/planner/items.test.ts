@@ -124,6 +124,19 @@ describe("writes on a missing id", () => {
     );
     expect(revision(db)).toBe(before + 2);
   });
+
+  it("does not bump the revision when nothing changes", () => {
+    const db = openDb(":memory:");
+    const { early } = seed(db);
+    const before = revision(db);
+    expect(
+      updateItem(db, early, {
+        title: listInbox(db).find((i) => i.id === early)?.title,
+        due: "2026-11-18T23:59:00+08:00",
+      }),
+    ).toEqual({ ok: true, data: {} });
+    expect(revision(db)).toBe(before);
+  });
 });
 
 describe("updateItem clearing and provenance", () => {

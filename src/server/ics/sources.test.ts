@@ -349,6 +349,32 @@ describe("deadline sources", () => {
     expect(db.select().from(items).get()?.sourceRemoved).toBe(false);
   });
 
+  it("does not bump the revision for a refresh that changes nothing", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "deadlines", calendar(hw));
+    const before = revision(db);
+    const later = NOW + HOUR;
+    const r = await refreshSource(db, id, TZ, later, respond(calendar(hw)));
+    expect(r).toEqual({
+      ok: true,
+      data: { added: 0, updated: 0, removed: 0, warnings: [] },
+    });
+    expect(revision(db)).toBe(before);
+    expect(listSources(db)[0]?.lastRefreshed).toBe(
+      new Date(later).toISOString(),
+    );
+  });
+
+  it("bumps the revision when only the removed flag clears", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "deadlines", calendar(hw));
+    await refreshSource(db, id, TZ, NOW, respond(calendar()));
+    const before = revision(db);
+    await refreshSource(db, id, TZ, NOW, respond(calendar(hw)));
+    expect(db.select().from(items).get()?.sourceRemoved).toBe(false);
+    expect(revision(db)).toBe(before + 1);
+  });
+
   it("leaves items due before the import window alone", async () => {
     const db = openDb(":memory:");
     const id = await urlSource(db, "deadlines", calendar(hw));
@@ -502,11 +528,11 @@ describe("file sources", () => {
 });
 
 describe("applyIcs", () => {
-  it("bumps the revision once", async () => {
+  it("bumps the revision once for a change", async () => {
     const db = openDb(":memory:");
     const id = await urlSource(db, "deadlines", calendar(hw, exam));
     const before = revision(db);
-    applyIcs(db, id, calendar(hw, exam), TZ, NOW);
+    applyIcs(db, id, calendar(hw), TZ, NOW);
     expect(revision(db)).toBe(before + 1);
   });
 });

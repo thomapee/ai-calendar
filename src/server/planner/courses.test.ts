@@ -94,7 +94,7 @@ describe("class skips", () => {
     return { db, sessionId };
   }
 
-  it("adds a skip once, bumping the revision each time", () => {
+  it("adds a skip once, bumping the revision only when it is new", () => {
     const { db, sessionId } = setup();
     const before = revision(db);
     expect(addClassSkip(db, sessionId, "2026-11-23")).toEqual({
@@ -102,7 +102,7 @@ describe("class skips", () => {
       data: undefined,
     });
     expect(addClassSkip(db, sessionId, "2026-11-23").ok).toBe(true);
-    expect(revision(db)).toBe(before + 2);
+    expect(revision(db)).toBe(before + 1);
     expect(db.select().from(classSkips).all()).toHaveLength(1);
   });
 
@@ -127,6 +127,13 @@ describe("class skips", () => {
     expect(removeClassSkip(db, sessionId, "2026-11-23").ok).toBe(true);
     expect(db.select().from(classSkips).all()).toEqual([]);
     expect(revision(db)).toBe(before + 1);
+  });
+
+  it("removing a skip that is not there succeeds without bumping", () => {
+    const { db, sessionId } = setup();
+    const before = revision(db);
+    expect(removeClassSkip(db, sessionId, "2026-11-23").ok).toBe(true);
+    expect(revision(db)).toBe(before);
   });
 
   it("lists each session's skips in ascending date order", () => {

@@ -84,11 +84,12 @@ export function addClassSkip(
     if (!sessionExists(tx, sessionId)) {
       return { ok: false, error: NO_SUCH_SESSION };
     }
-    tx.insert(classSkips)
+    const { changes } = tx
+      .insert(classSkips)
       .values({ sessionId, date })
       .onConflictDoNothing()
       .run();
-    bumpRevision(tx);
+    if (changes > 0) bumpRevision(tx);
     return { ok: true, data: undefined };
   });
 }
@@ -103,12 +104,13 @@ export function removeClassSkip(
     if (!sessionExists(tx, sessionId)) {
       return { ok: false, error: NO_SUCH_SESSION };
     }
-    tx.delete(classSkips)
+    const { changes } = tx
+      .delete(classSkips)
       .where(
         and(eq(classSkips.sessionId, sessionId), eq(classSkips.date, date)),
       )
       .run();
-    bumpRevision(tx);
+    if (changes > 0) bumpRevision(tx);
     return { ok: true, data: undefined };
   });
 }

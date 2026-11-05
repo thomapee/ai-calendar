@@ -96,6 +96,7 @@ export function updateItem(
     const changed = PATCH_FIELDS.filter(
       (f) => changes[f] !== undefined && changes[f] !== old[f],
     );
+    if (changed.length === 0) return { ok: true, data: {} };
     tx.update(items)
       .set({
         ...changes,
