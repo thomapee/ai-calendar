@@ -40,7 +40,7 @@ export async function createItemAction(
 export async function updateItemAction(
   id: unknown,
   patch: unknown,
-): Promise<ActionResult> {
+): Promise<ActionResult<{ warning?: string }>> {
   return runAction(itemPatchInput, { id, patch }, (v) =>
     updateItem(getDb(), v.id, v.patch),
   );

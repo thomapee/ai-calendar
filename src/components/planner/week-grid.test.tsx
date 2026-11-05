@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { localToUtcMs } from "@/lib/time";
 import type { WeekData } from "@/lib/week-types";
 import { localMinutesToY } from "./grid-geometry";
@@ -69,5 +69,182 @@ describe("WeekGrid", () => {
       "href",
       "/settings",
     );
+  });
+
+  describe("imported events", () => {
+    const base = { color: null, kind: "imported" } as const;
+
+    it("shows an all-day event in the header strip, not the time grid", () => {
+      render(
+        <WeekGrid
+          week={{
+            ...week,
+            events: [
+              {
+                ...base,
+                id: "d1",
+                title: "校慶",
+                allDay: true,
+                start: localToUtcMs("2026-11-18", "00:00", tz),
+                end: localToUtcMs("2026-11-20", "00:00", tz),
+              },
+            ],
+          }}
+          tz={tz}
+        />,
+      );
+      const strips = screen.getAllByTestId("all-day-strip");
+      expect(strips).toHaveLength(7);
+      expect(within(strips[2]!).getByText("校慶")).toBeInTheDocument();
+      expect(within(strips[3]!).getByText("校慶")).toBeInTheDocument();
+      expect(within(strips[4]!).queryByText("校慶")).toBeNull();
+      for (const col of screen.getAllByTestId("day-column")) {
+        expect(within(col).queryByText("校慶")).toBeNull();
+      }
+    });
+
+    it("labels a timed imported event and lays overlapping events side by side", () => {
+      render(
+        <WeekGrid
+          week={{
+            ...week,
+            events: [
+              {
+                ...base,
+                id: "t1",
+                title: "社團迎新",
+                allDay: false,
+                start: localToUtcMs("2026-11-16", "10:00", tz),
+                end: localToUtcMs("2026-11-16", "11:00", tz),
+              },
+              week.events[0]!,
+            ],
+          }}
+          tz={tz}
+        />,
+      );
+      const imp = screen.getByLabelText("社團迎新（匯入）");
+      expect(imp.style.width).toBe("50%");
+      expect(imp.style.left).toBe("0%");
+      const cls = screen.getByText("統計學").closest<HTMLElement>("[style]");
+      expect(cls?.style.width).toBe("50%");
+      expect(cls?.style.left).toBe("50%");
+    });
+
+    it("draws an event on every day it covers, clipped to the day", () => {
+      const { unmount } = render(
+        <WeekGrid
+          week={{
+            ...week,
+            events: [
+              {
+                ...base,
+                id: "prev",
+                title: "夜間活動",
+                allDay: false,
+                start: localToUtcMs("2026-11-15", "22:00", tz),
+                end: localToUtcMs("2026-11-16", "01:00", tz),
+              },
+            ],
+          }}
+          tz={tz}
+        />,
+      );
+      const cols = screen.getAllByTestId("day-column");
+      const mon = within(cols[0]!).getByLabelText("夜間活動（匯入）");
+      expect(mon.style.top).toBe("0px");
+      expect(mon).toHaveTextContent("22:00–01:00");
+      expect(within(cols[6]!).queryByLabelText("夜間活動（匯入）")).toBeNull();
+      unmount();
+
+      render(
+        <WeekGrid
+          week={{
+            ...week,
+            events: [
+              {
+                ...base,
+                id: "cross",
+                title: "跨夜",
+                allDay: false,
+                start: localToUtcMs("2026-11-18", "23:00", tz),
+                end: localToUtcMs("2026-11-19", "01:00", tz),
+              },
+            ],
+          }}
+          tz={tz}
+        />,
+      );
+      const days2 = screen.getAllByTestId("day-column");
+      const wed = within(days2[2]!).getByLabelText("跨夜（匯入）");
+      expect(wed.style.top).toBe(`${localMinutesToY(23 * 60)}px`);
+      expect(wed.style.height).toBe(
+        `${localMinutesToY(24 * 60) - localMinutesToY(23 * 60)}px`,
+      );
+      expect(
+        within(days2[3]!).getByLabelText("跨夜（匯入）"),
+      ).toHaveTextContent("23:00–01:00");
+    });
+
+    it("keeps imported events read-only: not draggable, no menu", () => {
+      render(
+        <WeekGrid
+          week={{
+            ...week,
+            events: [
+              {
+                ...base,
+                id: "t1",
+                title: "社團迎新",
+                allDay: false,
+                start: localToUtcMs("2026-11-16", "10:00", tz),
+                end: localToUtcMs("2026-11-16", "11:00", tz),
+              },
+              {
+                ...base,
+                id: "d1",
+                title: "校慶",
+                allDay: true,
+                start: localToUtcMs("2026-11-18", "00:00", tz),
+                end: localToUtcMs("2026-11-19", "00:00", tz),
+              },
+            ],
+          }}
+          tz={tz}
+          onBlockDragStart={vi.fn()}
+          onBlockAction={vi.fn()}
+        />,
+      );
+      for (const name of ["社團迎新（匯入）", "校慶（匯入）"]) {
+        const el = screen.getByLabelText(name);
+        expect(el).not.toHaveAttribute("draggable");
+        fireEvent.click(el);
+      }
+      expect(screen.queryByRole("menu")).toBeNull();
+    });
+
+    it("clamps an event starting before the grid to the top and shows its real time range", () => {
+      render(
+        <WeekGrid
+          week={{
+            ...week,
+            events: [
+              {
+                ...base,
+                id: "e1",
+                title: "早課",
+                allDay: false,
+                start: localToUtcMs("2026-11-16", "06:00", tz),
+                end: localToUtcMs("2026-11-16", "08:00", tz),
+              },
+            ],
+          }}
+          tz={tz}
+        />,
+      );
+      const el = screen.getByLabelText("早課（匯入）");
+      expect(el.style.top).toBe("0px");
+      expect(el).toHaveTextContent("06:00–08:00");
+    });
   });
 });

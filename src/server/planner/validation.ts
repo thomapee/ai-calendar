@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ICS_MAX_BYTES, ICS_TOO_BIG } from "@/lib/calendar";
 
 export type ActionResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string };
@@ -108,6 +109,11 @@ export const settingsInput = z
     path: ["semesterEnd"],
   });
 
+export const classSkipInput = z.object(
+  { sessionId: z.string({ error: BAD_INPUT }).min(1, BAD_INPUT), date },
+  { error: BAD_INPUT },
+);
+
 export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 
 const ISO_INSTANT =
@@ -118,6 +124,16 @@ const isoInstant = z
   .regex(ISO_INSTANT, "時間格式不正確")
   .refine((v) => !Number.isNaN(Date.parse(v)), { message: "時間格式不正確" });
 
+const itemCourseId = z.string({ error: "請選擇課程" }).min(1, "請選擇課程");
+const itemNotes = z
+  .string({ error: "備註不正確" })
+  .max(2000, "備註最多 2000 字");
+const itemEstimate = z
+  .number({ error: "預估時間需為 5–6000 分鐘" })
+  .int("預估時間需為 5–6000 分鐘")
+  .min(5, "預估時間需為 5–6000 分鐘")
+  .max(6000, "預估時間需為 5–6000 分鐘");
+
 export const itemInput = z.object(
   {
     kind: z.enum(["assignment", "exam", "other"], { error: "類型不正確" }),
@@ -125,31 +141,29 @@ export const itemInput = z.object(
       .string({ error: "標題需為 1–120 個字" })
       .min(1, "標題需為 1–120 個字")
       .max(120, "標題需為 1–120 個字"),
-    courseId: z.string({ error: "請選擇課程" }).min(1, "請選擇課程").optional(),
+    courseId: itemCourseId.optional(),
     due: isoInstant.optional(),
-    notes: z
-      .string({ error: "備註不正確" })
-      .max(2000, "備註最多 2000 字")
-      .optional(),
-    estimateMinutes: z
-      .number({ error: "預估時間需為 5–6000 分鐘" })
-      .int("預估時間需為 5–6000 分鐘")
-      .min(5, "預估時間需為 5–6000 分鐘")
-      .max(6000, "預估時間需為 5–6000 分鐘")
-      .optional(),
+    notes: itemNotes.optional(),
+    estimateMinutes: itemEstimate.optional(),
   },
   { error: BAD_INPUT },
 );
 
+/** Like `itemInput` but every field is optional and the clearable ones accept `null`. */
+const itemPatch = itemInput
+  .partial()
+  .extend({
+    courseId: itemCourseId.nullable().optional(),
+    due: isoInstant.nullable().optional(),
+    notes: itemNotes.nullable().optional(),
+    estimateMinutes: itemEstimate.nullable().optional(),
+  })
+  .refine((p) => Object.values(p).some((v) => v !== undefined), {
+    message: "沒有要更新的內容",
+  });
+
 export const itemPatchInput = z.object(
-  {
-    id: idInput,
-    patch: itemInput
-      .partial()
-      .refine((p) => Object.values(p).some((v) => v !== undefined), {
-        message: "沒有要更新的內容",
-      }),
-  },
+  { id: idInput, patch: itemPatch },
   { error: BAD_INPUT },
 );
 
@@ -215,11 +229,77 @@ export const blockStatusInput = z.object(
   { error: BAD_INPUT },
 );
 
+export const resolveOverdueInput = z.object(
+  {
+    blockId: idInput,
+    action: z.enum(["reschedule", "drop", "done"], { error: "動作不正確" }),
+  },
+  { error: BAD_INPUT },
+);
+
+export const closeCheckinInput = z.object(
+  {
+    blockIds: z
+      .array(idInput, { error: BAD_INPUT })
+      .max(500, "一次最多處理 500 個時段"),
+    today: date,
+  },
+  { error: BAD_INPUT },
+);
+
+/** For actions that take no argument. */
+export const noInput = z.undefined({ error: BAD_INPUT });
+
 export type CourseInput = z.infer<typeof courseInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
 export type CommitmentInput = z.infer<typeof commitmentInput>;
 export type SettingsInput = z.infer<typeof settingsInput>;
 export type ItemInput = z.infer<typeof itemInput>;
+export type ItemPatch = z.infer<typeof itemPatch>;
 export type StepInput = z.infer<typeof stepInput>;
 export type BlockInput = z.infer<typeof blockInput>;
 export type MoveBlockInput = z.infer<typeof moveBlockInput>;
+
+const BAD_LABEL = "名稱需為 1–40 個字";
+const BAD_URL = "網址格式不正確";
+
+const sourceLabel = z
+  .string({ error: BAD_LABEL })
+  .min(1, BAD_LABEL)
+  .max(40, BAD_LABEL);
+const sourceUrl = z.string({ error: BAD_URL }).refine((v) => {
+  try {
+    const u = new URL(v);
+    return (
+      ["http:", "https:", "webcal:"].includes(u.protocol) && u.hostname !== ""
+    );
+  } catch {
+    return false;
+  }
+}, BAD_URL);
+const fileText = z
+  .string({ error: BAD_INPUT })
+  .refine((v) => new TextEncoder().encode(v).length <= ICS_MAX_BYTES, {
+    message: ICS_TOO_BIG,
+  });
+
+export const sourceInput = z
+  .object(
+    {
+      label: sourceLabel,
+      role: z.enum(["busy", "deadlines"], { error: "類型不正確" }),
+      url: sourceUrl.optional(),
+      fileText: fileText.optional(),
+    },
+    { error: BAD_INPUT },
+  )
+  .refine((v) => (v.url === undefined) !== (v.fileText === undefined), {
+    message: "請提供網址或檔案其中一項",
+  });
+
+export const reuploadInput = z.object(
+  { id: idInput, fileText },
+  { error: BAD_INPUT },
+);
+
+export type SourceInput = z.infer<typeof sourceInput>;

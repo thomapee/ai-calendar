@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   blockInput,
   blockStatusInput,
+  classSkipInput,
+  closeCheckinInput,
   commitmentInput,
   courseInput,
   itemInput,
@@ -169,11 +171,69 @@ describe("instant and status schemas", () => {
     ).toBe(true);
   });
 
+  it("accepts null to clear due, notes, courseId and estimateMinutes", () => {
+    const r = itemPatchInput.safeParse({
+      id: "i",
+      patch: { due: null, notes: null, courseId: null, estimateMinutes: null },
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it.each(["title", "kind"])("rejects null for %s without throwing", (key) => {
+    const r = itemPatchInput.safeParse({ id: "i", patch: { [key]: null } });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBeTruthy();
+  });
+
   it("does not allow setting a block back to planned", () => {
     const r = blockStatusInput.safeParse({ id: "b", status: "planned" });
     expect(r.error?.issues[0]?.message).toBe("狀態不正確");
     expect(
       blockStatusInput.safeParse({ id: "b", status: "cancelled" }).success,
     ).toBe(true);
+  });
+});
+
+describe("closeCheckinInput", () => {
+  it("takes the shown block ids and the panel's day", () => {
+    expect(
+      closeCheckinInput.safeParse({ blockIds: ["b1"], today: "2026-11-05" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("requires today to be a real date", () => {
+    const missing = closeCheckinInput.safeParse({ blockIds: [] });
+    expect(missing.success).toBe(false);
+    const bad = closeCheckinInput.safeParse({
+      blockIds: [],
+      today: "2026-02-30",
+    });
+    expect(bad.success).toBe(false);
+    expect(firstMessage(bad)).toBe("日期格式不正確");
+  });
+});
+
+describe("classSkipInput", () => {
+  it("accepts a session id and a real date", () => {
+    expect(
+      classSkipInput.safeParse({ sessionId: "s1", date: "2026-11-20" }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a bad date, an empty session id and non-objects without throwing", () => {
+    const badDate = classSkipInput.safeParse({
+      sessionId: "s1",
+      date: "2026-02-30",
+    });
+    expect(badDate.success).toBe(false);
+    expect(firstMessage(badDate)).toBe("日期格式不正確");
+    const noSession = classSkipInput.safeParse({
+      sessionId: "",
+      date: "2026-11-20",
+    });
+    expect(noSession.success).toBe(false);
+    expect(firstMessage(noSession)).toBe("輸入無效");
+    expect(classSkipInput.safeParse(null).success).toBe(false);
   });
 });

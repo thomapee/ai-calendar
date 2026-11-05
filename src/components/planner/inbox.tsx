@@ -15,6 +15,7 @@ import {
 } from "@/components/use-action";
 import { formatDue, todayIn, utcMsToLocal } from "@/lib/time";
 import type { InboxItem } from "@/server/planner/items";
+import { ItemEdit } from "./item-edit";
 
 export type DragPayload = {
   itemId: string;
@@ -46,6 +47,7 @@ function StepForm({ itemId }: { itemId: string }) {
   const { error, pending, submit } = useAction();
   return (
     <form
+      method="post"
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) =>
         submit(e, (data) =>
@@ -80,18 +82,23 @@ function StepForm({ itemId }: { itemId: string }) {
   );
 }
 
+type CourseOption = { id: string; name: string };
+
 function InboxRow({
   item,
+  courses,
   now,
   tz,
   onDragStart,
 }: {
   item: InboxItem;
+  courses: CourseOption[];
   now: number;
   tz: string;
   onDragStart?: (p: DragPayload) => void;
 }) {
   const { error, pending, run } = useAction();
+  const [editing, setEditing] = useState(false);
   const deadline = item.due === null ? null : Date.parse(item.due);
   // Only a small handle is draggable: inputs inside a draggable ancestor misbehave.
   const handle = (payload: DragPayload) =>
@@ -133,6 +140,18 @@ function InboxRow({
         {deadline !== null && (
           <span className="text-sm">{dueText(deadline, now, tz)}</span>
         )}
+        {item.sourceRemoved && (
+          <span className="rounded bg-zinc-200 px-2 text-xs dark:bg-zinc-700">
+            來源已移除
+          </span>
+        )}
+        <button
+          type="button"
+          className={buttonClass}
+          onClick={() => setEditing((v) => !v)}
+        >
+          編輯
+        </button>
         <button
           type="button"
           className={buttonClass}
@@ -151,6 +170,14 @@ function InboxRow({
         </button>
       </div>
       <ErrorText error={error} />
+      {editing && (
+        <ItemEdit
+          item={item}
+          courses={courses}
+          tz={tz}
+          onClose={() => setEditing(false)}
+        />
+      )}
       <ul className="flex flex-col gap-1">
         {item.steps
           .filter((s) => s.status === "todo")
@@ -177,6 +204,14 @@ function InboxRow({
               >
                 完成
               </button>
+              <button
+                type="button"
+                className={buttonClass}
+                disabled={pending}
+                onClick={() => run(() => setStepStatusAction(s.id, "dropped"))}
+              >
+                不做了
+              </button>
             </li>
           ))}
       </ul>
@@ -187,11 +222,13 @@ function InboxRow({
 
 export function Inbox({
   items,
+  courses,
   tz,
   now,
   onDragStart,
 }: {
   items: InboxItem[];
+  courses: CourseOption[];
   tz: string;
   now?: number;
   onDragStart?: (p: DragPayload) => void;
@@ -210,6 +247,7 @@ export function Inbox({
             <InboxRow
               key={item.id}
               item={item}
+              courses={courses}
               now={now ?? mountedAt}
               tz={tz}
               onDragStart={onDragStart}

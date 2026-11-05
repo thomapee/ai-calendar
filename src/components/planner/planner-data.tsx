@@ -1,13 +1,12 @@
 import { connection } from "next/server";
 import { getDb } from "@/server/db/client";
-import Link from "next/link";
 import { getWeek } from "@/server/calendar/week";
+import { getCheckin } from "@/server/planner/checkin";
 import { listCourses } from "@/server/planner/courses";
 import { listInbox } from "@/server/planner/items";
 import { addDays, appTimeZone, mondayOf, todayIn } from "@/lib/time";
 import { ItemForm } from "./item-form";
 import { PlannerShell } from "./planner-shell";
-import { WeekNav } from "./week-nav";
 
 /** Read once per request after `connection()`; passed down so client and server agree. */
 const currentTime = () => Date.now();
@@ -31,20 +30,17 @@ export async function PlannerData({
   const weekStart = mondayOf(parseWeekParam(weekParam, todayIn(tz)));
   const db = getDb();
   const week = getWeek(db, weekStart, tz);
+  const now = currentTime();
   const courses = listCourses(db).map(({ id, name }) => ({ id, name }));
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6">
-      <div className="flex items-center justify-between">
-        <WeekNav weekStart={week.weekStart} semesterWeek={week.semesterWeek} />
-        <Link href="/settings" className="text-sm underline">
-          設定
-        </Link>
-      </div>
       <PlannerShell
+        checkin={getCheckin(db, tz, now)}
         items={listInbox(db)}
         week={week}
         tz={tz}
-        now={currentTime()}
+        now={now}
+        courses={courses}
         itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>

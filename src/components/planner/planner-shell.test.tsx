@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,12 +13,32 @@ import {
   placeBlockAction,
   setBlockStatusAction,
 } from "@/app/actions/items";
+import { addClassSkipAction } from "@/app/actions/setup";
+import { refreshStaleSourcesAction } from "@/app/actions/calendar";
+import { closeCheckinAction } from "@/app/actions/checkin";
+import type { Checkin } from "@/server/planner/checkin";
 import { localToUtcMs } from "@/lib/time";
 import type { WeekData } from "@/lib/week-types";
 import type { InboxItem } from "@/server/planner/items";
 import { PlannerShell } from "./planner-shell";
 
 vi.mock("@/app/actions/items");
+vi.mock("@/app/actions/calendar");
+vi.mock("@/app/actions/setup");
+vi.mock("@/app/actions/checkin");
+
+const { refresh, router } = vi.hoisted(() => {
+  const refresh = vi.fn();
+  return { refresh, router: { refresh } };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+beforeEach(() => {
+  vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
+    ok: true,
+    data: { refreshed: 0 },
+  });
+});
 
 const tz = "Asia/Taipei";
 const NOW = Date.parse("2026-11-16T04:00:00Z");
@@ -63,6 +84,10 @@ const items: InboxItem[] = [
     status: "open",
     origin: "manual",
     createdAt: "2026-11-01T00:00:00.000Z",
+    sourceId: null,
+    eventKey: null,
+    editedFields: "[]",
+    sourceRemoved: false,
     courseName: null,
     courseColor: null,
     steps: [
@@ -85,14 +110,25 @@ const dataTransfer = () => ({
   dropEffect: "",
 });
 
-function renderShell() {
+const checkin: Checkin = {
+  today: "2026-11-16",
+  tomorrow: "2026-11-17",
+  autoOpen: false,
+  tomorrowEvents: [],
+  dueSoon: [],
+  overdue: [],
+};
+
+function renderShell(value: Checkin = checkin) {
   return render(
     <PlannerShell
+      checkin={value}
       items={items}
       week={week}
       tz={tz}
       now={NOW}
       itemForm={null}
+      courses={[]}
     />,
   );
 }
@@ -263,5 +299,382 @@ describe("PlannerShell drag and drop", () => {
       within(screen.getByRole("menu")).getByRole("menuitem", { name: "刪除" }),
     );
     expect(deleteBlockAction).toHaveBeenCalledWith("b1");
+  });
+});
+
+function pointerAt(
+  type: "pointerDown" | "pointerMove" | "pointerUp",
+  target: Element,
+  clientY: number,
+) {
+  const event = createEvent[type](target);
+  Object.defineProperty(event, "clientY", { value: clientY });
+  fireEvent(target, event);
+}
+
+function renderWeek(value: WeekData) {
+  return render(
+    <PlannerShell
+      checkin={checkin}
+      items={items}
+      week={value}
+      tz={tz}
+      now={NOW}
+      itemForm={null}
+      courses={[]}
+    />,
+  );
+}
+
+describe("PlannerShell resize and event menus", () => {
+  const blockStart = localToUtcMs("2026-11-17", "19:00", tz);
+  const isoAfter = (minutes: number) =>
+    new Date(blockStart + minutes * 60_000).toISOString();
+
+  beforeEach(() => {
+    vi.mocked(moveBlockAction).mockReset();
+    vi.mocked(moveBlockAction).mockResolvedValue({
+      ok: true,
+      data: { blockId: "b1" },
+    });
+  });
+
+  it("resizes a block from its bottom handle, keeping the original start", async () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    // 24px is 30 minutes at 48px per hour.
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerMove", handle, 124);
+    pointerAt("pointerUp", handle, 124);
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenCalledWith({
+        blockId: "b1",
+        start: isoAfter(0),
+        end: isoAfter(90),
+        confirmed: false,
+      }),
+    );
+  });
+
+  it("never resizes below 15 minutes", async () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerMove", handle, -500);
+    pointerAt("pointerUp", handle, -500);
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenCalledWith(
+        expect.objectContaining({ end: isoAfter(15) }),
+      ),
+    );
+  });
+
+  it("sends nothing when the handle is released where it started", () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerUp", handle, 100);
+    expect(moveBlockAction).not.toHaveBeenCalled();
+  });
+
+  it("extends and shortens by 15 minutes from the menu", async () => {
+    renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenLastCalledWith({
+        blockId: "b1",
+        start: isoAfter(0),
+        end: isoAfter(75),
+        confirmed: false,
+      }),
+    );
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "縮短 15 分" }));
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenLastCalledWith(
+        expect.objectContaining({ end: isoAfter(45) }),
+      ),
+    );
+  });
+
+  it("disables 縮短 15 分 on a 15-minute block", async () => {
+    renderWeek({
+      ...week,
+      events: [{ ...week.events[0]!, end: blockStart + 15 * 60_000 }],
+    });
+    await userEvent.click(screen.getByText("複習"));
+    expect(screen.getByRole("menuitem", { name: "縮短 15 分" })).toBeDisabled();
+  });
+
+  it("sends a refused resize through the notice and confirm bar", async () => {
+    vi.mocked(moveBlockAction).mockResolvedValueOnce({
+      ok: false,
+      needsConfirm: true,
+      error: "會撞到 統計學（10:20–12:10）",
+    });
+    renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
+    await userEvent.click(
+      await screen.findByRole("button", { name: "仍要放" }),
+    );
+    await vi.waitFor(() =>
+      expect(moveBlockAction).toHaveBeenLastCalledWith({
+        blockId: "b1",
+        start: isoAfter(0),
+        end: isoAfter(75),
+        confirmed: true,
+      }),
+    );
+  });
+
+  it("opens the menu with Enter, focuses its first item and closes with Escape", async () => {
+    renderShell();
+    const block = screen.getByRole("button", { name: /複習/ });
+    block.focus();
+    await userEvent.keyboard("{Enter}");
+    const menu = screen.getByRole("menu");
+    expect(within(menu).getByRole("menuitem", { name: "完成" })).toHaveFocus();
+    await userEvent.keyboard("{Escape}");
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(block).toHaveFocus();
+    await userEvent.keyboard(" ");
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+  });
+
+  it("returns focus to the event after a menu item is chosen", async () => {
+    renderShell();
+    const block = screen.getByRole("button", { name: /複習/ });
+    await userEvent.click(block);
+    await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(block).toHaveFocus();
+  });
+
+  it("moves focus to the grid when the chosen event disappears", async () => {
+    const { rerender, container } = renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "刪除" }));
+    rerender(
+      <PlannerShell
+        checkin={checkin}
+        items={items}
+        week={{ ...week, events: [] }}
+        tz={tz}
+        now={NOW}
+        itemForm={null}
+        courses={[]}
+      />,
+    );
+    expect(container.querySelector("[tabindex='-1']")).toHaveFocus();
+  });
+
+  it("does not open the menu when the resize handle is pressed", () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerUp", handle, 100);
+    fireEvent.click(handle);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("Escape in an event menu leaves the open 明天 panel open", () => {
+    renderShell({ ...checkin, autoOpen: true });
+    const block = screen.getByRole("button", { name: /複習/, hidden: true });
+    fireEvent.click(block);
+    const item = within(screen.getByRole("menu", { hidden: true })).getByRole(
+      "menuitem",
+      { name: "完成", hidden: true },
+    );
+    fireEvent.keyDown(item, { key: "Escape" });
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
+  it("closes the menu on an outside click", async () => {
+    renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    expect(screen.getByRole("menu")).toBeInTheDocument();
+    await userEvent.click(document.body);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("skips a single class occurrence from its menu", async () => {
+    vi.mocked(addClassSkipAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+    renderWeek({
+      ...week,
+      events: [
+        {
+          id: "s9:2026-11-18",
+          sessionId: "s9",
+          kind: "class",
+          title: "統計學",
+          start: localToUtcMs("2026-11-18", "10:20", tz),
+          end: localToUtcMs("2026-11-18", "12:10", tz),
+          color: null,
+        },
+      ],
+    });
+    await userEvent.click(screen.getByText("統計學"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "這次停課" }));
+    expect(addClassSkipAction).toHaveBeenCalledWith({
+      sessionId: "s9",
+      date: "2026-11-18",
+    });
+  });
+});
+
+describe("PlannerShell drop edge cases", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the server's midnight refusal for a drop that would pass 24:00", async () => {
+    vi.mocked(placeBlockAction).mockResolvedValue({
+      ok: false,
+      error: "時段不能跨過午夜",
+    });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue({
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      width: 0,
+      height: 0,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    renderShell();
+    fireEvent.dragStart(screen.getByLabelText("拖曳 寫摘要"), {
+      dataTransfer: dataTransfer(),
+    });
+    const column = screen.getAllByTestId("day-column")[0]!;
+    // 23:45 is (1425 - 420) / 60 * 48 = 804px; the 30-minute step would end at 00:15.
+    dragAt("dragOver", column, 804);
+    dragAt("drop", column, 804);
+    expect(await screen.findByText("時段不能跨過午夜")).toBeInTheDocument();
+  });
+
+  it("ignores a drop when nothing is being dragged", () => {
+    vi.mocked(placeBlockAction).mockClear();
+    vi.mocked(moveBlockAction).mockClear();
+    renderShell();
+    dragAt("drop", screen.getAllByTestId("day-column")[0]!, 144);
+    expect(placeBlockAction).not.toHaveBeenCalled();
+    expect(moveBlockAction).not.toHaveBeenCalled();
+  });
+});
+
+describe("PlannerShell calendar auto refresh", () => {
+  const MINUTE = 60_000;
+  const setVisibility = (state: DocumentVisibilityState) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => state,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  beforeEach(() => {
+    vi.mocked(refreshStaleSourcesAction).mockReset();
+    vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
+      ok: true,
+      data: { refreshed: 1 },
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setVisibility("visible");
+  });
+
+  it("checks stale sources once on mount and leaves re-rendering to the action", async () => {
+    renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
+    );
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("stays silent when the check fails", async () => {
+    vi.mocked(refreshStaleSourcesAction).mockRejectedValueOnce(new Error("x"));
+    renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("checks again every 30 minutes while open", async () => {
+    vi.useFakeTimers();
+    const { unmount } = renderShell();
+    await vi.advanceTimersByTimeAsync(29 * MINUTE);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(MINUTE);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
+    unmount();
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks again when the window becomes visible", async () => {
+    const { unmount } = renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
+    );
+    setVisibility("hidden");
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1);
+    setVisibility("visible");
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2),
+    );
+    unmount();
+    setVisibility("hidden");
+    setVisibility("visible");
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("PlannerShell check-in panel", () => {
+  const overdueCheckin: Checkin = {
+    ...checkin,
+    overdue: [
+      {
+        blockId: "b9",
+        title: "複習",
+        start: NOW - 7_200_000,
+        end: NOW - 3_600_000,
+        itemId: "i1",
+        stepId: null,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(closeCheckinAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+  });
+
+  it("stays closed unless it is the first visit of the day", () => {
+    renderShell();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens on its own on the first visit and closes with 知道了", async () => {
+    renderShell({ ...checkin, autoOpen: true });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "知道了" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("reopens from the 明天 button, which counts overdue blocks", async () => {
+    renderShell(overdueCheckin);
+    await userEvent.click(screen.getByRole("button", { name: "明天 · 1" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("複習", { selector: "li span" })).toBeVisible();
   });
 });

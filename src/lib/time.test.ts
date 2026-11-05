@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   formatDue,
+  formatTimeRange,
   localToUtcMs,
   mondayOf,
   semesterWeek,
@@ -11,6 +12,16 @@ import {
 } from "./time";
 
 describe("time helpers", () => {
+  it("formats a local time range", () => {
+    expect(
+      formatTimeRange(
+        Date.UTC(2026, 10, 20, 2, 20),
+        Date.UTC(2026, 10, 20, 4, 10),
+        "Asia/Taipei",
+      ),
+    ).toBe("10:20–12:10");
+  });
+
   it("converts local wall time to UTC ms", () => {
     expect(localToUtcMs("2026-11-20", "23:59", "Asia/Taipei")).toBe(
       Date.UTC(2026, 10, 20, 15, 59),
@@ -66,6 +77,26 @@ describe("time helpers", () => {
     );
     expect(formatDue(Date.UTC(2026, 10, 22, 0, 0), "UTC")).toBe(
       "11/22（日）00:00",
+    );
+  });
+});
+
+describe("DST round trip", () => {
+  it("round-trips local wall time on both sides of the 2026-11-01 New York change", () => {
+    const tz = "America/New_York";
+    for (const [date, time] of [
+      ["2026-10-31", "12:00"],
+      ["2026-11-02", "12:00"],
+    ] as const) {
+      const local = utcMsToLocal(localToUtcMs(date, time, tz), tz);
+      expect(local.date).toBe(date);
+      expect(local.time).toBe(time);
+    }
+    expect(localToUtcMs("2026-10-31", "12:00", tz)).toBe(
+      Date.UTC(2026, 9, 31, 16),
+    );
+    expect(localToUtcMs("2026-11-02", "12:00", tz)).toBe(
+      Date.UTC(2026, 10, 2, 17),
     );
   });
 });

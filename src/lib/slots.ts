@@ -5,7 +5,7 @@ import type { WeekEvent } from "./week-types";
 export type Interval = { start: number; end: number };
 export type Busy = Interval & {
   id: string;
-  kind: "class" | "commitment" | "block";
+  kind: "class" | "commitment" | "block" | "imported";
   title: string;
 };
 export type CheckStatus =
@@ -104,10 +104,14 @@ export function describeCheck(
   }
 }
 
-/** Everything occupies time except finished blocks. */
+/** Everything occupies time except finished blocks and all-day imported events. */
 export function toBusy(events: WeekEvent[]): Busy[] {
   return events
-    .filter((e) => !(e.kind === "block" && e.blockStatus === "done"))
+    .filter(
+      (e) =>
+        !(e.kind === "block" && e.blockStatus === "done") &&
+        !(e.kind === "imported" && e.allDay),
+    )
     .map(({ id, kind, title, start, end }) => ({
       id,
       kind,

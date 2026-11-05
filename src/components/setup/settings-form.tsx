@@ -34,6 +34,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
   return (
     // Saved values stay in the fields, so the form is not reset on success.
     <form
+      method="post"
       className="flex flex-col gap-6"
       onSubmit={(e) => submit(e, save, false)}
     >

@@ -2,7 +2,12 @@ import { and, asc, eq, gt, max } from "drizzle-orm";
 import { ulid } from "ulid";
 import { bumpRevision, type Db } from "../db/client";
 import { blocks, courses, items, steps } from "../db/schema";
-import type { ActionResult, ItemInput, StepInput } from "./validation";
+import type {
+  ActionResult,
+  ItemInput,
+  ItemPatch,
+  StepInput,
+} from "./validation";
 
 export type Item = typeof items.$inferSelect;
 export type Step = typeof steps.$inferSelect;
@@ -36,24 +41,123 @@ export function createItem(db: Db, input: ItemInput): string {
   return id;
 }
 
+/** Planned blocks of the item that end after `dueIso`. */
+export function countBlocksAfter(
+  tx: Db,
+  itemId: string,
+  dueIso: string,
+): number {
+  const dueMs = Date.parse(dueIso);
+  return tx
+    .select({ end: blocks.end })
+    .from(blocks)
+    .where(and(eq(blocks.itemId, itemId), eq(blocks.status, "planned")))
+    .all()
+    .filter((b) => Date.parse(b.end) > dueMs).length;
+}
+
+/** The field names stored in an item's `editedFields` JSON; [] when malformed. */
+export function parseEditedFields(raw: string): string[] {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((v): v is string => typeof v === "string")
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+const PATCH_FIELDS = [
+  "kind",
+  "title",
+  "courseId",
+  "due",
+  "notes",
+  "estimateMinutes",
+] as const;
+
+/**
+ * Applies a patch (`null` clears due, notes, courseId and estimateMinutes).
+ * On calendar-imported items the changed fields are recorded in `editedFields`
+ * so a refresh keeps them. Warns when planned blocks end after the new due.
+ */
 export function updateItem(
   db: Db,
   id: string,
-  patch: Partial<ItemInput>,
-): ActionResult {
+  patch: ItemPatch,
+): ActionResult<{ warning?: string }> {
   const { due, ...rest } = patch;
   const changes =
-    due === undefined ? rest : { ...rest, due: normalizeDue(due) };
+    due == null ? { ...rest, due } : { ...rest, due: normalizeDue(due) };
   return db.transaction((tx) => {
-    const { changes: n } = tx
-      .update(items)
-      .set(changes)
+    const old = tx.select().from(items).where(eq(items.id, id)).get();
+    if (!old) return { ok: false, error: NOT_FOUND_ITEM };
+    const changed = PATCH_FIELDS.filter(
+      (f) => changes[f] !== undefined && changes[f] !== old[f],
+    );
+    if (changed.length === 0) return { ok: true, data: {} };
+    tx.update(items)
+      .set({
+        ...changes,
+        ...(old.origin === "ics" && changed.length > 0
+          ? {
+              editedFields: JSON.stringify([
+                ...new Set([
+                  ...parseEditedFields(old.editedFields),
+                  ...changed,
+                ]),
+              ]),
+            }
+          : {}),
+      })
       .where(eq(items.id, id))
       .run();
-    if (n === 0) return { ok: false, error: NOT_FOUND_ITEM };
     bumpRevision(tx);
-    return { ok: true, data: undefined };
+    const stranded =
+      changed.includes("due") && typeof changes.due === "string"
+        ? countBlocksAfter(tx, id, changes.due)
+        : 0;
+    return {
+      ok: true,
+      data:
+        stranded > 0
+          ? { warning: `有 ${stranded} 個已排時段在新的截止時間之後` }
+          : {},
+    };
   });
+}
+
+/**
+ * Sets an item's status and, for done or dropped, cancels its future planned
+ * blocks so abandoned work does not keep occupying the week. Runs inside the
+ * caller's transaction and does not bump the revision. False when not found.
+ */
+export function applyItemStatus(
+  tx: Db,
+  id: string,
+  status: Item["status"],
+  now: number,
+): boolean {
+  const { changes } = tx
+    .update(items)
+    .set({ status })
+    .where(eq(items.id, id))
+    .run();
+  if (changes === 0) return false;
+  if (status === "done" || status === "dropped") {
+    tx.update(blocks)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(blocks.itemId, id),
+          eq(blocks.status, "planned"),
+          gt(blocks.start, new Date(now).toISOString()),
+        ),
+      )
+      .run();
+  }
+  return true;
 }
 
 export function setItemStatus(
@@ -63,24 +167,8 @@ export function setItemStatus(
   now: number = Date.now(),
 ): ActionResult {
   return db.transaction((tx) => {
-    const { changes } = tx
-      .update(items)
-      .set({ status })
-      .where(eq(items.id, id))
-      .run();
-    if (changes === 0) return { ok: false, error: NOT_FOUND_ITEM };
-    // Abandoned work must not keep occupying the week.
-    if (status === "done" || status === "dropped") {
-      tx.update(blocks)
-        .set({ status: "cancelled" })
-        .where(
-          and(
-            eq(blocks.itemId, id),
-            eq(blocks.status, "planned"),
-            gt(blocks.start, new Date(now).toISOString()),
-          ),
-        )
-        .run();
+    if (!applyItemStatus(tx, id, status, now)) {
+      return { ok: false, error: NOT_FOUND_ITEM };
     }
     bumpRevision(tx);
     return { ok: true, data: undefined };

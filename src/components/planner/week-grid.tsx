@@ -1,8 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { utcMsToLocal, WEEKDAY_CHARS } from "@/lib/time";
+import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  addDays,
+  formatTimeRange,
+  localToUtcMs,
+  utcMsToLocal,
+  WEEKDAY_CHARS,
+} from "@/lib/time";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import { describeCheck, type CheckStatus } from "@/lib/slots";
 import {
@@ -10,9 +16,12 @@ import {
   GRID_START_HOUR,
   PX_PER_HOUR,
   SNAP_MINUTES,
+  layoutDay,
   localMinutesToY,
+  resizeMinutes,
   yToLocalMinutes,
 } from "./grid-geometry";
+import { EventMenu, type MenuItem } from "./event-menu";
 import type { DragPayload } from "./inbox";
 import { checkAt, shadeDay } from "./use-drag-shading";
 
@@ -27,9 +36,40 @@ const HOURS = Array.from(
 );
 const GRID_HEIGHT = (GRID_END_HOUR - GRID_START_HOUR) * PX_PER_HOUR;
 
+function isPlannedBlock(e: WeekEvent): boolean {
+  return (
+    e.kind === "block" && e.blockStatus === "planned" && e.itemId !== undefined
+  );
+}
+
 function minutesOfDay(ms: number, tz: string): number {
   const [h = 0, m = 0] = utcMsToLocal(ms, tz).time.split(":").map(Number);
   return h * 60 + m;
+}
+
+/** Local dates an all-day event covers (its end is exclusive). */
+function coversDate(event: WeekEvent, date: string, tz: string): boolean {
+  const first = utcMsToLocal(event.start, tz).date;
+  const last =
+    event.end > event.start ? utcMsToLocal(event.end - 1, tz).date : first;
+  return first <= date && date <= last;
+}
+
+/** Timed events touching `date`, each clipped to that local day. */
+function clipToDay(events: WeekEvent[], date: string, tz: string): WeekEvent[] {
+  const dayStart = localToUtcMs(date, "00:00", tz);
+  const dayEnd = localToUtcMs(addDays(date, 1), "00:00", tz);
+  return events
+    .filter((e) =>
+      e.end > e.start
+        ? e.start < dayEnd && e.end > dayStart
+        : e.start >= dayStart && e.start < dayEnd,
+    )
+    .map((e) => ({
+      ...e,
+      start: Math.max(e.start, dayStart),
+      end: Math.min(e.end, dayEnd),
+    }));
 }
 
 function eventStyle(event: WeekEvent, tz: string): React.CSSProperties {
@@ -41,6 +81,7 @@ function eventStyle(event: WeekEvent, tz: string): React.CSSProperties {
     top: `${top}px`,
     height: `${Math.max(bottom - top, 12)}px`,
   };
+  if (event.kind === "imported") style.backgroundImage = HATCH;
   if (event.kind === "class" && event.color) {
     style.backgroundColor = `color-mix(in srgb, ${event.color} 25%, transparent)`;
     style.borderColor = event.color;
@@ -52,6 +93,7 @@ const KIND_CLASS: Record<WeekEvent["kind"], string> = {
   class: "border-l-4 border-zinc-400",
   commitment: "bg-zinc-200 text-zinc-800 dark:bg-zinc-700 dark:text-zinc-100",
   block: "border-2 border-dashed border-sky-500 bg-background",
+  imported: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200",
 };
 
 const SHADE_CLASS: Record<CheckStatus, string> = {
@@ -67,6 +109,15 @@ const SLOT_PX = (SNAP_MINUTES / 60) * PX_PER_HOUR;
 const LAST_START = GRID_END_HOUR * 60 - SNAP_MINUTES;
 
 type Hover = { date: string; startMin: number };
+/** A bottom-handle resize in progress: `minutes` is the length it would take. */
+type Resize = {
+  id: string;
+  startY: number;
+  baseMin: number;
+  minutes: number;
+};
+
+const MS_PER_MINUTE = 60_000;
 
 export function WeekGrid({
   week,
@@ -75,6 +126,8 @@ export function WeekGrid({
   onBlockDragStart,
   onDropAt,
   onBlockAction,
+  onResize,
+  onSkipClass,
 }: {
   week: WeekData;
   tz: string;
@@ -82,9 +135,71 @@ export function WeekGrid({
   onBlockDragStart?: (event: WeekEvent) => void;
   onDropAt?: (date: string, startMin: number) => void;
   onBlockAction?: (blockId: string, action: BlockMenuAction) => void;
+  /** Moves a block's end to `endMs`, keeping its start. */
+  onResize?: (blockId: string, endMs: number) => void;
+  onSkipClass?: (sessionId: string, date: string) => void;
 }) {
   const [hover, setHover] = useState<Hover | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
+  const [resize, setResize] = useState<Resize | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  // Set when a menu item ran: focus returns to the event once the week updates.
+  const pendingFocus = useRef<string | null>(null);
+
+  function focusEvent(id: string) {
+    const el = rootRef.current?.querySelector<HTMLElement>(
+      `[data-event-id="${id}"]`,
+    );
+    (el ?? rootRef.current)?.focus();
+  }
+
+  useEffect(() => {
+    if (pendingFocus.current === null) return;
+    focusEvent(pendingFocus.current);
+    pendingFocus.current = null;
+  }, [week]);
+
+  function onMenuClose(id: string, reason: "escape" | "outside" | "chosen") {
+    setMenuId(null);
+    if (reason === "outside") return;
+    focusEvent(id);
+    pendingFocus.current = reason === "chosen" ? id : null;
+  }
+
+  const canMenu = (e: WeekEvent) =>
+    (isPlannedBlock(e) && onBlockAction !== undefined) ||
+    (e.kind === "class" && e.sessionId !== undefined && !!onSkipClass);
+
+  function menuItems(e: WeekEvent): MenuItem[] {
+    if (e.kind === "class" && e.sessionId !== undefined) {
+      const sessionId = e.sessionId;
+      return [
+        {
+          label: "這次停課",
+          run: () => onSkipClass?.(sessionId, utcMsToLocal(e.start, tz).date),
+        },
+      ];
+    }
+    const minutes = (e.end - e.start) / MS_PER_MINUTE;
+    return [
+      { label: "完成", run: () => onBlockAction?.(e.id, "done") },
+      {
+        label: "延長 15 分",
+        run: () => onResize?.(e.id, e.end + SNAP_MINUTES * MS_PER_MINUTE),
+      },
+      {
+        label: "縮短 15 分",
+        disabled: minutes <= SNAP_MINUTES,
+        run: () => onResize?.(e.id, e.end - SNAP_MINUTES * MS_PER_MINUTE),
+      },
+      { label: "刪除", run: () => onBlockAction?.(e.id, "delete") },
+    ];
+  }
+
+  const allDayEvents = week.events.filter(
+    (e) => e.kind === "imported" && e.allDay,
+  );
+  const hasAllDay = allDayEvents.length > 0;
 
   const shading = useMemo(
     () =>
@@ -115,7 +230,11 @@ export function WeekGrid({
       : null;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      className="flex flex-col gap-3 outline-none"
+    >
       {!week.semesterSet && (
         <p className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
           <Link href="/settings" className="underline">
@@ -128,11 +247,36 @@ export function WeekGrid({
         {week.days.map((date, i) => (
           <div
             key={date}
-            className="border-b border-zinc-300 py-1 text-center font-medium dark:border-zinc-700"
+            className={`py-1 text-center font-medium ${hasAllDay ? "" : "border-b border-zinc-300 dark:border-zinc-700"}`}
           >
             {`${WEEKDAY_CHARS[i]} ${Number(date.slice(8))}`}
           </div>
         ))}
+        {hasAllDay && (
+          <div className="border-b border-zinc-300 dark:border-zinc-700" />
+        )}
+        {hasAllDay &&
+          week.days.map((date) => (
+            <div
+              key={date}
+              data-testid="all-day-strip"
+              className="flex flex-col gap-0.5 border-b border-zinc-300 px-0.5 pb-1 dark:border-zinc-700"
+            >
+              {allDayEvents
+                .filter((e) => coversDate(e, date, tz))
+                .map((e) => (
+                  <div
+                    key={e.id}
+                    role="group"
+                    aria-label={`${e.title}（匯入）`}
+                    className={`truncate rounded px-1 ${KIND_CLASS.imported}`}
+                    style={{ backgroundImage: HATCH }}
+                  >
+                    {e.title}
+                  </div>
+                ))}
+            </div>
+          ))}
         <div className="relative" style={{ height: GRID_HEIGHT }}>
           {HOURS.map((h) => (
             <span
@@ -193,79 +337,153 @@ export function WeekGrid({
                 style={{ top: localMinutesToY(h * 60) }}
               />
             ))}
-            {week.events
-              .filter((e) => utcMsToLocal(e.start, tz).date === date)
-              .map((e) => {
-                const movable =
-                  e.kind === "block" &&
-                  e.blockStatus === "planned" &&
-                  e.itemId !== undefined;
-                return (
-                  <div
-                    key={e.id}
-                    className={`absolute inset-x-0.5 overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : ""}`}
-                    style={eventStyle(e, tz)}
-                    draggable={movable && onBlockDragStart ? true : undefined}
-                    onDragStart={(ev) => {
-                      if (!movable || !onBlockDragStart) return;
-                      ev.dataTransfer.setData("text/plain", e.title);
-                      ev.dataTransfer.effectAllowed = "move";
-                      setMenuId(null);
-                      onBlockDragStart(e);
-                    }}
-                    onClick={
-                      movable && onBlockAction
-                        ? () => setMenuId(menuId === e.id ? null : e.id)
+            {layoutDay(
+              clipToDay(
+                week.events.filter((e) => !e.allDay),
+                date,
+                tz,
+              ),
+            ).map(({ event: piece, col, cols }) => {
+              const e = week.events.find((x) => x.id === piece.id) ?? piece;
+              const movable = isPlannedBlock(e);
+              const interactive = canMenu(e);
+              const resizing = resize?.id === e.id ? resize : null;
+              const resizable =
+                movable &&
+                !!onResize &&
+                piece.start === e.start &&
+                piece.end === e.end;
+              return (
+                <div
+                  key={e.id}
+                  data-event-id={interactive ? e.id : undefined}
+                  role={
+                    e.kind === "imported"
+                      ? "group"
+                      : interactive
+                        ? "button"
                         : undefined
-                    }
-                  >
-                    <span className="block font-medium">
-                      {e.kind === "block" && e.blockStatus === "done"
-                        ? `✓ ${e.title}`
-                        : e.title}
+                  }
+                  tabIndex={interactive ? 0 : undefined}
+                  aria-haspopup={interactive ? "menu" : undefined}
+                  aria-expanded={interactive ? menuId === e.id : undefined}
+                  aria-label={
+                    e.kind === "imported" ? `${e.title}（匯入）` : undefined
+                  }
+                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
+                  style={{
+                    ...eventStyle(piece, tz),
+                    ...(resizing
+                      ? { height: `${(resizing.minutes / 60) * PX_PER_HOUR}px` }
+                      : {}),
+                    left: `${(col / cols) * 100}%`,
+                    width: `${100 / cols}%`,
+                  }}
+                  draggable={
+                    movable && onBlockDragStart && !resizing ? true : undefined
+                  }
+                  onDragStart={(ev) => {
+                    if (!movable || !onBlockDragStart) return;
+                    ev.dataTransfer.setData("text/plain", e.title);
+                    ev.dataTransfer.effectAllowed = "move";
+                    setMenuId(null);
+                    onBlockDragStart(e);
+                  }}
+                  onClick={
+                    interactive
+                      ? () => setMenuId(menuId === e.id ? null : e.id)
+                      : undefined
+                  }
+                  onKeyDown={
+                    interactive
+                      ? (ev) => {
+                          if (ev.target !== ev.currentTarget) return;
+                          if (ev.key !== "Enter" && ev.key !== " ") return;
+                          ev.preventDefault();
+                          setMenuId(menuId === e.id ? null : e.id);
+                        }
+                      : undefined
+                  }
+                >
+                  <span className="block font-medium">
+                    {e.kind === "block" && e.blockStatus === "done"
+                      ? `✓ ${e.title}`
+                      : e.title}
+                  </span>
+                  {(e.kind === "imported" ||
+                    piece.start !== e.start ||
+                    piece.end !== e.end ||
+                    minutesOfDay(e.start, tz) < GRID_START_HOUR * 60) && (
+                    <span className="block text-zinc-600 dark:text-zinc-400">
+                      {formatTimeRange(e.start, e.end, tz)}
                     </span>
-                    {e.location && (
-                      <span className="block text-zinc-600 dark:text-zinc-400">
-                        {e.location}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
-            {onBlockAction &&
-              week.events
-                .filter(
-                  (e) =>
-                    e.id === menuId && utcMsToLocal(e.start, tz).date === date,
-                )
-                .map((e) => (
-                  <div
-                    key={`menu-${e.id}`}
-                    role="menu"
-                    className="absolute inset-x-1 z-20 flex gap-1 rounded border border-zinc-300 bg-background p-1 shadow dark:border-zinc-700"
-                    style={{ top: eventStyle(e, tz).top }}
-                  >
-                    {(
-                      [
-                        ["done", "完成"],
-                        ["delete", "刪除"],
-                      ] as const
-                    ).map(([action, label]) => (
-                      <button
-                        key={action}
-                        type="button"
-                        role="menuitem"
-                        className="rounded border border-zinc-300 px-1 hover:bg-zinc-100 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                        onClick={() => {
-                          setMenuId(null);
-                          onBlockAction(e.id, action);
-                        }}
-                      >
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                ))}
+                  )}
+                  {e.location && (
+                    <span className="block text-zinc-600 dark:text-zinc-400">
+                      {e.location}
+                    </span>
+                  )}
+                  {resizable && (
+                    <div
+                      data-testid="resize-handle"
+                      aria-hidden
+                      className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize touch-none bg-sky-500/40"
+                      onClick={(ev) => ev.stopPropagation()}
+                      onPointerDown={(ev) => {
+                        ev.stopPropagation();
+                        ev.currentTarget.setPointerCapture?.(ev.pointerId);
+                        const baseMin = (e.end - e.start) / MS_PER_MINUTE;
+                        setMenuId(null);
+                        setResize({
+                          id: e.id,
+                          startY: ev.clientY,
+                          baseMin,
+                          minutes: baseMin,
+                        });
+                      }}
+                      onPointerMove={(ev) => {
+                        if (!resizing) return;
+                        const minutes = resizeMinutes({
+                          baseMin: resizing.baseMin,
+                          deltaY: ev.clientY - resizing.startY,
+                          startMinOfDay: minutesOfDay(e.start, tz),
+                        });
+                        if (minutes !== resizing.minutes) {
+                          setResize({ ...resizing, minutes });
+                        }
+                      }}
+                      onPointerUp={() => {
+                        if (!resizing) return;
+                        setResize(null);
+                        if (resizing.minutes !== resizing.baseMin) {
+                          onResize?.(
+                            e.id,
+                            e.start + resizing.minutes * MS_PER_MINUTE,
+                          );
+                        }
+                      }}
+                      onPointerCancel={() => setResize(null)}
+                    />
+                  )}
+                </div>
+              );
+            })}
+            {week.events
+              .filter(
+                (e) =>
+                  e.id === menuId &&
+                  canMenu(e) &&
+                  utcMsToLocal(e.start, tz).date === date,
+              )
+              .map((e) => (
+                <EventMenu
+                  key={`menu-${e.id}`}
+                  eventId={e.id}
+                  items={menuItems(e)}
+                  top={eventStyle(e, tz).top as number}
+                  onClose={(reason) => onMenuClose(e.id, reason)}
+                />
+              ))}
             {drag && hover && ghostCheck && hover.date === date && (
               <div
                 data-testid="drag-ghost"

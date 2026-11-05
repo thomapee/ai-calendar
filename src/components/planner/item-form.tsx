@@ -10,9 +10,7 @@ import {
   useAction,
 } from "@/components/use-action";
 import { localToUtcMs } from "@/lib/time";
-
-const KIND_LABELS = { assignment: "作業", exam: "考試", other: "其他" };
-const DEFAULT_DUE_TIME = "23:59";
+import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
 
 const DUE_INVALID = "截止時間格式不正確";
 
@@ -38,6 +36,7 @@ export function ItemForm({
   const { error, pending, submit } = useAction();
   return (
     <form
+      method="post"
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) =>
         submit(e, (data) => {
