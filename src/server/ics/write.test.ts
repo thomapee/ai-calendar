@@ -21,6 +21,15 @@ describe("buildIcs", () => {
     expect(ics).toContain("DTEND:20261105T020203Z\r\n");
   });
 
+  it("writes a zero-length event, such as a deadline, with DTSTART only", () => {
+    const ics = buildIcs(
+      [{ uid: "due@x", title: "截止：作業一", start: NOW, end: NOW }],
+      NOW,
+    );
+    expect(ics).toContain("DTSTART:20261105T010203Z\r\n");
+    expect(ics).not.toContain("DTEND");
+  });
+
   it("escapes TEXT values", () => {
     const ics = buildIcs(
       [

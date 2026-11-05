@@ -57,9 +57,10 @@ export function buildIcs(events: ExportEvent[], now: number): string {
       `UID:${e.uid}`,
       `DTSTAMP:${utc(now)}`,
       `DTSTART:${utc(e.start)}`,
-      `DTEND:${utc(e.end)}`,
-      `SUMMARY:${escapeText(e.title)}`,
     );
+    // A zero-length event (a deadline) is a point in time: DTSTART alone.
+    if (e.end !== e.start) lines.push(`DTEND:${utc(e.end)}`);
+    lines.push(`SUMMARY:${escapeText(e.title)}`);
     if (e.description) lines.push(`DESCRIPTION:${escapeText(e.description)}`);
     lines.push("END:VEVENT");
   }
