@@ -381,3 +381,40 @@ export const removeCardInput = z.object(
 );
 
 export type ConfirmItemsInput = z.infer<typeof confirmItemsInput>;
+
+const BAD_PERIOD = "節次時間不正確";
+
+/** One reviewed timetable row. */
+export const timetableRowInput = z
+  .object(
+    {
+      courseName: z
+        .string({ error: "名稱需為 1–40 個字" })
+        .trim()
+        .min(1, "名稱需為 1–40 個字")
+        .max(40, "名稱需為 1–40 個字"),
+      weekday,
+      start: time,
+      end: time,
+      location: z
+        .string({ error: "地點不正確" })
+        .trim()
+        .nullable()
+        .transform((v) => (v ? v.slice(0, 40).trim() || null : null)),
+    },
+    { error: BAD_INPUT },
+  )
+  .refine((r) => r.end > r.start, { message: BAD_PERIOD, path: ["end"] });
+
+export const confirmTimetableInput = z.object(
+  {
+    draftId: idInput,
+    rows: z
+      .array(timetableRowInput, { error: BAD_INPUT })
+      .min(1, BAD_INPUT)
+      .max(100, BAD_INPUT),
+  },
+  { error: BAD_INPUT },
+);
+
+export type TimetableRow = z.infer<typeof timetableRowInput>;

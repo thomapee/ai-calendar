@@ -57,11 +57,13 @@ export function CaptureBox({
   tz,
   now,
   drafts,
+  hasTimetableDraft = false,
 }: {
   courses: Array<{ id: string; name: string }>;
   tz: string;
   now: number;
   drafts: ItemDraftData[];
+  hasTimetableDraft?: boolean;
 }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -289,6 +291,14 @@ export function CaptureBox({
             </button>
           )}
         </div>
+      )}
+      {hasTimetableDraft && (
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <span>已讀到一份課表。</span>
+          <Link href="/settings" className="underline">
+            到設定檢查課表
+          </Link>
+        </p>
       )}
       {drafts.map((draft) => (
         <ItemDraft

@@ -39,6 +39,7 @@ export async function PlannerData({
     source: d.source,
     items: (d.payload as { items: DraftItemCard[] }).items,
   }));
+  const hasTimetableDraft = listPendingDrafts(db, "timetable").length > 0;
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6">
       <PlannerShell
@@ -49,6 +50,7 @@ export async function PlannerData({
         now={now}
         courses={courses}
         drafts={drafts}
+        hasTimetableDraft={hasTimetableDraft}
         itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>

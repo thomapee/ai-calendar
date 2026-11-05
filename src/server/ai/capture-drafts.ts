@@ -1,7 +1,13 @@
+import { nextCourseColor } from "@/lib/course-colors";
 import { appTimeZone, todayIn, utcMsToLocal } from "@/lib/time";
 import { bumpRevision, type Db } from "../db/client";
 import type { DraftSource } from "../db/schema";
-import { insertClassSkip, listCourses } from "../planner/courses";
+import {
+  insertClassSkip,
+  insertCourse,
+  insertSession,
+  listCourses,
+} from "../planner/courses";
 import {
   createDraft,
   discardDraft,
@@ -16,6 +22,7 @@ import type {
   ActionResult,
   CaptureRequest,
   ItemInput,
+  TimetableRow,
 } from "../planner/validation";
 import {
   extractCapture,
@@ -190,6 +197,75 @@ export function confirmItemDraft(
       }
       if (changed) bumpRevision(tx);
       return { ok: true as const, data: input.items.length };
+    });
+  } catch (e) {
+    if (e instanceof ConfirmAbort) return { ok: false, error: e.message };
+    throw e;
+  }
+}
+
+/**
+ * Adds the reviewed timetable rows: a course is reused when its normalised name
+ * matches, otherwise created with the next palette colour; a session identical to
+ * an existing one is skipped. `courses` counts the distinct courses created or given a new
+ * session, `sessions` the sessions actually added. One transaction, one bump,
+ * none when nothing was added.
+ */
+export function confirmTimetableDraft(
+  db: Db,
+  input: { draftId: string; rows: TimetableRow[] },
+): ActionResult<{ courses: number; sessions: number }> {
+  try {
+    return db.transaction((tx) => {
+      if (
+        getDraft(tx, input.draftId)?.kind !== "timetable" ||
+        !markDraft(tx, input.draftId, "confirmed")
+      ) {
+        throw new ConfirmAbort(ALREADY_HANDLED);
+      }
+      const existing = listCourses(tx);
+      const byName = new Map(
+        existing.map((c) => [normalizeName(c.name), c.id]),
+      );
+      const seen = new Set(
+        existing.flatMap((c) =>
+          c.sessions.map(
+            (s) => `${c.id}|${s.weekday}|${s.startTime}|${s.endTime}`,
+          ),
+        ),
+      );
+      let courseCount = existing.length;
+      let created = false;
+      let sessions = 0;
+      const touched = new Set<string>();
+      for (const row of input.rows) {
+        const key = normalizeName(row.courseName);
+        let courseId = byName.get(key);
+        if (courseId === undefined) {
+          courseId = insertCourse(tx, {
+            name: row.courseName,
+            color: nextCourseColor(courseCount),
+          });
+          courseCount += 1;
+          created = true;
+          byName.set(key, courseId);
+          touched.add(courseId);
+        }
+        const sig = `${courseId}|${row.weekday}|${row.start}|${row.end}`;
+        if (seen.has(sig)) continue;
+        seen.add(sig);
+        touched.add(courseId);
+        insertSession(tx, {
+          courseId,
+          weekday: row.weekday,
+          startTime: row.start,
+          endTime: row.end,
+          location: row.location ?? undefined,
+        });
+        sessions += 1;
+      }
+      if (created || sessions > 0) bumpRevision(tx);
+      return { ok: true as const, data: { courses: touched.size, sessions } };
     });
   } catch (e) {
     if (e instanceof ConfirmAbort) return { ok: false, error: e.message };

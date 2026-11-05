@@ -54,6 +54,7 @@ export function PlannerShell({
   itemForm,
   courses,
   drafts,
+  hasTimetableDraft = false,
 }: {
   checkin: Checkin;
   items: InboxItem[];
@@ -63,6 +64,7 @@ export function PlannerShell({
   itemForm: ReactNode;
   courses: Array<{ id: string; name: string }>;
   drafts: ItemDraftData[];
+  hasTimetableDraft?: boolean;
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -238,7 +240,13 @@ export function PlannerShell({
         </div>
         <aside className="flex w-full flex-col gap-4 lg:w-80">
           {itemForm}
-          <CaptureBox courses={courses} tz={tz} now={now} drafts={drafts} />
+          <CaptureBox
+            courses={courses}
+            tz={tz}
+            now={now}
+            drafts={drafts}
+            hasTimetableDraft={hasTimetableDraft}
+          />
           <Inbox
             items={items}
             courses={courses}

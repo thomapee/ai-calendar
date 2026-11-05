@@ -5,6 +5,7 @@ import { appTimeZone } from "@/lib/time";
 import {
   captureToDraft,
   confirmItemDraft,
+  confirmTimetableDraft,
   removeDraftCard,
   retryDraftCapture,
 } from "@/server/ai/capture-drafts";
@@ -13,6 +14,7 @@ import { getDb } from "@/server/db/client";
 import { discardDraft, type Draft } from "@/server/planner/drafts";
 import {
   captureRequest,
+  confirmTimetableInput,
   confirmItemsInput,
   idInput,
   removeCardInput,
@@ -66,6 +68,17 @@ export async function confirmItemDraftAction(
     confirmItemsInput,
     input,
     (v) => confirmItemDraft(getDb(), v),
+    PATHS,
+  );
+}
+
+export async function confirmTimetableDraftAction(
+  input: unknown,
+): Promise<ActionResult<{ courses: number; sessions: number }>> {
+  return runAction(
+    confirmTimetableInput,
+    input,
+    (v) => confirmTimetableDraft(getDb(), v),
     PATHS,
   );
 }

@@ -14,20 +14,26 @@ export type Session = typeof classSessions.$inferSelect;
 export type SessionWithSkips = Session & { skips: string[] };
 export type Commitment = typeof commitments.$inferSelect;
 
-export function createCourse(db: Db, input: CourseInput): string {
+/** Inserts a course inside the caller's transaction; does not bump the revision. */
+export function insertCourse(tx: Db, input: CourseInput): string {
   const id = ulid();
-  db.transaction((tx) => {
-    tx.insert(courses)
-      .values({
-        id,
-        name: input.name,
-        code: input.code ?? null,
-        color: input.color,
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  tx.insert(courses)
+    .values({
+      id,
+      name: input.name,
+      code: input.code ?? null,
+      color: input.color,
+    })
+    .run();
   return id;
+}
+
+export function createCourse(db: Db, input: CourseInput): string {
+  return db.transaction((tx) => {
+    const id = insertCourse(tx, input);
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 export function deleteCourse(db: Db, id: string): void {
@@ -37,22 +43,28 @@ export function deleteCourse(db: Db, id: string): void {
   });
 }
 
-export function addSession(db: Db, input: SessionInput): string {
+/** Inserts a session inside the caller's transaction; does not bump the revision. */
+export function insertSession(tx: Db, input: SessionInput): string {
   const id = ulid();
-  db.transaction((tx) => {
-    tx.insert(classSessions)
-      .values({
-        id,
-        courseId: input.courseId,
-        weekday: input.weekday,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        location: input.location ?? null,
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  tx.insert(classSessions)
+    .values({
+      id,
+      courseId: input.courseId,
+      weekday: input.weekday,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      location: input.location ?? null,
+    })
+    .run();
   return id;
+}
+
+export function addSession(db: Db, input: SessionInput): string {
+  return db.transaction((tx) => {
+    const id = insertSession(tx, input);
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 export function deleteSession(db: Db, id: string): void {

@@ -61,6 +61,26 @@ describe("CaptureBox", () => {
     vi.mocked(captureAction).mockResolvedValue(NO_CAPTURE);
   });
 
+  it("links to the settings page when a timetable draft is waiting", () => {
+    render(
+      <CaptureBox
+        courses={[]}
+        tz="Asia/Taipei"
+        now={NOW}
+        drafts={[]}
+        hasTimetableDraft
+      />,
+    );
+    expect(
+      screen.getByRole("link", { name: "到設定檢查課表" }),
+    ).toHaveAttribute("href", "/settings");
+  });
+
+  it("shows no timetable link by default", () => {
+    renderBox();
+    expect(screen.queryByRole("link", { name: "到設定檢查課表" })).toBeNull();
+  });
+
   describe("text", () => {
     it("sends the typed text and clears the box", async () => {
       const user = userEvent.setup();

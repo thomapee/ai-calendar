@@ -3,13 +3,20 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { openDb, type Db } from "../db/client";
 import { classSkips, items } from "../db/schema";
-import { addSession, createCourse } from "../planner/courses";
+import { addSession, createCourse, listCourses } from "../planner/courses";
 import { createDraft, getDraft, listPendingDrafts } from "../planner/drafts";
 import { createItem } from "../planner/items";
+import {
+  confirmTimetableInput,
+  timetableRowInput,
+  type TimetableRow,
+} from "../planner/validation";
+import { COURSE_PALETTE } from "@/lib/course-colors";
 import { confirmItemsInput } from "../planner/validation";
 import {
   captureToDraft,
   confirmItemDraft,
+  confirmTimetableDraft,
   duplicateOf,
   removeDraftCard,
   retryDraftCapture,
@@ -348,5 +355,134 @@ describe("duplicateOf time zones", () => {
     expect(other("2026-11-20T02:00:00Z")).not.toBeNull();
     // Same UTC day as the item (11-19), but 11-19 22:00 is a different Taipei day.
     expect(other("2026-11-19T14:00:00Z")).toBeNull();
+  });
+});
+
+describe("confirmTimetableDraft", () => {
+  const row = (over: Partial<TimetableRow> = {}): TimetableRow => ({
+    courseName: "統計學",
+    weekday: 1,
+    start: "09:10",
+    end: "10:00",
+    location: null,
+    ...over,
+  });
+  const draft = () =>
+    createDraft(
+      db,
+      { kind: "timetable", payload: { sessions: [] }, source: null },
+      NOW,
+    );
+  const tenRows = () =>
+    Array.from({ length: 10 }, (_, i) =>
+      row({
+        courseName: `課程${i === 9 ? 0 : i}`,
+        weekday: (i % 5) + 1,
+        start: "10:10",
+        end: "11:00",
+      }),
+    );
+
+  it("creates the courses and sessions in one revision bump", () => {
+    const d = draft();
+    const before = revision(db);
+    expect(
+      confirmTimetableDraft(db, { draftId: d.id, rows: tenRows() }),
+    ).toEqual({ ok: true, data: { courses: 9, sessions: 10 } });
+    expect(revision(db)).toBe(before + 1);
+    expect(getDraft(db, d.id)?.status).toBe("confirmed");
+    expect(listCourses(db)).toHaveLength(9);
+  });
+
+  it("refuses a second confirm and adds nothing", () => {
+    const d = draft();
+    confirmTimetableDraft(db, { draftId: d.id, rows: [row()] });
+    const before = revision(db);
+    expect(confirmTimetableDraft(db, { draftId: d.id, rows: [row()] })).toEqual(
+      { ok: false, error: MSG },
+    );
+    expect(listCourses(db)[0]?.sessions).toHaveLength(1);
+    expect(revision(db)).toBe(before);
+  });
+
+  it("refuses an item draft", () => {
+    const d = createDraft(
+      db,
+      { kind: "item", payload: { items: [] }, source: null },
+      NOW,
+    );
+    expect(confirmTimetableDraft(db, { draftId: d.id, rows: [row()] })).toEqual(
+      { ok: false, error: MSG },
+    );
+    expect(getDraft(db, d.id)?.status).toBe("pending");
+  });
+
+  it("rejects a row whose start is not before its end", () => {
+    const parsed = confirmTimetableInput.safeParse({
+      draftId: "d",
+      rows: [row({ start: "10:00", end: "10:00" })],
+    });
+    expect(parsed.success ? null : parsed.error.issues[0]?.message).toBe(
+      "節次時間不正確",
+    );
+    expect(listCourses(db)).toHaveLength(0);
+  });
+
+  it("trims and cuts the room, and nulls an empty one", () => {
+    const p = (location: string | null) =>
+      timetableRowInput.parse({ ...row(), location });
+    expect(p("  A1  ").location).toBe("A1");
+    expect(p("x".repeat(60)).location).toBe("x".repeat(40));
+    expect(p("   ").location).toBeNull();
+    expect(p(null).location).toBeNull();
+  });
+
+  it("reuses a course by normalised name and skips an identical session", () => {
+    const id = createCourse(db, { name: "統計學", color: "#000000" });
+    addSession(db, {
+      courseId: id,
+      weekday: 1,
+      startTime: "09:10",
+      endTime: "10:00",
+    });
+    const d = draft();
+    const r = confirmTimetableDraft(db, {
+      draftId: d.id,
+      rows: [row(), row({ weekday: 3 }), row({ weekday: 3 })],
+    });
+    expect(r).toEqual({ ok: true, data: { courses: 1, sessions: 1 } });
+    const courses = listCourses(db);
+    expect(courses).toHaveLength(1);
+    expect(courses[0]?.sessions.map((s) => s.weekday)).toEqual([1, 3]);
+  });
+
+  it("does not bump when every session already existed", () => {
+    const id = createCourse(db, { name: "統計學", color: "#000000" });
+    addSession(db, {
+      courseId: id,
+      weekday: 1,
+      startTime: "09:10",
+      endTime: "10:00",
+    });
+    const before = revision(db);
+    const d = draft();
+    expect(confirmTimetableDraft(db, { draftId: d.id, rows: [row()] })).toEqual(
+      { ok: true, data: { courses: 0, sessions: 0 } },
+    );
+    expect(revision(db)).toBe(before);
+  });
+
+  it("colours new courses from the palette after the existing count", () => {
+    createCourse(db, { name: "舊課", color: "#000000" });
+    createCourse(db, { name: "舊課二", color: "#000000" });
+    const d = draft();
+    confirmTimetableDraft(db, {
+      draftId: d.id,
+      rows: [row({ courseName: "甲" }), row({ courseName: "乙" })],
+    });
+    const color = (n: string) =>
+      listCourses(db).find((c) => c.name === n)?.color;
+    expect(color("甲")).toBe(COURSE_PALETTE[2]);
+    expect(color("乙")).toBe(COURSE_PALETTE[3]);
   });
 });
