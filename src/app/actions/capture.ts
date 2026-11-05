@@ -1,16 +1,13 @@
 "use server";
 
-import { appTimeZone } from "@/lib/time";
 import {
   confirmItemDraft,
   confirmSplitDraft,
   confirmTimetableDraft,
   removeDraftCard,
-  retryDraftCapture,
 } from "@/server/ai/capture-drafts";
-import { asAiFailure, type AiOutcome } from "@/server/ai/outcome";
 import { getDb } from "@/server/db/client";
-import { discardDraft, type Draft } from "@/server/planner/drafts";
+import { discardDraft } from "@/server/planner/drafts";
 import {
   confirmSplitInput,
   confirmTimetableInput,
@@ -19,25 +16,10 @@ import {
   removeCardInput,
   type ActionResult,
 } from "@/server/planner/validation";
-import { runAction, runActionAsync } from "./run";
-
-const PATHS = ["/", "/settings"];
+import { runAction } from "./run";
 
 // Capture and split run as Route Handlers (src/app/api), off the action queue.
-
-export async function retryDraftCaptureAction(
-  draftId: unknown,
-): Promise<AiOutcome<Draft | null>> {
-  return asAiFailure(
-    await runActionAsync(
-      idInput,
-      draftId,
-      (id) =>
-        retryDraftCapture(getDb(), id, { now: Date.now(), tz: appTimeZone() }),
-      PATHS,
-    ),
-  );
-}
+const PATHS = ["/", "/settings"];
 
 export async function confirmSplitDraftAction(
   input: unknown,

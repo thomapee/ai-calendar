@@ -19,7 +19,6 @@ import {
   confirmTimetableDraft,
   duplicateOf,
   removeDraftCard,
-  retryDraftCapture,
   type DraftItemCard,
 } from "./capture-drafts";
 
@@ -240,64 +239,6 @@ describe("duplicateOf", () => {
     expect(
       duplicateOf(db, { title: "別的事", courseId: null, due: null }, TZ),
     ).toBeNull();
-  });
-});
-
-describe("retryDraftCapture", () => {
-  const deps = (fetchImpl: typeof fetch) => ({ now: NOW, tz: TZ, fetchImpl });
-
-  it("discards the old draft and returns a new pending one on success", async () => {
-    const old = await draftWith([card("甲")]);
-    const r = await retryDraftCapture(
-      db,
-      old.id,
-      deps(modelReply({ items: [card("乙")] })),
-    );
-    if (!r.ok || !r.data) throw new Error("expected a new draft");
-    expect(r.data.id).not.toBe(old.id);
-    expect(r.data.status).toBe("pending");
-    expect(getDraft(db, old.id)?.status).toBe("discarded");
-  });
-
-  it("keeps the old draft and its source when the retry finds nothing", async () => {
-    const old = await draftWith([card("甲")]);
-    const r = await retryDraftCapture(
-      db,
-      old.id,
-      deps(modelReply({ items: [] })),
-    );
-    expect(r).toEqual({ ok: true, data: null });
-    const kept = getDraft(db, old.id);
-    expect(kept?.status).toBe("pending");
-    expect(kept?.source).toEqual({ text: "x" });
-  });
-
-  it("keeps the old draft and returns the AiFailure unchanged", async () => {
-    const old = await draftWith([card("甲")]);
-    const r = await retryDraftCapture(
-      db,
-      old.id,
-      deps(modelReply({ nonsense: true })),
-    );
-    expect(r).toMatchObject({ ok: false, code: "bad_output", retryable: true });
-    expect(getDraft(db, old.id)?.status).toBe("pending");
-  });
-
-  it("refuses a non-pending, source-less or unknown draft", async () => {
-    const f = deps(modelReply({ items: [] }));
-    const done = await draftWith([card("甲")]);
-    removeDraftCard(db, done.id, 0);
-    const noSource = createDraft(
-      db,
-      { kind: "item", payload: { items: [] }, source: null },
-      NOW,
-    );
-    for (const id of [done.id, noSource.id, "missing"]) {
-      expect(await retryDraftCapture(db, id, f)).toEqual({
-        ok: false,
-        error: MSG,
-      });
-    }
   });
 });
 

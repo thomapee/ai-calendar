@@ -139,31 +139,6 @@ export async function captureToDraft(
   };
 }
 
-/** Re-runs a pending draft's stored source; on success the old draft is discarded. */
-export async function retryDraftCapture(
-  db: Db,
-  draftId: string,
-  deps: Deps,
-): Promise<DraftOutcome | { ok: false; error: string }> {
-  const old = getDraft(db, draftId);
-  if (!old || old.status !== "pending" || old.source === null) {
-    return { ok: false, error: ALREADY_HANDLED };
-  }
-  const source = old.source;
-  const input: CaptureRequest =
-    "text" in source
-      ? { text: source.text }
-      : {
-          image: {
-            base64: source.image.base64,
-            mediaType: source.image.mediaType as "image/png",
-          },
-        };
-  const r = await captureToDraft(db, input, deps);
-  if (r.ok && r.data !== null) discardDraft(db, draftId);
-  return r;
-}
-
 class ConfirmAbort extends Error {}
 
 /**
