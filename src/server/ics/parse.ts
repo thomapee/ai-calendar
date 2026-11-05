@@ -24,6 +24,8 @@ const MAX_TOTAL_OCCURRENCES = 20_000;
 const TOO_COMPLEX = "行事曆太複雜，無法匯入";
 const OVERRIDE_LOOKAHEAD_MS = 30 * 86_400_000;
 const UNTITLED = "（無標題）";
+/** Same cap as a hand-entered item title. */
+const MAX_TITLE_CHARS = 120;
 const pad = (n: number): string => String(n).padStart(2, "0");
 
 const zoneCache = new Map<string, boolean>();
@@ -73,7 +75,8 @@ function tzidOf(comp: ICAL.Component, prop: string): string | null {
 function titleOf(comp: ICAL.Component): string {
   const raw = comp.getFirstPropertyValue("summary");
   const s = typeof raw === "string" ? raw.trim() : "";
-  return s || UNTITLED;
+  // Cut by code point so a surrogate pair is never split.
+  return Array.from(s).slice(0, MAX_TITLE_CHARS).join("") || UNTITLED;
 }
 
 /** Start and end instants of one VEVENT component (not expanded). */

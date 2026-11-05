@@ -83,6 +83,17 @@ describe("parseIcs", () => {
     });
   });
 
+  it("truncates long titles to 120 characters", () => {
+    const ics = calendar(
+      "BEGIN:VEVENT",
+      "UID:long@example.com",
+      "DTSTART:20261118T010000Z",
+      `SUMMARY:${"長".repeat(130)}`,
+      "END:VEVENT",
+    );
+    expect(parseIcs(ics, range, TZ)[0]?.title).toBe("長".repeat(120));
+  });
+
   it("applies RECURRENCE-ID overrides", () => {
     const events = parseIcs(fixture("override.ics"), range, TZ);
     expect(events.map((e) => [e.title, e.start])).toEqual([
