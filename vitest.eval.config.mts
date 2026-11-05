@@ -13,5 +13,6 @@ export default defineConfig({
     environment: "node",
     include: ["src/**/*.eval.ts"],
     testTimeout: 900_000,
+    reporters: ["verbose"],
   },
 });

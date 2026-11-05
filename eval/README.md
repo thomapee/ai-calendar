@@ -250,3 +250,21 @@ It uses the repo's Playwright chromium and writes `eval/capture/shot-NN.png` (ph
 390 px wide and 2x, desktop pages at their natural width and 1x). The mockups use Windows fonts
 (Microsoft JhengHei), so a rebuild on another OS will look slightly different; the labels do
 not depend on layout.
+
+## Running the eval through the app pipeline
+
+`src/server/ai/capture.eval.ts` runs the labelled inputs through the app's own `extractCapture`
+(real prompt, `callJson`, card mapping) and scores the cards with `src/server/ai/eval-score.ts`,
+which implements the rules above. It needs `DEEPSEEK_API_KEY` in `.env.local`.
+
+```
+RUNS=3 pnpm eval capture                  # synthetic, real, and real-01 with no courses entered
+EVAL_HOLDOUT=1 RUNS=3 pnpm eval capture   # also eval/capture/holdout, if present
+EVAL_DUMP=<dir> RUNS=3 pnpm eval capture  # keep every call's cards as JSON for inspecting misses
+```
+
+Differences from the spike scorer, all on purpose: a card's `needsConfirm` replaces the model's
+`dateUncertain`; `markerRecall` is the share of `headerVisible: false` labels that come back
+matched and flagged; `markerPrecision` is the share of flagged cards that match such a label.
+`scoreRun` is checked against the spike's saved v3 real run (91.0% fields, 76.0% cards) in
+`eval-score.test.ts`.
