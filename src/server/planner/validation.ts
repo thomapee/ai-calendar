@@ -231,6 +231,15 @@ export const resolveOverdueInput = z.object(
   { error: BAD_INPUT },
 );
 
+export const closeCheckinInput = z.object(
+  {
+    blockIds: z
+      .array(idInput, { error: BAD_INPUT })
+      .max(500, "一次最多處理 500 個時段"),
+  },
+  { error: BAD_INPUT },
+);
+
 /** For actions that take no argument. */
 export const noInput = z.undefined({ error: BAD_INPUT });
 

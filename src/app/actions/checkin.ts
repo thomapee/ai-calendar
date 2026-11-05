@@ -8,6 +8,7 @@ import {
   resolveOverdue,
 } from "@/server/planner/checkin";
 import {
+  closeCheckinInput,
   noInput,
   resolveOverdueInput,
   type ActionResult,
@@ -31,9 +32,11 @@ export async function rescheduleAllOverdueAction(): Promise<
   );
 }
 
-export async function closeCheckinAction(): Promise<ActionResult> {
-  return run(noInput, undefined, () => {
+export async function closeCheckinAction(
+  input: unknown,
+): Promise<ActionResult> {
+  return run(closeCheckinInput, input, (v) => {
     const now = Date.now();
-    closeCheckin(getDb(), todayIn(appTimeZone(), now), now);
+    closeCheckin(getDb(), todayIn(appTimeZone(), now), now, v.blockIds);
   });
 }

@@ -1,4 +1,4 @@
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, or } from "drizzle-orm";
 import { addDays, localToUtcMs, mondayOf, todayIn } from "@/lib/time";
 import type { WeekEvent } from "@/lib/week-types";
 import { bumpRevision, type Db } from "../db/client";
@@ -29,7 +29,11 @@ const LAST_CHECKIN_KEY = "last_checkin_date";
 const ALREADY_HANDLED = "這個時段已處理過";
 const DUE_SOON_DAYS = 3;
 
-/** Planned, unreviewed blocks that ended before `now`, by start. */
+/**
+ * Planned, unreviewed blocks that ended before `now`, by start, whose item is
+ * still open and whose step (if any) is still todo. The single definition of
+ * "overdue": everything that asks or closes goes through it.
+ */
 function overdueBlocks(db: Db, now: number): OverdueBlock[] {
   return db
     .select({
@@ -46,7 +50,14 @@ function overdueBlocks(db: Db, now: number): OverdueBlock[] {
     .innerJoin(s.items, eq(s.blocks.itemId, s.items.id))
     .leftJoin(s.steps, eq(s.blocks.stepId, s.steps.id))
     .leftJoin(s.courses, eq(s.items.courseId, s.courses.id))
-    .where(and(eq(s.blocks.status, "planned"), isNull(s.blocks.reviewedAt)))
+    .where(
+      and(
+        eq(s.blocks.status, "planned"),
+        isNull(s.blocks.reviewedAt),
+        eq(s.items.status, "open"),
+        or(isNull(s.steps.status), eq(s.steps.status, "todo")),
+      ),
+    )
     .all()
     .filter((b) => Date.parse(b.end) < now)
     .map((b) => ({
@@ -128,38 +139,54 @@ export function resolveOverdue(
   });
 }
 
-function reviewAll(
+function reviewBlocks(
   tx: Db,
   now: number,
   status: "cancelled" | "missed",
+  only?: Set<string>,
 ): number {
-  const overdue = overdueBlocks(tx, now);
-  for (const b of overdue) {
+  const targets = overdueBlocks(tx, now).filter(
+    (b) => !only || only.has(b.blockId),
+  );
+  for (const b of targets) {
     tx.update(s.blocks)
       .set({ status, reviewedAt: new Date(now).toISOString() })
       .where(eq(s.blocks.id, b.blockId))
       .run();
   }
-  return overdue.length;
+  return targets.length;
 }
 
 /** Cancels every overdue block so its work returns to the inbox. */
 export function rescheduleAllOverdue(db: Db, now: number): number {
   return db.transaction((tx) => {
-    const count = reviewAll(tx, now, "cancelled");
+    const count = reviewBlocks(tx, now, "cancelled");
     if (count > 0) bumpRevision(tx);
     return count;
   });
 }
 
-/** Marks today as checked in; blocks still unanswered become missed. */
-export function closeCheckin(db: Db, today: string, now: number): void {
+/**
+ * Marks today as checked in; of the blocks the student was shown (`blockIds`),
+ * those still overdue become missed. Blocks that became overdue later wait.
+ */
+export function closeCheckin(
+  db: Db,
+  today: string,
+  now: number,
+  blockIds: string[],
+): void {
   db.transaction((tx) => {
+    const previous = tx
+      .select({ value: s.meta.value })
+      .from(s.meta)
+      .where(eq(s.meta.key, LAST_CHECKIN_KEY))
+      .get()?.value;
     tx.insert(s.meta)
       .values({ key: LAST_CHECKIN_KEY, value: today })
       .onConflictDoUpdate({ target: s.meta.key, set: { value: today } })
       .run();
-    reviewAll(tx, now, "missed");
-    bumpRevision(tx);
+    const count = reviewBlocks(tx, now, "missed", new Set(blockIds));
+    if (previous !== today || count > 0) bumpRevision(tx);
   });
 }

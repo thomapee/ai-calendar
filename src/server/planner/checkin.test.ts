@@ -62,7 +62,7 @@ describe("autoOpen", () => {
     expect(before.today).toBe("2026-11-04");
     expect(before.tomorrow).toBe("2026-11-05");
     expect(before.autoOpen).toBe(true);
-    closeCheckin(db, "2026-11-04", NOW);
+    closeCheckin(db, "2026-11-04", NOW, []);
     expect(getCheckin(db, TZ, NOW).autoOpen).toBe(false);
     expect(getCheckin(db, TZ, NOW + 24 * 3600_000).autoOpen).toBe(true);
   });
@@ -262,7 +262,7 @@ describe("closeCheckin", () => {
     const db = openDb(":memory:");
     const { stepBlock } = seed(db);
     const before = revision(db);
-    closeCheckin(db, "2026-11-04", NOW);
+    closeCheckin(db, "2026-11-04", NOW, [stepBlock]);
     expect(revision(db)).toBe(before + 1);
     expect(blockRow(db, stepBlock)?.status).toBe("missed");
     expect(blockRow(db, stepBlock)?.reviewedAt).not.toBeNull();
@@ -304,5 +304,125 @@ describe("tomorrow and dueSoon", () => {
       now,
       edge,
     ]);
+  });
+});
+
+describe("asked exactly once", () => {
+  it("drops the item's other overdue blocks from the list once it is dropped", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const a = addBlock(db, item, null, at("04", "08:00"), at("04", "09:00"));
+    const b = addBlock(db, item, null, at("04", "10:00"), at("04", "11:00"));
+    expect(resolveOverdue(db, a, "drop", NOW).ok).toBe(true);
+    expect(getCheckin(db, TZ, NOW).overdue).toEqual([]);
+    const before = revision(db);
+    expect(resolveOverdue(db, b, "done", NOW)).toEqual({
+      ok: false,
+      error: "這個時段已處理過",
+    });
+    expect(revision(db)).toBe(before);
+    expect(
+      db.select().from(items).where(eq(items.id, item)).get()?.status,
+    ).toBe("dropped");
+  });
+
+  it("does the same for two overdue blocks of one dropped step", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const step = addStep(db, { itemId: item, title: "步驟", minutes: 60 });
+    const a = addBlock(db, item, step, at("04", "08:00"), at("04", "09:00"));
+    const b = addBlock(db, item, step, at("04", "10:00"), at("04", "11:00"));
+    expect(resolveOverdue(db, a, "drop", NOW).ok).toBe(true);
+    expect(getCheckin(db, TZ, NOW).overdue).toEqual([]);
+    expect(resolveOverdue(db, b, "done", NOW).ok).toBe(false);
+    expect(
+      db.select().from(steps).where(eq(steps.id, step)).get()?.status,
+    ).toBe("dropped");
+  });
+
+  it("does not ask about blocks of a done item in rescheduleAll or close", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const a = addBlock(db, item, null, at("04", "08:00"), at("04", "09:00"));
+    const b = addBlock(db, item, null, at("04", "10:00"), at("04", "11:00"));
+    resolveOverdue(db, a, "done", NOW);
+    expect(rescheduleAllOverdue(db, NOW)).toBe(0);
+    closeCheckin(db, "2026-11-04", NOW, [b]);
+    expect(blockRow(db, b)?.status).toBe("planned");
+  });
+
+  it("sets reviewedAt on drop and done", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const step = addStep(db, { itemId: item, title: "步驟", minutes: 60 });
+    const a = addBlock(db, item, step, at("04", "08:00"), at("04", "09:00"));
+    const b = addBlock(db, item, null, at("04", "10:00"), at("04", "11:00"));
+    resolveOverdue(db, a, "drop", NOW);
+    resolveOverdue(db, b, "done", NOW);
+    expect(blockRow(db, a)?.reviewedAt).toBe(new Date(NOW).toISOString());
+    expect(blockRow(db, b)?.reviewedAt).toBe(new Date(NOW).toISOString());
+  });
+
+  it("treats a block ending exactly at now as not overdue", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    addBlock(db, item, null, at("04", "11:00"), at("04", "12:00"));
+    expect(getCheckin(db, TZ, NOW).overdue).toEqual([]);
+  });
+});
+
+describe("closeCheckin scope", () => {
+  it("leaves blocks the student was not shown for next time", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const shown = addBlock(
+      db,
+      item,
+      null,
+      at("04", "08:00"),
+      at("04", "09:00"),
+    );
+    const late = addBlock(db, item, null, at("04", "10:00"), at("04", "11:00"));
+    closeCheckin(db, "2026-11-04", NOW, [shown]);
+    expect(blockRow(db, shown)?.status).toBe("missed");
+    expect(blockRow(db, late)?.status).toBe("planned");
+    expect(blockRow(db, late)?.reviewedAt).toBeNull();
+    const checkin = getCheckin(db, TZ, NOW);
+    expect(checkin.autoOpen).toBe(false);
+    expect(checkin.overdue.map((b) => b.blockId)).toEqual([late]);
+  });
+
+  it("bumps only when the date changes or a block is marked", () => {
+    const db = openDb(":memory:");
+    closeCheckin(db, "2026-11-04", NOW, []);
+    const before = revision(db);
+    closeCheckin(db, "2026-11-04", NOW, []);
+    expect(revision(db)).toBe(before);
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const id = addBlock(db, item, null, at("04", "08:00"), at("04", "09:00"));
+    const mid = revision(db);
+    closeCheckin(db, "2026-11-04", NOW, [id]);
+    expect(revision(db)).toBe(mid + 1);
+    closeCheckin(db, "2026-11-05", NOW, []);
+    expect(revision(db)).toBe(mid + 2);
+  });
+});
+
+describe("tomorrow across a week boundary", () => {
+  it("reads next week's Monday when today is Sunday", () => {
+    const db = openDb(":memory:");
+    const item = createItem(db, { kind: "other", title: "雜事" });
+    const monday = addBlock(
+      db,
+      item,
+      null,
+      at("09", "09:00"),
+      at("09", "10:00"),
+    );
+    addBlock(db, item, null, at("08", "09:00"), at("08", "10:00"));
+    const sunday = Date.parse(at("08", "12:00"));
+    const checkin = getCheckin(db, TZ, sunday);
+    expect(checkin.tomorrow).toBe("2026-11-09");
+    expect(checkin.tomorrowEvents.map((e) => e.id)).toEqual([monday]);
   });
 });
