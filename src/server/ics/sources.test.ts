@@ -205,6 +205,25 @@ describe("deadline sources", () => {
     });
   });
 
+  it("does not say the deadline moved earlier when it moved later", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "deadlines", calendar(hw));
+    const item = db.select().from(items).get()!;
+    db.insert(blocks)
+      .values({
+        id: ulid(),
+        itemId: item.id,
+        start: "2026-11-21T10:00:00.000Z",
+        end: "2026-11-21T12:00:00.000Z",
+      })
+      .run();
+    const later = calendar(
+      event("h1", "作業一", "20261122T020000Z", "20261122T040000Z"),
+    );
+    const r = await refreshSource(db, id, TZ, NOW, respond(later));
+    expect(r).toMatchObject({ ok: true, data: { updated: 1, warnings: [] } });
+  });
+
   it("does not warn when the planned blocks still fit", async () => {
     const db = openDb(":memory:");
     const id = await urlSource(db, "deadlines", calendar(hw));
@@ -375,6 +394,16 @@ describe("file sources", () => {
     expect(db.select().from(importedEvents).all()).toHaveLength(1);
   });
 
+  it("refuses to re-upload a file into a url source", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "busy", calendar(exam));
+    expect(reuploadSource(db, id, calendar(hw), TZ, NOW)).toEqual({
+      ok: false,
+      error: "網址訂閱的行事曆請使用「立即更新」",
+    });
+    expect(db.select().from(importedEvents).all()).toHaveLength(1);
+  });
+
   it("reports an unknown source", async () => {
     const db = openDb(":memory:");
     expect(await refreshSource(db, "nope", TZ, NOW)).toEqual({
@@ -424,6 +453,31 @@ describe("refreshStaleSources", () => {
     );
     expect(stamps[fresh]).toBe(new Date(NOW).toISOString());
     expect(stamps[old]).toBe(new Date(NOW).toISOString());
+  });
+});
+
+describe("refreshStaleSources failures", () => {
+  it("keeps refreshing the others when one source throws", async () => {
+    const db = openDb(":memory:");
+    const a = await urlSource(db, "busy", calendar(exam));
+    const b = await urlSource(db, "busy", calendar(exam));
+    db.update(calendarSources).set({ lastRefreshed: null }).run();
+    const real = db.transaction.bind(db);
+    const spy = vi
+      .spyOn(db, "transaction")
+      .mockImplementationOnce(() => {
+        throw new Error("disk is on fire");
+      })
+      .mockImplementation(real);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const n = await refreshStaleSources(db, TZ, NOW, respond(calendar(exam)));
+    spy.mockRestore();
+    log.mockRestore();
+    expect(n).toBe(1);
+    const stamps = Object.fromEntries(
+      listSources(db).map((s) => [s.id, s.lastRefreshed]),
+    );
+    expect([stamps[a], stamps[b]].filter((v) => v !== null)).toHaveLength(1);
   });
 });
 

@@ -169,8 +169,9 @@ function syncDeadlines(
     }
     if (title !== old.title || newDue !== old.due) summary.updated++;
     if (
-      newDue !== old.due &&
       newDue !== null &&
+      old.due !== null &&
+      newDue < old.due &&
       isStranded(tx, old.id, newDue)
     ) {
       summary.warnings.push(
@@ -376,8 +377,13 @@ export async function refreshStaleSources(
   );
   let refreshed = 0;
   for (const s of stale) {
-    const result = await refreshSource(db, s.id, tz, now, fetchImpl);
-    if (result.ok) refreshed++;
+    try {
+      const result = await refreshSource(db, s.id, tz, now, fetchImpl);
+      if (result.ok) refreshed++;
+    } catch (error) {
+      // One broken source must not stop the others from refreshing.
+      console.error(error);
+    }
   }
   return refreshed;
 }

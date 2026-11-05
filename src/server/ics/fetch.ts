@@ -3,7 +3,7 @@ import { IcsError } from "./parse";
 const TIMEOUT_MS = 15_000;
 const MAX_BYTES = 5 * 1024 * 1024;
 const FAILED = "無法讀取行事曆：";
-const TOO_BIG = new IcsError(`${FAILED}檔案太大（上限 5 MB）`);
+const tooBig = () => new IcsError(`${FAILED}檔案太大（上限 5 MB）`);
 
 function failure(error: unknown): IcsError {
   if (error instanceof IcsError) return error;
@@ -19,10 +19,10 @@ function failure(error: unknown): IcsError {
 /** Reads the body as UTF-8 text, giving up as soon as it exceeds the cap. */
 async function readCapped(res: Response): Promise<string> {
   const declared = Number(res.headers.get("content-length"));
-  if (declared > MAX_BYTES) throw TOO_BIG;
+  if (declared > MAX_BYTES) throw tooBig();
   if (!res.body) {
     const text = await res.text();
-    if (new TextEncoder().encode(text).length > MAX_BYTES) throw TOO_BIG;
+    if (new TextEncoder().encode(text).length > MAX_BYTES) throw tooBig();
     return text;
   }
   const reader = res.body.getReader();
@@ -35,7 +35,7 @@ async function readCapped(res: Response): Promise<string> {
     total += value.byteLength;
     if (total > MAX_BYTES) {
       await reader.cancel();
-      throw TOO_BIG;
+      throw tooBig();
     }
     text += decoder.decode(value, { stream: true });
   }
@@ -54,7 +54,10 @@ export async function fetchIcs(
       signal: AbortSignal.timeout(TIMEOUT_MS),
       headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.5" },
     });
-    if (!res.ok) throw new IcsError(`${FAILED}伺服器回應 ${res.status}`);
+    if (!res.ok) {
+      await res.body?.cancel();
+      throw new IcsError(`${FAILED}伺服器回應 ${res.status}`);
+    }
     return await readCapped(res);
   } catch (error) {
     throw failure(error);
