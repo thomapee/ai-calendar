@@ -1,14 +1,66 @@
 import { expect, test } from "@playwright/test";
 import { localMinutesToY } from "../src/components/planner/grid-geometry";
+import {
+  addDays,
+  appTimeZone,
+  localToUtcMs,
+  mondayOf,
+  todayIn,
+} from "../src/lib/time";
 import { closeCheckinIfOpen, column, saveSettings } from "./helpers";
 
 const WEDNESDAY = 2;
 const FRIDAY = 4;
 
+// The server checks the import window against the real clock, so the calendars
+// are dated relative to today: the Monday of next week, Asia/Taipei.
+const tz = appTimeZone();
+const W = mondayOf(addDays(todayIn(tz), 7));
+
+const icsStamp = (date: string, time: string) =>
+  new Date(localToUtcMs(date, time, tz))
+    .toISOString()
+    .replace(/[-:]|\.\d{3}/g, "");
+const icsDate = (date: string) => date.replaceAll("-", "");
+const ics = (events: string[][]) =>
+  Buffer.from(
+    [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "PRODID:-//Planner E2E//EN",
+      ...events.flatMap((e) => ["BEGIN:VEVENT", ...e, "END:VEVENT"]),
+      "END:VCALENDAR",
+      "",
+    ].join("\r\n"),
+  );
+
+const busyIcs = ics([
+  [
+    "UID:council-meeting@e2e",
+    `DTSTART:${icsStamp(addDays(W, 2), "18:00")}`,
+    `DTEND:${icsStamp(addDays(W, 2), "20:00")}`,
+    "SUMMARY:幹部會議",
+  ],
+  [
+    "UID:campus-day@e2e",
+    `DTSTART;VALUE=DATE:${icsDate(addDays(W, 4))}`,
+    `DTEND;VALUE=DATE:${icsDate(addDays(W, 5))}`,
+    "SUMMARY:校慶",
+  ],
+]);
+const deadlinesIcs = ics([
+  [
+    "UID:assignment-3@e2e",
+    `DTSTART:${icsStamp(addDays(W, 4), "23:59")}`,
+    `DTEND:${icsStamp(addDays(W, 4), "23:59")}`,
+    "SUMMARY:統計學 作業三",
+  ],
+]);
+
 test("import calendars, plan around busy time, export, and review tomorrow", async ({
   page,
 }) => {
-  await page.clock.setFixedTime("2026-11-16T09:00:00+08:00");
+  await page.clock.setFixedTime(`${W}T09:00:00+08:00`);
 
   // 1. Semester and a course
   await page.goto("/settings");
@@ -33,7 +85,7 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
   const addSource = async (
     label: string,
     role: string,
-    file: string,
+    buffer: Buffer,
     expected: string,
   ) => {
     await sourceForm.getByLabel("名稱").fill(label);
@@ -41,20 +93,22 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
     await sourceForm
       .getByRole("combobox", { name: "來源" })
       .selectOption({ label: "檔案" });
-    await sourceForm
-      .locator(`input[type="file"]`)
-      .setInputFiles(`e2e/fixtures/${file}`);
+    await sourceForm.locator(`input[type="file"]`).setInputFiles({
+      name: "calendar.ics",
+      mimeType: "text/calendar",
+      buffer,
+    });
     await sourceForm.getByRole("button", { name: "匯入", exact: true }).click();
     await expect(sourceForm.getByRole("status")).toContainText(expected);
   };
-  await addSource("社團", "佔用時間", "busy.ics", "新增 2");
+  await addSource("社團", "佔用時間", busyIcs, "新增 2");
 
   // 3. A deadline file source lands in the inbox
-  await addSource("COOL", "截止日", "deadlines.ics", "新增 1");
+  await addSource("COOL", "截止日", deadlinesIcs, "新增 1");
 
   // 4. The imported events are shown, read-only, on the week
-  await page.goto("/?week=2026-11-16");
-  await expect(page.getByText("第 10 週")).toBeVisible();
+  await page.goto(`/?week=${W}`);
+  await expect(page.getByTestId("day-column")).toHaveCount(7);
   await closeCheckinIfOpen(page);
   await expect(
     column(page, WEDNESDAY).getByRole("group", { name: "幹部會議（匯入）" }),
@@ -71,7 +125,7 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
   // 5. Dropping onto the imported meeting asks for confirmation
   const handle = inbox.getByLabel("拖曳 統計學 作業三");
   await handle.dragTo(column(page, WEDNESDAY), {
-    targetPosition: { x: 20, y: localMinutesToY(18 * 60 + 30) },
+    targetPosition: { x: 20, y: localMinutesToY(18 * 60) },
   });
   const bar = page.getByRole("alert").filter({ hasText: "會撞到" });
   await expect(bar).toContainText("會撞到 幹部會議（18:00–20:00）");
@@ -103,12 +157,17 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "知道了" }).click();
   await expect(dialog).toHaveCount(0);
+});
 
-  // Leave the shared inbox as planner.spec expects to find it: one item at a time.
-  await inbox
+// planner.spec runs after this file and needs the inbox to hold a single item,
+// so the imported deadline is completed even when the test above fails midway.
+test.afterEach(async ({ page }) => {
+  await page.goto("/");
+  const item = page
+    .getByRole("region", { name: "待安排" })
     .getByRole("listitem")
-    .filter({ hasText: "統計學 作業三" })
-    .getByRole("button", { name: "完成" })
-    .click();
-  await expect(inbox.getByText("統計學 作業三")).toHaveCount(0);
+    .filter({ hasText: "統計學 作業三" });
+  if ((await item.count()) === 0) return;
+  await item.getByRole("button", { name: "完成" }).click();
+  await expect(item).toHaveCount(0);
 });

@@ -9,6 +9,9 @@ export default async function globalSetup() {
   // spec never clicks a form before it has hydrated.
   const base = "http://localhost:3100";
   for (const path of ["/settings", "/", "/api/export"]) {
-    await fetch(base + path);
+    const res = await fetch(base + path, {
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!res.ok) throw new Error(`Warm-up of ${path} failed: ${res.status}`);
   }
 }
