@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { appTimeZone } from "@/lib/time";
 import { getDb } from "@/server/db/client";
@@ -66,19 +67,19 @@ export async function deleteSourceAction(id: unknown): Promise<ActionResult> {
 export async function refreshStaleSourcesAction(): Promise<
   ActionResult<{ refreshed: number }>
 > {
+  // No paths up front: nothing changed when no source refreshed.
   return runActionAsync(
     z.undefined(),
     undefined,
-    async () => ({
-      ok: true as const,
-      data: {
-        refreshed: await refreshStaleSources(
-          getDb(),
-          appTimeZone(),
-          Date.now(),
-        ),
-      },
-    }),
-    CALENDAR_PATHS,
+    async () => {
+      const refreshed = await refreshStaleSources(
+        getDb(),
+        appTimeZone(),
+        Date.now(),
+      );
+      if (refreshed > 0) for (const p of CALENDAR_PATHS) revalidatePath(p);
+      return { ok: true as const, data: { refreshed } };
+    },
+    [],
   );
 }

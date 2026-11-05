@@ -55,7 +55,7 @@ export async function fetchIcs(
       headers: { accept: "text/calendar, text/plain;q=0.9, */*;q=0.5" },
     });
     if (!res.ok) {
-      await res.body?.cancel();
+      await res.body?.cancel().catch(() => {});
       throw new IcsError(`${FAILED}伺服器回應 ${res.status}`);
     }
     return await readCapped(res);
