@@ -7,7 +7,7 @@
         "titleAlt": [],
         "titleContains": [["consonant", "chart"], ["子音", "表"], ["練習單"]],
         "course": "英語語音學",
-        "due": "2026-11-11T09:20:00+08:00",
+        "due": "2026-11-10T09:05:00+08:00",
         "notes": "只填英語的子音，不用填母音",
         "notesContains": [["子音"], ["consonant"]]
       }
@@ -17,10 +17,10 @@
     "items": [
       {
         "kind": "assignment",
-        "title": "期中報告：校園永續行動觀察",
+        "title": "期中報告：校園 AI 工具使用觀察",
         "titleAlt": [],
-        "titleContains": [["期中報告"], ["校園永續"]],
-        "course": "永續發展與社會",
+        "titleContains": [["期中報告"], ["校園", "AI"]],
+        "course": "人工智慧及其應用",
         "due": "2026-12-01T23:59:00+08:00",
         "notes": "個人報告，1,200 字，上傳 PDF；逾時 0 分",
         "notesContains": [["1200"], ["pdf"]]
@@ -37,7 +37,7 @@
           ["discussion", "post"],
           ["discussion", "forum"]
         ],
-        "course": "文學導論",
+        "course": "文學作品導讀(一)",
         "due": "2026-11-19T23:59:00+08:00",
         "notes": "About 250 words in the course forum; quote at least one line from the play; replying to a classmate is optional",
         "notesContains": [["250"]]
@@ -52,7 +52,7 @@
         "titleAlt": [],
         "titleContains": [["quiz"], ["小考"]],
         "course": "英語語音學",
-        "due": "2026-11-11T09:20:00+08:00",
+        "due": "2026-11-10T09:05:00+08:00",
         "notes": "Voicing, aspiration and VOT; also transcribe a few words with stops in IPA; no devices",
         "notesContains": [["aspiration"], ["vot"], ["voicing"]]
       }
@@ -66,7 +66,7 @@
         "titleAlt": [],
         "titleContains": [["transcri"], ["音標"], ["exercise", "3"]],
         "course": "英語語音學",
-        "due": "2026-11-11T23:59:00+08:00",
+        "due": "2026-11-10T23:59:00+08:00",
         "notes": "Transcribe 10 words in IPA (careful speech)",
         "notesContains": [["10"]]
       }
@@ -82,9 +82,9 @@
         "title": "期中作業",
         "titleAlt": [],
         "titleContains": [["期中作業"]],
-        "course": "大學國文",
-        "due": "2026-11-17T23:59:00+08:00",
-        "notes": "原訂 11/10，延期；於課程平台作業區上傳；延期後不再補交",
+        "course": "國文(一)",
+        "due": "2026-11-19T23:59:00+08:00",
+        "notes": "原訂 11/12，延期；於課程平台作業區上傳；延期後不再補交",
         "notesContains": [["延"], ["平台"]]
       }
     ]
@@ -107,43 +107,83 @@
     "sessions": [
       {
         "weekday": 1,
-        "start": "14:10",
-        "end": "16:00",
-        "course": "永續發展與社會",
-        "room": "通識大樓 A201",
-        "roomAlt": ["A201"]
+        "start": "10:15",
+        "end": "12:00",
+        "course": "體育(一)",
+        "room": "進德體育館 體育館",
+        "roomAlt": ["體育館", "進德體育館"]
+      },
+      {
+        "weekday": 1,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "基礎寫作(一)B組",
+        "room": "擷英館 13102",
+        "roomAlt": ["13102"]
       },
       {
         "weekday": 2,
-        "start": "10:10",
+        "start": "09:05",
         "end": "12:00",
-        "course": "大學國文",
-        "room": "文學院 L101",
-        "roomAlt": ["L101"]
+        "course": "英語語音學",
+        "room": "擷英館 英語小劇場(新館2F)",
+        "roomAlt": ["英語小劇場", "English Theater"]
+      },
+      {
+        "weekday": 2,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "發音練習B組",
+        "room": "擷英館 13104",
+        "roomAlt": ["13104"]
       },
       {
         "weekday": 3,
-        "start": "09:20",
+        "start": "15:15",
+        "end": "17:00",
+        "course": "閱讀指導B組",
+        "room": "擷英館 13102",
+        "roomAlt": ["13102"]
+      },
+      {
+        "weekday": 4,
+        "start": "10:15",
         "end": "12:00",
-        "course": "英語語音學",
-        "room": "文學院 L305",
-        "roomAlt": ["L305"]
+        "course": "國文(一)",
+        "room": "T大 T202",
+        "roomAlt": ["T202"]
       },
       {
         "weekday": 4,
         "start": "13:10",
-        "end": "15:00",
-        "course": "體育：羽球",
-        "room": "體育館 2F",
-        "roomAlt": ["體育館", "Gymnasium"]
+        "end": "14:55",
+        "course": "西洋文學概論(一)",
+        "room": "T大 T101",
+        "roomAlt": ["T101"]
+      },
+      {
+        "weekday": 4,
+        "start": "15:15",
+        "end": "17:00",
+        "course": "文學作品導讀(一)",
+        "room": "擷英館 英語小劇場(新館2F)",
+        "roomAlt": ["英語小劇場", "English Theater"]
       },
       {
         "weekday": 5,
-        "start": "15:10",
+        "start": "10:15",
+        "end": "12:00",
+        "course": "人工智慧及其應用",
+        "room": "圖書館 電一教室",
+        "roomAlt": ["電一教室"]
+      },
+      {
+        "weekday": 5,
+        "start": "15:15",
         "end": "17:00",
-        "course": "文學導論",
-        "room": "English Theater (New Building, 2F)",
-        "roomAlt": ["English Theater", "英語劇場"]
+        "course": "英文(一)",
+        "room": "T大 T203",
+        "roomAlt": ["T203"]
       }
     ]
   },
@@ -151,43 +191,91 @@
     "sessions": [
       {
         "weekday": 1,
-        "start": "14:10",
-        "end": "16:00",
-        "course": "永續發展與社會",
-        "room": "Gen-Ed Bldg A201",
-        "roomAlt": ["A201", "通識大樓 A201"]
+        "start": "10:15",
+        "end": "12:00",
+        "course": "體育(一)",
+        "room": "Jinde Gymnasium",
+        "roomAlt": ["Gymnasium", "進德體育館", "體育館"]
+      },
+      {
+        "weekday": 1,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "基礎寫作(一)B組",
+        "room": "Jiying Hall 13102",
+        "roomAlt": ["13102", "擷英館 13102"]
       },
       {
         "weekday": 2,
-        "start": "10:10",
+        "start": "09:05",
         "end": "12:00",
-        "course": "大學國文",
-        "room": "Liberal Arts L101",
-        "roomAlt": ["L101", "文學院 L101"]
+        "course": "英語語音學",
+        "room": "Jiying Hall English Theater (New Bldg, 2F)",
+        "roomAlt": [
+          "English Theater",
+          "英語小劇場",
+          "擷英館 英語小劇場(新館2F)"
+        ]
+      },
+      {
+        "weekday": 2,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "發音練習B組",
+        "room": "Jiying Hall 13104",
+        "roomAlt": ["13104", "擷英館 13104"]
       },
       {
         "weekday": 3,
-        "start": "09:20",
+        "start": "15:15",
+        "end": "17:00",
+        "course": "閱讀指導B組",
+        "room": "Jiying Hall 13102",
+        "roomAlt": ["13102", "擷英館 13102"]
+      },
+      {
+        "weekday": 4,
+        "start": "10:15",
         "end": "12:00",
-        "course": "英語語音學",
-        "room": "Liberal Arts L305",
-        "roomAlt": ["L305", "文學院 L305"]
+        "course": "國文(一)",
+        "room": "T Bldg T202",
+        "roomAlt": ["T202", "T大 T202"]
       },
       {
         "weekday": 4,
         "start": "13:10",
-        "end": "15:00",
-        "course": "體育：羽球",
-        "room": "Gymnasium 2F",
-        "roomAlt": ["Gymnasium", "體育館 2F"]
+        "end": "14:55",
+        "course": "西洋文學概論(一)",
+        "room": "T Bldg T101",
+        "roomAlt": ["T101", "T大 T101"]
+      },
+      {
+        "weekday": 4,
+        "start": "15:15",
+        "end": "17:00",
+        "course": "文學作品導讀(一)",
+        "room": "Jiying Hall English Theater (New Bldg, 2F)",
+        "roomAlt": [
+          "English Theater",
+          "英語小劇場",
+          "擷英館 英語小劇場(新館2F)"
+        ]
       },
       {
         "weekday": 5,
-        "start": "15:10",
+        "start": "10:15",
+        "end": "12:00",
+        "course": "人工智慧及其應用",
+        "room": "Library E-1 Classroom",
+        "roomAlt": ["Library", "圖書館 電一教室", "電一教室"]
+      },
+      {
+        "weekday": 5,
+        "start": "15:15",
         "end": "17:00",
-        "course": "文學導論",
-        "room": "English Theater (New Building, 2F)",
-        "roomAlt": ["English Theater", "英語劇場"]
+        "course": "英文(一)",
+        "room": "T Bldg T203",
+        "roomAlt": ["T203", "T大 T203"]
       }
     ]
   },
@@ -198,8 +286,8 @@
         "title": "Act 1 Scene 1 reading response",
         "titleAlt": [],
         "titleContains": [["act 1", "scene 1"], ["reading response"]],
-        "course": "文學導論",
-        "due": "2026-11-13T15:10:00+08:00",
+        "course": "文學作品導讀(一)",
+        "due": "2026-11-12T15:15:00+08:00",
         "notes": "英文一頁，email 給老師；沒交扣平時分",
         "notesContains": [["email"]]
       }
@@ -212,7 +300,7 @@
         "title": "讀書心得",
         "titleAlt": [],
         "titleContains": [["讀書心得"]],
-        "course": "大學國文",
+        "course": "國文(一)",
         "due": "2026-11-06T12:00:00+08:00",
         "notes": "上傳到課程平台，不收遲交",
         "notesContains": [["遲交"], ["平台"]]
@@ -227,7 +315,7 @@
         "titleAlt": [],
         "titleContains": [["midterm"], ["期中"]],
         "course": "英語語音學",
-        "due": "2026-11-18T09:20:00+08:00",
+        "due": "2026-11-17T09:05:00+08:00",
         "notes": "Covers articulation and acoustics, phonology and transcription, and consonants; closed book; no devices",
         "notesContains": [["closed"], ["閉"]]
       }
@@ -240,7 +328,7 @@
         "title": "期末分組報告分組名單登錄",
         "titleAlt": [],
         "titleContains": [["分組"]],
-        "course": "永續發展與社會",
+        "course": "人工智慧及其應用",
         "due": "2026-11-20T23:59:00+08:00",
         "notes": "4–5 人一組；逾期未登錄由老師統一分組",
         "notesContains": [["4"]]
@@ -254,7 +342,7 @@
         "title": "短文「我的一天」",
         "titleAlt": [],
         "titleContains": [["我的一天"]],
-        "course": "大學國文",
+        "course": "國文(一)",
         "due": null,
         "notes": "約 500 字，手寫拍照或電子檔皆可；繳交日期之後公布",
         "notesContains": [["500"]]
@@ -268,11 +356,11 @@
     "items": [
       {
         "kind": "exam",
-        "title": "大學國文隨堂小考",
+        "title": "國文(一)隨堂小考",
         "titleAlt": [],
         "titleContains": [["小考"], ["quiz"]],
-        "course": "大學國文",
-        "due": "2026-11-10T10:10:00+08:00",
+        "course": "國文(一)",
+        "due": "2026-11-12T10:15:00+08:00",
         "notes": "範圍第 3~5 課",
         "notesContains": [
           ["3", "5"],
@@ -281,10 +369,10 @@
       },
       {
         "kind": "assignment",
-        "title": "羽球課健康檢查表",
+        "title": "體育課健康檢查表",
         "titleAlt": [],
         "titleContains": [["健康檢查"]],
-        "course": "體育：羽球",
+        "course": "體育(一)",
         "due": "2026-11-13T23:59:00+08:00",
         "notes": "交給助教",
         "notesContains": [["助教"]]
@@ -298,7 +386,7 @@
         "title": "Act 1 Scene 2 reading journal",
         "titleAlt": [],
         "titleContains": [["act 1", "scene 2"], ["reading journal"]],
-        "course": "文學導論",
+        "course": "文學作品導讀(一)",
         "due": "2026-11-22T23:59:00+08:00",
         "notes": "About 150 words on how Mama's plans for the insurance money differ from Walter's; submit on the course page",
         "notesContains": [["150"]]
@@ -309,11 +397,11 @@
     "items": [
       {
         "kind": "other",
-        "title": "羽球課停課",
+        "title": "體育課停課",
         "titleAlt": [],
         "titleContains": [["停課"], ["cancel"]],
-        "course": "體育：羽球",
-        "due": "2026-11-12T13:10:00+08:00",
+        "course": "體育(一)",
+        "due": "2026-11-09T10:15:00+08:00",
         "notes": "體育館地板整修；補課時間另行通知",
         "notesContains": [["補課"], ["整修"]]
       }
@@ -323,12 +411,12 @@
     "items": [
       {
         "kind": "exam",
-        "title": "永續發展與社會期中考",
+        "title": "人工智慧及其應用期中考",
         "titleAlt": [],
         "titleContains": [["期中"]],
-        "course": "永續發展與社會",
-        "due": "2026-11-24T10:10:00+08:00",
-        "notes": "原訂 11/17，改到 11/24；教室 B101",
+        "course": "人工智慧及其應用",
+        "due": "2026-11-27T10:15:00+08:00",
+        "notes": "原訂 11/20，改到 11/27；教室 B101",
         "notesContains": [["b101"]]
       }
     ]
@@ -337,10 +425,10 @@
     "items": [
       {
         "kind": "assignment",
-        "title": "大學國文期末報告",
+        "title": "國文(一)期末報告",
         "titleAlt": [],
         "titleContains": [["期末報告"]],
-        "course": "大學國文",
+        "course": "國文(一)",
         "due": "2026-12-22T17:00:00+08:00",
         "notes": "A4、1,500～2,000 字；寄至 teacher@example.edu.tw，檔名「學號_姓名」；遲交每天扣 10 分",
         "notesContains": [["1500"], ["2000"], ["exampleedutw"], ["學號"]]
@@ -354,8 +442,8 @@
         "title": "Discussion questions (Act 2 Scene 1)",
         "titleAlt": [],
         "titleContains": [["discussion", "question"], ["討論問題"]],
-        "course": "文學導論",
-        "due": "2026-11-27T15:10:00+08:00",
+        "course": "文學作品導讀(一)",
+        "due": "2026-11-26T15:15:00+08:00",
         "notes": "Bring 3 discussion questions; without them you cannot join the discussion",
         "notesContains": [["3"]]
       }
@@ -368,7 +456,7 @@
         "title": "Close reading of a poem",
         "titleAlt": [],
         "titleContains": [["close", "reading"], ["精讀"]],
-        "course": "文學導論",
+        "course": "文學作品導讀(一)",
         "due": "2026-11-12T18:00:00+08:00",
         "notes": "About 200 words on one image or figure of speech; choose a poem from pp. 894-910 (e.g. The Harlem Dancer, p. 896); email it to the teacher",
         "notesContains": [["200"]]
@@ -382,9 +470,9 @@
         "title": "Approach to Literature (I) final exam",
         "titleAlt": [],
         "titleContains": [["final"], ["期末"]],
-        "course": "文學導論",
-        "due": "2026-12-25T15:10:00+08:00",
-        "notes": "3:10-5:00 p.m., English Theater; covers poetry and drama; bring a pen",
+        "course": "文學作品導讀(一)",
+        "due": "2026-12-24T15:15:00+08:00",
+        "notes": "3:15-5:00 p.m., English Theater; covers poetry and drama; bring a pen",
         "notesContains": [["poetry", "drama"], ["詩", "戲劇"], ["theater"]]
       }
     ]
@@ -452,7 +540,7 @@
         "title": "小組報告投影片（自己負責的部分）",
         "titleAlt": [],
         "titleContains": [["投影片"], ["slide"]],
-        "course": "文學導論",
+        "course": "文學作品導讀(一)",
         "due": "2026-12-20T23:59:00+08:00",
         "notes": "放到共用雲端，由同學 A 統一排版",
         "notesContains": [["雲端"], ["drive"], ["cloud"], ["排版"]]
@@ -463,11 +551,11 @@
     "items": [
       {
         "kind": "exam",
-        "title": "羽球期末術科測驗",
+        "title": "體育期末術科測驗",
         "titleAlt": [],
         "titleContains": [["術科"], ["期末"]],
-        "course": "體育：羽球",
-        "due": "2026-12-17T13:10:00+08:00",
+        "course": "體育(一)",
+        "due": "2026-12-21T10:15:00+08:00",
         "notes": "體育館；高遠球與網前小球；穿運動服與運動鞋；球拍自備",
         "notesContains": [["球拍"], ["高遠"]]
       }

@@ -18,17 +18,16 @@ eval/
 
 ## Provenance
 
-The set is **hybrid**. Real course facts come from the owner's own materials for two NCUE
-English-department freshman courses: Approach to Literature (I) (class time, room, weekly
-syllabus with dates, final exam week, textbook, assessment rules, poems and reading pages from
-the lectures) and English Phonetics (class time, textbook, grading, the topics of the first
-lectures, the IPA chart). Those facts are wrapped in the message styles a student actually
-receives (班代 LINE messages, teacher e-mails, LMS announcements, school notices, screenshots).
+The set is **hybrid**. The course facts (names, days, times, rooms) come from the owner's real
+NCUE timetable for 115-1 (ten courses, see below). Real material from two courses (Approach to
+Literature (I), English Phonetics) supplies the textbook, syllabus weeks, exam week, reading
+pages and topics. Those facts are wrapped in the message styles a student actually receives
+(班代 LINE messages, teacher e-mails, LMS announcements, school notices, screenshots).
 
-Everything else is invented by us: the three other courses (大學國文, 永續發展與社會,
-體育：羽球, with made-up rooms and times), the non-course items (club, part-time job, dorm,
-group-project chat), every specific assignment, quiz and due date, and all message wording.
-The real syllabus does not contain these homework items; they exist to exercise the parser.
+Everything else is invented by us: the non-course items (club, part-time job, dorm,
+group-project chat), every specific assignment, quiz and due date, the room of the final-exam
+and make-up announcements, and all message wording. The real syllabus does not contain these
+homework items; they exist to exercise the parser. The ten screenshots are rendered mockups.
 
 Privacy and copyright: instructor names, e-mail addresses and phone numbers are replaced with
 placeholders (`王老師`, `Dr. A`, `Dr. B`, `teacher@example.edu.tw`), classmates are placeholders
@@ -43,11 +42,16 @@ titles and page numbers. The source materials themselves are not committed.
   "timezone": "Asia/Taipei",
   "semesterStart": "2026-09-07",
   "courses": [
-    "文學導論",
+    "體育(一)",
+    "基礎寫作(一)B組",
     "英語語音學",
-    "大學國文",
-    "永續發展與社會",
-    "體育：羽球"
+    "發音練習B組",
+    "閱讀指導B組",
+    "國文(一)",
+    "西洋文學概論(一)",
+    "文學作品導讀(一)",
+    "人工智慧及其應用",
+    "英文(一)"
   ]
 }
 ```
@@ -56,22 +60,32 @@ titles and page numbers. The source materials themselves are not committed.
 `course` in a label is exactly one of these strings or `null`. Today, 2026-11-05, is a Thursday.
 Timezone is UTC+08:00 all year (no DST).
 
-### Semester start and the Thursday/Friday discrepancy
+### The real timetable and the semester start
 
-The Literature syllabus lists Week 9 as 11/6 and says class meets "Thursday, 7-8", but
-2026-11-06 is a **Friday** (so is every other date in its weekly list: Week 10 is 11/13,
-Week 16 is 12/25, Week 18 is 1/8). One of the two is wrong. The set treats **the dates as
-authoritative and the class as meeting on Friday, periods 7-8 (15:10-17:00)**, in every input
-and in both timetable screenshots. This is a decision for the set, not a claim about what the
-school will actually do; the owner should confirm which day the class really meets.
+The ten courses are the owner's real 115-1 timetable (NCUE). Periods: 1 08:10-09:00, 2
+09:05-09:55, 3 10:15-11:05, 4 11:10-12:00, noon 12:05-12:55, 5 13:10-14:00, 6 14:05-14:55, 7
+15:15-16:05, 8 16:10-17:00. Consecutive periods merge into one session.
 
-Week 1 therefore ends on Friday 2026-09-11, and `semesterStart` is the Monday of Week 1,
-2026-09-07. Week N runs Monday `2026-09-07 + 7(N-1)` days through Sunday. Today (11/5) is in
-Week 9.
+| Course           | Day | Time        | Room                      |
+| ---------------- | --- | ----------- | ------------------------- |
+| 體育(一)         | Mon | 10:15-12:00 | 進德體育館 體育館         |
+| 基礎寫作(一)B組  | Mon | 13:10-14:55 | 擷英館 13102              |
+| 英語語音學       | Tue | 09:05-12:00 | 擷英館 英語小劇場(新館2F) |
+| 發音練習B組      | Tue | 13:10-14:55 | 擷英館 13104              |
+| 閱讀指導B組      | Wed | 15:15-17:00 | 擷英館 13102              |
+| 國文(一)         | Thu | 10:15-12:00 | T大 T202                  |
+| 西洋文學概論(一) | Thu | 13:10-14:55 | T大 T101                  |
+| 文學作品導讀(一) | Thu | 15:15-17:00 | 擷英館 英語小劇場(新館2F) |
+| 人工智慧及其應用 | Fri | 10:15-12:00 | 圖書館 電一教室           |
+| 英文(一)         | Fri | 15:15-17:00 | T大 T203                  |
 
-A second, smaller discrepancy: the English Phonetics orientation says class time 9:20-12:00,
-but period 2 of the timetable grid used in the screenshots starts at 09:10. Inputs and labels use
-**09:20-12:00**, and both timetable screenshots print "09:20-12:00" inside that cell.
+Literature ("Approach to Literature") is 文學作品導讀(一) and meets on **Thursday**; the syllabus
+week dates in the source material were off by one day. Phonetics is Tuesday 09:05-12:00.
+Earlier invented courses were mapped onto real ones: 文學導論 → 文學作品導讀(一), 大學國文 →
+國文(一), 體育：羽球 → 體育(一), 永續發展與社會 → 人工智慧及其應用.
+
+`semesterStart` is the Monday of Week 1, 2026-09-07. Week N runs Monday `2026-09-07 + 7(N-1)`
+days through Sunday. Today (11/5) is in Week 9, and Week 9's Thursday is today.
 
 ## Labels (`capture/expected.json`)
 
@@ -115,9 +129,9 @@ Weeks run Monday to Sunday.
    it is already past. **下週X / next X** = that weekday in the following week: `下週五` =
    2026-11-13, `下週二` = 2026-11-10, `next Thursday` = 2026-11-12 (today is a Thursday).
 7. **Week numbers**: `第 N 週` / `Week N` with a weekday = that weekday of Week N (`week 12
-Friday` = 2026-11-27). `Week N (m/d)` takes the printed date. A bare `Week N` or "by the end
+Thursday` = 2026-11-26). `Week N (m/d)` takes the printed date. A bare `Week N` or "by the end
    of Week N" = **Sunday 23:59** of Week N (Week 11 = 2026-11-22). Week dates in the syllabus
-   (Week 9 = 11/6 ... Week 18 = 1/8) are Fridays.
+   (Week 9 = 11/5 ... Week 18 = 1/7) are Thursdays, the Literature class day.
 8. **Changed dates**: when a message corrects an earlier date, only the new date counts
    (`text-10`, `shot-07`); the old date is a distractor.
 9. **Cancellations** (`text-09`): `kind` is `other`, `due` is the start of the cancelled
@@ -182,8 +196,8 @@ timetable score separately from the item score, because it measures a different 
   course announcements (kept generic, no product named), school and dorm notices, a club and a
   job message, a group-project chat. Mostly zh-Hant, four in English, a few mixed.
 - 10 screenshots: 4 LINE-style chats at phone width, an LMS announcement page (English), an
-  LMS announcement page (zh-Hant), an e-mail, a photographed slide, and two 14-period
-  weekly timetables (one Chinese, one English) with the same five classes.
+  LMS announcement page (zh-Hant), an e-mail, a photographed slide, and two weekly
+  timetables (one Chinese, one English) with the ten real classes.
 - The date types covered: absolute, relative, week-number, ROC, missing due, changed date,
   cancellation, no actionable item, and a two-item message. The per-input table is in the spike
   report, not here.
