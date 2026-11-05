@@ -12,7 +12,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 // The browser decode and canvas services do not exist in jsdom; fake them here.
 const fake = vi.hoisted(() => ({
   dims: { width: 100, height: 100 },
-  png: null as Blob | null,
+  jpeg: null as Blob | null,
 }));
 vi.mock("./image-prep", async (importOriginal) => {
   const real = await importOriginal<typeof ImagePrep>();
@@ -21,7 +21,7 @@ vi.mock("./image-prep", async (importOriginal) => {
     prepareImage: (file: File) =>
       real.prepareImage(file, {
         decode: () => Promise.resolve(fake.dims),
-        toPng: () => Promise.resolve(fake.png),
+        toJpeg: () => Promise.resolve(fake.jpeg),
       }),
   };
 });
@@ -60,7 +60,7 @@ function drop(files: File[]) {
 describe("CaptureBox", () => {
   beforeEach(() => {
     fake.dims = { width: 100, height: 100 };
-    fake.png = new Blob(["x"]);
+    fake.jpeg = new Blob(["x"]);
     router.refresh.mockClear();
     vi.mocked(postCapture).mockResolvedValue(NO_CAPTURE);
   });
@@ -308,7 +308,7 @@ describe("CaptureBox", () => {
       const sent = vi.mocked(postCapture).mock.calls[0]![0] as {
         image: { mediaType: string; base64: string };
       };
-      expect(sent.image.mediaType).toBe("image/png");
+      expect(sent.image.mediaType).toBe("image/jpeg");
       expect(atob(sent.image.base64).length).toBeLessThan(4 * MB);
     });
 
