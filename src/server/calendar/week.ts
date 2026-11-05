@@ -17,7 +17,8 @@ export function blockTitle(
 
 /**
  * Concrete events of the week starting on `weekStart` (a Monday) in `tz`:
- * recurring classes and commitments plus stored study blocks.
+ * recurring classes and commitments, stored study blocks and imported events,
+ * sorted by start then end.
  */
 export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
   const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
@@ -123,6 +124,37 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
       blockStatus: b.status === "cancelled" ? "planned" : b.status,
     });
   }
+
+  const importedRows = db
+    .select({
+      id: s.importedEvents.id,
+      title: s.importedEvents.title,
+      start: s.importedEvents.start,
+      end: s.importedEvents.end,
+      allDay: s.importedEvents.allDay,
+    })
+    .from(s.importedEvents)
+    .innerJoin(
+      s.calendarSources,
+      eq(s.importedEvents.sourceId, s.calendarSources.id),
+    )
+    .where(eq(s.calendarSources.role, "busy"))
+    .all();
+  for (const row of importedRows) {
+    const start = Date.parse(row.start);
+    const end = Date.parse(row.end);
+    if (!(start < weekEndMs && end > weekStartMs)) continue;
+    events.push({
+      id: row.id,
+      kind: "imported",
+      title: row.title,
+      start,
+      end,
+      color: null,
+      allDay: row.allDay,
+    });
+  }
+  events.sort((a, b) => a.start - b.start || a.end - b.end);
 
   const windows: Interval[] = [];
   for (const date of days) {

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
+import { checkCandidate, toBusy } from "@/lib/slots";
 import { localToUtcMs } from "@/lib/time";
 import { openDb, type Db } from "../db/client";
 import * as s from "../db/schema";
@@ -236,5 +237,163 @@ describe("getWeek semester week", () => {
     seed();
     expect(getWeek(db, "2027-01-04", TZ).semesterWeek).toBe(17);
     expect(getWeek(db, "2027-01-11", TZ).semesterWeek).toBeNull();
+  });
+
+  describe("imported events", () => {
+    beforeEach(() => seed());
+
+    function source(id: string, role: "busy" | "deadlines") {
+      db.insert(s.calendarSources)
+        .values({
+          id,
+          label: id,
+          kind: "ics_file",
+          role,
+          createdAt: "2026-11-01T00:00:00.000Z",
+        })
+        .run();
+    }
+    function imported(
+      id: string,
+      sourceId: string,
+      title: string,
+      start: number,
+      end: number,
+      allDay = false,
+    ) {
+      db.insert(s.importedEvents)
+        .values({
+          id,
+          sourceId,
+          eventKey: id,
+          title,
+          start: new Date(start).toISOString(),
+          end: new Date(end).toISOString(),
+          allDay,
+        })
+        .run();
+    }
+
+    it("includes timed and all-day imported events, sorted by start then end", () => {
+      source("src", "busy");
+      imported(
+        "ev-timed",
+        "src",
+        "社團迎新",
+        localToUtcMs("2026-11-18", "01:00", TZ),
+        localToUtcMs("2026-11-18", "03:00", TZ),
+      );
+      imported(
+        "ev-day",
+        "src",
+        "校慶",
+        localToUtcMs("2026-11-20", "00:00", TZ),
+        localToUtcMs("2026-11-21", "00:00", TZ),
+        true,
+      );
+      const week = getWeek(db, "2026-11-16", TZ);
+      expect(week.events.filter((e) => e.kind === "imported")).toEqual([
+        {
+          id: "ev-timed",
+          kind: "imported",
+          title: "社團迎新",
+          start: localToUtcMs("2026-11-18", "01:00", TZ),
+          end: localToUtcMs("2026-11-18", "03:00", TZ),
+          color: null,
+          allDay: false,
+        },
+        {
+          id: "ev-day",
+          kind: "imported",
+          title: "校慶",
+          start: localToUtcMs("2026-11-20", "00:00", TZ),
+          end: localToUtcMs("2026-11-21", "00:00", TZ),
+          color: null,
+          allDay: true,
+        },
+      ]);
+      const spans = week.events.map((e) => [e.start, e.end]);
+      expect(spans).toEqual(
+        [...spans].sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]!),
+      );
+    });
+
+    it("keeps an event overlapping the week and drops outside ones and deadline sources", () => {
+      source("src", "busy");
+      source("dl", "deadlines");
+      imported(
+        "spans-in",
+        "src",
+        "跨週開始",
+        localToUtcMs("2026-11-15", "22:00", TZ),
+        localToUtcMs("2026-11-16", "01:00", TZ),
+      );
+      imported(
+        "ends-at-start",
+        "src",
+        "剛好結束",
+        localToUtcMs("2026-11-15", "22:00", TZ),
+        localToUtcMs("2026-11-16", "00:00", TZ),
+      );
+      imported(
+        "starts-at-end",
+        "src",
+        "下週",
+        localToUtcMs("2026-11-23", "00:00", TZ),
+        localToUtcMs("2026-11-23", "01:00", TZ),
+      );
+      imported(
+        "dl-ev",
+        "dl",
+        "截止",
+        localToUtcMs("2026-11-18", "10:00", TZ),
+        localToUtcMs("2026-11-18", "11:00", TZ),
+      );
+      const ids = getWeek(db, "2026-11-16", TZ)
+        .events.filter((e) => e.kind === "imported")
+        .map((e) => e.id);
+      expect(ids).toEqual(["spans-in"]);
+    });
+
+    it("treats timed imported events as busy and all-day ones as not", () => {
+      source("src", "busy");
+      imported(
+        "ev-timed",
+        "src",
+        "社團迎新",
+        localToUtcMs("2026-11-18", "09:00", TZ),
+        localToUtcMs("2026-11-18", "11:00", TZ),
+      );
+      imported(
+        "ev-day",
+        "src",
+        "校慶",
+        localToUtcMs("2026-11-20", "00:00", TZ),
+        localToUtcMs("2026-11-21", "00:00", TZ),
+        true,
+      );
+      const week = getWeek(db, "2026-11-16", TZ);
+      const busy = toBusy(week.events);
+      expect(busy.map((b) => b.id)).not.toContain("ev-day");
+      const check = checkCandidate(
+        {
+          start: localToUtcMs("2026-11-18", "10:00", TZ),
+          end: localToUtcMs("2026-11-18", "11:00", TZ),
+        },
+        { busy, windows: week.windows },
+      );
+      expect(check.status).toBe("clash");
+      expect(check.status === "clash" && check.clashes[0]?.title).toBe(
+        "社團迎新",
+      );
+      const dayCheck = checkCandidate(
+        {
+          start: localToUtcMs("2026-11-20", "10:00", TZ),
+          end: localToUtcMs("2026-11-20", "11:00", TZ),
+        },
+        { busy, windows: week.windows },
+      );
+      expect(dayCheck.status).toBe("ok");
+    });
   });
 });

@@ -10,6 +10,7 @@ import {
   GRID_START_HOUR,
   PX_PER_HOUR,
   SNAP_MINUTES,
+  layoutDay,
   localMinutesToY,
   yToLocalMinutes,
 } from "./grid-geometry";
@@ -32,6 +33,18 @@ function minutesOfDay(ms: number, tz: string): number {
   return h * 60 + m;
 }
 
+function timeRange(event: WeekEvent, tz: string): string {
+  return `${utcMsToLocal(event.start, tz).time}–${utcMsToLocal(event.end, tz).time}`;
+}
+
+/** Local dates an all-day event covers (its end is exclusive). */
+function coversDate(event: WeekEvent, date: string, tz: string): boolean {
+  const first = utcMsToLocal(event.start, tz).date;
+  const last =
+    event.end > event.start ? utcMsToLocal(event.end - 1, tz).date : first;
+  return first <= date && date <= last;
+}
+
 function eventStyle(event: WeekEvent, tz: string): React.CSSProperties {
   const startMin = minutesOfDay(event.start, tz);
   const endMin = startMin + (event.end - event.start) / 60_000;
@@ -41,6 +54,7 @@ function eventStyle(event: WeekEvent, tz: string): React.CSSProperties {
     top: `${top}px`,
     height: `${Math.max(bottom - top, 12)}px`,
   };
+  if (event.kind === "imported") style.backgroundImage = HATCH;
   if (event.kind === "class" && event.color) {
     style.backgroundColor = `color-mix(in srgb, ${event.color} 25%, transparent)`;
     style.borderColor = event.color;
@@ -87,6 +101,11 @@ export function WeekGrid({
   const [hover, setHover] = useState<Hover | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
 
+  const allDayEvents = week.events.filter(
+    (e) => e.kind === "imported" && e.allDay,
+  );
+  const hasAllDay = allDayEvents.length > 0;
+
   const shading = useMemo(
     () =>
       drag
@@ -129,11 +148,36 @@ export function WeekGrid({
         {week.days.map((date, i) => (
           <div
             key={date}
-            className="border-b border-zinc-300 py-1 text-center font-medium dark:border-zinc-700"
+            className={`py-1 text-center font-medium ${hasAllDay ? "" : "border-b border-zinc-300 dark:border-zinc-700"}`}
           >
             {`${WEEKDAY_CHARS[i]} ${Number(date.slice(8))}`}
           </div>
         ))}
+        {hasAllDay && (
+          <div className="border-b border-zinc-300 dark:border-zinc-700" />
+        )}
+        {hasAllDay &&
+          week.days.map((date) => (
+            <div
+              key={date}
+              data-testid="all-day-strip"
+              className="flex flex-col gap-0.5 border-b border-zinc-300 px-0.5 pb-1 dark:border-zinc-700"
+            >
+              {allDayEvents
+                .filter((e) => coversDate(e, date, tz))
+                .map((e) => (
+                  <div
+                    key={e.id}
+                    role="group"
+                    aria-label={`${e.title}（匯入）`}
+                    className={`truncate rounded px-1 ${KIND_CLASS.imported}`}
+                    style={{ backgroundImage: HATCH }}
+                  >
+                    {e.title}
+                  </div>
+                ))}
+            </div>
+          ))}
         <div className="relative" style={{ height: GRID_HEIGHT }}>
           {HOURS.map((h) => (
             <span
@@ -194,45 +238,61 @@ export function WeekGrid({
                 style={{ top: localMinutesToY(h * 60) }}
               />
             ))}
-            {week.events
-              .filter((e) => utcMsToLocal(e.start, tz).date === date)
-              .map((e) => {
-                const movable =
-                  e.kind === "block" &&
-                  e.blockStatus === "planned" &&
-                  e.itemId !== undefined;
-                return (
-                  <div
-                    key={e.id}
-                    className={`absolute inset-x-0.5 overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : ""}`}
-                    style={eventStyle(e, tz)}
-                    draggable={movable && onBlockDragStart ? true : undefined}
-                    onDragStart={(ev) => {
-                      if (!movable || !onBlockDragStart) return;
-                      ev.dataTransfer.setData("text/plain", e.title);
-                      ev.dataTransfer.effectAllowed = "move";
-                      setMenuId(null);
-                      onBlockDragStart(e);
-                    }}
-                    onClick={
-                      movable && onBlockAction
-                        ? () => setMenuId(menuId === e.id ? null : e.id)
-                        : undefined
-                    }
-                  >
-                    <span className="block font-medium">
-                      {e.kind === "block" && e.blockStatus === "done"
-                        ? `✓ ${e.title}`
-                        : e.title}
+            {layoutDay(
+              week.events.filter(
+                (e) => !e.allDay && utcMsToLocal(e.start, tz).date === date,
+              ),
+            ).map(({ event: e, col, cols }) => {
+              const movable =
+                e.kind === "block" &&
+                e.blockStatus === "planned" &&
+                e.itemId !== undefined;
+              return (
+                <div
+                  key={e.id}
+                  role={e.kind === "imported" ? "group" : undefined}
+                  aria-label={
+                    e.kind === "imported" ? `${e.title}（匯入）` : undefined
+                  }
+                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : ""}`}
+                  style={{
+                    ...eventStyle(e, tz),
+                    left: `${(col / cols) * 100}%`,
+                    width: `${100 / cols}%`,
+                  }}
+                  draggable={movable && onBlockDragStart ? true : undefined}
+                  onDragStart={(ev) => {
+                    if (!movable || !onBlockDragStart) return;
+                    ev.dataTransfer.setData("text/plain", e.title);
+                    ev.dataTransfer.effectAllowed = "move";
+                    setMenuId(null);
+                    onBlockDragStart(e);
+                  }}
+                  onClick={
+                    movable && onBlockAction
+                      ? () => setMenuId(menuId === e.id ? null : e.id)
+                      : undefined
+                  }
+                >
+                  <span className="block font-medium">
+                    {e.kind === "block" && e.blockStatus === "done"
+                      ? `✓ ${e.title}`
+                      : e.title}
+                  </span>
+                  {(e.kind === "imported" ||
+                    minutesOfDay(e.start, tz) < GRID_START_HOUR * 60) && (
+                    <span className="block text-zinc-600 dark:text-zinc-400">
+                      {timeRange(e, tz)}
                     </span>
-                    {e.location && (
-                      <span className="block text-zinc-600 dark:text-zinc-400">
-                        {e.location}
-                      </span>
-                    )}
-                  </div>
-                );
-              })}
+                  )}
+                  {e.location && (
+                    <span className="block text-zinc-600 dark:text-zinc-400">
+                      {e.location}
+                    </span>
+                  )}
+                </div>
+              );
+            })}
             {onBlockAction &&
               week.events
                 .filter(
