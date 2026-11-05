@@ -56,6 +56,37 @@ Thinking `low` scored 92% against 85% for disabled on the n=15 subset, which is 
 clean HTML mockups rendered in one font, not phone screenshots. One model scored split. So
 these numbers show the approach is feasible; they do not measure real-world accuracy.
 
+## Findings: real-input gate, first round (2026-11-05)
+
+The owner supplied 5 real phone screenshots: the real NCUE timetable page (115-1), and 4 from
+the 基礎寫作 B 組 LINE group, where the class representative relays the teacher. The classmate's
+name and avatar are masked in `eval/capture/real/`. The real timetable corrected the synthetic
+set too: 文學作品導讀(一) meets on Thursday (the syllabus dates were a day off), and 英語語音學
+meets Tuesday 09:05–12:00. The set now uses the 10 real course names. Real runs: 10 per prompt.
+
+| Prompt                                | Real: fields | Real: no-edit cards | Synthetic: fields | Synthetic: no-edit cards |
+| ------------------------------------- | ------------ | ------------------- | ----------------- | ------------------------ |
+| v1                                    | 77.3%        | 52.0%               | 95.9%             | 85.6%                    |
+| v2 (+ anchor to visible message date) | 77.2%        | 54.0%               | 95.5%             | 83.9%                    |
+| v3 (+ the four rules in decision 1)   | **91.0%**    | **76.0%**           | 96.1%             | 86.8%                    |
+
+These are strict scores. Synthetic numbers are re-scored on corrected labels, which accept a
+null course where two literature courses fit.
+
+- The real timetable was read 100% correctly (500/500 sessions in 20 runs). The clean mockups
+  are harder than the real app page.
+- v1 failed for reasons the model cannot fix:
+  - A cancelled class is due at the class start, which needs the timetable. It was wrong in
+    20/20 runs; with code resolution it is 40/40 right.
+  - "明天" under a date header scrolled out of view was anchored to today in 17/20 runs.
+- Teacher tips became spurious cards in 13/20 runs; v3 cut this to 1/10.
+- The model's `dateUncertain` flag is unreliable: it was set in only 3/10 runs where it applies.
+- One Simplified leak appeared ("老师") in about 690 outputs.
+- Latency on real screenshots: median 2.3 s, p90 2.8 s.
+- **Limit:** the v3 rules were written after seeing these same 5 inputs, so the real v3 numbers
+  are optimistic. The synthetic set is flat across prompts, which shows no regression but is
+  not a holdout.
+
 ## Findings: dsh (`@deepseek-ai/dsh@0.2.1-rc.5`)
 
 Verified as DeepSeek's package (scope, repo, maintainer). The install is 823 MB with no native
@@ -93,24 +124,38 @@ More findings:
      `dayOffset`, with an optional `time`. Code resolves them against today and the semester
      start.
    - Product date conventions: a date without a time means 23:59 local; a bare "第 N 週" means
-     that week's Sunday; exams and events are due at their start; a cancelled class is due at
-     that class's start; a correction replaces the earlier date.
+     that week's Sunday; exams and events are due at their start; a correction replaces the
+     earlier date.
+   - A cancelled class: the model returns `cancelsClass: true` with the date, and code sets the
+     due to that course's session start from the student's timetable.
+   - Relative dates from a screenshot (`dayOffset`, `weekOffset`) are always shown resolved
+     with a 「請確認日期」 marker. Code decides this from the phrase type, not from the model's
+     unreliable flag, because the message's date header may be out of view.
+   - Teacher tips, examples and explanations are not items unless they ask for something by a
+     time. If no course is named and more than one fits, course is null and the student picks.
    - Titles keep the source language (no translation). Form hand-ins count as `assignment`.
      Time ranges go into notes.
-   - Timetable capture always passes through the review step; misread end times are expected.
+   - Prompt v3 from the spike is the starting prompt.
+   - Timetable capture always passes through the review step. Mockup end times were misread;
+     the real timetable page was read 100%.
    - Clipboard image paste (Win+Shift+S, LINE PC copy) and drag-drop are first-class inputs.
      Messages and screenshots live on the phone, and the spike tested parsing, not how inputs
      reach the app.
-   - **Real-input gate, before the ai-capture plan is approved:** about 20 real messages and
-     phone screenshots from the owner and two classmates, plus the real NCUE timetable page.
-     They run through the existing spike scripts. Pass bar: ≥ 85% field accuracy and ≥ 70% of
-     cards needing no edit.
+   - **Real-input gate.** The pass bar is ≥ 85% field accuracy and ≥ 70% of cards needing no
+     edit.
+     - The first round passed provisionally on 5 inputs (91.0% / 76.0%), but its rules were tuned
+       on those same inputs.
+     - **Holdout before ai-capture is called done:** at least 10 new real inputs that were not
+       used to write the prompt, from other groups or classmates, scored with prompt v3 frozen.
+       They must also clear the bar.
    - Timetable by screenshot is an optional helper with mandatory review. Manual entry and .ics
      stay the primary onboarding path, so criterion 3 does not depend on vision.
-2. **OpenCC is not added in the MVP.** No Simplified characters appeared in 110 outputs. The
-   zh-Hant test checks Simplified-only characters and also mainland vocabulary (視頻, 軟件,
-   質量, 信息, …), which a character list misses. OpenCC is added if the real-input gate shows
-   leaks. This changes spec §9.
+2. **OpenCC stays, as spec §9 says.** The rule was to drop it unless the real-input gate showed
+   leaks. It did: one "老师" in about 690 outputs.
+   - Every returned string passes s2twp conversion. The dependency is approved in the
+     ai-capture plan.
+   - The zh-Hant test also checks mainland vocabulary (視頻, 軟件, 質量, 信息, …), which a
+     character list misses.
 3. **Agent runtime: dsh, embedded** (owner's decision, 2026-11-05: the agent must be able to
    run shell commands and code, which only dsh offers).
 
@@ -169,7 +214,7 @@ More findings:
   - the agent can run commands and read any file the student can read;
   - images go to DeepSeek, inline for capture and through the Files API in the agent.
 - Once the owner accepts this ADR, these change:
-  - spec §9 (OpenCC) and the date conventions;
+  - spec §9: the date conventions and prompt v3 rules;
   - criterion 1 reporting, now per card;
   - §8 gains the G-gates.
 
