@@ -10,6 +10,7 @@ import {
   items,
   meta,
 } from "../db/schema";
+import { updateItem } from "../planner/items";
 import { sourceInput } from "../planner/validation";
 import {
   addSource,
@@ -199,6 +200,22 @@ describe("deadline sources", () => {
         ],
       },
     });
+    expect(db.select().from(items).get()).toMatchObject({
+      title: "我的作業",
+      due: "2026-11-18T04:00:00.000Z",
+    });
+  });
+
+  it("keeps a title edited through updateItem across a refresh but applies the new due", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "deadlines", calendar(hw));
+    const item = db.select().from(items).get()!;
+    expect(updateItem(db, item.id, { title: "我的作業" }).ok).toBe(true);
+
+    const changed = calendar(
+      event("h1", "作業一（改）", "20261118T020000Z", "20261118T040000Z"),
+    );
+    await refreshSource(db, id, TZ, NOW, respond(changed));
     expect(db.select().from(items).get()).toMatchObject({
       title: "我的作業",
       due: "2026-11-18T04:00:00.000Z",

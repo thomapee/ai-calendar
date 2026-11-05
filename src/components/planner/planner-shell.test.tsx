@@ -113,6 +113,7 @@ function renderShell() {
       tz={tz}
       now={NOW}
       itemForm={null}
+      courses={[]}
     />,
   );
 }

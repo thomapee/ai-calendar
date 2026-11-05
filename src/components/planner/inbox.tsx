@@ -221,13 +221,13 @@ function InboxRow({
 
 export function Inbox({
   items,
-  courses = [],
+  courses,
   tz,
   now,
   onDragStart,
 }: {
   items: InboxItem[];
-  courses?: CourseOption[];
+  courses: CourseOption[];
   tz: string;
   now?: number;
   onDragStart?: (p: DragPayload) => void;

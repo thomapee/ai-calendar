@@ -12,9 +12,8 @@ import {
 } from "@/components/use-action";
 import { localToUtcMs, utcMsToLocal } from "@/lib/time";
 import type { InboxItem } from "@/server/planner/items";
+import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
 
-const KIND_LABELS = { assignment: "作業", exam: "考試", other: "其他" };
-const DEFAULT_DUE_TIME = "23:59";
 const DUE_INVALID = "截止時間格式不正確";
 
 export function ItemEdit({

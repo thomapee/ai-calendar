@@ -169,6 +169,20 @@ describe("instant and status schemas", () => {
     ).toBe(true);
   });
 
+  it("accepts null to clear due, notes, courseId and estimateMinutes", () => {
+    const r = itemPatchInput.safeParse({
+      id: "i",
+      patch: { due: null, notes: null, courseId: null, estimateMinutes: null },
+    });
+    expect(r.success).toBe(true);
+  });
+
+  it.each(["title", "kind"])("rejects null for %s without throwing", (key) => {
+    const r = itemPatchInput.safeParse({ id: "i", patch: { [key]: null } });
+    expect(r.success).toBe(false);
+    expect(r.error?.issues[0]?.message).toBeTruthy();
+  });
+
   it("does not allow setting a block back to planned", () => {
     const r = blockStatusInput.safeParse({ id: "b", status: "planned" });
     expect(r.error?.issues[0]?.message).toBe("狀態不正確");

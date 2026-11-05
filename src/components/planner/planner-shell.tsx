@@ -51,7 +51,7 @@ export function PlannerShell({
   tz: string;
   now: number;
   itemForm: ReactNode;
-  courses?: Array<{ id: string; name: string }>;
+  courses: Array<{ id: string; name: string }>;
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);

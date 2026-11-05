@@ -48,6 +48,7 @@ describe("Inbox", () => {
   it("renders items in the given order", () => {
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         items={[
@@ -65,6 +66,7 @@ describe("Inbox", () => {
     // 2026-11-20 23:59 Taipei is 4 calendar days after 11/16.
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         items={[item({ due: "2026-11-20T15:59:00.000Z" })]}
@@ -77,6 +79,7 @@ describe("Inbox", () => {
   it("shows 今天截止 when due later today", () => {
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         items={[item({ due: "2026-11-16T15:59:00.000Z" })]}
@@ -88,6 +91,7 @@ describe("Inbox", () => {
   it("shows 已過期 for a past due date", () => {
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         items={[item({ due: "2026-11-14T15:59:00.000Z" })]}
@@ -97,7 +101,7 @@ describe("Inbox", () => {
   });
 
   it("shows the empty state", () => {
-    render(<Inbox tz={TZ} items={[]} />);
+    render(<Inbox courses={[]} tz={TZ} items={[]} />);
     expect(
       screen.getByText("待安排是空的。新增一項作業或考試開始吧。"),
     ).toBeInTheDocument();
@@ -106,6 +110,7 @@ describe("Inbox", () => {
   it("marks scheduled steps as 已排", () => {
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         items={[
@@ -130,7 +135,9 @@ describe("Inbox", () => {
   });
 
   it("completes an item with its id", async () => {
-    render(<Inbox tz={TZ} now={NOW} items={[item({ id: "item-9" })]} />);
+    render(
+      <Inbox courses={[]} tz={TZ} now={NOW} items={[item({ id: "item-9" })]} />,
+    );
     const row = screen.getByRole("listitem");
     await userEvent.click(within(row).getByRole("button", { name: "完成" }));
     expect(setItemStatusAction).toHaveBeenCalledWith("item-9", "done");
@@ -138,7 +145,7 @@ describe("Inbox", () => {
 
   it("shows a save error when an action throws", async () => {
     vi.mocked(setItemStatusAction).mockRejectedValue(new Error("network"));
-    render(<Inbox tz={TZ} now={NOW} items={[item({})]} />);
+    render(<Inbox courses={[]} tz={TZ} now={NOW} items={[item({})]} />);
     await userEvent.click(screen.getAllByRole("button", { name: "完成" })[0]!);
     expect(
       await screen.findByText("儲存失敗，請重新整理後再試"),
@@ -149,6 +156,7 @@ describe("Inbox", () => {
     const onDragStart = vi.fn<(p: DragPayload) => void>();
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         onDragStart={onDragStart}
@@ -189,6 +197,7 @@ describe("Inbox", () => {
   it("shows 來源已移除 only for items whose source is gone", () => {
     render(
       <Inbox
+        courses={[]}
         tz={TZ}
         now={NOW}
         items={[
@@ -203,7 +212,7 @@ describe("Inbox", () => {
   });
 
   it("opens the edit form from 編輯 and closes it with 取消", async () => {
-    render(<Inbox tz={TZ} now={NOW} items={[item({})]} />);
+    render(<Inbox courses={[]} tz={TZ} now={NOW} items={[item({})]} />);
     expect(screen.queryByLabelText("名稱")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "編輯" }));
     expect(screen.getByLabelText("名稱")).toHaveValue("作業一");
@@ -229,14 +238,14 @@ describe("Inbox", () => {
     ];
 
     it("marks a step done", async () => {
-      render(<Inbox tz={TZ} now={NOW} items={withStep()} />);
+      render(<Inbox courses={[]} tz={TZ} now={NOW} items={withStep()} />);
       const step = screen.getByText("查資料").closest("li")!;
       await userEvent.click(within(step).getByRole("button", { name: "完成" }));
       expect(setStepStatusAction).toHaveBeenCalledWith("s1", "done");
     });
 
     it("marks a step dropped with 不做了", async () => {
-      render(<Inbox tz={TZ} now={NOW} items={withStep()} />);
+      render(<Inbox courses={[]} tz={TZ} now={NOW} items={withStep()} />);
       const step = screen.getByText("查資料").closest("li")!;
       await userEvent.click(
         within(step).getByRole("button", { name: "不做了" }),
@@ -249,7 +258,7 @@ describe("Inbox", () => {
         ok: false,
         error: "找不到這個步驟",
       });
-      render(<Inbox tz={TZ} now={NOW} items={withStep()} />);
+      render(<Inbox courses={[]} tz={TZ} now={NOW} items={withStep()} />);
       const step = screen.getByText("查資料").closest("li")!;
       await userEvent.click(within(step).getByRole("button", { name: "完成" }));
       expect(await screen.findByText("找不到這個步驟")).toBeInTheDocument();
