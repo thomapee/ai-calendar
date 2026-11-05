@@ -154,3 +154,30 @@ export const meta = sqliteTable("meta", {
   key: text("key").primaryKey(),
   value: text("value").notNull(),
 });
+
+export type DraftSource =
+  { text: string } | { image: { mediaType: string; base64: string } } | null;
+
+export const drafts = sqliteTable("drafts", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["item", "timetable", "split"] }).notNull(),
+  itemId: text("item_id").references(() => items.id, { onDelete: "cascade" }),
+  payload: text("payload").notNull(),
+  source: text("source"),
+  status: text("status", { enum: ["pending", "confirmed", "discarded"] })
+    .notNull()
+    .default("pending"),
+  createdAt: text("created_at").notNull(),
+});
+
+export const aiUsage = sqliteTable("ai_usage", {
+  id: text("id").primaryKey(),
+  kind: text("kind", { enum: ["capture", "split"] }).notNull(),
+  promptTokens: integer("prompt_tokens"),
+  cacheHitTokens: integer("cache_hit_tokens"),
+  outputTokens: integer("output_tokens"),
+  latencyMs: integer("latency_ms").notNull(),
+  attempts: integer("attempts").notNull(),
+  error: text("error"),
+  createdAt: text("created_at").notNull(),
+});
