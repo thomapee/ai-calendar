@@ -26,17 +26,19 @@ type Request =
       };
     };
 type Job = Request | { file: File };
-type Failure = { message: string; noKey: boolean; retry: Request | null };
+type Failure = { message: string; noKey: boolean; retry: Job[] | null };
+type FileError = { name: string; message: string };
 
 const hasFiles = (e: DragEvent) =>
   Array.from(e.dataTransfer?.types ?? []).includes("Files");
 
 function inEditableField(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
   return (
-    target instanceof Element &&
     target.closest(
-      'input, textarea, select, [contenteditable=""], [contenteditable="true"]',
-    ) !== null
+      'input, textarea, select, [contenteditable]:not([contenteditable="false"])',
+    ) !== null ||
+    (target instanceof HTMLElement && target.isContentEditable)
   );
 }
 
@@ -56,29 +58,26 @@ export function CaptureBox({
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [fileErrors, setFileErrors] = useState<FileError[]>([]);
   const [dragging, setDragging] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
+  const queueRef = useRef<Job[]>([]);
 
-  /** Runs jobs one after another; the first failure stops the queue. */
-  const runJobs = useCallback(async (jobs: Job[]) => {
-    if (busyRef.current) return;
+  /** Works through the queue; a bad file is skipped, an AI failure stops it and keeps the rest for 重試. */
+  const drain = useCallback(async () => {
     busyRef.current = true;
     setBusy(true);
-    setFailure(null);
-    setNotice(null);
     try {
-      for (const job of jobs) {
+      let job: Job | undefined;
+      while ((job = queueRef.current.shift())) {
         let request: Request;
         if ("file" in job) {
           const prepared = await prepareImage(job.file);
           if (!prepared.ok) {
-            setFailure({
-              message: prepared.error,
-              noKey: false,
-              retry: null,
-            });
-            return;
+            const name = job.file.name || "圖片";
+            setFileErrors((all) => [...all, { name, message: prepared.error }]);
+            continue;
           }
           request = {
             image: { mediaType: prepared.mediaType, base64: prepared.base64 },
@@ -98,10 +97,12 @@ export function CaptureBox({
           };
         }
         if (!result.ok) {
+          const rest = queueRef.current;
+          queueRef.current = [];
           setFailure({
             message: result.error,
             noKey: result.code === "no_key",
-            retry: result.retryable ? request : null,
+            retry: result.retryable ? [request, ...rest] : null,
           });
           return;
         }
@@ -117,6 +118,19 @@ export function CaptureBox({
     }
   }, []);
 
+  /** Adds jobs behind any that are running, or starts a fresh run. */
+  const enqueue = useCallback(
+    (jobs: Job[]) => {
+      queueRef.current.push(...jobs);
+      if (busyRef.current) return;
+      setFailure(null);
+      setNotice(null);
+      setFileErrors([]);
+      void drain();
+    },
+    [drain],
+  );
+
   useEffect(() => {
     function onPaste(e: ClipboardEvent) {
       const files = Array.from(e.clipboardData?.files ?? []).filter((f) =>
@@ -129,7 +143,7 @@ export function CaptureBox({
         if (!inBox || e.clipboardData?.getData("text/plain")) return;
       }
       e.preventDefault();
-      void runJobs(files.map((file) => ({ file })));
+      enqueue(files.map((file) => ({ file })));
     }
     let depth = 0;
     function onDragEnter(e: DragEvent) {
@@ -150,7 +164,7 @@ export function CaptureBox({
       e.preventDefault();
       depth = 0;
       setDragging(false);
-      void runJobs(
+      enqueue(
         Array.from(e.dataTransfer?.files ?? []).map((file) => ({ file })),
       );
     }
@@ -166,18 +180,18 @@ export function CaptureBox({
       window.removeEventListener("dragleave", onDragLeave);
       window.removeEventListener("drop", onDrop);
     };
-  }, [runJobs]);
+  }, [enqueue]);
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void runJobs([{ text }]);
+    enqueue([{ text }]);
   }
 
   function onPick(event: ChangeEvent<HTMLInputElement>) {
     const input = event.currentTarget;
     const files = Array.from(input.files ?? []);
     input.value = "";
-    if (files.length > 0) void runJobs(files.map((file) => ({ file })));
+    if (files.length > 0) enqueue(files.map((file) => ({ file })));
   }
 
   return (
@@ -196,7 +210,11 @@ export function CaptureBox({
           className={`${inputClass} min-h-20 w-full`}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <button type="submit" className={buttonClass} disabled={busy}>
+          <button
+            type="submit"
+            className={buttonClass}
+            disabled={busy || text.trim() === ""}
+          >
             擷取
           </button>
           <input
@@ -210,11 +228,17 @@ export function CaptureBox({
           />
         </div>
       </form>
-      {busy && <p role="status">AI 讀取中…</p>}
-      {notice && (
-        <p role="status" className="text-sm">
-          {notice}
-        </p>
+      <p role="status" className="text-sm">
+        {busy ? "AI 讀取中…" : (notice ?? "")}
+      </p>
+      {fileErrors.length > 0 && (
+        <ul className="flex flex-col gap-1 text-sm text-red-600 dark:text-red-400">
+          {fileErrors.map((e, i) => (
+            <li key={i}>
+              <span>{e.name}</span>：<span>{e.message}</span>
+            </li>
+          ))}
+        </ul>
       )}
       {failure && (
         <div
@@ -232,7 +256,7 @@ export function CaptureBox({
               type="button"
               className={buttonClass}
               disabled={busy}
-              onClick={() => void runJobs(failure.retry ? [failure.retry] : [])}
+              onClick={() => enqueue(failure.retry ?? [])}
             >
               重試
             </button>

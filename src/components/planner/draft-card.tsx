@@ -233,6 +233,7 @@ function CardFields({
         <button
           type="button"
           className={buttonClass}
+          aria-label={`移除「${edit.title.trim() || card.title}」`}
           disabled={disabled}
           onClick={onRemove}
         >

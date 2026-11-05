@@ -25,8 +25,9 @@ vi.mock("./image-prep", async (importOriginal) => {
 
 const NOW = Date.parse("2026-11-16T04:00:00Z");
 const MB = 1024 * 1024;
-const file = (type = "image/png", size = 3) =>
-  new File([new Uint8Array(size)], "shot", { type });
+const file = (type = "image/png", size = 3, name = "shot") =>
+  new File([new Uint8Array(size)], name, { type });
+const settle = () => new Promise((r) => setTimeout(r, 20));
 const THREE_ZERO_BYTES = "AAAA";
 const NO_CAPTURE = { ok: true, data: null } as const;
 
@@ -36,8 +37,9 @@ function renderBox() {
   );
 }
 
+/** Returns false when a listener called preventDefault. */
 function paste(target: Element, files: File[], text = "") {
-  fireEvent.paste(target, {
+  return fireEvent.paste(target, {
     clipboardData: {
       files,
       types: files.length ? ["Files"] : ["text/plain"],
@@ -166,20 +168,74 @@ describe("CaptureBox", () => {
       await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
     });
 
-    it("leaves pasted text in the textarea alone", () => {
+    it("leaves pasted text in the textarea alone", async () => {
       renderBox();
-      paste(screen.getByLabelText("擷取內容"), [], "一些文字");
+      const notPrevented = paste(
+        screen.getByLabelText("擷取內容"),
+        [],
+        "一些文字",
+      );
+      await settle();
+      expect(notPrevented).toBe(true);
       expect(captureAction).not.toHaveBeenCalled();
     });
 
-    it("ignores an image pasted into another field", () => {
+    it("leaves an image that came with text alone in the textarea", async () => {
+      renderBox();
+      const notPrevented = paste(
+        screen.getByLabelText("擷取內容"),
+        [file()],
+        "A1	B1",
+      );
+      await settle();
+      expect(notPrevented).toBe(true);
+      expect(captureAction).not.toHaveBeenCalled();
+    });
+
+    it("ignores an image pasted into a plaintext-only contenteditable", async () => {
+      render(
+        <>
+          <div contentEditable="plaintext-only" data-testid="rich" />
+          <CaptureBox courses={[]} tz="Asia/Taipei" now={NOW} drafts={[]} />
+        </>,
+      );
+      const notPrevented = paste(screen.getByTestId("rich"), [file()]);
+      await settle();
+      expect(notPrevented).toBe(true);
+      expect(captureAction).not.toHaveBeenCalled();
+    });
+
+    it("keeps 擷取 disabled while the text is blank", async () => {
+      const user = userEvent.setup();
+      renderBox();
+      expect(screen.getByRole("button", { name: "擷取" })).toBeDisabled();
+      await user.type(screen.getByLabelText("擷取內容"), "  ");
+      expect(screen.getByRole("button", { name: "擷取" })).toBeDisabled();
+      await user.type(screen.getByLabelText("擷取內容"), "x");
+      expect(screen.getByRole("button", { name: "擷取" })).toBeEnabled();
+    });
+
+    it("keeps one live region mounted and changes only its text", async () => {
+      const user = userEvent.setup();
+      renderBox();
+      const region = screen.getByRole("status");
+      expect(region).toHaveTextContent("");
+      await user.type(screen.getByLabelText("擷取內容"), "x");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await screen.findByText("沒有找到需要處理的事項");
+      expect(screen.getByRole("status")).toBe(region);
+    });
+
+    it("ignores an image pasted into another field", async () => {
       render(
         <>
           <input aria-label="其他欄位" />
           <CaptureBox courses={[]} tz="Asia/Taipei" now={NOW} drafts={[]} />
         </>,
       );
-      paste(screen.getByLabelText("其他欄位"), [file()]);
+      const notPrevented = paste(screen.getByLabelText("其他欄位"), [file()]);
+      await settle();
+      expect(notPrevented).toBe(true);
       expect(captureAction).not.toHaveBeenCalled();
     });
 
@@ -223,6 +279,69 @@ describe("CaptureBox", () => {
       drop([file(), file("image/jpeg")]);
       await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
       await new Promise((r) => setTimeout(r, 20));
+      expect(captureAction).toHaveBeenCalledTimes(1);
+      finish(NO_CAPTURE);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(captureAction).mock.calls[1]![0]).toMatchObject({
+        image: { mediaType: "image/jpeg" },
+      });
+    });
+
+    it("skips a bad file, keeps going and names it in the errors", async () => {
+      renderBox();
+      drop([
+        file("image/gif", 3, "a.gif"),
+        file("image/png", 3, "b.png"),
+        file("image/jpeg", 3, "c.jpg"),
+      ]);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      expect(await screen.findByText("a.gif")).toBeInTheDocument();
+      expect(
+        screen.getByText("只支援 PNG、JPEG、WebP 圖片"),
+      ).toBeInTheDocument();
+    });
+
+    it("resumes the whole queue from the failed file on 重試", async () => {
+      const user = userEvent.setup();
+      vi.mocked(captureAction).mockResolvedValueOnce({
+        ok: false,
+        code: "unavailable",
+        error: "AI 暫時無法回應，請稍後再試",
+        retryable: true,
+      });
+      renderBox();
+      drop([
+        file("image/png", 3, "a.png"),
+        file("image/jpeg", 3, "b.jpg"),
+        file("image/webp", 3, "c.webp"),
+      ]);
+      await screen.findByRole("button", { name: "重試" });
+      expect(captureAction).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole("button", { name: "重試" }));
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(4));
+      const types = vi
+        .mocked(captureAction)
+        .mock.calls.map(
+          (c) => (c[0] as { image: { mediaType: string } }).image.mediaType,
+        );
+      expect(types).toEqual([
+        "image/png",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+      ]);
+    });
+
+    it("queues a paste that arrives while busy", async () => {
+      let finish!: (v: typeof NO_CAPTURE) => void;
+      vi.mocked(captureAction).mockReturnValueOnce(
+        new Promise((r) => (finish = r)),
+      );
+      renderBox();
+      paste(document.body, [file("image/png")]);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      paste(document.body, [file("image/jpeg")]);
+      await settle();
       expect(captureAction).toHaveBeenCalledTimes(1);
       finish(NO_CAPTURE);
       await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));

@@ -95,7 +95,7 @@ describe("ItemDraft", () => {
   it("removes the card at its index and drops it from the list", async () => {
     const user = userEvent.setup();
     setup([card({ title: "甲" }), card({ title: "乙" })]);
-    await user.click(screen.getAllByRole("button", { name: "移除" })[1]!);
+    await user.click(screen.getByRole("button", { name: "移除「乙」" }));
     expect(removeDraftCardAction).toHaveBeenCalledWith("d1", 1);
     await vi.waitFor(() =>
       expect(screen.getAllByLabelText("標題")).toHaveLength(1),
