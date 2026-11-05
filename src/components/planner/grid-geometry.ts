@@ -24,7 +24,9 @@ export type LaidOut = { event: WeekEvent; col: number; cols: number };
  * cluster's events all share its column count. Back-to-back events don't overlap.
  */
 export function layoutDay(events: WeekEvent[]): LaidOut[] {
-  const sorted = [...events].sort((a, b) => a.start - b.start || a.end - b.end);
+  const sorted = [...events].sort(
+    (a, b) => a.start - b.start || a.end - b.end || a.id.localeCompare(b.id),
+  );
   const out: LaidOut[] = [];
   let cluster: { event: WeekEvent; col: number }[] = [];
   let colEnds: number[] = [];

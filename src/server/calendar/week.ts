@@ -154,7 +154,9 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
       allDay: row.allDay,
     });
   }
-  events.sort((a, b) => a.start - b.start || a.end - b.end);
+  events.sort(
+    (a, b) => a.start - b.start || a.end - b.end || a.id.localeCompare(b.id),
+  );
 
   const windows: Interval[] = [];
   for (const date of days) {

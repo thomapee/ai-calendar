@@ -318,6 +318,18 @@ describe("getWeek semester week", () => {
       );
     });
 
+    it("orders identical spans by id", () => {
+      source("src", "busy");
+      const start = localToUtcMs("2026-11-18", "09:00", TZ);
+      const end = localToUtcMs("2026-11-18", "10:00", TZ);
+      imported("ev-b", "src", "乙", start, end);
+      imported("ev-a", "src", "甲", start, end);
+      const ids = getWeek(db, "2026-11-16", TZ)
+        .events.filter((e) => e.kind === "imported")
+        .map((e) => e.id);
+      expect(ids).toEqual(["ev-a", "ev-b"]);
+    });
+
     it("keeps an event overlapping the week and drops outside ones and deadline sources", () => {
       source("src", "busy");
       source("dl", "deadlines");

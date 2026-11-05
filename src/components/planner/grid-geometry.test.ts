@@ -60,4 +60,12 @@ describe("layoutDay", () => {
     expect(by.a).toMatchObject({ col: 0, cols: 1 });
     expect(by.b).toMatchObject({ col: 0, cols: 1 });
   });
+
+  it("orders identical spans by id", () => {
+    const out = layoutDay([ev("z", 0, H), ev("a", 0, H)]);
+    expect(out.map((l) => [l.event.id, l.col])).toEqual([
+      ["a", 0],
+      ["z", 1],
+    ]);
+  });
 });

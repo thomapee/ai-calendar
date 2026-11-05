@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { utcMsToLocal, WEEKDAY_CHARS } from "@/lib/time";
+import { addDays, localToUtcMs, utcMsToLocal, WEEKDAY_CHARS } from "@/lib/time";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import { describeCheck, type CheckStatus } from "@/lib/slots";
 import {
@@ -43,6 +43,23 @@ function coversDate(event: WeekEvent, date: string, tz: string): boolean {
   const last =
     event.end > event.start ? utcMsToLocal(event.end - 1, tz).date : first;
   return first <= date && date <= last;
+}
+
+/** Timed events touching `date`, each clipped to that local day. */
+function clipToDay(events: WeekEvent[], date: string, tz: string): WeekEvent[] {
+  const dayStart = localToUtcMs(date, "00:00", tz);
+  const dayEnd = localToUtcMs(addDays(date, 1), "00:00", tz);
+  return events
+    .filter((e) =>
+      e.end > e.start
+        ? e.start < dayEnd && e.end > dayStart
+        : e.start >= dayStart && e.start < dayEnd,
+    )
+    .map((e) => ({
+      ...e,
+      start: Math.max(e.start, dayStart),
+      end: Math.min(e.end, dayEnd),
+    }));
 }
 
 function eventStyle(event: WeekEvent, tz: string): React.CSSProperties {
@@ -239,10 +256,13 @@ export function WeekGrid({
               />
             ))}
             {layoutDay(
-              week.events.filter(
-                (e) => !e.allDay && utcMsToLocal(e.start, tz).date === date,
+              clipToDay(
+                week.events.filter((e) => !e.allDay),
+                date,
+                tz,
               ),
-            ).map(({ event: e, col, cols }) => {
+            ).map(({ event: piece, col, cols }) => {
+              const e = week.events.find((x) => x.id === piece.id) ?? piece;
               const movable =
                 e.kind === "block" &&
                 e.blockStatus === "planned" &&
@@ -256,7 +276,7 @@ export function WeekGrid({
                   }
                   className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : ""}`}
                   style={{
-                    ...eventStyle(e, tz),
+                    ...eventStyle(piece, tz),
                     left: `${(col / cols) * 100}%`,
                     width: `${100 / cols}%`,
                   }}
@@ -280,6 +300,8 @@ export function WeekGrid({
                       : e.title}
                   </span>
                   {(e.kind === "imported" ||
+                    piece.start !== e.start ||
+                    piece.end !== e.end ||
                     minutesOfDay(e.start, tz) < GRID_START_HOUR * 60) && (
                     <span className="block text-zinc-600 dark:text-zinc-400">
                       {timeRange(e, tz)}
