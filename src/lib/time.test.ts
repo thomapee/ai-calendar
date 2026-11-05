@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   addDays,
   formatDue,
+  formatTimeRange,
   localToUtcMs,
   mondayOf,
   semesterWeek,
@@ -11,6 +12,16 @@ import {
 } from "./time";
 
 describe("time helpers", () => {
+  it("formats a local time range", () => {
+    expect(
+      formatTimeRange(
+        Date.UTC(2026, 10, 20, 2, 20),
+        Date.UTC(2026, 10, 20, 4, 10),
+        "Asia/Taipei",
+      ),
+    ).toBe("10:20–12:10");
+  });
+
   it("converts local wall time to UTC ms", () => {
     expect(localToUtcMs("2026-11-20", "23:59", "Asia/Taipei")).toBe(
       Date.UTC(2026, 10, 20, 15, 59),

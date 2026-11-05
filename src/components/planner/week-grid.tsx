@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { addDays, localToUtcMs, utcMsToLocal, WEEKDAY_CHARS } from "@/lib/time";
+import {
+  addDays,
+  formatTimeRange,
+  localToUtcMs,
+  utcMsToLocal,
+  WEEKDAY_CHARS,
+} from "@/lib/time";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import { describeCheck, type CheckStatus } from "@/lib/slots";
 import {
@@ -39,10 +45,6 @@ function isPlannedBlock(e: WeekEvent): boolean {
 function minutesOfDay(ms: number, tz: string): number {
   const [h = 0, m = 0] = utcMsToLocal(ms, tz).time.split(":").map(Number);
   return h * 60 + m;
-}
-
-function timeRange(event: WeekEvent, tz: string): string {
-  return `${utcMsToLocal(event.start, tz).time}–${utcMsToLocal(event.end, tz).time}`;
 }
 
 /** Local dates an all-day event covers (its end is exclusive). */
@@ -413,7 +415,7 @@ export function WeekGrid({
                     piece.end !== e.end ||
                     minutesOfDay(e.start, tz) < GRID_START_HOUR * 60) && (
                     <span className="block text-zinc-600 dark:text-zinc-400">
-                      {timeRange(e, tz)}
+                      {formatTimeRange(e.start, e.end, tz)}
                     </span>
                   )}
                   {e.location && (

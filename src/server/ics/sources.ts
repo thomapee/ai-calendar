@@ -1,6 +1,11 @@
 import { asc, eq, inArray } from "drizzle-orm";
 import { ulid } from "ulid";
 import {
+  SOURCE_STALE_MS,
+  WINDOW_FUTURE_DAYS,
+  WINDOW_PAST_DAYS,
+} from "@/lib/calendar";
+import {
   addDays,
   formatDue,
   localToUtcMs,
@@ -9,7 +14,7 @@ import {
 } from "@/lib/time";
 import { bumpRevision, type Db } from "../db/client";
 import { calendarSources, importedEvents, items } from "../db/schema";
-import { countBlocksAfter } from "../planner/items";
+import { countBlocksAfter, parseEditedFields } from "../planner/items";
 import type { ActionResult, SourceInput } from "../planner/validation";
 import { fetchIcs } from "./fetch";
 import { IcsError, parseIcs, type ParsedEvent } from "./parse";
@@ -22,9 +27,6 @@ export type RefreshSummary = {
   warnings: string[];
 };
 
-const PAST_DAYS = 7;
-const FUTURE_DAYS = 180;
-const STALE_MS = 6 * 3_600_000;
 const NOT_FOUND = "找不到這個行事曆";
 const FILE_CANNOT_REFRESH = "檔案匯入的行事曆請重新上傳";
 const URL_CANNOT_REUPLOAD = "網址訂閱的行事曆請使用「立即更新」";
@@ -35,25 +37,12 @@ type Range = { from: number; to: number };
 function importRange(tz: string, now: number): Range {
   const today = todayIn(tz, now);
   return {
-    from: localToUtcMs(addDays(today, -PAST_DAYS), "00:00", tz),
-    to: localToUtcMs(addDays(today, FUTURE_DAYS + 1), "00:00", tz),
+    from: localToUtcMs(addDays(today, -WINDOW_PAST_DAYS), "00:00", tz),
+    to: localToUtcMs(addDays(today, WINDOW_FUTURE_DAYS + 1), "00:00", tz),
   };
 }
 
 const iso = (ms: number) => new Date(ms).toISOString();
-
-function editedFieldsOf(raw: string): Set<string> {
-  try {
-    const parsed: unknown = JSON.parse(raw);
-    return new Set(
-      Array.isArray(parsed)
-        ? parsed.filter((v): v is string => typeof v === "string")
-        : [],
-    );
-  } catch {
-    return new Set();
-  }
-}
 
 function dedupe(events: ParsedEvent[]): ParsedEvent[] {
   return [...new Map(events.map((e) => [e.key, e])).values()];
@@ -159,7 +148,7 @@ function syncDeadlines(
       summary.added++;
       continue;
     }
-    const edited = editedFieldsOf(old.editedFields);
+    const edited = new Set(parseEditedFields(old.editedFields));
     const title = edited.has("title") ? old.title : e.title;
     const newDue = edited.has("due") ? old.due : due;
     if (title !== old.title || newDue !== old.due || old.sourceRemoved) {
@@ -363,7 +352,7 @@ export async function refreshStaleSources(
     (s) =>
       s.kind === "ics_url" &&
       (s.lastRefreshed === null ||
-        Date.parse(s.lastRefreshed) < now - STALE_MS),
+        Date.parse(s.lastRefreshed) < now - SOURCE_STALE_MS),
   );
   let refreshed = 0;
   for (const s of stale) {

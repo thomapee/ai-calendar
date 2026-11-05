@@ -12,11 +12,13 @@ import {
   resolveOverdueAction,
 } from "@/app/actions/checkin";
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
-import { formatDue, utcMsToLocal, weekdayOf, WEEKDAY_CHARS } from "@/lib/time";
+import {
+  formatDue,
+  formatTimeRange,
+  weekdayOf,
+  WEEKDAY_CHARS,
+} from "@/lib/time";
 import type { Checkin } from "@/server/planner/checkin";
-
-const timeRange = (start: number, end: number, tz: string) =>
-  `${utcMsToLocal(start, tz).time}–${utcMsToLocal(end, tz).time}`;
 
 const headingText = (date: string) => {
   const [, m = "", d = ""] = date.split("-");
@@ -116,7 +118,7 @@ export function CheckinPanel({
               {checkin.tomorrowEvents.map((e) => (
                 <li key={e.id} className="flex gap-2">
                   <span className="text-zinc-500 tabular-nums">
-                    {e.allDay ? "全天" : timeRange(e.start, e.end, tz)}
+                    {e.allDay ? "全天" : formatTimeRange(e.start, e.end, tz)}
                   </span>
                   <span>{e.title}</span>
                 </li>
@@ -150,7 +152,7 @@ export function CheckinPanel({
                   <div className="flex gap-2">
                     <span>{b.title}</span>
                     <span className="text-zinc-500 tabular-nums">
-                      {timeRange(b.start, b.end, tz)}
+                      {formatTimeRange(b.start, b.end, tz)}
                     </span>
                   </div>
                   <div className="flex gap-2">

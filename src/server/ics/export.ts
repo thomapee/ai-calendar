@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull } from "drizzle-orm";
+import { WINDOW_FUTURE_DAYS, WINDOW_PAST_DAYS } from "@/lib/calendar";
 import { addDays, localToUtcMs, todayIn, weekdayOf } from "@/lib/time";
 import { blockTitle } from "../calendar/week";
 import type { Db } from "../db/client";
@@ -7,8 +8,6 @@ import { listCommitments, listCourses } from "../planner/courses";
 import { getSettings } from "../planner/settings";
 import type { ExportEvent } from "./write";
 
-const PAST_DAYS = 7;
-const FUTURE_DAYS = 180;
 const SUFFIX = "@student-planner";
 
 /** Every date from `from` to `to` inclusive that falls on `weekday` (1 = Monday). */
@@ -58,8 +57,8 @@ export function collectExport(db: Db, tz: string, now: number): ExportEvent[] {
     }
   }
 
-  const from = addDays(today, -PAST_DAYS);
-  const to = addDays(today, FUTURE_DAYS);
+  const from = addDays(today, -WINDOW_PAST_DAYS);
+  const to = addDays(today, WINDOW_FUTURE_DAYS);
   for (const c of listCommitments(db)) {
     for (const date of datesOn(c.weekday, from, to)) {
       events.push({

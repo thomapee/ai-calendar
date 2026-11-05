@@ -12,6 +12,7 @@ import {
 } from "@/app/actions/items";
 import { addClassSkipAction } from "@/app/actions/setup";
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
+import { SOURCE_STALE_MS } from "@/lib/calendar";
 import { SAVE_FAILED } from "@/lib/messages";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { Checkin } from "@/server/planner/checkin";
@@ -23,7 +24,6 @@ import { WeekNav } from "./week-nav";
 import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
 
 const MS_PER_MINUTE = 60_000;
-const STALE_CHECK_MS = 6 * 3_600_000;
 
 type Slot = { start: string; end: string };
 type Request =
@@ -79,7 +79,7 @@ export function PlannerShell({
       }
     }
     void refreshStale();
-    const timer = setInterval(() => void refreshStale(), STALE_CHECK_MS);
+    const timer = setInterval(() => void refreshStale(), SOURCE_STALE_MS);
     return () => clearInterval(timer);
   }, [router]);
 

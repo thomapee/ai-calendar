@@ -56,7 +56,8 @@ export function countBlocksAfter(
     .filter((b) => Date.parse(b.end) > dueMs).length;
 }
 
-function parseEditedFields(raw: string): string[] {
+/** The field names stored in an item's `editedFields` JSON; [] when malformed. */
+export function parseEditedFields(raw: string): string[] {
   try {
     const parsed: unknown = JSON.parse(raw);
     return Array.isArray(parsed)
