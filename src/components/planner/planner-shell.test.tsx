@@ -143,6 +143,13 @@ function dragAt(type: "dragOver" | "drop", target: Element, clientY: number) {
   fireEvent(target, event);
 }
 
+// Role queries with a name compute the accessible name of every matching
+// element, which is slow in jsdom across the whole week grid and slower still
+// under CPU load. Scope them to the notice bar so each attempt stays cheap.
+async function findNotice() {
+  return within(await screen.findByRole("alert"));
+}
+
 function dropStepOnMonday() {
   fireEvent.dragStart(screen.getByLabelText("拖曳 寫摘要"), {
     dataTransfer: dataTransfer(),
@@ -214,15 +221,14 @@ describe("PlannerShell drag and drop", () => {
     expect(
       await screen.findByText("會撞到 統計學（10:20–12:10）"),
     ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "仍要放" }));
+    const notice = await findNotice();
+    await userEvent.click(notice.getByRole("button", { name: "仍要放" }));
     await vi.waitFor(() =>
       expect(placeBlockAction).toHaveBeenLastCalledWith(
         expect.objectContaining({ confirmed: true }),
       ),
     );
-    await vi.waitFor(() =>
-      expect(screen.queryByRole("button", { name: "仍要放" })).toBeNull(),
-    );
+    await vi.waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
   });
 
   it("cancels a pending confirmation", async () => {
@@ -233,7 +239,8 @@ describe("PlannerShell drag and drop", () => {
     });
     renderShell();
     dropStepOnMonday();
-    await userEvent.click(await screen.findByRole("button", { name: "取消" }));
+    const notice = await findNotice();
+    await userEvent.click(notice.getByRole("button", { name: "取消" }));
     expect(screen.queryByText("會撞到 統計學（10:20–12:10）")).toBeNull();
   });
 
@@ -416,9 +423,8 @@ describe("PlannerShell resize and event menus", () => {
     renderShell();
     await userEvent.click(screen.getByText("複習"));
     await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: "仍要放" }),
-    );
+    const notice = await findNotice();
+    await userEvent.click(notice.getByRole("button", { name: "仍要放" }));
     await vi.waitFor(() =>
       expect(moveBlockAction).toHaveBeenLastCalledWith({
         blockId: "b1",

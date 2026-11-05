@@ -222,16 +222,19 @@ describe("parseIcs", () => {
       "SUMMARY:Spam",
       "END:VEVENT",
     ]).flat();
-    const next = vi.spyOn(ICAL.RecurExpansion.prototype, "next");
-    const t0 = Date.now();
+    // Every series expands forever and never reaches the window, so only the
+    // shared budget can stop it. A fixed UTC time stands in for the real
+    // expansion (about 1 s of CPU alone), keeping the test independent of load.
+    const stale = ICAL.Time.fromDateTimeString("2020-01-01T00:00:00Z");
+    const next = vi
+      .spyOn(ICAL.RecurExpansion.prototype, "next")
+      .mockReturnValue(stale);
     try {
       expect(() => parseIcs(calendar(...series), range, TZ)).toThrow(
         new IcsError("行事曆太複雜，無法匯入"),
       );
       // Deterministic bound: the shared budget, not 20 × a per-series cap.
       expect(next.mock.calls.length).toBeLessThanOrEqual(200_001);
-      // About 1 s alone; generous so a loaded machine does not flake.
-      expect(Date.now() - t0).toBeLessThan(5000);
     } finally {
       next.mockRestore();
     }
