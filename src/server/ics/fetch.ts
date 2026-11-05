@@ -1,9 +1,9 @@
+import { ICS_MAX_BYTES, ICS_TOO_BIG } from "@/lib/calendar";
 import { IcsError } from "./parse";
 
 const TIMEOUT_MS = 15_000;
-const MAX_BYTES = 5 * 1024 * 1024;
 const FAILED = "無法讀取行事曆：";
-const tooBig = () => new IcsError(`${FAILED}檔案太大（上限 5 MB）`);
+const tooBig = () => new IcsError(`${FAILED}${ICS_TOO_BIG}`);
 
 function failure(error: unknown): IcsError {
   if (error instanceof IcsError) return error;
@@ -19,10 +19,10 @@ function failure(error: unknown): IcsError {
 /** Reads the body as UTF-8 text, giving up as soon as it exceeds the cap. */
 async function readCapped(res: Response): Promise<string> {
   const declared = Number(res.headers.get("content-length"));
-  if (declared > MAX_BYTES) throw tooBig();
+  if (declared > ICS_MAX_BYTES) throw tooBig();
   if (!res.body) {
     const text = await res.text();
-    if (new TextEncoder().encode(text).length > MAX_BYTES) throw tooBig();
+    if (new TextEncoder().encode(text).length > ICS_MAX_BYTES) throw tooBig();
     return text;
   }
   const reader = res.body.getReader();
@@ -33,7 +33,7 @@ async function readCapped(res: Response): Promise<string> {
     const { done, value } = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > MAX_BYTES) {
+    if (total > ICS_MAX_BYTES) {
       await reader.cancel();
       throw tooBig();
     }

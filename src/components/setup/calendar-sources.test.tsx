@@ -34,6 +34,15 @@ const fileSource: Source = {
 };
 const summary = { added: 2, updated: 1, removed: 0, warnings: ["略過 1 筆"] };
 
+/** An .ics file that claims one byte over the 5 MB upload cap. */
+function oversizedFile(): File {
+  const file = new File(["BEGIN:VCALENDAR"], "big.ics", {
+    type: "text/calendar",
+  });
+  Object.defineProperty(file, "size", { value: 5 * 1024 * 1024 + 1 });
+  return file;
+}
+
 beforeEach(() => vi.resetAllMocks());
 
 describe("CalendarSources", () => {
@@ -99,6 +108,31 @@ describe("CalendarSources", () => {
       role: "busy",
       fileText: "BEGIN:VCALENDAR",
     });
+  });
+
+  it("rejects a file over 5 MB before sending it", async () => {
+    render(<CalendarSources sources={[]} tz={tz} />);
+    await userEvent.type(screen.getByLabelText("名稱"), "課表");
+    await userEvent.selectOptions(screen.getByLabelText("來源"), "file");
+    await userEvent.upload(screen.getByLabelText("檔案"), oversizedFile());
+    await userEvent.click(screen.getByRole("button", { name: "匯入" }));
+    expect(
+      await screen.findByText("檔案太大（上限 5 MB）"),
+    ).toBeInTheDocument();
+    expect(addSourceAction).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("名稱")).toHaveValue("課表");
+  });
+
+  it("rejects a re-upload over 5 MB before sending it", async () => {
+    render(<CalendarSources sources={[fileSource]} tz={tz} />);
+    await userEvent.upload(
+      screen.getByLabelText("重新上傳 課表"),
+      oversizedFile(),
+    );
+    expect(
+      await screen.findByText("檔案太大（上限 5 MB）"),
+    ).toBeInTheDocument();
+    expect(reuploadSourceAction).not.toHaveBeenCalled();
   });
 
   it("keeps the input and shows the error when adding fails", async () => {

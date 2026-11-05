@@ -14,6 +14,7 @@ import {
   inputClass,
   useAction,
 } from "@/components/use-action";
+import { ICS_MAX_BYTES, ICS_TOO_BIG } from "@/lib/calendar";
 import { utcMsToLocal } from "@/lib/time";
 import type { ActionResult } from "@/server/planner/validation";
 import type { RefreshSummary, Source } from "@/server/ics/sources";
@@ -29,6 +30,9 @@ function formatUpdated(iso: string | null, tz: string): string {
   const [, m = "", d = ""] = date.split("-");
   return `上次更新：${Number(m)}/${Number(d)} ${time}`;
 }
+
+const tooBig = (file: File | undefined): boolean =>
+  file !== undefined && file.size > ICS_MAX_BYTES;
 
 function SummaryText({ summary }: { summary: RefreshSummary | null }) {
   if (!summary) return null;
@@ -73,10 +77,12 @@ function SourceRow({ source, tz }: { source: Source; tz: string }) {
     if (!file) return;
     run(async () =>
       track(
-        await reuploadSourceAction({
-          id: source.id,
-          fileText: await file.text(),
-        }),
+        tooBig(file)
+          ? { ok: false, error: ICS_TOO_BIG }
+          : await reuploadSourceAction({
+              id: source.id,
+              fileText: await file.text(),
+            }),
       ),
     );
   }
@@ -184,6 +190,9 @@ function AddSourceForm() {
           const label = field(data, "label");
           const role = field(data, "role");
           const file = fileInput.current?.files?.[0];
+          if (via === "file" && tooBig(file)) {
+            return { ok: false, error: ICS_TOO_BIG };
+          }
           const result = await addSourceAction(
             via === "url"
               ? { label, role, url: field(data, "url") }

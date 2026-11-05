@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ICS_MAX_BYTES, ICS_TOO_BIG } from "@/lib/calendar";
 
 export type ActionResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string };
@@ -258,10 +259,8 @@ export type StepInput = z.infer<typeof stepInput>;
 export type BlockInput = z.infer<typeof blockInput>;
 export type MoveBlockInput = z.infer<typeof moveBlockInput>;
 
-const MAX_ICS_BYTES = 5 * 1024 * 1024;
 const BAD_LABEL = "名稱需為 1–40 個字";
 const BAD_URL = "網址格式不正確";
-const FILE_TOO_BIG = "檔案太大（上限 5 MB）";
 
 const sourceLabel = z
   .string({ error: BAD_LABEL })
@@ -279,8 +278,8 @@ const sourceUrl = z.string({ error: BAD_URL }).refine((v) => {
 }, BAD_URL);
 const fileText = z
   .string({ error: BAD_INPUT })
-  .refine((v) => new TextEncoder().encode(v).length <= MAX_ICS_BYTES, {
-    message: FILE_TOO_BIG,
+  .refine((v) => new TextEncoder().encode(v).length <= ICS_MAX_BYTES, {
+    message: ICS_TOO_BIG,
   });
 
 export const sourceInput = z
