@@ -278,7 +278,9 @@ show the conflicts again) and runs as one transaction.
 - The model returns date phrases, not dates (`date`, `weekOffset`+`weekday`, `week`+`weekday` or
   `dayOffset`, with an optional `time`). Code resolves them against today and the semester
   start and shows them resolved in the card. Relative phrases from a screenshot are always
-  marked 「請確認日期」, decided from the phrase type, not the model's flag.
+  marked 「請確認日期」, decided in code from the phrase type, or the model's `dateUncertain`
+  flag, image input only (the flag adds recall; the spike saw no false flags on 180 synthetic
+  outputs).
 - Date conventions: a date without a time means 23:59 local; a bare 「第 N 週」 means that
   week's Sunday; exams and events are due at their start; a correction replaces the earlier
   date. For a cancelled class the model returns `cancelsClass: true` with the date, and code sets

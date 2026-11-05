@@ -224,3 +224,8 @@ More findings:
 
 - 2026-11-05: Direct calls use a thin fetch client, not the AI SDK: the SDK rewrites the system
   prompt, so the measured prompt v3 would no longer be what is sent.
+- 2026-11-06: 「請確認日期」 (R5) is decided in code as
+  `needsConfirm = fromImage && (relative || dateUncertain === true)`: a relative phrase type, or
+  the model's `dateUncertain` flag, image input only. The flag alone is unreliable (3/10 runs
+  where it applies), so it only adds recall on top of the phrase rule; the spike saw no false
+  flags on 180 synthetic outputs, so it costs no precision there.
