@@ -1,0 +1,204 @@
+# AI spike eval set
+
+Fixed inputs and hand-written labels for measuring the two direct AI calls (capture and split)
+in `docs/superpowers/specs/2026-11-04-student-planner-design.md` §4 criterion 1 and §9. The
+spike scripts read this directory; nothing here is product code.
+
+```
+eval/
+  capture/
+    context.json      fixed "today", timezone, semester start, course list
+    text-01..20.txt   20 text inputs
+    shot-01..10.png   10 screenshots (8 announcement-style, 2 weekly timetables)
+    expected.json     hand labels, one entry per input id
+  split/
+    split-01..20.json 20 assignment or exam descriptions, no labels
+    rubric.md         how split outputs are judged
+```
+
+## Provenance
+
+The set is **hybrid**. Real course facts come from the owner's own materials for two NCUE
+English-department freshman courses: Approach to Literature (I) (class time, room, weekly
+syllabus with dates, final exam week, textbook, assessment rules, poems and reading pages from
+the lectures) and English Phonetics (class time, textbook, grading, the topics of the first
+lectures, the IPA chart). Those facts are wrapped in the message styles a student actually
+receives (班代 LINE messages, teacher e-mails, LMS announcements, school notices, screenshots).
+
+Everything else is invented by us: the three other courses (大學國文, 永續發展與社會,
+體育：羽球, with made-up rooms and times), the non-course items (club, part-time job, dorm,
+group-project chat), every specific assignment, quiz and due date, and all message wording.
+The real syllabus does not contain these homework items; they exist to exercise the parser.
+
+Privacy and copyright: instructor names, e-mail addresses and phone numbers are replaced with
+placeholders (`王老師`, `Dr. A`, `Dr. B`, `teacher@example.edu.tw`), classmates are placeholders
+or invented first names, and no lecture text is copied beyond short facts and a few quoted
+titles and page numbers. The source materials themselves are not committed.
+
+## Fixed context (`capture/context.json`)
+
+```json
+{
+  "today": "2026-11-05",
+  "timezone": "Asia/Taipei",
+  "semesterStart": "2026-09-07",
+  "courses": [
+    "文學導論",
+    "英語語音學",
+    "大學國文",
+    "永續發展與社會",
+    "體育：羽球"
+  ]
+}
+```
+
+`courses` is what the student has entered in the app; a capture run may pass it to the model.
+`course` in a label is exactly one of these strings or `null`. Today, 2026-11-05, is a Thursday.
+Timezone is UTC+08:00 all year (no DST).
+
+### Semester start and the Thursday/Friday discrepancy
+
+The Literature syllabus lists Week 9 as 11/6 and says class meets "Thursday, 7-8", but
+2026-11-06 is a **Friday** (so is every other date in its weekly list: Week 10 is 11/13,
+Week 16 is 12/25, Week 18 is 1/8). One of the two is wrong. The set treats **the dates as
+authoritative and the class as meeting on Friday, periods 7-8 (15:10-17:00)**, in every input
+and in both timetable screenshots. This is a decision for the set, not a claim about what the
+school will actually do; the owner should confirm which day the class really meets.
+
+Week 1 therefore ends on Friday 2026-09-11, and `semesterStart` is the Monday of Week 1,
+2026-09-07. Week N runs Monday `2026-09-07 + 7(N-1)` days through Sunday. Today (11/5) is in
+Week 9.
+
+A second, smaller discrepancy: the English Phonetics orientation says class time 9:20-12:00,
+but period 2 of the timetable grid used in the screenshots starts at 09:10. Inputs and labels use
+**09:20-12:00**, and both timetable screenshots print "09:20-12:00" inside that cell.
+
+## Labels (`capture/expected.json`)
+
+Keys are input ids (`text-01`, `shot-09`, ...). Every entry is one of:
+
+```jsonc
+{ "items": [ { "kind", "title", "titleAlt", "titleContains", "course", "due", "notes", "notesContains" } ] }
+{ "sessions": [ { "weekday", "start", "end", "course", "room", "roomAlt" } ] }   // timetable screenshots only
+```
+
+- `items` is always an array. `[]` means the input has no actionable item (`text-06`,
+  `shot-06`). Two inputs with several items use several entries (`text-07` has two).
+- `kind` is `assignment`, `exam` or `other`. Quizzes are `exam`. Cancellations, club and job
+  schedules, dorm notices and school administrative deadlines are `other`.
+- `title` is a short canonical title; `titleAlt` and `titleContains` define what else matches
+  (below).
+- `course` is a string from `context.json` or `null` (non-course items, school-wide notices).
+- `due` is an ISO-8601 instant with `+08:00`, or `null` when the input gives no due date.
+- `notes` is a short summary of useful detail beyond title and due (format, length, scope,
+  place, how to submit), or `null` when there is none.
+- `sessions`: `weekday` is ISO (1 = Monday ... 7 = Sunday); `start` and `end` are `HH:mm` local
+  24-hour; `course` is the matching string from `context.json` even when the screenshot shows
+  the English name; `room` is the room as printed, `roomAlt` are other accepted spellings.
+
+## Date resolution rules
+
+All dates resolve against `today` = Thursday 2026-11-05 and `semesterStart` = Monday 2026-09-07.
+Weeks run Monday to Sunday.
+
+1. **Explicit time** stated in the input is used as given: `下午 3:10` = 15:10, `晚上 7 點` =
+   19:00, `中午 12 點` = 12:00, `9:20 a.m.` = 09:20. A time of day is never inferred from the
+   course timetable or from the phrase "before class".
+2. **Date only** (no time, including "before class" or "by the end of the week") resolves to
+   **23:59** local on that date.
+3. **Month/day without year** uses the nearest occurrence on or after today (`11/20` is
+   2026-11-20; `1/8` would be 2027-01-08).
+4. **ROC dates**: year 115 is 2026 (add 1911). `115/11/20` = 2026-11-20, `115年12月3日` =
+   2026-12-03.
+5. **今天** = today; **明天** = 2026-11-06 (Friday); **後天** = 2026-11-07.
+6. **這週X / 本週X / this X** = that weekday in the current Monday-Sunday week, whether or not
+   it is already past. **下週X / next X** = that weekday in the following week: `下週五` =
+   2026-11-13, `下週二` = 2026-11-10, `next Thursday` = 2026-11-12 (today is a Thursday).
+7. **Week numbers**: `第 N 週` / `Week N` with a weekday = that weekday of Week N (`week 12
+Friday` = 2026-11-27). `Week N (m/d)` takes the printed date. A bare `Week N` or "by the end
+   of Week N" = **Sunday 23:59** of Week N (Week 11 = 2026-11-22). Week dates in the syllabus
+   (Week 9 = 11/6 ... Week 18 = 1/8) are Fridays.
+8. **Changed dates**: when a message corrects an earlier date, only the new date counts
+   (`text-10`, `shot-07`); the old date is a distractor.
+9. **Cancellations** (`text-09`): `kind` is `other`, `due` is the start of the cancelled
+   session.
+10. **Events** (club rehearsal, shift, inspection): `due` is the start time of the event.
+11. **Exams**: `due` is the exam start time (the scheduled instant), not 23:59, whenever a time
+    is given. Every exam label has a stated time.
+
+## Scoring (for `capture.mjs`)
+
+### Items
+
+A prediction is a list of items with the same fields. Score each input as follows.
+
+1. **Normalise** a string by NFKC, lower-casing, and removing whitespace and punctuation, so
+   `1,500` equals `1500` and `Act 1, Scene 1` equals `act1scene1`.
+2. **Match predicted items to expected items** greedily and order-insensitively: for each expected
+   item, take the unmatched predicted item with the same `due` (to the minute) if there is one,
+   otherwise the one whose title matches (below), otherwise none. Expected items with no
+   partner score every field wrong. Predicted items left over (spurious) are counted below.
+3. **Field correctness** for a matched pair:
+   - `kind`: exact string.
+   - `course`: exact string, with `null` equal to `null`, an empty string or an absent key.
+   - `due`: the same instant to the minute (seconds ignored, any offset that denotes the same
+     instant is accepted); `null` equals `null`.
+   - `title`: correct if the normalised predicted title equals the normalised `title` or any
+     `titleAlt`, **or** if for some group in `titleContains` every string in the group occurs in
+     it. Groups are alternatives (OR); strings inside a group must all appear (AND).
+   - `notes`: if the label is `null`, correct only if the prediction is `null` or empty (an
+     absent field is correct only if the label is also absent, spec §4.1). Otherwise the
+     prediction must be non-empty and satisfy `notesContains` with the same group rule as
+     `titleContains`. Keywords are mostly numbers and source-language tokens so that a
+     paraphrase still passes, but `notes` is the least reliable automatic field: spot-check
+     the failures by hand before trusting the number.
+4. **Per input**, five fields are scored per matched pair, five wrong per unmatched expected
+   item, and five wrong per spurious predicted item. An input with `items: []` scores five
+   correct if the prediction is empty, and otherwise five wrong per predicted item.
+5. **Accuracy** is correct fields over all scored fields across the 30 inputs (micro average),
+   the criterion-1 target being at least 90%. Also report per field, per input style, and the
+   number of inputs where every field is right.
+
+### Multi-item inputs
+
+`text-07` expects two items. Expected items are scored independently as above, so a model that
+returns only one of them loses five fields, and one that returns an extra item loses five.
+Single-item inputs have `items` arrays of length one, and no special casing is needed.
+
+### Sessions (timetable screenshots, `shot-09`, `shot-10`)
+
+Before scoring, merge predicted sessions that have the same weekday, course and room and are
+contiguous (gap of 10 minutes or less), so a class reported period by period equals one
+merged block. Match predicted to expected sessions by `weekday` and `start`; each matched pair
+scores five fields (`weekday`, `start`, `end`, `course`, `room`). `start` and `end` are exact
+after zero-padding. `course` is exact. `room` is correct if the normalised prediction equals
+the normalised `room` or any `roomAlt`, or one contains the other (at least three characters).
+Unmatched expected sessions and spurious predicted sessions are five wrong each. Report the
+timetable score separately from the item score, because it measures a different capability.
+
+## Inputs at a glance
+
+- 20 texts: LINE class-group messages with emoji and casual wording, teacher e-mails, LMS-style
+  course announcements (kept generic, no product named), school and dorm notices, a club and a
+  job message, a group-project chat. Mostly zh-Hant, four in English, a few mixed.
+- 10 screenshots: 4 LINE-style chats at phone width, an LMS announcement page (English), an
+  LMS announcement page (zh-Hant), an e-mail, a photographed slide, and two 14-period
+  weekly timetables (one Chinese, one English) with the same five classes.
+- The date types covered: absolute, relative, week-number, ROC, missing due, changed date,
+  cancellation, no actionable item, and a two-item message. The per-input table is in the spike
+  report, not here.
+
+## Regenerating the screenshots
+
+The PNGs are rendered from HTML mockups that live outside the repo, in
+`.superpowers/spike/eval-render/` (git-ignored, with `render.mjs` and `html/shot-NN.html`).
+From the repo root:
+
+```
+pnpm exec node .superpowers/spike/eval-render/render.mjs
+```
+
+It uses the repo's Playwright chromium and writes `eval/capture/shot-NN.png` (phone shots at
+390 px wide and 2x, desktop pages at their natural width and 1x). The mockups use Windows fonts
+(Microsoft JhengHei), so a rebuild on another OS will look slightly different; the labels do
+not depend on layout.
