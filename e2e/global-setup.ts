@@ -1,7 +1,9 @@
 import { rmSync } from "node:fs";
+import { startMockDeepseek } from "./mock-deepseek";
 
 /** Every run starts from an empty database, never the developer's real one. */
 export default async function globalSetup() {
+  const mock = await startMockDeepseek();
   for (const suffix of ["", "-wal", "-shm", "-journal"]) {
     rmSync(`.data/e2e.db${suffix}`, { force: true });
   }
@@ -14,4 +16,5 @@ export default async function globalSetup() {
     });
     if (!res.ok) throw new Error(`Warm-up of ${path} failed: ${res.status}`);
   }
+  return () => new Promise<void>((resolve) => mock.close(() => resolve()));
 }

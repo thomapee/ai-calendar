@@ -26,7 +26,12 @@ export default defineConfig({
     url: `${baseURL}/api/health`,
     // Never reuse a running server: it would point at the developer's real database.
     reuseExistingServer: false,
-    env: { PLANNER_DB_PATH: ".data/e2e.db" },
+    env: {
+      PLANNER_DB_PATH: ".data/e2e.db",
+      // Process env beats .env.local, so specs never reach the real API.
+      DEEPSEEK_API_KEY: "e2e-fake-key",
+      DEEPSEEK_BASE_URL: "http://127.0.0.1:3199",
+    },
     timeout: 180_000,
   },
 });
