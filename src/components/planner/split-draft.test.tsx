@@ -3,11 +3,14 @@ import userEvent from "@testing-library/user-event";
 import {
   confirmSplitDraftAction,
   discardDraftAction,
-  splitItemAction,
 } from "@/app/actions/capture";
+import { postSplit } from "./ai-client";
 import { SplitButton, SplitDraft } from "./split-draft";
 
 vi.mock("@/app/actions/capture");
+vi.mock("./ai-client");
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const DRAFT = {
   id: "d1",
@@ -88,35 +91,44 @@ describe("SplitDraft", () => {
   });
 });
 
+const SPLIT = {
+  id: "d1",
+  kind: "split" as const,
+  itemId: "i1",
+  payload: { steps: DRAFT.steps },
+  source: null,
+  status: "pending" as const,
+  createdAt: "2026-11-16T04:00:00.000Z",
+};
+
 describe("SplitButton", () => {
+  beforeEach(() => router.refresh.mockClear());
+
   it("shows AI 讀取中… while the call runs", async () => {
-    let resolve: (
-      v: Awaited<ReturnType<typeof splitItemAction>>,
-    ) => void = () => {};
-    vi.mocked(splitItemAction).mockReturnValue(
-      new Promise((r) => (resolve = r)),
-    );
+    let resolve: (v: Awaited<ReturnType<typeof postSplit>>) => void = () => {};
+    vi.mocked(postSplit).mockReturnValue(new Promise((r) => (resolve = r)));
     const user = userEvent.setup();
     render(<SplitButton itemId="i1" />);
     await user.click(screen.getByRole("button", { name: "拆一下" }));
     expect(await screen.findByText("AI 讀取中…")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "拆一下" })).toBeDisabled();
-    resolve({ ok: true, data: null });
+    resolve({ ok: true, data: SPLIT });
     await vi.waitFor(() =>
       expect(screen.queryByText("AI 讀取中…")).not.toBeInTheDocument(),
     );
-    expect(splitItemAction).toHaveBeenCalledWith("i1");
+    expect(postSplit).toHaveBeenCalledWith("i1");
+    expect(router.refresh).toHaveBeenCalledTimes(1);
   });
 
   it("shows a retryable failure with 重試", async () => {
-    vi.mocked(splitItemAction)
+    vi.mocked(postSplit)
       .mockResolvedValueOnce({
         ok: false,
         code: "unavailable",
         error: "AI 暫時無法回應，請稍後再試",
         retryable: true,
       })
-      .mockResolvedValueOnce({ ok: true, data: null });
+      .mockResolvedValueOnce({ ok: true, data: SPLIT });
     const user = userEvent.setup();
     render(<SplitButton itemId="i1" />);
     await user.click(screen.getByRole("button", { name: "拆一下" }));
@@ -124,14 +136,14 @@ describe("SplitButton", () => {
       "AI 暫時無法回應",
     );
     await user.click(screen.getByRole("button", { name: "重試" }));
-    expect(splitItemAction).toHaveBeenCalledTimes(2);
+    expect(postSplit).toHaveBeenCalledTimes(2);
     await vi.waitFor(() =>
       expect(screen.queryByRole("alert")).not.toBeInTheDocument(),
     );
   });
 
   it("links to /settings without a key and offers no retry", async () => {
-    vi.mocked(splitItemAction).mockResolvedValue({
+    vi.mocked(postSplit).mockResolvedValue({
       ok: false,
       code: "no_key",
       error: "尚未設定 DeepSeek API 金鑰",

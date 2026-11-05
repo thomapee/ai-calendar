@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   useCallback,
   useEffect,
@@ -9,9 +10,8 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react";
-import { captureAction } from "@/app/actions/capture";
 import { buttonClass, inputClass } from "@/components/use-action";
-import { SAVE_FAILED } from "@/lib/messages";
+import { postCapture } from "./ai-client";
 import { ItemDraft, type ItemDraftData } from "./draft-card";
 import { prepareImage } from "./image-prep";
 
@@ -74,6 +74,7 @@ export function CaptureBox({
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const busyRef = useRef(false);
   const queueRef = useRef<Job[]>([]);
+  const router = useRouter();
 
   /** Works through the queue; a bad file is skipped, an AI failure stops it and keeps the rest for 重試. */
   const drain = useCallback(async () => {
@@ -96,17 +97,7 @@ export function CaptureBox({
         } else {
           request = job;
         }
-        let result;
-        try {
-          result = await captureAction(request);
-        } catch {
-          result = {
-            ok: false as const,
-            code: "unavailable" as const,
-            error: SAVE_FAILED,
-            retryable: true,
-          };
-        }
+        const result = await postCapture(request);
         if (
           !result.ok &&
           "file" in job &&
@@ -130,6 +121,8 @@ export function CaptureBox({
           return;
         }
         setNotice(result.data === null ? NOTHING_FOUND : null);
+        // A Route Handler's revalidation reaches the page only on the next request.
+        if (result.data !== null) router.refresh();
         if ("text" in request) {
           const sent = request.text;
           setText((current) => (current === sent ? "" : current));
@@ -139,7 +132,7 @@ export function CaptureBox({
       busyRef.current = false;
       setBusy(false);
     }
-  }, []);
+  }, [router]);
 
   /** Adds jobs behind any that are running, or starts a fresh run. */
   const enqueue = useCallback(

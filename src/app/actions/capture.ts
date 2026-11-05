@@ -1,21 +1,17 @@
 "use server";
 
-import { SAVE_FAILED } from "@/lib/messages";
 import { appTimeZone } from "@/lib/time";
 import {
-  captureToDraft,
   confirmItemDraft,
   confirmSplitDraft,
   confirmTimetableDraft,
   removeDraftCard,
   retryDraftCapture,
 } from "@/server/ai/capture-drafts";
-import type { AiFailure } from "@/server/ai/deepseek";
-import { splitItem } from "@/server/ai/split";
+import { asAiFailure, type AiOutcome } from "@/server/ai/outcome";
 import { getDb } from "@/server/db/client";
 import { discardDraft, type Draft } from "@/server/planner/drafts";
 import {
-  captureRequest,
   confirmSplitInput,
   confirmTimetableInput,
   confirmItemsInput,
@@ -27,51 +23,17 @@ import { runAction, runActionAsync } from "./run";
 
 const PATHS = ["/", "/settings"];
 
-type CaptureOutcome = { ok: true; data: Draft | null } | AiFailure;
-
-/** Failures from `run*` carry no `code`; give them one so the UI can always read it. */
-function asAiFailure(
-  r: CaptureOutcome | { ok: false; error: string },
-): CaptureOutcome {
-  if (r.ok || "code" in r) return r;
-  return r.error === SAVE_FAILED
-    ? { ok: false, code: "unavailable", error: r.error, retryable: true }
-    : { ok: false, code: "invalid_input", error: r.error, retryable: false };
-}
-
-export async function captureAction(input: unknown): Promise<CaptureOutcome> {
-  return asAiFailure(
-    await runActionAsync(
-      captureRequest,
-      input,
-      (v) => captureToDraft(getDb(), v, { now: Date.now(), tz: appTimeZone() }),
-      PATHS,
-    ),
-  );
-}
+// Capture and split run as Route Handlers (src/app/api), off the action queue.
 
 export async function retryDraftCaptureAction(
   draftId: unknown,
-): Promise<CaptureOutcome> {
+): Promise<AiOutcome<Draft | null>> {
   return asAiFailure(
     await runActionAsync(
       idInput,
       draftId,
       (id) =>
         retryDraftCapture(getDb(), id, { now: Date.now(), tz: appTimeZone() }),
-      PATHS,
-    ),
-  );
-}
-
-export async function splitItemAction(
-  itemId: unknown,
-): Promise<CaptureOutcome> {
-  return asAiFailure(
-    await runActionAsync(
-      idInput,
-      itemId,
-      (id) => splitItem(getDb(), id, { now: Date.now(), tz: appTimeZone() }),
       PATHS,
     ),
   );

@@ -1,10 +1,13 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { captureAction } from "@/app/actions/capture";
+import { postCapture } from "./ai-client";
 import { CaptureBox } from "./capture-box";
 import type * as ImagePrep from "./image-prep";
 
 vi.mock("@/app/actions/capture");
+vi.mock("./ai-client");
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 // The browser decode and canvas services do not exist in jsdom; fake them here.
 const fake = vi.hoisted(() => ({
@@ -58,7 +61,8 @@ describe("CaptureBox", () => {
   beforeEach(() => {
     fake.dims = { width: 100, height: 100 };
     fake.png = new Blob(["x"]);
-    vi.mocked(captureAction).mockResolvedValue(NO_CAPTURE);
+    router.refresh.mockClear();
+    vi.mocked(postCapture).mockResolvedValue(NO_CAPTURE);
   });
 
   it("links to the settings page when a timetable draft is waiting", () => {
@@ -87,10 +91,30 @@ describe("CaptureBox", () => {
       renderBox();
       await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
       await user.click(screen.getByRole("button", { name: "擷取" }));
-      expect(captureAction).toHaveBeenCalledWith({ text: "週五交報告" });
+      expect(postCapture).toHaveBeenCalledWith({ text: "週五交報告" });
       await waitFor(() =>
         expect(screen.getByLabelText("擷取內容")).toHaveValue(""),
       );
+    });
+
+    it("refreshes the page when a draft arrives", async () => {
+      const user = userEvent.setup();
+      vi.mocked(postCapture).mockResolvedValue({
+        ok: true,
+        data: {
+          id: "d1",
+          kind: "item",
+          itemId: null,
+          payload: { items: [] },
+          source: { text: "週五交報告" },
+          status: "pending",
+          createdAt: "2026-11-16T04:00:00.000Z",
+        },
+      });
+      renderBox();
+      await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
     });
 
     it("says so when nothing was found", async () => {
@@ -106,9 +130,7 @@ describe("CaptureBox", () => {
     it("shows AI 讀取中… and disables every control while pending", async () => {
       const user = userEvent.setup();
       let finish!: (v: typeof NO_CAPTURE) => void;
-      vi.mocked(captureAction).mockReturnValue(
-        new Promise((r) => (finish = r)),
-      );
+      vi.mocked(postCapture).mockReturnValue(new Promise((r) => (finish = r)));
       renderBox();
       await user.type(screen.getByLabelText("擷取內容"), "x");
       await user.click(screen.getByRole("button", { name: "擷取" }));
@@ -124,7 +146,7 @@ describe("CaptureBox", () => {
 
     it("keeps the text on a retryable failure and 重試 resends it", async () => {
       const user = userEvent.setup();
-      vi.mocked(captureAction).mockResolvedValueOnce({
+      vi.mocked(postCapture).mockResolvedValueOnce({
         ok: false,
         code: "unavailable",
         error: "AI 暫時無法回應，請稍後再試",
@@ -138,8 +160,8 @@ describe("CaptureBox", () => {
       ).toBeInTheDocument();
       expect(screen.getByLabelText("擷取內容")).toHaveValue("週五交報告");
       await user.click(screen.getByRole("button", { name: "重試" }));
-      expect(captureAction).toHaveBeenCalledTimes(2);
-      expect(captureAction).toHaveBeenLastCalledWith({ text: "週五交報告" });
+      expect(postCapture).toHaveBeenCalledTimes(2);
+      expect(postCapture).toHaveBeenLastCalledWith({ text: "週五交報告" });
       await waitFor(() =>
         expect(
           screen.queryByText("AI 暫時無法回應，請稍後再試"),
@@ -149,7 +171,7 @@ describe("CaptureBox", () => {
 
     it("links to the settings page when there is no key", async () => {
       const user = userEvent.setup();
-      vi.mocked(captureAction).mockResolvedValue({
+      vi.mocked(postCapture).mockResolvedValue({
         ok: false,
         code: "no_key",
         error: "尚未設定 DeepSeek API 金鑰",
@@ -176,7 +198,7 @@ describe("CaptureBox", () => {
       renderBox();
       paste(document.body, [file()]);
       await waitFor(() =>
-        expect(captureAction).toHaveBeenCalledWith({
+        expect(postCapture).toHaveBeenCalledWith({
           image: { mediaType: "image/png", base64: THREE_ZERO_BYTES },
         }),
       );
@@ -185,7 +207,7 @@ describe("CaptureBox", () => {
     it("captures an image pasted into the capture textarea", async () => {
       renderBox();
       paste(screen.getByLabelText("擷取內容"), [file()]);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(1));
     });
 
     it("leaves pasted text in the textarea alone", async () => {
@@ -197,7 +219,7 @@ describe("CaptureBox", () => {
       );
       await settle();
       expect(notPrevented).toBe(true);
-      expect(captureAction).not.toHaveBeenCalled();
+      expect(postCapture).not.toHaveBeenCalled();
     });
 
     it("leaves an image that came with text alone in the textarea", async () => {
@@ -209,7 +231,7 @@ describe("CaptureBox", () => {
       );
       await settle();
       expect(notPrevented).toBe(true);
-      expect(captureAction).not.toHaveBeenCalled();
+      expect(postCapture).not.toHaveBeenCalled();
     });
 
     it("ignores an image pasted into a plaintext-only contenteditable", async () => {
@@ -222,7 +244,7 @@ describe("CaptureBox", () => {
       const notPrevented = paste(screen.getByTestId("rich"), [file()]);
       await settle();
       expect(notPrevented).toBe(true);
-      expect(captureAction).not.toHaveBeenCalled();
+      expect(postCapture).not.toHaveBeenCalled();
     });
 
     it("keeps 擷取 disabled while the text is blank", async () => {
@@ -256,7 +278,7 @@ describe("CaptureBox", () => {
       const notPrevented = paste(screen.getByLabelText("其他欄位"), [file()]);
       await settle();
       expect(notPrevented).toBe(true);
-      expect(captureAction).not.toHaveBeenCalled();
+      expect(postCapture).not.toHaveBeenCalled();
     });
 
     it("rejects a GIF with the type message and no call", async () => {
@@ -265,7 +287,7 @@ describe("CaptureBox", () => {
       expect(
         await screen.findByText("只支援 PNG、JPEG、WebP 圖片"),
       ).toBeInTheDocument();
-      expect(captureAction).not.toHaveBeenCalled();
+      expect(postCapture).not.toHaveBeenCalled();
     });
 
     it("rejects a 5000x1000 image as too tall", async () => {
@@ -275,15 +297,15 @@ describe("CaptureBox", () => {
       expect(
         await screen.findByText("圖片太長，請分段截圖"),
       ).toBeInTheDocument();
-      expect(captureAction).not.toHaveBeenCalled();
+      expect(postCapture).not.toHaveBeenCalled();
     });
 
     it("re-encodes a 5 MB image under 4 MB", async () => {
       fake.dims = { width: 3000, height: 2000 };
       renderBox();
       paste(document.body, [file("image/png", 5 * MB)]);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
-      const sent = vi.mocked(captureAction).mock.calls[0]![0] as {
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(1));
+      const sent = vi.mocked(postCapture).mock.calls[0]![0] as {
         image: { mediaType: string; base64: string };
       };
       expect(sent.image.mediaType).toBe("image/png");
@@ -292,17 +314,17 @@ describe("CaptureBox", () => {
 
     it("captures dropped images one after another", async () => {
       let finish!: (v: typeof NO_CAPTURE) => void;
-      vi.mocked(captureAction).mockReturnValueOnce(
+      vi.mocked(postCapture).mockReturnValueOnce(
         new Promise((r) => (finish = r)),
       );
       renderBox();
       drop([file(), file("image/jpeg")]);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(1));
       await new Promise((r) => setTimeout(r, 20));
-      expect(captureAction).toHaveBeenCalledTimes(1);
+      expect(postCapture).toHaveBeenCalledTimes(1);
       finish(NO_CAPTURE);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
-      expect(vi.mocked(captureAction).mock.calls[1]![0]).toMatchObject({
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(postCapture).mock.calls[1]![0]).toMatchObject({
         image: { mediaType: "image/jpeg" },
       });
     });
@@ -314,7 +336,7 @@ describe("CaptureBox", () => {
         file("image/png", 3, "b.png"),
         file("image/jpeg", 3, "c.jpg"),
       ]);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(2));
       expect(await screen.findByText("a.gif")).toBeInTheDocument();
       expect(
         screen.getByText("只支援 PNG、JPEG、WebP 圖片"),
@@ -323,7 +345,7 @@ describe("CaptureBox", () => {
 
     it("resumes the whole queue from the failed file on 重試", async () => {
       const user = userEvent.setup();
-      vi.mocked(captureAction).mockResolvedValueOnce({
+      vi.mocked(postCapture).mockResolvedValueOnce({
         ok: false,
         code: "unavailable",
         error: "AI 暫時無法回應，請稍後再試",
@@ -336,11 +358,11 @@ describe("CaptureBox", () => {
         file("image/webp", 3, "c.webp"),
       ]);
       await screen.findByRole("button", { name: "重試" });
-      expect(captureAction).toHaveBeenCalledTimes(1);
+      expect(postCapture).toHaveBeenCalledTimes(1);
       await user.click(screen.getByRole("button", { name: "重試" }));
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(4));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(4));
       const types = vi
-        .mocked(captureAction)
+        .mocked(postCapture)
         .mock.calls.map(
           (c) => (c[0] as { image: { mediaType: string } }).image.mediaType,
         );
@@ -353,7 +375,7 @@ describe("CaptureBox", () => {
     });
 
     it("continues past a per-file server failure and names the file", async () => {
-      vi.mocked(captureAction).mockResolvedValueOnce({
+      vi.mocked(postCapture).mockResolvedValueOnce({
         ok: false,
         code: "bad_image",
         error: "圖片無法讀取，請換一張截圖",
@@ -361,14 +383,14 @@ describe("CaptureBox", () => {
       });
       renderBox();
       drop([file("image/png", 3, "a.png"), file("image/jpeg", 3, "b.jpg")]);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(2));
       const list = await screen.findByRole("alert");
       expect(list).toHaveTextContent("a.png");
       expect(list).toHaveTextContent("圖片無法讀取，請換一張截圖");
     });
 
     it("stops on an account failure and says how many files were left", async () => {
-      vi.mocked(captureAction).mockResolvedValueOnce({
+      vi.mocked(postCapture).mockResolvedValueOnce({
         ok: false,
         code: "bad_key",
         error: "DeepSeek API 金鑰無效",
@@ -383,12 +405,12 @@ describe("CaptureBox", () => {
       expect(
         await screen.findByText("其餘 2 個檔案未處理"),
       ).toBeInTheDocument();
-      expect(captureAction).toHaveBeenCalledTimes(1);
+      expect(postCapture).toHaveBeenCalledTimes(1);
     });
 
     it("keeps file errors when 重試 resumes the queue", async () => {
       const user = userEvent.setup();
-      vi.mocked(captureAction).mockResolvedValueOnce({
+      vi.mocked(postCapture).mockResolvedValueOnce({
         ok: false,
         code: "unavailable",
         error: "AI 暫時無法回應，請稍後再試",
@@ -397,7 +419,7 @@ describe("CaptureBox", () => {
       renderBox();
       drop([file("image/gif", 3, "a.gif"), file("image/png", 3, "b.png")]);
       await user.click(await screen.findByRole("button", { name: "重試" }));
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(2));
       expect(screen.getByText("a.gif")).toBeInTheDocument();
     });
 
@@ -409,18 +431,18 @@ describe("CaptureBox", () => {
 
     it("queues a paste that arrives while busy", async () => {
       let finish!: (v: typeof NO_CAPTURE) => void;
-      vi.mocked(captureAction).mockReturnValueOnce(
+      vi.mocked(postCapture).mockReturnValueOnce(
         new Promise((r) => (finish = r)),
       );
       renderBox();
       paste(document.body, [file("image/png")]);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(1));
       paste(document.body, [file("image/jpeg")]);
       await settle();
-      expect(captureAction).toHaveBeenCalledTimes(1);
+      expect(postCapture).toHaveBeenCalledTimes(1);
       finish(NO_CAPTURE);
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
-      expect(vi.mocked(captureAction).mock.calls[1]![0]).toMatchObject({
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(postCapture).mock.calls[1]![0]).toMatchObject({
         image: { mediaType: "image/jpeg" },
       });
     });
@@ -451,7 +473,7 @@ describe("CaptureBox", () => {
         "image/png,image/jpeg,image/webp",
       );
       await user.upload(input, file());
-      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(1));
     });
   });
 });

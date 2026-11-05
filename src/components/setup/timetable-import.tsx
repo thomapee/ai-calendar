@@ -1,5 +1,6 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import {
   useRef,
   useState,
@@ -8,10 +9,10 @@ import {
   type DragEvent,
 } from "react";
 import {
-  captureAction,
   confirmTimetableDraftAction,
   discardDraftAction,
 } from "@/app/actions/capture";
+import { postCapture } from "@/components/planner/ai-client";
 import { prepareImage } from "@/components/planner/image-prep";
 import {
   buttonClass,
@@ -159,6 +160,7 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const busyRef = useRef(false);
+  const router = useRouter();
 
   async function importFiles(files: File[]) {
     const images = files.filter((f) => f.type.startsWith("image/"));
@@ -175,7 +177,7 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
           setMessage(prepared.error);
           return;
         }
-        const result = await captureAction({
+        const result = await postCapture({
           image: { mediaType: prepared.mediaType, base64: prepared.base64 },
         });
         if (!result.ok) {
@@ -183,8 +185,13 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
           setMessage(result.error);
           return;
         }
-        if (result.data === null) setMessage("沒有找到課表");
-        else if (result.data.kind !== "timetable") {
+        if (result.data === null) {
+          setMessage("沒有找到課表");
+          continue;
+        }
+        // A Route Handler's revalidation reaches the page only on the next request.
+        router.refresh();
+        if (result.data.kind !== "timetable") {
           setMessage("這張圖不像課表，已放到時程表的隨手記");
         }
       }

@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState, useTransition, type FormEvent } from "react";
 import {
   confirmSplitDraftAction,
   discardDraftAction,
-  splitItemAction,
 } from "@/app/actions/capture";
 import {
   buttonClass,
@@ -13,7 +13,7 @@ import {
   inputClass,
   useAction,
 } from "@/components/use-action";
-import { SAVE_FAILED } from "@/lib/messages";
+import { postSplit } from "./ai-client";
 
 export type SplitDraftData = {
   id: string;
@@ -29,21 +29,21 @@ type Failure = { message: string; noKey: boolean; retryable: boolean };
 export function SplitButton({ itemId }: { itemId: string }) {
   const [pending, startTransition] = useTransition();
   const [failure, setFailure] = useState<Failure | null>(null);
+  const router = useRouter();
 
   function split() {
     setFailure(null);
     startTransition(async () => {
-      try {
-        const r = await splitItemAction(itemId);
-        if (!r.ok) {
-          setFailure({
-            message: r.error,
-            noKey: r.code === "no_key",
-            retryable: r.retryable,
-          });
-        }
-      } catch {
-        setFailure({ message: SAVE_FAILED, noKey: false, retryable: true });
+      const r = await postSplit(itemId);
+      if (r.ok) {
+        // A Route Handler's revalidation reaches the page only on the next request.
+        router.refresh();
+      } else {
+        setFailure({
+          message: r.error,
+          noKey: r.code === "no_key",
+          retryable: r.retryable,
+        });
       }
     });
   }

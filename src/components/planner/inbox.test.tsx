@@ -6,6 +6,7 @@ import { Inbox, type DragPayload } from "./inbox";
 
 vi.mock("@/app/actions/items");
 vi.mock("@/app/actions/capture");
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const TZ = "Asia/Taipei";
 // 2026-11-16 12:00 in Taipei.

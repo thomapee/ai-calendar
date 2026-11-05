@@ -1,15 +1,19 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
-  captureAction,
   confirmTimetableDraftAction,
   discardDraftAction,
 } from "@/app/actions/capture";
+import { postCapture } from "@/components/planner/ai-client";
 import { prepareImage } from "@/components/planner/image-prep";
 import { TimetableImport } from "./timetable-import";
 
 vi.mock("@/app/actions/capture");
+vi.mock("@/components/planner/ai-client");
 vi.mock("@/components/planner/image-prep");
+const router = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+beforeEach(() => router.refresh.mockClear());
 
 const sessions = [
   {
@@ -109,7 +113,7 @@ describe("TimetableImport", () => {
       mediaType: "image/png",
       base64: "AAAA",
     });
-    vi.mocked(captureAction).mockResolvedValue({ ok: true, data: null });
+    vi.mocked(postCapture).mockResolvedValue({ ok: true, data: null });
     const user = userEvent.setup();
     setup([]);
     await user.upload(
@@ -117,10 +121,38 @@ describe("TimetableImport", () => {
       new File(["x"], "t.png", { type: "image/png" }),
     );
     await waitFor(() =>
-      expect(captureAction).toHaveBeenCalledWith({
+      expect(postCapture).toHaveBeenCalledWith({
         image: { mediaType: "image/png", base64: "AAAA" },
       }),
     );
     expect(await screen.findByText("沒有找到課表")).toBeVisible();
+    expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("refreshes the page when a timetable draft arrives", async () => {
+    vi.mocked(prepareImage).mockResolvedValue({
+      ok: true,
+      mediaType: "image/png",
+      base64: "AAAA",
+    });
+    vi.mocked(postCapture).mockResolvedValue({
+      ok: true,
+      data: {
+        id: "d2",
+        kind: "timetable",
+        itemId: null,
+        payload: { sessions },
+        source: null,
+        status: "pending",
+        createdAt: "2026-11-16T04:00:00.000Z",
+      },
+    });
+    const user = userEvent.setup();
+    setup([]);
+    await user.upload(
+      screen.getByLabelText("從課表截圖匯入"),
+      new File(["x"], "t.png", { type: "image/png" }),
+    );
+    await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
   });
 });
