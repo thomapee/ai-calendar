@@ -222,6 +222,30 @@ describe("deadline sources", () => {
     });
   });
 
+  it("keeps following the source due after only the notes were edited", async () => {
+    const db = openDb(":memory:");
+    const atSeconds = event(
+      "h2",
+      "作業二",
+      "20261120T155959Z",
+      "20261120T155959Z",
+    );
+    const id = await urlSource(db, "deadlines", calendar(atSeconds));
+    const item = db.select().from(items).get()!;
+    expect(item.due).toBe("2026-11-20T15:59:59.000Z");
+    // ItemEdit sends only the fields the student changed.
+    expect(updateItem(db, item.id, { notes: "先讀第三章" }).ok).toBe(true);
+
+    const moved = calendar(
+      event("h2", "作業二", "20261122T155959Z", "20261122T155959Z"),
+    );
+    await refreshSource(db, id, TZ, NOW, respond(moved));
+    const after = db.select().from(items).get()!;
+    expect(after.due).toBe("2026-11-22T15:59:59.000Z");
+    expect(after.notes).toBe("先讀第三章");
+    expect(JSON.parse(after.editedFields)).toEqual(["notes"]);
+  });
+
   it("does not say the deadline moved earlier when it moved later", async () => {
     const db = openDb(":memory:");
     const id = await urlSource(db, "deadlines", calendar(hw));

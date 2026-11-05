@@ -37,28 +37,47 @@ export function ItemEdit({
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
-    let due: string | null = null;
-    if (dueDate) {
-      const ms = localToUtcMs(dueDate, dueTime || DEFAULT_DUE_TIME, tz);
-      if (Number.isNaN(ms)) {
-        // Surface through the same error channel as a server refusal.
-        run(() => Promise.resolve({ ok: false as const, error: DUE_INVALID }));
-        return;
-      }
-      due = new Date(ms).toISOString();
-    }
     const estimate = field(data, "estimateMinutes");
+    const values = {
+      kind: field(data, "kind"),
+      title: field(data, "title"),
+      courseId: optionalText(data, "courseId") ?? null,
+      estimateMinutes: estimate ? Number(estimate) : null,
+      notes: optionalText(data, "notes") ?? null,
+    };
+    // Only fields the student changed are sent, so an untouched imported due
+    // (which may carry seconds the inputs cannot show) is never pinned.
+    const patch: Record<string, string | number | null> = Object.fromEntries(
+      Object.entries(values).filter(
+        ([key, value]) => value !== item[key as keyof typeof values],
+      ),
+    );
+    if (
+      dueDate !== (initial?.date ?? "") ||
+      dueTime !== (initial?.time ?? DEFAULT_DUE_TIME)
+    ) {
+      let due: string | null = null;
+      if (dueDate) {
+        const ms = localToUtcMs(dueDate, dueTime || DEFAULT_DUE_TIME, tz);
+        if (Number.isNaN(ms)) {
+          // Surface through the same error channel as a server refusal.
+          run(() =>
+            Promise.resolve({ ok: false as const, error: DUE_INVALID }),
+          );
+          return;
+        }
+        due = new Date(ms).toISOString();
+      }
+      patch.due = due;
+    }
+    if (Object.keys(patch).length === 0) {
+      onClose();
+      return;
+    }
     let warned = false;
     run(
       async () => {
-        const result = await updateItemAction(item.id, {
-          kind: field(data, "kind"),
-          title: field(data, "title"),
-          courseId: optionalText(data, "courseId") ?? null,
-          due,
-          estimateMinutes: estimate ? Number(estimate) : null,
-          notes: optionalText(data, "notes") ?? null,
-        });
+        const result = await updateItemAction(item.id, patch);
         const text = result.ok ? (result.data.warning ?? null) : null;
         warned = text !== null;
         setWarning(text);

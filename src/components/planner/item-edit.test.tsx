@@ -61,15 +61,37 @@ describe("ItemEdit", () => {
     await userEvent.clear(title);
     await userEvent.type(title, "作業二");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
-    expect(updateItemAction).toHaveBeenCalledWith("i1", {
-      kind: "assignment",
-      title: "作業二",
-      courseId: "c1",
-      due: "2026-11-20T15:59:00.000Z",
-      estimateMinutes: 90,
-      notes: "要附程式碼",
-    });
+    expect(updateItemAction).toHaveBeenCalledWith("i1", { title: "作業二" });
     await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+  });
+
+  it("sends only notes when only notes changed, keeping an imported due", async () => {
+    setup({ due: "2026-11-20T15:59:59.000Z", origin: "ics" });
+    const notes = screen.getByLabelText("備註");
+    await userEvent.clear(notes);
+    await userEvent.type(notes, "先讀第三章");
+    await userEvent.click(screen.getByRole("button", { name: "儲存" }));
+    expect(updateItemAction).toHaveBeenCalledWith("i1", {
+      notes: "先讀第三章",
+    });
+  });
+
+  it("sends the due as an instant when the date or time changed", async () => {
+    setup();
+    const time = screen.getByLabelText("截止時間");
+    await userEvent.clear(time);
+    await userEvent.type(time, "12:00");
+    await userEvent.click(screen.getByRole("button", { name: "儲存" }));
+    expect(updateItemAction).toHaveBeenCalledWith("i1", {
+      due: "2026-11-20T04:00:00.000Z",
+    });
+  });
+
+  it("closes without saving when nothing changed", async () => {
+    const onClose = setup();
+    await userEvent.click(screen.getByRole("button", { name: "儲存" }));
+    await vi.waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(updateItemAction).not.toHaveBeenCalled();
   });
 
   it("clears due, course, estimate and notes", async () => {
@@ -80,8 +102,6 @@ describe("ItemEdit", () => {
     await userEvent.clear(screen.getByLabelText("備註"));
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
     expect(updateItemAction).toHaveBeenCalledWith("i1", {
-      kind: "assignment",
-      title: "作業一",
       courseId: null,
       due: null,
       estimateMinutes: null,
@@ -95,10 +115,11 @@ describe("ItemEdit", () => {
       error: "標題需為 1–120 個字",
     });
     const onClose = setup();
+    await userEvent.type(screen.getByLabelText("名稱"), "！");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
     expect(await screen.findByText("標題需為 1–120 個字")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("名稱")).toHaveValue("作業一");
+    expect(screen.getByLabelText("名稱")).toHaveValue("作業一！");
   });
 
   it("shows the warning and stays open", async () => {
@@ -107,6 +128,8 @@ describe("ItemEdit", () => {
       data: { warning: "有 2 個已排時段在新的截止時間之後" },
     });
     const onClose = setup();
+    await userEvent.clear(screen.getByLabelText("截止日期"));
+    await userEvent.type(screen.getByLabelText("截止日期"), "2026-11-18");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
     expect(
       await screen.findByText("有 2 個已排時段在新的截止時間之後"),
