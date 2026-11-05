@@ -1,6 +1,6 @@
 # ADR 0004: AI spike findings
 
-- Status: proposed (agent runtime decided by the owner: dsh, 2026-11-05)
+- Status: accepted (agent runtime decided by the owner: dsh, 2026-11-05)
 - Date: 2026-11-05
 - Context documents: [Student Planner MVP design](../superpowers/specs/2026-11-04-student-planner-design.md)
   §4, §8, §9, §12 milestone 0; [AI spike plan](../superpowers/plans/2026-11-05-ai-spike.md);
@@ -219,3 +219,8 @@ More findings:
   - §8 gains the G-gates.
 
   ADR 0002 decision 6 stands.
+
+## Notes
+
+- 2026-11-05: Direct calls use a thin fetch client, not the AI SDK: the SDK rewrites the system
+  prompt, so the measured prompt v3 would no longer be what is sent.

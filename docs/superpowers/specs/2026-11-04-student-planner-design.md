@@ -54,7 +54,7 @@ change previews or a real agent.
 
 | Moment             | Trigger                                                              | What happens                                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------ | -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **隨手記** capture | Capture box above the inbox in the main window                       | Paste text, type a line, or drop a screenshot/PDF. One model call returns an item card with editable fields; confirming saves it to the inbox.                                                                                                                                                                                                                                                                          |
+| **隨手記** capture | Capture box above the inbox in the main window                       | Paste text, type a line, or drop or paste a screenshot (PDF drop is deferred until it can share the agent's text extractor). One model call returns an item card with editable fields; confirming saves it to the inbox.                                                                                                                                                                                                |
 | **自己排** arrange | Main window, whenever the student wants                              | Inbox (待安排) on the left sorted by due date, week view in the centre. Drag an item or one of its steps onto the week; free time, class clashes and after-deadline time are shaded while dragging. Drop creates a study block. 「拆一下」 asks the model for 2–8 steps with minute estimates, shown as a draft to accept.                                                                                              |
 | **明天** check-in  | First time the main window is shown each day (no push notifications) | A compact panel: tomorrow's classes and blocks, items due within 3 days, and each block that ended unfinished since the last visit with three buttons: 重排 / 不做了 / 已完成, plus 「全部放回待安排」 for the whole list. Each overdue block is asked about exactly once. 重排 cancels the block and returns its step (or item) to the inbox unscheduled; 不做了 marks the step or item dropped; 已完成 marks it done. |
 | **隨時問** agent   | Agent tab, or 「用 AI 做」 on an item                                | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in a chosen folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                               |
@@ -69,8 +69,8 @@ preview.
 ### In the MVP
 
 - Setup: install, enter API key (encrypted), semester start/end dates, study-hours window.
-- Courses and weekly class sessions: manual entry, or from a timetable screenshot via capture,
-  reviewed before saving. Single-occurrence skip.
+- Courses and weekly class sessions: manual entry or .ics are the primary path; a timetable screenshot
+  imported from settings is an optional helper, always reviewed before saving. Single-occurrence skip.
 - Fixed commitments (打工, 社團): weekly recurring personal blocks, manual entry.
 - Calendar import: .ics file or subscription URL (e.g. the NTU COOL calendar feed, a Google
   Calendar secret address). Each source has a role chosen when it is added:
@@ -108,11 +108,15 @@ preview.
 
 ### MVP success criteria
 
-1. Capture accuracy: on a fixed eval set of 30 real inputs (20 text: LINE messages and
+1. Capture accuracy: on a fixed eval set of 30 inputs (20 text: LINE messages and
    announcements; 10 screenshots), ≥ 90% of expected fields are correct. Fields are kind, title,
    course, due and notes; a field counts as correct when it matches the hand-labelled value
    (due compared after resolving relative dates; an absent field is correct only if the label
-   is also absent).
+   is also absent). The report also gives the per-card no-edit rate, the share of cards with
+   every field right, which is the number a student feels. Real-input gate: ≥ 85% field
+   accuracy and ≥ 70% of cards needing no edit on real inputs. Holdout rules: labels are
+   committed before the first run; the run happens once, with the prompt and mapping frozen;
+   the holdout is excluded from the default `pnpm eval`.
 2. Capture latency: median from submit to card ≤ 4 s for text and ≤ 8 s for screenshots,
    measured separately in the spike.
 3. Onboarding: 3 classmates each go from install to a populated week (classes via screenshot
@@ -260,14 +264,28 @@ show the conflicts again) and runs as one transaction.
 
 ## 9. Direct AI calls (capture, split)
 
-- Vercel AI SDK with the DeepSeek provider, `deepseek-flash`, thinking disabled or low,
-  `json_object` responses validated by zod, one retry with the validation errors, per-call
-  timeout 20 s.
-- Images (screenshots) go to the model directly (vision is documented for `deepseek-flash`);
-  PDFs are converted to text locally first.
-- Every returned string passes OpenCC Simplified→Traditional (Taiwan) conversion.
-- Relative dates (「下週五」, 「第 9 週」) are resolved in code against today and the semester
-  start, and shown resolved in the card.
+- A thin `fetch` client, not the Vercel AI SDK (the SDK rewrites the system prompt, so the
+  measured prompt would no longer be the one sent; ADR 0004). Each call is `POST
+/chat/completions` on `deepseek-flash` with body `{ model, messages, response_format:
+{ type: "json_object" }, thinking: { type: "disabled" } }`. Thinking is disabled: it did not
+  improve accuracy and cost about 4x. Output is validated by zod, with one retry that returns the
+  validation errors, and a 20 s per-attempt timeout.
+- Images (screenshots) go to the model directly as `image_url` data URLs (vision is documented
+  for `deepseek-flash`). PDFs are deferred until they can share one text extractor with the
+  agent's `extract_text`.
+- Every returned string passes OpenCC Simplified→Traditional (Taiwan) conversion (s2twp). The
+  zh-Hant check also covers mainland vocabulary, not only characters.
+- The model returns date phrases, not dates (`date`, `weekOffset`+`weekday`, `week`+`weekday` or
+  `dayOffset`, with an optional `time`). Code resolves them against today and the semester
+  start and shows them resolved in the card. Relative phrases from a screenshot are always
+  marked 「請確認日期」, decided from the phrase type, not the model's flag.
+- Date conventions: a date without a time means 23:59 local; a bare 「第 N 週」 means that
+  week's Sunday; exams and events are due at their start; a correction replaces the earlier
+  date. For a cancelled class the model returns `cancelsClass: true` with the date, and code sets
+  the due to that course's session start from the timetable.
+- Prompt v3 rules: teacher tips, examples and explanations are not items unless they ask for
+  something by a time; if no course is named and more than one fits, course is null; titles
+  keep the source language; form hand-ins count as `assignment`; time ranges go into notes.
 
 ## 10. Error handling (messages in zh-Hant)
 
