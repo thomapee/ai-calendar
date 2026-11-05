@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   addSourceAction,
   deleteSourceAction,
@@ -33,10 +33,10 @@ function formatUpdated(iso: string | null, tz: string): string {
 function SummaryText({ summary }: { summary: RefreshSummary | null }) {
   if (!summary) return null;
   return (
-    <div className="text-sm text-zinc-700 dark:text-zinc-300">
+    <div role="status" className="text-sm text-zinc-700 dark:text-zinc-300">
       <p>{`新增 ${summary.added}、更新 ${summary.updated}、移除 ${summary.removed}`}</p>
-      {summary.warnings.map((w) => (
-        <p key={w} className="text-amber-700 dark:text-amber-400">
+      {summary.warnings.map((w, i) => (
+        <p key={i} className="text-amber-700 dark:text-amber-400">
           {w}
         </p>
       ))}
@@ -52,7 +52,7 @@ function useSummary() {
     track: (
       result: ActionResult<RefreshSummary>,
     ): ActionResult<RefreshSummary> => {
-      if (result.ok) setSummary(result.data);
+      setSummary(result.ok ? result.data : null);
       return result;
     },
   };
@@ -64,11 +64,20 @@ function SourceRow({ source, tz }: { source: Source; tz: string }) {
   const [confirming, setConfirming] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
 
-  async function reupload(file: File | undefined) {
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (confirming) cancelButton.current?.focus();
+  }, [confirming]);
+
+  function reupload(file: File | undefined) {
     if (!file) return;
-    const fileText = await file.text();
     run(async () =>
-      track(await reuploadSourceAction({ id: source.id, fileText })),
+      track(
+        await reuploadSourceAction({
+          id: source.id,
+          fileText: await file.text(),
+        }),
+      ),
     );
   }
 
@@ -107,15 +116,21 @@ function SourceRow({ source, tz }: { source: Source; tz: string }) {
               className="sr-only"
               tabIndex={-1}
               onChange={(e) => {
-                void reupload(e.target.files?.[0]);
+                reupload(e.target.files?.[0]);
                 e.target.value = "";
               }}
             />
           </>
         )}
         {confirming ? (
-          <>
-            <span>{`確定移除「${source.label}」？匯入的截止日會保留。`}</span>
+          <div
+            role="group"
+            aria-labelledby={`confirm-${source.id}`}
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span id={`confirm-${source.id}`}>
+              {`確定移除「${source.label}」？匯入的截止日會保留。`}
+            </span>
             <button
               type="button"
               className={buttonClass}
@@ -128,13 +143,14 @@ function SourceRow({ source, tz }: { source: Source; tz: string }) {
               移除
             </button>
             <button
+              ref={cancelButton}
               type="button"
               className={buttonClass}
               onClick={() => setConfirming(false)}
             >
               取消
             </button>
-          </>
+          </div>
         ) : (
           <button
             type="button"
@@ -177,7 +193,7 @@ function AddSourceForm() {
                   fileText: file ? await file.text() : "",
                 },
           );
-          if (result.ok) track({ ok: true, data: result.data.summary });
+          track(result.ok ? { ok: true, data: result.data.summary } : result);
           return result;
         })
       }
@@ -208,14 +224,17 @@ function AddSourceForm() {
         {via === "url" ? (
           <label key="url" className="text-sm">
             網址
-            <input name="url" className={`${inputClass} ml-1 w-72`} />
+            <input
+              name="url"
+              aria-describedby="source-url-help"
+              className={`${inputClass} ml-1 w-72`}
+            />
           </label>
         ) : (
           <label key="file" className="text-sm">
             檔案
             <input
               ref={fileInput}
-              name="file"
               type="file"
               accept=".ics"
               className={`${inputClass} ml-1`}
@@ -227,7 +246,10 @@ function AddSourceForm() {
         </button>
       </div>
       {via === "url" && (
-        <p className="text-xs text-zinc-600 dark:text-zinc-400">
+        <p
+          id="source-url-help"
+          className="text-xs text-zinc-600 dark:text-zinc-400"
+        >
           例如 NTU COOL 的行事曆訂閱網址，或 Google 日曆的「iCal
           格式的私人網址」。
         </p>

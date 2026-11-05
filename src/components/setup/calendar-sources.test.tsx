@@ -159,8 +159,45 @@ describe("CalendarSources", () => {
     expect(deleteSourceAction).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
     expect(screen.queryByText(/確定移除/)).not.toBeInTheDocument();
+    expect(deleteSourceAction).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "移除" }));
     await userEvent.click(screen.getByRole("button", { name: "移除" }));
     expect(deleteSourceAction).toHaveBeenCalledWith("s1");
+  });
+
+  it("shows the row error when a refresh fails and clears a stale summary", async () => {
+    vi.mocked(refreshSourceAction)
+      .mockResolvedValueOnce({ ok: true, data: summary })
+      .mockResolvedValueOnce({ ok: false, error: "無法讀取這個網址" });
+    render(<CalendarSources sources={[urlSource]} tz={tz} />);
+    await userEvent.click(screen.getByRole("button", { name: "立即更新" }));
+    expect(
+      await screen.findByText("新增 2、更新 1、移除 0"),
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "立即更新" }));
+    expect(await screen.findByText("無法讀取這個網址")).toBeInTheDocument();
+    expect(
+      screen.queryByText("新增 2、更新 1、移除 0"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("shows an error when the re-upload file cannot be read", async () => {
+    render(<CalendarSources sources={[fileSource]} tz={tz} />);
+    const file = new File(["x"], "b.ics", { type: "text/calendar" });
+    vi.spyOn(file, "text").mockRejectedValue(new Error("read"));
+    await userEvent.upload(screen.getByLabelText("重新上傳 課表"), file);
+    expect(await screen.findByRole("alert")).toBeInTheDocument();
+    expect(reuploadSourceAction).not.toHaveBeenCalled();
+  });
+
+  it("moves focus to cancel when confirming a removal", async () => {
+    render(<CalendarSources sources={[urlSource]} tz={tz} />);
+    await userEvent.click(screen.getByRole("button", { name: "移除" }));
+    expect(screen.getByRole("button", { name: "取消" })).toHaveFocus();
+    expect(
+      screen.getByRole("group", {
+        name: "確定移除「NTU COOL」？匯入的截止日會保留。",
+      }),
+    ).toBeInTheDocument();
   });
 });

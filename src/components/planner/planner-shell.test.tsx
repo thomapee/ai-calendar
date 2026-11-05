@@ -22,8 +22,18 @@ import { PlannerShell } from "./planner-shell";
 vi.mock("@/app/actions/items");
 vi.mock("@/app/actions/calendar");
 
-const refresh = vi.fn();
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
+const { refresh, router } = vi.hoisted(() => {
+  const refresh = vi.fn();
+  return { refresh, router: { refresh } };
+});
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+
+beforeEach(() => {
+  vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
+    ok: true,
+    data: { refreshed: 0 },
+  });
+});
 
 const tz = "Asia/Taipei";
 const NOW = Date.parse("2026-11-16T04:00:00Z");
