@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray } from "drizzle-orm";
 import { ulid } from "ulid";
 import {
   addDays,
@@ -8,7 +8,8 @@ import {
   utcMsToLocal,
 } from "@/lib/time";
 import { bumpRevision, type Db } from "../db/client";
-import { blocks, calendarSources, importedEvents, items } from "../db/schema";
+import { calendarSources, importedEvents, items } from "../db/schema";
+import { countBlocksAfter } from "../planner/items";
 import type { ActionResult, SourceInput } from "../planner/validation";
 import { fetchIcs } from "./fetch";
 import { IcsError, parseIcs, type ParsedEvent } from "./parse";
@@ -172,7 +173,7 @@ function syncDeadlines(
       newDue !== null &&
       old.due !== null &&
       newDue < old.due &&
-      isStranded(tx, old.id, newDue)
+      countBlocksAfter(tx, old.id, newDue) > 0
     ) {
       summary.warnings.push(
         `「${title}」的截止時間提前到 ${formatDue(Date.parse(newDue), tz)}，有已排時段在截止之後`,
@@ -201,17 +202,6 @@ function syncDeadlines(
   }
   summary.removed = gone.length;
   return summary;
-}
-
-/** True when a planned block of the item ends after `due`. */
-function isStranded(tx: Db, itemId: string, due: string): boolean {
-  const dueMs = Date.parse(due);
-  return tx
-    .select({ end: blocks.end })
-    .from(blocks)
-    .where(and(eq(blocks.itemId, itemId), eq(blocks.status, "planned")))
-    .all()
-    .some((b) => Date.parse(b.end) > dueMs);
 }
 
 /** Writes parsed events for `source` and stamps it fresh; the caller bumps the revision. */

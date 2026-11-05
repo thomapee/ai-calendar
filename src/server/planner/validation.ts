@@ -118,6 +118,16 @@ const isoInstant = z
   .regex(ISO_INSTANT, "時間格式不正確")
   .refine((v) => !Number.isNaN(Date.parse(v)), { message: "時間格式不正確" });
 
+const itemCourseId = z.string({ error: "請選擇課程" }).min(1, "請選擇課程");
+const itemNotes = z
+  .string({ error: "備註不正確" })
+  .max(2000, "備註最多 2000 字");
+const itemEstimate = z
+  .number({ error: "預估時間需為 5–6000 分鐘" })
+  .int("預估時間需為 5–6000 分鐘")
+  .min(5, "預估時間需為 5–6000 分鐘")
+  .max(6000, "預估時間需為 5–6000 分鐘");
+
 export const itemInput = z.object(
   {
     kind: z.enum(["assignment", "exam", "other"], { error: "類型不正確" }),
@@ -125,31 +135,29 @@ export const itemInput = z.object(
       .string({ error: "標題需為 1–120 個字" })
       .min(1, "標題需為 1–120 個字")
       .max(120, "標題需為 1–120 個字"),
-    courseId: z.string({ error: "請選擇課程" }).min(1, "請選擇課程").optional(),
+    courseId: itemCourseId.optional(),
     due: isoInstant.optional(),
-    notes: z
-      .string({ error: "備註不正確" })
-      .max(2000, "備註最多 2000 字")
-      .optional(),
-    estimateMinutes: z
-      .number({ error: "預估時間需為 5–6000 分鐘" })
-      .int("預估時間需為 5–6000 分鐘")
-      .min(5, "預估時間需為 5–6000 分鐘")
-      .max(6000, "預估時間需為 5–6000 分鐘")
-      .optional(),
+    notes: itemNotes.optional(),
+    estimateMinutes: itemEstimate.optional(),
   },
   { error: BAD_INPUT },
 );
 
+/** Like `itemInput` but every field is optional and the clearable ones accept `null`. */
+const itemPatch = itemInput
+  .partial()
+  .extend({
+    courseId: itemCourseId.nullable().optional(),
+    due: isoInstant.nullable().optional(),
+    notes: itemNotes.nullable().optional(),
+    estimateMinutes: itemEstimate.nullable().optional(),
+  })
+  .refine((p) => Object.values(p).some((v) => v !== undefined), {
+    message: "沒有要更新的內容",
+  });
+
 export const itemPatchInput = z.object(
-  {
-    id: idInput,
-    patch: itemInput
-      .partial()
-      .refine((p) => Object.values(p).some((v) => v !== undefined), {
-        message: "沒有要更新的內容",
-      }),
-  },
+  { id: idInput, patch: itemPatch },
   { error: BAD_INPUT },
 );
 
@@ -220,6 +228,7 @@ export type SessionInput = z.infer<typeof sessionInput>;
 export type CommitmentInput = z.infer<typeof commitmentInput>;
 export type SettingsInput = z.infer<typeof settingsInput>;
 export type ItemInput = z.infer<typeof itemInput>;
+export type ItemPatch = z.infer<typeof itemPatch>;
 export type StepInput = z.infer<typeof stepInput>;
 export type BlockInput = z.infer<typeof blockInput>;
 export type MoveBlockInput = z.infer<typeof moveBlockInput>;

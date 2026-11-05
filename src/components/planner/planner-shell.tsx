@@ -44,12 +44,14 @@ export function PlannerShell({
   tz,
   now,
   itemForm,
+  courses,
 }: {
   items: InboxItem[];
   week: WeekData;
   tz: string;
   now: number;
   itemForm: ReactNode;
+  courses?: Array<{ id: string; name: string }>;
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -182,6 +184,7 @@ export function PlannerShell({
         {itemForm}
         <Inbox
           items={items}
+          courses={courses}
           tz={tz}
           now={now}
           onDragStart={(payload) => setDrag({ payload })}

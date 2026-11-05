@@ -45,6 +45,7 @@ export async function PlannerData({
         week={week}
         tz={tz}
         now={currentTime()}
+        courses={courses}
         itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>

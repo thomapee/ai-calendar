@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { setItemStatusAction } from "@/app/actions/items";
+import { setItemStatusAction, setStepStatusAction } from "@/app/actions/items";
 import type { InboxItem } from "@/server/planner/items";
 import { Inbox, type DragPayload } from "./inbox";
 
@@ -36,6 +36,10 @@ function item(over: Partial<InboxItem>): InboxItem {
 describe("Inbox", () => {
   beforeEach(() => {
     vi.mocked(setItemStatusAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+    vi.mocked(setStepStatusAction).mockResolvedValue({
       ok: true,
       data: undefined,
     });
@@ -180,5 +184,75 @@ describe("Inbox", () => {
     expect(dragMinutes("拖曳 小作業")).toBe(45);
     expect(dragMinutes("拖曳 沒估時")).toBe(60);
     expect(dragMinutes("拖曳 查資料")).toBe(180);
+  });
+
+  it("shows 來源已移除 only for items whose source is gone", () => {
+    render(
+      <Inbox
+        tz={TZ}
+        now={NOW}
+        items={[
+          item({ id: "a", title: "有來源" }),
+          item({ id: "b", title: "沒來源", sourceRemoved: true }),
+        ]}
+      />,
+    );
+    expect(screen.getAllByText("來源已移除")).toHaveLength(1);
+    const [, gone] = screen.getAllByRole("listitem");
+    expect(within(gone!).getByText("來源已移除")).toBeInTheDocument();
+  });
+
+  it("opens the edit form from 編輯 and closes it with 取消", async () => {
+    render(<Inbox tz={TZ} now={NOW} items={[item({})]} />);
+    expect(screen.queryByLabelText("名稱")).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "編輯" }));
+    expect(screen.getByLabelText("名稱")).toHaveValue("作業一");
+    await userEvent.click(screen.getByRole("button", { name: "取消" }));
+    expect(screen.queryByLabelText("名稱")).not.toBeInTheDocument();
+  });
+
+  describe("step buttons", () => {
+    const withStep = () => [
+      item({
+        steps: [
+          {
+            id: "s1",
+            itemId: "i1",
+            title: "查資料",
+            minutes: 45,
+            position: 0,
+            status: "todo",
+            scheduled: false,
+          },
+        ],
+      }),
+    ];
+
+    it("marks a step done", async () => {
+      render(<Inbox tz={TZ} now={NOW} items={withStep()} />);
+      const step = screen.getByText("查資料").closest("li")!;
+      await userEvent.click(within(step).getByRole("button", { name: "完成" }));
+      expect(setStepStatusAction).toHaveBeenCalledWith("s1", "done");
+    });
+
+    it("marks a step dropped with 不做了", async () => {
+      render(<Inbox tz={TZ} now={NOW} items={withStep()} />);
+      const step = screen.getByText("查資料").closest("li")!;
+      await userEvent.click(
+        within(step).getByRole("button", { name: "不做了" }),
+      );
+      expect(setStepStatusAction).toHaveBeenCalledWith("s1", "dropped");
+    });
+
+    it("shows the error of a failing step action", async () => {
+      vi.mocked(setStepStatusAction).mockResolvedValue({
+        ok: false,
+        error: "找不到這個步驟",
+      });
+      render(<Inbox tz={TZ} now={NOW} items={withStep()} />);
+      const step = screen.getByText("查資料").closest("li")!;
+      await userEvent.click(within(step).getByRole("button", { name: "完成" }));
+      expect(await screen.findByText("找不到這個步驟")).toBeInTheDocument();
+    });
   });
 });

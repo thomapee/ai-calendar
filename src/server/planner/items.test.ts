@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { eq, sql } from "drizzle-orm";
 import { openDb, type Db } from "../db/client";
-import { blocks } from "../db/schema";
+import { blocks, items } from "../db/schema";
 import { placeBlock, setBlockStatus } from "./blocks";
 import {
   addStep,
@@ -123,6 +123,93 @@ describe("writes on a missing id", () => {
       "2026-11-19T00:00:00.000Z",
     );
     expect(revision(db)).toBe(before + 2);
+  });
+});
+
+describe("updateItem clearing and provenance", () => {
+  const rowOf = (db: Db, id: string) =>
+    db.select().from(items).where(eq(items.id, id)).get();
+  const makeIcs = (db: Db) => {
+    const id = createItem(db, {
+      kind: "assignment",
+      title: "匯入",
+      due: "2026-11-20T15:59:00.000Z",
+    });
+    db.update(items).set({ origin: "ics" }).where(eq(items.id, id)).run();
+    return id;
+  };
+
+  it("clears due, notes, course and estimate with null", () => {
+    const db = openDb(":memory:");
+    const id = createItem(db, {
+      kind: "assignment",
+      title: "有全部",
+      due: "2026-11-20T15:59:00.000Z",
+      notes: "筆記",
+      estimateMinutes: 30,
+    });
+    expect(
+      updateItem(db, id, {
+        due: null,
+        notes: null,
+        courseId: null,
+        estimateMinutes: null,
+      }),
+    ).toEqual({ ok: true, data: {} });
+    expect(rowOf(db, id)).toMatchObject({
+      due: null,
+      notes: null,
+      courseId: null,
+      estimateMinutes: null,
+    });
+  });
+
+  it("records only changed fields, deduplicated, for ics items", () => {
+    const db = openDb(":memory:");
+    const id = makeIcs(db);
+    updateItem(db, id, {
+      title: "匯入",
+      notes: "新備註",
+      due: "2026-11-20T15:59:00.000Z",
+    });
+    expect(JSON.parse(rowOf(db, id)!.editedFields)).toEqual(["notes"]);
+    updateItem(db, id, { notes: "再改", title: "新名稱", due: null });
+    expect(JSON.parse(rowOf(db, id)!.editedFields)).toEqual([
+      "notes",
+      "title",
+      "due",
+    ]);
+  });
+
+  it("leaves editedFields empty for non-ics items", () => {
+    const db = openDb(":memory:");
+    const { early } = seed(db);
+    updateItem(db, early, { title: "改名" });
+    expect(rowOf(db, early)!.editedFields).toBe("[]");
+  });
+
+  it("warns when the new due is before planned blocks, only if due changed", () => {
+    const db = openDb(":memory:");
+    const { early } = seed(db);
+    const r = placeBlock(
+      db,
+      { itemId: early, start: at("14:00"), end: at("15:00"), confirmed: true },
+      TZ,
+    );
+    expect(r.ok).toBe(true);
+    expect(updateItem(db, early, { due: at("14:30") })).toEqual({
+      ok: true,
+      data: { warning: "有 1 個已排時段在新的截止時間之後" },
+    });
+    // Unchanged due: no warning even though a block is still after it.
+    expect(updateItem(db, early, { due: at("14:30"), title: "x" })).toEqual({
+      ok: true,
+      data: {},
+    });
+    expect(updateItem(db, early, { due: at("16:00") })).toEqual({
+      ok: true,
+      data: {},
+    });
   });
 });
 
