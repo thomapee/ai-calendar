@@ -47,6 +47,7 @@ export function CommitmentForm({ commitments }: { commitments: Commitment[] }) {
   return (
     <div className="flex flex-col gap-3">
       <form
+        method="post"
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) =>
           submit(e, (data) =>

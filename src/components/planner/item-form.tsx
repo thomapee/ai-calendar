@@ -36,6 +36,7 @@ export function ItemForm({
   const { error, pending, submit } = useAction();
   return (
     <form
+      method="post"
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) =>
         submit(e, (data) => {

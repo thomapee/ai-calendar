@@ -76,6 +76,7 @@ function SessionForm({ courseId }: { courseId: string }) {
   const { error, pending, submit } = useAction();
   return (
     <form
+      method="post"
       className="flex flex-wrap items-end gap-2"
       onSubmit={(e) =>
         submit(e, (data) =>
@@ -196,6 +197,7 @@ export function CourseForm({ courses }: { courses: CourseWithSessions[] }) {
   return (
     <div className="flex flex-col gap-3">
       <form
+        method="post"
         className="flex flex-wrap items-end gap-2"
         onSubmit={(e) =>
           submit(e, (data) =>

@@ -91,7 +91,11 @@ export function ItemEdit({
   }
 
   return (
-    <form className="flex flex-wrap items-end gap-2" onSubmit={onSubmit}>
+    <form
+      method="post"
+      className="flex flex-wrap items-end gap-2"
+      onSubmit={onSubmit}
+    >
       <label className="text-sm">
         類型
         <select

@@ -184,6 +184,7 @@ function AddSourceForm() {
 
   return (
     <form
+      method="post"
       className="flex flex-col items-start gap-2"
       onSubmit={(e) =>
         submit(e, async (data) => {
