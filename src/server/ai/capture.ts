@@ -112,6 +112,7 @@ const modelItem = z.object({
   due: duePhrase,
   notes: z.string().nullish(),
   cancelsClass: z.boolean().nullish(),
+  dateUncertain: z.boolean().nullish(),
 });
 
 const modelSession = z.object({
@@ -200,7 +201,8 @@ function toCard(
     courseId: match.courseId,
     courseName: match.courseName,
     due,
-    needsConfirm: resolved.relative && fromImage,
+    // Image only: a relative phrase, or the model saying the date header was not visible.
+    needsConfirm: fromImage && (resolved.relative || m.dateUncertain === true),
     notes,
     cancelsClass,
     skipSessionId,

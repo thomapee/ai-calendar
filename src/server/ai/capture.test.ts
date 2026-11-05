@@ -260,6 +260,32 @@ describe("extractCapture date confirmation", () => {
     );
     expect(card?.needsConfirm).toBe(false);
   });
+
+  const flagged = (flag?: boolean) => ({
+    items: [
+      {
+        kind: "other",
+        title: "t",
+        due: { date: "2026-11-09" },
+        ...(flag === undefined ? {} : { dateUncertain: flag }),
+      },
+    ],
+  });
+
+  it("honours the model dateUncertain flag on an image", async () => {
+    const [card] = await items(flagged(true), image);
+    expect(card?.needsConfirm).toBe(true);
+  });
+
+  it("ignores the dateUncertain flag for text", async () => {
+    const [card] = await items(flagged(true));
+    expect(card?.needsConfirm).toBe(false);
+  });
+
+  it("does not flag an absolute image date without the flag", async () => {
+    const [card] = await items(flagged(), image);
+    expect(card?.needsConfirm).toBe(false);
+  });
 });
 
 describe("extractCapture sessions", () => {

@@ -250,13 +250,19 @@ export function scoreRun(
       if (e.optional) matches[k] = find(e);
     });
 
-    items.forEach((e, k) => {
-      const p = matches[k]! >= 0 ? pred[matches[k]!] : undefined;
-      if (e.anchor?.headerVisible === false) {
-        hidden++;
-        if (p?.needsConfirm) hiddenFlagged++;
-      }
-      if (p?.needsConfirm && e.anchor?.headerVisible === false)
+    // A flagged card belongs to a hidden-header label when it was matched to it,
+    // or when its title fits the label (the date may be off, which is why it is flagged).
+    const hiddenLabels = items
+      .map((e, k) => ({ e, k }))
+      .filter(({ e }) => e.anchor?.headerVisible === false);
+    const fits = (j: number, { e, k }: (typeof hiddenLabels)[number]) =>
+      matches[k] === j || titleOk(e, pred[j]!.title);
+    for (const h of hiddenLabels) {
+      hidden++;
+      if (pred.some((p, j) => p.needsConfirm && fits(j, h))) hiddenFlagged++;
+    }
+    pred.forEach((p, j) => {
+      if (p.needsConfirm && hiddenLabels.some((h) => fits(j, h)))
         flaggedCorrect++;
     });
 

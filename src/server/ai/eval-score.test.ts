@@ -148,6 +148,35 @@ describe("scoreRun on hand-made fixtures", () => {
     expect(s.flaggedRate).toBeCloseTo(2 / 3);
   });
 
+  it("counts a flagged card that fits a hidden-header label by title, whatever its due", () => {
+    const entry = {
+      items: [
+        label({
+          title: "提出疑問",
+          titleContains: [["疑問"]],
+          optional: true,
+          due: "2026-10-20T15:00:00+08:00",
+          anchor: { relativeDays: 1, headerVisible: false },
+        }),
+      ],
+    };
+    const s = run(
+      "t",
+      [
+        card({
+          title: "提出疑問",
+          due: "2026-11-06T07:00:00.000Z",
+          needsConfirm: true,
+        }),
+      ],
+      entry,
+    );
+    expect(s.markerRecall).toBe(1);
+    expect(s.markerPrecision).toBe(1);
+    expect(s.fields.total).toBe(5);
+    expect(s.fields.right).toBe(5);
+  });
+
   it("flags mainland characters and words in card text", () => {
     const s = run("t", [card({ title: "视频 作业", notes: "軟件" })], {
       items: [label()],
