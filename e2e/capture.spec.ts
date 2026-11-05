@@ -76,11 +76,11 @@ test("splitting an item proposes steps that can be added", async ({ page }) => {
 
   await expect(row.getByLabel("步驟 3 名稱")).toBeVisible();
   await expect(row.getByLabel("步驟 4 名稱")).toHaveCount(0);
-  await row.getByRole("button", { name: "加入待安排" }).click();
+  await row.getByRole("button", { name: "加入步驟" }).click();
 
   await expect(row.getByText("整理重點")).toBeVisible();
   await expect(row.getByText("修改並繳交")).toBeVisible();
-  await expect(row.getByRole("button", { name: "加入待安排" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: "加入步驟" })).toHaveCount(0);
   await expect(row.getByRole("button", { name: "拆一下" })).toHaveCount(0);
 
   // Leave the inbox as it was for later specs.

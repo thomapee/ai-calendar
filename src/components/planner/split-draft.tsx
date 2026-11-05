@@ -22,7 +22,6 @@ export type SplitDraftData = {
 
 const MIN_STEPS = 2;
 const TOO_FEW = "至少需要 2 個步驟";
-const NEW_STEP_MINUTES = 30;
 
 type Failure = { message: string; noKey: boolean; retryable: boolean };
 
@@ -163,21 +162,8 @@ export function SplitDraft({ draft }: { draft: SplitDraftData }) {
       </ul>
       <ErrorText error={tooFew ? TOO_FEW : error} />
       <div className="flex flex-wrap gap-2">
-        <button
-          type="button"
-          className={buttonClass}
-          disabled={pending}
-          onClick={() =>
-            setRows((all) => [
-              ...all,
-              { title: "", minutes: String(NEW_STEP_MINUTES) },
-            ])
-          }
-        >
-          加入步驟
-        </button>
         <button type="submit" className={buttonClass} disabled={pending}>
-          加入待安排
+          加入步驟
         </button>
         <button
           type="button"

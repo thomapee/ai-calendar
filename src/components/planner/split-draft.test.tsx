@@ -37,7 +37,7 @@ describe("SplitDraft", () => {
     await user.clear(minutes);
     await user.type(minutes, "45");
     await user.click(screen.getByRole("button", { name: "移除步驟 3" }));
-    await user.click(screen.getByRole("button", { name: "加入待安排" }));
+    await user.click(screen.getByRole("button", { name: "加入步驟" }));
     expect(confirmSplitDraftAction).toHaveBeenCalledWith({
       draftId: "d1",
       steps: [
@@ -47,12 +47,14 @@ describe("SplitDraft", () => {
     });
   });
 
-  it("adds a step", async () => {
-    const user = userEvent.setup();
+  it("confirms with 加入步驟 and has no 加入待安排 or add-row button", () => {
     render(<SplitDraft draft={DRAFT} />);
-    await user.click(screen.getByRole("button", { name: "加入步驟" }));
-    expect(screen.getByLabelText("步驟 4 名稱")).toHaveValue("");
-    expect(screen.getByLabelText("步驟 4 分鐘")).toHaveValue(30);
+    expect(screen.getByRole("button", { name: "加入步驟" })).toHaveAttribute(
+      "type",
+      "submit",
+    );
+    expect(screen.queryByRole("button", { name: "加入待安排" })).toBeNull();
+    expect(screen.getAllByRole("button", { name: "加入步驟" })).toHaveLength(1);
   });
 
   it("refuses to send fewer than 2 steps", async () => {
@@ -60,7 +62,7 @@ describe("SplitDraft", () => {
     render(<SplitDraft draft={DRAFT} />);
     await user.click(screen.getByRole("button", { name: "移除步驟 3" }));
     await user.click(screen.getByRole("button", { name: "移除步驟 2" }));
-    await user.click(screen.getByRole("button", { name: "加入待安排" }));
+    await user.click(screen.getByRole("button", { name: "加入步驟" }));
     expect(screen.getByRole("alert")).toHaveTextContent("至少需要 2 個步驟");
     expect(confirmSplitDraftAction).not.toHaveBeenCalled();
   });
@@ -72,7 +74,7 @@ describe("SplitDraft", () => {
     });
     const user = userEvent.setup();
     render(<SplitDraft draft={DRAFT} />);
-    await user.click(screen.getByRole("button", { name: "加入待安排" }));
+    await user.click(screen.getByRole("button", { name: "加入步驟" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "這張卡片已經處理過了",
     );
