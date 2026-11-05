@@ -12,8 +12,10 @@ import {
   SNAP_MINUTES,
   layoutDay,
   localMinutesToY,
+  resizeMinutes,
   yToLocalMinutes,
 } from "./grid-geometry";
+import { EventMenu, type MenuItem } from "./event-menu";
 import type { DragPayload } from "./inbox";
 import { checkAt, shadeDay } from "./use-drag-shading";
 
@@ -112,7 +114,6 @@ type Resize = {
   baseMin: number;
   minutes: number;
 };
-type MenuItem = { label: string; run: () => void; disabled?: boolean };
 
 const MS_PER_MINUTE = 60_000;
 
@@ -140,34 +141,27 @@ export function WeekGrid({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
+  // Set when a menu item ran: focus returns to the event once the week updates.
+  const pendingFocus = useRef<string | null>(null);
 
-  // Opening a menu moves focus into it.
+  function focusEvent(id: string) {
+    const el = rootRef.current?.querySelector<HTMLElement>(
+      `[data-event-id="${id}"]`,
+    );
+    (el ?? rootRef.current)?.focus();
+  }
+
   useEffect(() => {
-    if (!menuId) return;
-    menuRef.current
-      ?.querySelector<HTMLElement>('[role="menuitem"]:not(:disabled)')
-      ?.focus();
-  }, [menuId]);
+    if (pendingFocus.current === null) return;
+    focusEvent(pendingFocus.current);
+    pendingFocus.current = null;
+  }, [week]);
 
-  // A press anywhere outside the menu and its event closes it.
-  useEffect(() => {
-    if (!menuId) return;
-    function onPointerDown(event: PointerEvent) {
-      const target = event.target as Element | null;
-      if (menuRef.current?.contains(target)) return;
-      if (target?.closest?.(`[data-event-id="${menuId}"]`)) return;
-      setMenuId(null);
-    }
-    document.addEventListener("pointerdown", onPointerDown);
-    return () => document.removeEventListener("pointerdown", onPointerDown);
-  }, [menuId]);
-
-  function closeMenuAndRefocus(id: string) {
+  function onMenuClose(id: string, reason: "escape" | "outside" | "chosen") {
     setMenuId(null);
-    rootRef.current
-      ?.querySelector<HTMLElement>(`[data-event-id="${id}"]`)
-      ?.focus();
+    if (reason === "outside") return;
+    focusEvent(id);
+    pendingFocus.current = reason === "chosen" ? id : null;
   }
 
   const canMenu = (e: WeekEvent) =>
@@ -234,7 +228,11 @@ export function WeekGrid({
       : null;
 
   return (
-    <div ref={rootRef} className="flex flex-col gap-3">
+    <div
+      ref={rootRef}
+      tabIndex={-1}
+      className="flex flex-col gap-3 outline-none"
+    >
       {!week.semesterSet && (
         <p className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
           <Link href="/settings" className="underline">
@@ -443,18 +441,11 @@ export function WeekGrid({
                       }}
                       onPointerMove={(ev) => {
                         if (!resizing) return;
-                        const wanted =
-                          resizing.baseMin +
-                          ((ev.clientY - resizing.startY) / PX_PER_HOUR) * 60;
-                        const longest =
-                          GRID_END_HOUR * 60 - minutesOfDay(e.start, tz);
-                        const minutes = Math.min(
-                          longest,
-                          Math.max(
-                            SNAP_MINUTES,
-                            Math.round(wanted / SNAP_MINUTES) * SNAP_MINUTES,
-                          ),
-                        );
+                        const minutes = resizeMinutes({
+                          baseMin: resizing.baseMin,
+                          deltaY: ev.clientY - resizing.startY,
+                          startMinOfDay: minutesOfDay(e.start, tz),
+                        });
                         if (minutes !== resizing.minutes) {
                           setResize({ ...resizing, minutes });
                         }
@@ -483,37 +474,13 @@ export function WeekGrid({
                   utcMsToLocal(e.start, tz).date === date,
               )
               .map((e) => (
-                <div
+                <EventMenu
                   key={`menu-${e.id}`}
-                  ref={menuRef}
-                  role="menu"
-                  className="absolute inset-x-1 z-20 flex flex-wrap gap-1 rounded border border-zinc-300 bg-background p-1 shadow dark:border-zinc-700"
-                  style={{ top: eventStyle(e, tz).top }}
-                  onKeyDown={(ev) => {
-                    if (ev.key !== "Escape" || ev.nativeEvent.isComposing) {
-                      return;
-                    }
-                    // The 明天 panel listens for Escape on the document.
-                    ev.stopPropagation();
-                    closeMenuAndRefocus(e.id);
-                  }}
-                >
-                  {menuItems(e).map((item) => (
-                    <button
-                      key={item.label}
-                      type="button"
-                      role="menuitem"
-                      disabled={item.disabled}
-                      className="rounded border border-zinc-300 px-1 hover:bg-zinc-100 disabled:opacity-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
-                      onClick={() => {
-                        setMenuId(null);
-                        item.run();
-                      }}
-                    >
-                      {item.label}
-                    </button>
-                  ))}
-                </div>
+                  eventId={e.id}
+                  items={menuItems(e)}
+                  top={eventStyle(e, tz).top as number}
+                  onClose={(reason) => onMenuClose(e.id, reason)}
+                />
               ))}
             {drag && hover && ghostCheck && hover.date === date && (
               <div

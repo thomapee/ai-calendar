@@ -4,6 +4,7 @@ import {
   GRID_START_HOUR,
   SNAP_MINUTES,
   layoutDay,
+  resizeMinutes,
   localMinutesToY,
   yToLocalMinutes,
 } from "./grid-geometry";
@@ -67,5 +68,31 @@ describe("layoutDay", () => {
       ["a", 0],
       ["z", 1],
     ]);
+  });
+});
+
+describe("resizeMinutes", () => {
+  const start = 19 * 60;
+  it("snaps the dragged length to 15 minutes", () => {
+    // 24px = 30 minutes at 48px per hour; 5px is about 6 minutes and rounds away.
+    expect(
+      resizeMinutes({ baseMin: 60, deltaY: 24, startMinOfDay: start }),
+    ).toBe(90);
+    expect(
+      resizeMinutes({ baseMin: 60, deltaY: 5, startMinOfDay: start }),
+    ).toBe(60);
+    expect(
+      resizeMinutes({ baseMin: 60, deltaY: 7, startMinOfDay: start }),
+    ).toBe(75);
+  });
+  it("never goes below 15 minutes", () => {
+    expect(
+      resizeMinutes({ baseMin: 60, deltaY: -500, startMinOfDay: start }),
+    ).toBe(15);
+  });
+  it("never ends after 24:00", () => {
+    expect(
+      resizeMinutes({ baseMin: 60, deltaY: 900, startMinOfDay: start }),
+    ).toBe(5 * 60);
   });
 });

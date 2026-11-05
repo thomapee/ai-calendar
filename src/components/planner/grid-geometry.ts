@@ -50,3 +50,25 @@ export function layoutDay(events: WeekEvent[]): LaidOut[] {
   flush();
   return out;
 }
+
+/**
+ * Length in minutes of a block resized from its bottom edge: `baseMin` plus the
+ * pointer travel `deltaY`, snapped to `SNAP_MINUTES`, at least one snap long and
+ * ending no later than 24:00 given the block starts `startMinOfDay` minutes in.
+ */
+export function resizeMinutes({
+  baseMin,
+  deltaY,
+  startMinOfDay,
+}: {
+  baseMin: number;
+  deltaY: number;
+  startMinOfDay: number;
+}): number {
+  const wanted = baseMin + (deltaY / PX_PER_HOUR) * 60;
+  const snapped = Math.round(wanted / SNAP_MINUTES) * SNAP_MINUTES;
+  return Math.min(
+    GRID_END_HOUR * 60 - startMinOfDay,
+    Math.max(SNAP_MINUTES, snapped),
+  );
+}

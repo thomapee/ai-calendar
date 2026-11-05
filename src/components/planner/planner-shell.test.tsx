@@ -443,6 +443,55 @@ describe("PlannerShell resize and event menus", () => {
     expect(screen.getByRole("menu")).toBeInTheDocument();
   });
 
+  it("returns focus to the event after a menu item is chosen", async () => {
+    renderShell();
+    const block = screen.getByRole("button", { name: /複習/ });
+    await userEvent.click(block);
+    await userEvent.click(screen.getByRole("menuitem", { name: "延長 15 分" }));
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(block).toHaveFocus();
+  });
+
+  it("moves focus to the grid when the chosen event disappears", async () => {
+    const { rerender, container } = renderShell();
+    await userEvent.click(screen.getByText("複習"));
+    await userEvent.click(screen.getByRole("menuitem", { name: "刪除" }));
+    rerender(
+      <PlannerShell
+        checkin={checkin}
+        items={items}
+        week={{ ...week, events: [] }}
+        tz={tz}
+        now={NOW}
+        itemForm={null}
+        courses={[]}
+      />,
+    );
+    expect(container.querySelector("[tabindex='-1']")).toHaveFocus();
+  });
+
+  it("does not open the menu when the resize handle is pressed", () => {
+    renderShell();
+    const handle = screen.getByTestId("resize-handle");
+    pointerAt("pointerDown", handle, 100);
+    pointerAt("pointerUp", handle, 100);
+    fireEvent.click(handle);
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("Escape in an event menu leaves the open 明天 panel open", () => {
+    renderShell({ ...checkin, autoOpen: true });
+    const block = screen.getByRole("button", { name: /複習/, hidden: true });
+    fireEvent.click(block);
+    const item = within(screen.getByRole("menu", { hidden: true })).getByRole(
+      "menuitem",
+      { name: "完成", hidden: true },
+    );
+    fireEvent.keyDown(item, { key: "Escape" });
+    expect(screen.queryByRole("menu", { hidden: true })).toBeNull();
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+  });
+
   it("closes the menu on an outside click", async () => {
     renderShell();
     await userEvent.click(screen.getByText("複習"));

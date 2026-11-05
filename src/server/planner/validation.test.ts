@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   blockInput,
   blockStatusInput,
+  classSkipInput,
   commitmentInput,
   courseInput,
   itemInput,
@@ -189,5 +190,29 @@ describe("instant and status schemas", () => {
     expect(
       blockStatusInput.safeParse({ id: "b", status: "cancelled" }).success,
     ).toBe(true);
+  });
+});
+
+describe("classSkipInput", () => {
+  it("accepts a session id and a real date", () => {
+    expect(
+      classSkipInput.safeParse({ sessionId: "s1", date: "2026-11-20" }).success,
+    ).toBe(true);
+  });
+
+  it("rejects a bad date, an empty session id and non-objects without throwing", () => {
+    const badDate = classSkipInput.safeParse({
+      sessionId: "s1",
+      date: "2026-02-30",
+    });
+    expect(badDate.success).toBe(false);
+    expect(firstMessage(badDate)).toBe("日期格式不正確");
+    const noSession = classSkipInput.safeParse({
+      sessionId: "",
+      date: "2026-11-20",
+    });
+    expect(noSession.success).toBe(false);
+    expect(firstMessage(noSession)).toBe("輸入無效");
+    expect(classSkipInput.safeParse(null).success).toBe(false);
   });
 });

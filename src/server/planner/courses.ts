@@ -64,6 +64,16 @@ export function deleteSession(db: Db, id: string): void {
 
 const NO_SUCH_SESSION = "找不到這堂課";
 
+function sessionExists(tx: Pick<Db, "select">, id: string): boolean {
+  return (
+    tx
+      .select({ id: classSessions.id })
+      .from(classSessions)
+      .where(eq(classSessions.id, id))
+      .get() !== undefined
+  );
+}
+
 /** Skips the class occurrence of `sessionId` on local `date`; repeating it is harmless. */
 export function addClassSkip(
   db: Db,
@@ -71,12 +81,9 @@ export function addClassSkip(
   date: string,
 ): ActionResult {
   return db.transaction((tx) => {
-    const session = tx
-      .select({ id: classSessions.id })
-      .from(classSessions)
-      .where(eq(classSessions.id, sessionId))
-      .get();
-    if (!session) return { ok: false, error: NO_SUCH_SESSION };
+    if (!sessionExists(tx, sessionId)) {
+      return { ok: false, error: NO_SUCH_SESSION };
+    }
     tx.insert(classSkips)
       .values({ sessionId, date })
       .onConflictDoNothing()
@@ -93,12 +100,9 @@ export function removeClassSkip(
   date: string,
 ): ActionResult {
   return db.transaction((tx) => {
-    const session = tx
-      .select({ id: classSessions.id })
-      .from(classSessions)
-      .where(eq(classSessions.id, sessionId))
-      .get();
-    if (!session) return { ok: false, error: NO_SUCH_SESSION };
+    if (!sessionExists(tx, sessionId)) {
+      return { ok: false, error: NO_SUCH_SESSION };
+    }
     tx.delete(classSkips)
       .where(
         and(eq(classSkips.sessionId, sessionId), eq(classSkips.date, date)),
