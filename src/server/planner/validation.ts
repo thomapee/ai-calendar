@@ -242,6 +242,7 @@ export const closeCheckinInput = z.object(
     blockIds: z
       .array(idInput, { error: BAD_INPUT })
       .max(500, "一次最多處理 500 個時段"),
+    today: date,
   },
   { error: BAD_INPUT },
 );

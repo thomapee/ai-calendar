@@ -50,7 +50,12 @@ export function CheckinPanel({
 
   function close() {
     if (busy) return;
-    closeAction.run(() => closeCheckinAction({ blockIds: shownIds }), onClose);
+    // The day the panel was rendered for, so closing after midnight does not
+    // mark the new day as checked in.
+    closeAction.run(
+      () => closeCheckinAction({ blockIds: shownIds, today: checkin.today }),
+      onClose,
+    );
   }
 
   useEffect(() => {

@@ -3,6 +3,7 @@ import {
   blockInput,
   blockStatusInput,
   classSkipInput,
+  closeCheckinInput,
   commitmentInput,
   courseInput,
   itemInput,
@@ -190,6 +191,26 @@ describe("instant and status schemas", () => {
     expect(
       blockStatusInput.safeParse({ id: "b", status: "cancelled" }).success,
     ).toBe(true);
+  });
+});
+
+describe("closeCheckinInput", () => {
+  it("takes the shown block ids and the panel's day", () => {
+    expect(
+      closeCheckinInput.safeParse({ blockIds: ["b1"], today: "2026-11-05" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("requires today to be a real date", () => {
+    const missing = closeCheckinInput.safeParse({ blockIds: [] });
+    expect(missing.success).toBe(false);
+    const bad = closeCheckinInput.safeParse({
+      blockIds: [],
+      today: "2026-02-30",
+    });
+    expect(bad.success).toBe(false);
+    expect(firstMessage(bad)).toBe("日期格式不正確");
   });
 });
 

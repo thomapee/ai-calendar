@@ -157,6 +157,7 @@ describe("CheckinPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "知道了" }));
     expect(closeCheckinAction).toHaveBeenCalledWith({
       blockIds: ["b1", "b2"],
+      today: "2026-11-05",
     });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -166,6 +167,7 @@ describe("CheckinPanel", () => {
     await userEvent.keyboard("{Escape}");
     expect(closeCheckinAction).toHaveBeenCalledWith({
       blockIds: ["b1", "b2"],
+      today: "2026-11-05",
     });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -252,6 +254,7 @@ describe("CheckinPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "知道了" }));
     expect(closeCheckinAction).toHaveBeenCalledWith({
       blockIds: ["b1", "b2"],
+      today: "2026-11-05",
     });
   });
 });

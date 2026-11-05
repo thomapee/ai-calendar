@@ -1,6 +1,5 @@
 "use server";
 
-import { appTimeZone, todayIn } from "@/lib/time";
 import { getDb } from "@/server/db/client";
 import {
   closeCheckin,
@@ -35,8 +34,7 @@ export async function rescheduleAllOverdueAction(): Promise<
 export async function closeCheckinAction(
   input: unknown,
 ): Promise<ActionResult> {
-  return run(closeCheckinInput, input, (v) => {
-    const now = Date.now();
-    closeCheckin(getDb(), todayIn(appTimeZone(), now), now, v.blockIds);
-  });
+  return run(closeCheckinInput, input, (v) =>
+    closeCheckin(getDb(), v.today, Date.now(), v.blockIds),
+  );
 }
