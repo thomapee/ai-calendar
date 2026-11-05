@@ -74,6 +74,26 @@ function sessionExists(tx: Pick<Db, "select">, id: string): boolean {
   );
 }
 
+/**
+ * Skips the class occurrence inside the caller's transaction; does not bump the
+ * revision. `changed` is false when the skip already existed.
+ */
+export function insertClassSkip(
+  tx: Db,
+  sessionId: string,
+  date: string,
+): ActionResult<{ changed: boolean }> {
+  if (!sessionExists(tx, sessionId)) {
+    return { ok: false, error: NO_SUCH_SESSION };
+  }
+  const { changes } = tx
+    .insert(classSkips)
+    .values({ sessionId, date })
+    .onConflictDoNothing()
+    .run();
+  return { ok: true, data: { changed: changes > 0 } };
+}
+
 /** Skips the class occurrence of `sessionId` on local `date`; repeating it is harmless. */
 export function addClassSkip(
   db: Db,
@@ -81,15 +101,9 @@ export function addClassSkip(
   date: string,
 ): ActionResult {
   return db.transaction((tx) => {
-    if (!sessionExists(tx, sessionId)) {
-      return { ok: false, error: NO_SUCH_SESSION };
-    }
-    const { changes } = tx
-      .insert(classSkips)
-      .values({ sessionId, date })
-      .onConflictDoNothing()
-      .run();
-    if (changes > 0) bumpRevision(tx);
+    const r = insertClassSkip(tx, sessionId, date);
+    if (!r.ok) return r;
+    if (r.data.changed) bumpRevision(tx);
     return { ok: true, data: undefined };
   });
 }

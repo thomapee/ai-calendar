@@ -10,7 +10,8 @@ export type AiErrorCode =
   | "no_credit"
   | "unavailable"
   | "bad_output"
-  | "bad_image";
+  | "bad_image"
+  | "invalid_input";
 
 export type AiFailure = {
   ok: false;
@@ -63,6 +64,12 @@ const FAILURES: Record<AiErrorCode, AiFailure> = {
     ok: false,
     code: "bad_image",
     error: "圖片無法讀取，請換一張截圖",
+    retryable: false,
+  },
+  invalid_input: {
+    ok: false,
+    code: "invalid_input",
+    error: "輸入無效",
     retryable: false,
   },
   unavailable: {
