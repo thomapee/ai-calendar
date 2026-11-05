@@ -1,6 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import {
   closeCheckinAction,
   rescheduleAllOverdueAction,
@@ -39,7 +44,10 @@ export function CheckinPanel({
 
   const overdue = checkin.overdue.filter((b) => !resolved.has(b.blockId));
 
+  const busy = closeAction.pending || rowAction.pending;
+
   function close() {
+    if (busy) return;
     closeAction.run(() => closeCheckinAction({ blockIds: shownIds }), onClose);
   }
 
@@ -53,11 +61,29 @@ export function CheckinPanel({
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") close();
+      if (event.key === "Escape" && !event.isComposing) close();
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   });
+
+  // Keeps Tab and Shift+Tab inside the dialog, which makes aria-modal true.
+  function trapTab(event: ReactKeyboardEvent<HTMLDivElement>) {
+    if (event.key !== "Tab") return;
+    const dialog = event.currentTarget;
+    const stops = [...dialog.querySelectorAll<HTMLElement>("button:enabled")];
+    const first = stops[0];
+    const last = stops[stops.length - 1];
+    if (!first || !last) return;
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === dialog)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
 
   function resolve(blockId: string, action: "reschedule" | "drop" | "done") {
     rowAction.run(
@@ -74,6 +100,7 @@ export function CheckinPanel({
         aria-modal="true"
         aria-labelledby="checkin-heading"
         tabIndex={-1}
+        onKeyDown={trapTab}
         className="flex max-h-full w-full max-w-md flex-col gap-4 overflow-y-auto rounded-lg bg-white p-5 shadow-xl dark:bg-zinc-900"
       >
         <h2 id="checkin-heading" className="text-lg font-semibold">
@@ -167,7 +194,7 @@ export function CheckinPanel({
         <button
           type="button"
           className={`${buttonClass} self-end`}
-          disabled={closeAction.pending}
+          disabled={busy}
           onClick={close}
         >
           知道了

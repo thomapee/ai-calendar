@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import {
   closeCheckinAction,
@@ -192,5 +192,66 @@ describe("CheckinPanel", () => {
     unmount();
     expect(opener).toHaveFocus();
     opener.remove();
+  });
+
+  it("closes once on a double Escape", async () => {
+    const onClose = renderPanel();
+    await userEvent.keyboard("{Escape}{Escape}");
+    expect(closeCheckinAction).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores Escape while composing text", () => {
+    renderPanel();
+    fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+    expect(closeCheckinAction).not.toHaveBeenCalled();
+  });
+
+  it("ignores Escape and disables 知道了 while a row action is pending", async () => {
+    vi.mocked(resolveOverdueAction).mockReturnValue(new Promise(() => {}));
+    renderPanel();
+    const row = screen.getByText("統計學：找資料").closest("li")!;
+    await userEvent.click(within(row).getByRole("button", { name: "已完成" }));
+    expect(screen.getByRole("button", { name: "知道了" })).toBeDisabled();
+    await userEvent.keyboard("{Escape}");
+    expect(closeCheckinAction).not.toHaveBeenCalled();
+  });
+
+  it("keeps Tab and Shift+Tab inside the dialog", async () => {
+    renderPanel();
+    const buttons = within(screen.getByRole("dialog")).getAllByRole("button");
+    buttons[buttons.length - 1]!.focus();
+    await userEvent.tab();
+    expect(buttons[0]).toHaveFocus();
+    await userEvent.tab({ shift: true });
+    expect(buttons[buttons.length - 1]).toHaveFocus();
+  });
+
+  it("labels all-day events 全天", () => {
+    renderPanel({
+      ...checkin,
+      tomorrowEvents: [
+        { ...checkin.tomorrowEvents[0]!, title: "校慶", allDay: true },
+      ],
+    });
+    expect(screen.getByText("全天")).toBeInTheDocument();
+  });
+
+  it("closes with the ids captured at open after the props shrink", async () => {
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <CheckinPanel checkin={checkin} tz={tz} onClose={onClose} />,
+    );
+    rerender(
+      <CheckinPanel
+        checkin={{ ...checkin, overdue: checkin.overdue.slice(1) }}
+        tz={tz}
+        onClose={onClose}
+      />,
+    );
+    await userEvent.click(screen.getByRole("button", { name: "知道了" }));
+    expect(closeCheckinAction).toHaveBeenCalledWith({
+      blockIds: ["b1", "b2"],
+    });
   });
 });
