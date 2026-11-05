@@ -27,4 +27,11 @@ describe("WeekNav", () => {
       "/?week=2026-11-23",
     );
   });
+
+  it("offers the calendar export as a download", () => {
+    render(<WeekNav weekStart="2026-11-16" semesterWeek={10} />);
+    const link = screen.getByRole("link", { name: "匯出 .ics" });
+    expect(link).toHaveAttribute("href", "/api/export");
+    expect(link).toHaveAttribute("download");
+  });
 });

@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -12,12 +13,17 @@ import {
   placeBlockAction,
   setBlockStatusAction,
 } from "@/app/actions/items";
+import { refreshStaleSourcesAction } from "@/app/actions/calendar";
 import { localToUtcMs } from "@/lib/time";
 import type { WeekData } from "@/lib/week-types";
 import type { InboxItem } from "@/server/planner/items";
 import { PlannerShell } from "./planner-shell";
 
 vi.mock("@/app/actions/items");
+vi.mock("@/app/actions/calendar");
+
+const refresh = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const tz = "Asia/Taipei";
 const NOW = Date.parse("2026-11-16T04:00:00Z");
@@ -267,5 +273,54 @@ describe("PlannerShell drag and drop", () => {
       within(screen.getByRole("menu")).getByRole("menuitem", { name: "刪除" }),
     );
     expect(deleteBlockAction).toHaveBeenCalledWith("b1");
+  });
+});
+
+describe("PlannerShell calendar auto refresh", () => {
+  beforeEach(() => {
+    refresh.mockReset();
+    vi.mocked(refreshStaleSourcesAction).mockReset();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("refreshes stale sources once on mount and refreshes the page when any updated", async () => {
+    vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
+      ok: true,
+      data: { refreshed: 1 },
+    });
+    renderShell();
+    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves the page alone when nothing refreshed or the call fails", async () => {
+    vi.mocked(refreshStaleSourcesAction).mockResolvedValueOnce({
+      ok: true,
+      data: { refreshed: 0 },
+    });
+    renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
+    );
+    vi.mocked(refreshStaleSourcesAction).mockRejectedValueOnce(new Error("x"));
+    renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2),
+    );
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
+  it("checks again every 6 hours while open", async () => {
+    vi.useFakeTimers();
+    vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
+      ok: true,
+      data: { refreshed: 0 },
+    });
+    const { unmount } = renderShell();
+    await vi.advanceTimersByTimeAsync(6 * 3_600_000);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
+    unmount();
+    await vi.advanceTimersByTimeAsync(6 * 3_600_000);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
   });
 });

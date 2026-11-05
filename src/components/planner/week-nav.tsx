@@ -33,6 +33,9 @@ export function WeekNav({
         下一週
       </Link>
       <span className="text-sm font-medium">{label}</span>
+      <a className={linkClass} href="/api/export" download>
+        匯出 .ics
+      </a>
     </nav>
   );
 }

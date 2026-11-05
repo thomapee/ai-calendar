@@ -1,6 +1,8 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
+import { refreshStaleSourcesAction } from "@/app/actions/calendar";
 import {
   deleteBlockAction,
   moveBlockAction,
@@ -16,6 +18,7 @@ import { startMs } from "./use-drag-shading";
 import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
 
 const MS_PER_MINUTE = 60_000;
+const STALE_CHECK_MS = 6 * 3_600_000;
 
 type Slot = { start: string; end: string };
 type Request =
@@ -52,6 +55,23 @@ export function PlannerShell({
   const [notice, setNotice] = useState<Notice | null>(null);
   const [pending, startTransition] = useTransition();
   const blockAction = useAction();
+  const router = useRouter();
+
+  // Stale URL sources refresh when the planner opens and every 6 h after.
+  // Failures stay silent here; the settings page shows each source's error.
+  useEffect(() => {
+    async function refreshStale() {
+      try {
+        const result = await refreshStaleSourcesAction();
+        if (result.ok && result.data.refreshed > 0) router.refresh();
+      } catch {
+        // Silent by design.
+      }
+    }
+    void refreshStale();
+    const timer = setInterval(() => void refreshStale(), STALE_CHECK_MS);
+    return () => clearInterval(timer);
+  }, [router]);
 
   // dragend fires on the source element, which may have been re-rendered away.
   useEffect(() => {
