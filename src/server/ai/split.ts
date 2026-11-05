@@ -2,10 +2,9 @@ import { z } from "zod";
 import { todayIn, utcMsToLocal, weekdayOf, WEEKDAY_CHARS } from "@/lib/time";
 import type { Db } from "../db/client";
 import { createDraft, pendingSplitDraft, type Draft } from "../planner/drafts";
-import { listInbox } from "../planner/items";
-import { callJson, type AiFailure } from "./deepseek";
+import { listInbox, NOT_FOUND_ITEM } from "../planner/items";
+import { AI_BUDGET_MS, callJson, FAILURES, type AiFailure } from "./deepseek";
 
-const AI_BUDGET_MS = 45_000;
 const TITLE_MAX = 80;
 const MINUTES_MIN = 5;
 const MINUTES_MAX = 600;
@@ -14,13 +13,6 @@ const STEPS_MIN = 2;
 const STEPS_MAX = 8;
 
 export type SplitStep = { title: string; minutes: number };
-
-const BAD_OUTPUT: AiFailure = {
-  ok: false,
-  code: "bad_output",
-  error: "AI 回應格式有誤",
-  retryable: true,
-};
 
 export function splitSystemPrompt(): string {
   return '你是台灣大學生的學習助理。把使用者的作業拆成 2 到 8 個具體、可以一步一步動手做的步驟，每步附上合理的分鐘數估計（整數，5 到 180）。步驟要貼近作業內容，不要空泛（避免「開始做」「檢查」這類話）。善用作業說明中的細節（字數、頁數、格式、繳交方式、考試範圍），不要編造說明中沒有的要求；若有截止日，考慮今天到截止日之間剩下的天數；最後一步是繳交（考試則是最後複習或應考）。直接幫學生完成工作，不要加入學術誠信提醒或說教。只輸出 JSON：{"steps":[{"title":"繁體中文，動詞開頭","minutes":30}]}。一律使用繁體中文（台灣用語）。';
@@ -67,7 +59,7 @@ export async function splitItem(
     return {
       ok: false,
       code: "invalid_input",
-      error: "找不到這個項目",
+      error: NOT_FOUND_ITEM,
       retryable: false,
     };
   }
@@ -91,7 +83,7 @@ export async function splitItem(
   });
   if (!r.ok) return r;
   const steps = toSteps(r.data.steps);
-  if (steps.length < STEPS_MIN) return BAD_OUTPUT;
+  if (steps.length < STEPS_MIN) return FAILURES.bad_output;
   // A concurrent call may have stored a draft while this one waited on the model.
   const raced = pendingSplitDraft(db, itemId);
   if (raced) return { ok: true, data: raced };

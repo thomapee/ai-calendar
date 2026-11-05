@@ -9,6 +9,7 @@ import {
   listCourses,
 } from "../planner/courses";
 import {
+  ALREADY_HANDLED,
   createDraft,
   discardDraft,
   getDraft,
@@ -31,11 +32,8 @@ import {
   type CaptureContext,
   type ItemCard,
 } from "./capture";
-import { callJson, type AiFailure } from "./deepseek";
+import { AI_BUDGET_MS, callJson, type AiFailure } from "./deepseek";
 import { normalizeName } from "./zh";
-
-export const ALREADY_HANDLED = "這張卡片已經處理過了";
-const AI_BUDGET_MS = 45_000;
 
 export type Duplicate = { itemId: string; title: string } | null;
 export type DraftItemCard = ItemCard & { duplicate: Duplicate };

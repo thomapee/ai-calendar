@@ -9,7 +9,7 @@ export type Draft = Omit<typeof drafts.$inferSelect, "payload" | "source"> & {
   source: DraftSource;
 };
 
-const ALREADY_HANDLED = "這張卡片已經處理過了";
+export const ALREADY_HANDLED = "這張卡片已經處理過了";
 
 function parse(row: typeof drafts.$inferSelect): Draft {
   return {

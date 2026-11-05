@@ -17,7 +17,7 @@ export type InboxItem = Item & {
   steps: Array<Step & { scheduled: boolean }>;
 };
 
-const NOT_FOUND_ITEM = "找不到這個項目";
+export const NOT_FOUND_ITEM = "找不到這個項目";
 const NOT_FOUND_STEP = "找不到這個步驟";
 const normalizeDue = (due: string) => new Date(due).toISOString();
 

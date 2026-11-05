@@ -41,7 +41,7 @@ type Opts<T> = {
   signal?: AbortSignal;
 };
 
-const FAILURES: Record<AiErrorCode, AiFailure> = {
+export const FAILURES: Record<AiErrorCode, AiFailure> = {
   no_key: {
     ok: false,
     code: "no_key",
@@ -86,6 +86,8 @@ const FAILURES: Record<AiErrorCode, AiFailure> = {
   },
 };
 
+/** Overall budget for one capture or split, retries included. */
+export const AI_BUDGET_MS = 45_000;
 const ATTEMPT_TIMEOUT_MS = 20_000;
 const BACKOFF_MS = [1000, 3000];
 
