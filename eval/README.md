@@ -59,8 +59,8 @@ screenshots a classmate's display name and avatar are covered with solid rectang
 }
 ```
 
-`courses` is what the student has entered in the app; a capture run may pass it to the model.
-`course` in a label is exactly one of these strings or `null`. Today, 2026-11-05, is a Thursday.
+`sessions` is the real timetable the app knows (used by code, not shown to the model, to resolve a cancelled class to its start time). `courses` is what the student has entered in the app; a capture run may pass it to the model.
+`course` in a label is exactly one of these strings or `null`. `courseNullOk: true` (text-01, 12, 13, 14, 19) means the message names no course and more than one listed course fits (two literature courses), so `null` is also accepted; a wrong course is still wrong. Today, 2026-11-05, is a Thursday.
 Timezone is UTC+08:00 all year (no DST).
 
 ### The real timetable and the semester start
@@ -229,7 +229,7 @@ Extra label fields in `real/expected.json`:
   ignored (neither rewarded nor penalised), and so is a miss. Predicted items that match nothing
   still count as spurious.
 - `anchor`: documentation for the scorer's anchoring report. `{ "relativeDays": 1,
-"messageDate": "2026-10-19" }` marks a relative date; `{ "noYear": "10/25" }` marks a month/day
+"messageDate": "2026-10-19", "headerVisible": false }` marks a relative date (`headerVisible` says whether the date header is in the screenshot); `{ "noYear": "10/25" }` marks a month/day
   without a year. The scorer records whether the predicted date was anchored to the message date,
   to another date header, to today, or to the following year.
 

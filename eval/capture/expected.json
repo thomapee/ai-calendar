@@ -289,7 +289,8 @@
         "course": "文學作品導讀(一)",
         "due": "2026-11-12T15:15:00+08:00",
         "notes": "英文一頁，email 給老師；沒交扣平時分",
-        "notesContains": [["email"]]
+        "notesContains": [["email"]],
+        "courseNullOk": true
       }
     ]
   },
@@ -445,7 +446,8 @@
         "course": "文學作品導讀(一)",
         "due": "2026-11-26T15:15:00+08:00",
         "notes": "Bring 3 discussion questions; without them you cannot join the discussion",
-        "notesContains": [["3"]]
+        "notesContains": [["3"]],
+        "courseNullOk": true
       }
     ]
   },
@@ -459,7 +461,8 @@
         "course": "文學作品導讀(一)",
         "due": "2026-11-12T18:00:00+08:00",
         "notes": "About 200 words on one image or figure of speech; choose a poem from pp. 894-910 (e.g. The Harlem Dancer, p. 896); email it to the teacher",
-        "notesContains": [["200"]]
+        "notesContains": [["200"]],
+        "courseNullOk": true
       }
     ]
   },
@@ -473,7 +476,8 @@
         "course": "文學作品導讀(一)",
         "due": "2026-12-24T15:15:00+08:00",
         "notes": "3:15-5:00 p.m., English Theater; covers poetry and drama; bring a pen",
-        "notesContains": [["poetry", "drama"], ["詩", "戲劇"], ["theater"]]
+        "notesContains": [["poetry", "drama"], ["詩", "戲劇"], ["theater"]],
+        "courseNullOk": true
       }
     ]
   },
@@ -543,7 +547,8 @@
         "course": "文學作品導讀(一)",
         "due": "2026-12-20T23:59:00+08:00",
         "notes": "放到共用雲端，由同學 A 統一排版",
-        "notesContains": [["雲端"], ["drive"], ["cloud"], ["排版"]]
+        "notesContains": [["雲端"], ["drive"], ["cloud"], ["排版"]],
+        "courseNullOk": true
       }
     ]
   },

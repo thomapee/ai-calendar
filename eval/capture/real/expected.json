@@ -108,7 +108,9 @@
         "due": "2026-10-25T23:59:00+08:00",
         "notes": "共四個檔案，每類都需 Word 與 PDF",
         "notesContains": [["Word"], ["PDF"]],
-        "anchor": { "noYear": "10/25" }
+        "anchor": {
+          "noYear": "10/25"
+        }
       },
       {
         "kind": "other",
@@ -119,7 +121,9 @@
         "due": "2026-10-26T13:10:00+08:00",
         "notes": null,
         "notesContains": [],
-        "anchor": { "noYear": "10/26" }
+        "anchor": {
+          "noYear": "10/26"
+        }
       }
     ]
   },
@@ -135,7 +139,11 @@
         "due": "2026-10-20T15:00:00+08:00",
         "notes": null,
         "notesContains": [],
-        "anchor": { "relativeDays": 1, "messageDate": "2026-10-19" }
+        "anchor": {
+          "relativeDays": 1,
+          "messageDate": "2026-10-19",
+          "headerVisible": false
+        }
       }
     ]
   },
@@ -151,7 +159,11 @@
         "due": "2026-11-03T12:00:00+08:00",
         "notes": null,
         "notesContains": [],
-        "anchor": { "relativeDays": 1, "messageDate": "2026-11-02" }
+        "anchor": {
+          "relativeDays": 1,
+          "messageDate": "2026-11-02",
+          "headerVisible": true
+        }
       },
       {
         "kind": "assignment",
@@ -162,7 +174,9 @@
         "due": "2026-11-16T23:59:00+08:00",
         "notes": "T-S conference 前要完成的 5 分鐘錄影；老師會再確認做法",
         "notesContains": [["5 分鐘"], ["conference"], ["錄影"]],
-        "anchor": { "noYear": "11/16" }
+        "anchor": {
+          "noYear": "11/16"
+        }
       },
       {
         "optional": true,
@@ -174,7 +188,11 @@
         "due": "2026-10-20T15:00:00+08:00",
         "notes": null,
         "notesContains": [],
-        "anchor": { "relativeDays": 1, "messageDate": "2026-10-19" }
+        "anchor": {
+          "relativeDays": 1,
+          "messageDate": "2026-10-19",
+          "headerVisible": false
+        }
       }
     ]
   }
