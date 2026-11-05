@@ -133,6 +133,13 @@ export function parseIcs(
   }
 }
 
+/**
+ * One occurrence of a recurring event is keyed by its original start
+ * (RECURRENCE-ID), so an override that moves it keeps the same key.
+ */
+const occurrenceKey = (uid: string, original: number): string =>
+  `${uid}#${new Date(original).toISOString()}`;
+
 type Group = { master?: ICAL.Component; overrides: ICAL.Component[] };
 type Budget = { iterations: number; occurrences: number };
 
@@ -196,9 +203,14 @@ function expandGroup(
       if (isCancelled(comp)) continue;
       const s = span(comp, tz);
       if (!inRange(s.start, s.end)) continue;
+      const recurrenceId: unknown = comp.getFirstPropertyValue("recurrence-id");
+      const original =
+        recurrenceId instanceof ICAL.Time
+          ? toMs(recurrenceId, tzidOf(comp, "recurrence-id"), tz)
+          : s.start;
       spendOccurrence(budget);
       out.push({
-        key: `${uid}#${new Date(s.start).toISOString()}`,
+        key: occurrenceKey(uid, original),
         uid,
         title: titleOf(comp),
         ...s,
@@ -240,7 +252,7 @@ function expandGroup(
     if (!inRange(s.start, s.end)) continue;
     spendOccurrence(budget);
     out.push({
-      key: `${uid}#${new Date(s.start).toISOString()}`,
+      key: occurrenceKey(uid, original),
       uid,
       title: titleOf(item.component),
       ...s,

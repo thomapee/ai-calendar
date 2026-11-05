@@ -89,7 +89,52 @@ describe("parseIcs", () => {
       ["Lab", Date.UTC(2026, 10, 16, 6)],
       ["Lab (moved)", Date.UTC(2026, 10, 24, 1)],
     ]);
-    expect(events[1]?.key).toBe("lab@example.com#2026-11-24T01:00:00.000Z");
+    // Keyed by the original occurrence (RECURRENCE-ID), not the moved start.
+    expect(events[1]?.key).toBe("lab@example.com#2026-11-23T06:00:00.000Z");
+  });
+
+  it("keeps an occurrence's key when an override moves its time", () => {
+    const master = [
+      "BEGIN:VEVENT",
+      "UID:hw@example.com",
+      "DTSTART:20261116T155900Z",
+      "RRULE:FREQ=WEEKLY;COUNT=2",
+      "SUMMARY:Weekly HW",
+      "END:VEVENT",
+    ];
+    const keys = (...extra: string[]) =>
+      parseIcs(calendar(...master, ...extra), range, TZ).map((e) => e.key);
+    const before = keys();
+    const after = keys(
+      "BEGIN:VEVENT",
+      "UID:hw@example.com",
+      "RECURRENCE-ID:20261123T155900Z",
+      "DTSTART:20261124T155900Z",
+      "SUMMARY:Weekly HW",
+      "END:VEVENT",
+    );
+    expect(before).toEqual([
+      "hw@example.com#2026-11-16T15:59:00.000Z",
+      "hw@example.com#2026-11-23T15:59:00.000Z",
+    ]);
+    expect(after).toEqual(before);
+  });
+
+  it("keys an override without its master by its RECURRENCE-ID", () => {
+    const ics = calendar(
+      "BEGIN:VEVENT",
+      "UID:orphan@example.com",
+      "RECURRENCE-ID;TZID=Asia/Taipei:20261123T140000",
+      "DTSTART;TZID=Asia/Taipei:20261124T090000",
+      "SUMMARY:Moved",
+      "END:VEVENT",
+    );
+    expect(parseIcs(ics, range, TZ)).toMatchObject([
+      {
+        key: "orphan@example.com#2026-11-23T06:00:00.000Z",
+        start: Date.UTC(2026, 10, 24, 1),
+      },
+    ]);
   });
 
   it("caps expansion at 500 occurrences per event", () => {

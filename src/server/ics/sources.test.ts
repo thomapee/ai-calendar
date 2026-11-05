@@ -246,6 +246,52 @@ describe("deadline sources", () => {
     expect(JSON.parse(after.editedFields)).toEqual(["notes"]);
   });
 
+  it("updates the same item when an override moves one recurring deadline", async () => {
+    const db = openDb(":memory:");
+    const weekly = [
+      "BEGIN:VEVENT",
+      "UID:w1",
+      "DTSTAMP:20261101T000000Z",
+      "DTSTART:20261116T155900Z",
+      "RRULE:FREQ=WEEKLY;COUNT=2",
+      "SUMMARY:週作業",
+      "END:VEVENT",
+    ].join("\r\n");
+    const id = await urlSource(db, "deadlines", calendar(weekly));
+    const before = db.select().from(items).all();
+    expect(before.map((i) => i.due)).toEqual([
+      "2026-11-16T15:59:00.000Z",
+      "2026-11-23T15:59:00.000Z",
+    ]);
+
+    const moved = [
+      "BEGIN:VEVENT",
+      "UID:w1",
+      "DTSTAMP:20261101T000000Z",
+      "RECURRENCE-ID:20261123T155900Z",
+      "DTSTART:20261125T155900Z",
+      "SUMMARY:週作業",
+      "END:VEVENT",
+    ].join("\r\n");
+    const r = await refreshSource(
+      db,
+      id,
+      TZ,
+      NOW,
+      respond(calendar(weekly, moved)),
+    );
+    expect(r).toMatchObject({
+      ok: true,
+      data: { added: 0, updated: 1, removed: 0 },
+    });
+    const after = db.select().from(items).all();
+    expect(after).toHaveLength(2);
+    expect(after.find((i) => i.id === before[1]!.id)).toMatchObject({
+      due: "2026-11-25T15:59:00.000Z",
+      sourceRemoved: false,
+    });
+  });
+
   it("does not say the deadline moved earlier when it moved later", async () => {
     const db = openDb(":memory:");
     const id = await urlSource(db, "deadlines", calendar(hw));
