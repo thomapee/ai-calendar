@@ -392,8 +392,6 @@ export const removeCardInput = z.object(
   { error: BAD_INPUT },
 );
 
-export type ConfirmItemsInput = z.infer<typeof confirmItemsInput>;
-
 const BAD_PERIOD = "節次時間不正確";
 
 /** One reviewed timetable row. */
