@@ -5,6 +5,16 @@ import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { Db } from "../db/client";
 import * as s from "../db/schema";
 
+/** Block title: the step's title if any, else the item's, prefixed with the course name. */
+export function blockTitle(
+  stepTitle: string | null,
+  itemTitle: string,
+  courseName: string | null,
+): string {
+  const title = stepTitle ?? itemTitle;
+  return courseName ? `${courseName}：${title}` : title;
+}
+
 /**
  * Concrete events of the week starting on `weekStart` (a Monday) in `tz`:
  * recurring classes and commitments plus stored study blocks.
@@ -101,11 +111,10 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
     )
     .all();
   for (const b of blockRows) {
-    const title = b.stepTitle ?? b.itemTitle;
     events.push({
       id: b.id,
       kind: "block",
-      title: b.courseName ? `${b.courseName}：${title}` : title,
+      title: blockTitle(b.stepTitle, b.itemTitle, b.courseName),
       start: Date.parse(b.start),
       end: Date.parse(b.end),
       color: b.color,
