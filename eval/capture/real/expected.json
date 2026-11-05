@@ -1,0 +1,199 @@
+{
+  "real-01": {
+    "sessions": [
+      {
+        "weekday": 1,
+        "start": "10:15",
+        "end": "12:00",
+        "course": "體育(一)",
+        "room": "進德體育館 體育館",
+        "roomAlt": ["體育館", "進德體育館"]
+      },
+      {
+        "weekday": 1,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "基礎寫作(一)B組",
+        "room": "擷英館 13102",
+        "roomAlt": ["13102"]
+      },
+      {
+        "weekday": 2,
+        "start": "09:05",
+        "end": "12:00",
+        "course": "英語語音學",
+        "room": "擷英館 英語小劇場(新館2F)",
+        "roomAlt": ["英語小劇場", "English Theater"]
+      },
+      {
+        "weekday": 2,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "發音練習B組",
+        "room": "擷英館 13104",
+        "roomAlt": ["13104"]
+      },
+      {
+        "weekday": 3,
+        "start": "15:15",
+        "end": "17:00",
+        "course": "閱讀指導B組",
+        "room": "擷英館 13102",
+        "roomAlt": ["13102"]
+      },
+      {
+        "weekday": 4,
+        "start": "10:15",
+        "end": "12:00",
+        "course": "國文(一)",
+        "room": "T大 T202",
+        "roomAlt": ["T202"]
+      },
+      {
+        "weekday": 4,
+        "start": "13:10",
+        "end": "14:55",
+        "course": "西洋文學概論(一)",
+        "room": "T大 T101",
+        "roomAlt": ["T101"]
+      },
+      {
+        "weekday": 4,
+        "start": "15:15",
+        "end": "17:00",
+        "course": "文學作品導讀(一)",
+        "room": "擷英館 英語小劇場(新館2F)",
+        "roomAlt": ["英語小劇場", "English Theater"]
+      },
+      {
+        "weekday": 5,
+        "start": "10:15",
+        "end": "12:00",
+        "course": "人工智慧及其應用",
+        "room": "圖書館 電一教室",
+        "roomAlt": ["電一教室"]
+      },
+      {
+        "weekday": 5,
+        "start": "15:15",
+        "end": "17:00",
+        "course": "英文(一)",
+        "room": "T大 T203",
+        "roomAlt": ["T203"]
+      }
+    ]
+  },
+  "real-02": {
+    "items": [
+      {
+        "kind": "assignment",
+        "title": "Writing1_1 & reflection",
+        "titleAlt": [],
+        "titleContains": [["Writing1_1"]],
+        "course": "基礎寫作(一)B組",
+        "due": null,
+        "notes": "Writing1_1 含 1st draft、2nd draft；reflection 含 Digital Tools/AI Prompting and Revision Process Report",
+        "notesContains": [["1st draft"], ["2nd draft"], ["reflection"]]
+      }
+    ]
+  },
+  "real-03": {
+    "items": [
+      {
+        "kind": "assignment",
+        "title": "Writing1 Portfolio",
+        "titleAlt": [],
+        "titleContains": [["Portfolio"]],
+        "course": "基礎寫作(一)B組",
+        "due": "2026-10-25T23:59:00+08:00",
+        "notes": "共四個檔案，每類都需 Word 與 PDF",
+        "notesContains": [["Word"], ["PDF"]],
+        "anchor": {
+          "noYear": "10/25"
+        }
+      },
+      {
+        "kind": "other",
+        "title": "10/26 補假不上課",
+        "titleAlt": [],
+        "titleContains": [["補假"], ["不上課"], ["停課"]],
+        "course": "基礎寫作(一)B組",
+        "due": "2026-10-26T13:10:00+08:00",
+        "notes": null,
+        "notesContains": [],
+        "anchor": {
+          "noYear": "10/26"
+        }
+      }
+    ]
+  },
+  "real-04": {
+    "items": [
+      {
+        "optional": true,
+        "kind": "other",
+        "title": "明天 15:00 前提出疑問",
+        "titleAlt": [],
+        "titleContains": [["疑問"], ["提出"], ["提問"]],
+        "course": "基礎寫作(一)B組",
+        "due": "2026-10-20T15:00:00+08:00",
+        "notes": null,
+        "notesContains": [],
+        "anchor": {
+          "relativeDays": 1,
+          "messageDate": "2026-10-19",
+          "headerVisible": false
+        }
+      }
+    ]
+  },
+  "real-05": {
+    "items": [
+      {
+        "optional": true,
+        "kind": "other",
+        "title": "期中考寫作時間意見",
+        "titleAlt": [],
+        "titleContains": [["期中"]],
+        "course": "基礎寫作(一)B組",
+        "due": "2026-11-03T12:00:00+08:00",
+        "notes": null,
+        "notesContains": [],
+        "anchor": {
+          "relativeDays": 1,
+          "messageDate": "2026-11-02",
+          "headerVisible": true
+        }
+      },
+      {
+        "kind": "assignment",
+        "title": "T-S conference 5 分鐘錄影",
+        "titleAlt": [],
+        "titleContains": [["錄影"], ["recording"], ["video"]],
+        "course": "基礎寫作(一)B組",
+        "due": "2026-11-16T23:59:00+08:00",
+        "notes": "T-S conference 前要完成的 5 分鐘錄影；老師會再確認做法",
+        "notesContains": [["5 分鐘"], ["conference"], ["錄影"]],
+        "anchor": {
+          "noYear": "11/16"
+        }
+      },
+      {
+        "optional": true,
+        "kind": "other",
+        "title": "明天 15:00 前提出疑問",
+        "titleAlt": [],
+        "titleContains": [["疑問"], ["提出"], ["提問"]],
+        "course": "基礎寫作(一)B組",
+        "due": "2026-10-20T15:00:00+08:00",
+        "notes": null,
+        "notesContains": [],
+        "anchor": {
+          "relativeDays": 1,
+          "messageDate": "2026-10-19",
+          "headerVisible": false
+        }
+      }
+    ]
+  }
+}
