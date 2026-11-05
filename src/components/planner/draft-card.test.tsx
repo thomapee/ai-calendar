@@ -36,10 +36,16 @@ function card(over: Partial<Card> = {}): Card {
   };
 }
 
-function setup(items: Card[], source: ItemDraftData["source"] = null) {
+function setup(
+  items: Card[],
+  source: Pick<ItemDraftData, "hasSource" | "sourceText"> = {
+    hasSource: false,
+    sourceText: null,
+  },
+) {
   render(
     <ItemDraft
-      draft={{ id: "d1", source, items }}
+      draft={{ id: "d1", ...source, items }}
       courses={COURSES}
       tz={TZ}
       now={NOW}
@@ -217,17 +223,25 @@ describe("ItemDraft", () => {
   });
 
   it("keeps the source collapsed under 原文", () => {
-    setup([card()], { text: "下週三交作業" });
+    setup([card()], { hasSource: true, sourceText: "下週三交作業" });
     const summary = screen.getByText("原文");
     expect(summary.closest("details")).not.toHaveAttribute("open");
     expect(screen.getByText("下週三交作業")).toBeInTheDocument();
   });
 
-  it("shows an image source", () => {
-    setup([card()], { image: { mediaType: "image/png", base64: "AQID" } });
-    expect(screen.getByAltText("原文截圖")).toHaveAttribute(
+  it("shows no 原文 without a source", () => {
+    setup([card()]);
+    expect(screen.queryByText("原文")).toBeNull();
+  });
+
+  it("loads an image source only when 原文 is opened", async () => {
+    const user = userEvent.setup();
+    setup([card()], { hasSource: true, sourceText: null });
+    expect(screen.queryByAltText("原文截圖")).toBeNull();
+    await user.click(screen.getByText("原文"));
+    expect(await screen.findByAltText("原文截圖")).toHaveAttribute(
       "src",
-      "data:image/png;base64,AQID",
+      "/api/drafts/d1/source",
     );
   });
 });

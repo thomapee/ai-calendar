@@ -18,8 +18,9 @@ import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
 
 export type ItemDraftData = {
   id: string;
-  source:
-    { text: string } | { image: { mediaType: string; base64: string } } | null;
+  hasSource: boolean;
+  /** The source text; null for an image source, which loads only when 原文 opens. */
+  sourceText: string | null;
   items: DraftItemCard[];
 };
 
@@ -245,20 +246,30 @@ function CardFields({
   );
 }
 
-function Source({ source }: { source: ItemDraftData["source"] }) {
-  if (source === null) return null;
+function Source({ draft }: { draft: ItemDraftData }) {
+  const [opened, setOpened] = useState(false);
+  if (!draft.hasSource) return null;
   return (
-    <details className="text-sm">
+    <details
+      className="text-sm"
+      onToggle={(e) => {
+        if (e.currentTarget.open) setOpened(true);
+      }}
+    >
       <summary className="cursor-pointer">原文</summary>
-      {"text" in source ? (
-        <p className="mt-1 break-words whitespace-pre-wrap">{source.text}</p>
+      {draft.sourceText !== null ? (
+        <p className="mt-1 break-words whitespace-pre-wrap">
+          {draft.sourceText}
+        </p>
       ) : (
-        // eslint-disable-next-line @next/next/no-img-element -- a data URL from the draft
-        <img
-          src={`data:${source.image.mediaType};base64,${source.image.base64}`}
-          alt="原文截圖"
-          className="mt-1 max-h-64 max-w-full rounded border border-zinc-300 dark:border-zinc-700"
-        />
+        opened && (
+          // eslint-disable-next-line @next/next/no-img-element -- a private, per-draft route
+          <img
+            src={`/api/drafts/${draft.id}/source`}
+            alt="原文截圖"
+            className="mt-1 max-h-64 max-w-full rounded border border-zinc-300 dark:border-zinc-700"
+          />
+        )
       )}
     </details>
   );
@@ -339,7 +350,7 @@ export function ItemDraft({
           />
         ))}
       </ul>
-      <Source source={draft.source} />
+      <Source draft={draft} />
       <ErrorText error={error} />
       <div className="flex gap-2">
         <button type="submit" className={buttonClass} disabled={pending}>
