@@ -223,6 +223,17 @@ export const blockStatusInput = z.object(
   { error: BAD_INPUT },
 );
 
+export const resolveOverdueInput = z.object(
+  {
+    blockId: idInput,
+    action: z.enum(["reschedule", "drop", "done"], { error: "動作不正確" }),
+  },
+  { error: BAD_INPUT },
+);
+
+/** For actions that take no argument. */
+export const noInput = z.undefined({ error: BAD_INPUT });
+
 export type CourseInput = z.infer<typeof courseInput>;
 export type SessionInput = z.infer<typeof sessionInput>;
 export type CommitmentInput = z.infer<typeof commitmentInput>;

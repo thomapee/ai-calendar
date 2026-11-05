@@ -126,6 +126,38 @@ export function updateItem(
   });
 }
 
+/**
+ * Sets an item's status and, for done or dropped, cancels its future planned
+ * blocks so abandoned work does not keep occupying the week. Runs inside the
+ * caller's transaction and does not bump the revision. False when not found.
+ */
+export function applyItemStatus(
+  tx: Db,
+  id: string,
+  status: Item["status"],
+  now: number,
+): boolean {
+  const { changes } = tx
+    .update(items)
+    .set({ status })
+    .where(eq(items.id, id))
+    .run();
+  if (changes === 0) return false;
+  if (status === "done" || status === "dropped") {
+    tx.update(blocks)
+      .set({ status: "cancelled" })
+      .where(
+        and(
+          eq(blocks.itemId, id),
+          eq(blocks.status, "planned"),
+          gt(blocks.start, new Date(now).toISOString()),
+        ),
+      )
+      .run();
+  }
+  return true;
+}
+
 export function setItemStatus(
   db: Db,
   id: string,
@@ -133,24 +165,8 @@ export function setItemStatus(
   now: number = Date.now(),
 ): ActionResult {
   return db.transaction((tx) => {
-    const { changes } = tx
-      .update(items)
-      .set({ status })
-      .where(eq(items.id, id))
-      .run();
-    if (changes === 0) return { ok: false, error: NOT_FOUND_ITEM };
-    // Abandoned work must not keep occupying the week.
-    if (status === "done" || status === "dropped") {
-      tx.update(blocks)
-        .set({ status: "cancelled" })
-        .where(
-          and(
-            eq(blocks.itemId, id),
-            eq(blocks.status, "planned"),
-            gt(blocks.start, new Date(now).toISOString()),
-          ),
-        )
-        .run();
+    if (!applyItemStatus(tx, id, status, now)) {
+      return { ok: false, error: NOT_FOUND_ITEM };
     }
     bumpRevision(tx);
     return { ok: true, data: undefined };
