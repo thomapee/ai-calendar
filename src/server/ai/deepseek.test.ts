@@ -1,0 +1,387 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
+import { openDb, type Db } from "../db/client";
+import { aiUsage } from "../db/schema";
+import { callJson, hasApiKey } from "./deepseek";
+
+const KEY = "sk-test-secret-key-123";
+const asEnv = (o: Record<string, string>) => o as unknown as NodeJS.ProcessEnv;
+const env = asEnv({ DEEPSEEK_API_KEY: KEY });
+const schema = z.object({ ok: z.boolean() });
+
+function reply(content: string | null) {
+  return new Response(
+    JSON.stringify({
+      choices: [{ message: { content } }],
+      usage: {
+        prompt_tokens: 100,
+        prompt_cache_hit_tokens: 40,
+        prompt_cache_miss_tokens: 60,
+        completion_tokens: 10,
+        completion_tokens_details: { reasoning_tokens: 0 },
+      },
+    }),
+    { status: 200 },
+  );
+}
+const status = (code: number) => new Response("nope", { status: code });
+
+let db: Db;
+beforeEach(() => {
+  db = openDb(":memory:");
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+function setup(responses: Array<Response | (() => Promise<Response>)>) {
+  const queue = [...responses];
+  const fetchImpl = vi.fn<typeof fetch>(async () => {
+    const next = queue.shift();
+    if (!next) throw new Error("no more responses");
+    return typeof next === "function" ? next() : next;
+  });
+  const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+  return { fetchImpl, sleep };
+}
+type Sent = {
+  model: string;
+  thinking: unknown;
+  response_format: unknown;
+  messages: Array<{
+    role: string;
+    content: string | Array<{ image_url?: { url: string } }>;
+  }>;
+};
+const bodyOf = (
+  fetchImpl: ReturnType<typeof setup>["fetchImpl"],
+  i: number,
+): Sent => JSON.parse(fetchImpl.mock.calls[i]?.[1]?.body as string) as Sent;
+const rows = () => db.select().from(aiUsage).all();
+
+describe("hasApiKey", () => {
+  it("is true only for a non-blank key", () => {
+    expect(hasApiKey(env)).toBe(true);
+    expect(hasApiKey(asEnv({}))).toBe(false);
+    expect(hasApiKey(asEnv({ DEEPSEEK_API_KEY: "  " }))).toBe(false);
+  });
+});
+
+describe("callJson wire shape", () => {
+  it("sends the measured request and records usage without secrets", async () => {
+    const { fetchImpl, sleep } = setup([reply('{"ok":true}')]);
+    const dataUrl = "data:image/png;base64,AAAA";
+    const r = await callJson({
+      db,
+      kind: "capture",
+      system: "  系統提示 \n",
+      user: [
+        { type: "text", text: "請擷取" },
+        { type: "image_url", image_url: { url: dataUrl } },
+      ],
+      schema,
+      env,
+      fetchImpl,
+      sleep,
+    });
+    expect(r).toEqual({ ok: true, data: { ok: true } });
+    const url = fetchImpl.mock.calls[0]?.[0];
+    const init = fetchImpl.mock.calls[0]?.[1] as unknown as {
+      headers: Record<string, string>;
+    };
+    expect(url).toBe("https://api.deepseek.com/chat/completions");
+    const headers = init.headers;
+    expect(headers.Authorization).toBe(`Bearer ${KEY}`);
+    expect(headers["Content-Type"]).toBe("application/json");
+    const body = bodyOf(fetchImpl, 0);
+    expect(body.model).toBe("deepseek-flash");
+    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(body.response_format).toEqual({ type: "json_object" });
+    expect(body.messages[0]).toEqual({
+      role: "system",
+      content: "  系統提示 \n",
+    });
+    const parts = body.messages[1]?.content as Array<{
+      image_url?: { url: string };
+    }>;
+    expect(parts[1]?.image_url?.url).toBe(dataUrl);
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({
+      kind: "capture",
+      promptTokens: 100,
+      cacheHitTokens: 40,
+      outputTokens: 10,
+      attempts: 1,
+      error: null,
+    });
+    expect(JSON.stringify(rows())).not.toContain(KEY);
+  });
+
+  it("honours DEEPSEEK_BASE_URL", async () => {
+    const { fetchImpl, sleep } = setup([reply('{"ok":true}')]);
+    await callJson({
+      db,
+      kind: "split",
+      system: "s",
+      user: "u",
+      schema,
+      fetchImpl,
+      sleep,
+      env: asEnv({ ...env, DEEPSEEK_BASE_URL: "http://localhost:9" }),
+    });
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(
+      "http://localhost:9/chat/completions",
+    );
+  });
+
+  it("converts Simplified output before the schema parse", async () => {
+    const { fetchImpl, sleep } = setup([reply('{"title":"老师"}')]);
+    const r = await callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema: z.object({ title: z.literal("老師") }),
+      env,
+      fetchImpl,
+      sleep,
+    });
+    expect(r).toEqual({ ok: true, data: { title: "老師" } });
+  });
+});
+
+describe("callJson validation retry", () => {
+  const run = (r: ReturnType<typeof setup>) =>
+    callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl: r.fetchImpl,
+      sleep: r.sleep,
+    });
+
+  it("retries blank output once with the correction message", async () => {
+    const s = setup([reply("  "), reply('{"ok":true}')]);
+    const r = await run(s);
+    expect(r.ok).toBe(true);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(2);
+    const msgs = bodyOf(s.fetchImpl, 1).messages;
+    expect(msgs).toHaveLength(4);
+    expect(msgs[2]).toEqual({ role: "assistant", content: "  " });
+    expect(msgs[3]?.role).toBe("user");
+    expect(msgs[3]?.content).toMatch(/^輸出有誤：.+。請修正後重新輸出 JSON。$/);
+    expect(rows()[0]?.attempts).toBe(2);
+  });
+
+  it("includes the raw invalid output in the retry", async () => {
+    const s = setup([reply('{"ok":"yes"}'), reply('{"ok":true}')]);
+    const r = await run(s);
+    expect(r.ok).toBe(true);
+    expect(bodyOf(s.fetchImpl, 1).messages[2]).toEqual({
+      role: "assistant",
+      content: '{"ok":"yes"}',
+    });
+  });
+
+  it("gives bad_output after invalid output twice", async () => {
+    const s = setup([reply("not json"), reply('{"ok":1}')]);
+    const r = await run(s);
+    expect(r).toEqual({
+      ok: false,
+      code: "bad_output",
+      error: "AI 回應格式有誤",
+      retryable: true,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(2);
+    expect(rows()[0]).toMatchObject({ error: "bad_output", attempts: 2 });
+  });
+});
+
+describe("callJson network retries", () => {
+  const run = (r: ReturnType<typeof setup>) =>
+    callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl: r.fetchImpl,
+      sleep: r.sleep,
+    });
+
+  it("retries 503 twice with 1000 and 3000 ms backoff", async () => {
+    const s = setup([status(503), status(503), reply('{"ok":true}')]);
+    const r = await run(s);
+    expect(r.ok).toBe(true);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(3);
+    expect(s.sleep.mock.calls.map((c) => c[0])).toEqual([1000, 3000]);
+    expect(rows()[0]?.attempts).toBe(3);
+  });
+
+  it("gives unavailable after three 503s", async () => {
+    const s = setup([status(503), status(503), status(503)]);
+    const r = await run(s);
+    expect(r).toEqual({
+      ok: false,
+      code: "unavailable",
+      error: "AI 暫時無法回應，請稍後再試",
+      retryable: true,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(3);
+    expect(rows()[0]).toMatchObject({ error: "unavailable", attempts: 3 });
+  });
+
+  it("retries 429 and thrown network errors", async () => {
+    const s = setup([
+      status(429),
+      () => Promise.reject(new TypeError("fetch failed")),
+      reply('{"ok":true}'),
+    ]);
+    const r = await run(s);
+    expect(r.ok).toBe(true);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps the validation retry independent of network retries", async () => {
+    const s = setup([
+      status(503),
+      reply("x"),
+      status(503),
+      reply('{"ok":true}'),
+    ]);
+    const r = await run(s);
+    expect(r.ok).toBe(true);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(4);
+  });
+});
+
+describe("callJson error codes", () => {
+  const run = (r: ReturnType<typeof setup>, e = env) =>
+    callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env: e,
+      fetchImpl: r.fetchImpl,
+      sleep: r.sleep,
+    });
+
+  it.each([401, 403])("maps %i to bad_key without retrying", async (code) => {
+    const s = setup([status(code)]);
+    const r = await run(s);
+    expect(r).toEqual({
+      ok: false,
+      code: "bad_key",
+      error: "DeepSeek API 金鑰無效",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(rows())).not.toContain(KEY);
+  });
+
+  it("maps 400 with an image to bad_image", async () => {
+    const s = setup([status(400)]);
+    const r = await callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      schema,
+      env,
+      fetchImpl: s.fetchImpl,
+      sleep: s.sleep,
+      user: [
+        { type: "image_url", image_url: { url: "data:image/png;base64,AA" } },
+      ],
+    });
+    expect(r).toEqual({
+      ok: false,
+      code: "bad_image",
+      error: "圖片無法讀取，請換一張截圖",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps 400 without an image to unavailable, not retried", async () => {
+    const s = setup([status(400)]);
+    const r = await run(s);
+    expect(r).toMatchObject({ ok: false, code: "unavailable" });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("gives no_key without fetching and records the code", async () => {
+    const s = setup([]);
+    const r = await run(s, asEnv({}));
+    expect(r).toEqual({
+      ok: false,
+      code: "no_key",
+      error: "尚未設定 DeepSeek API 金鑰",
+      retryable: false,
+    });
+    expect(s.fetchImpl).not.toHaveBeenCalled();
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0]).toMatchObject({ error: "no_key", attempts: 0 });
+  });
+});
+
+describe("callJson timeouts and abort", () => {
+  const hang = (_url: unknown, init?: RequestInit) =>
+    new Promise<Response>((_res, rej) => {
+      init?.signal?.addEventListener("abort", () =>
+        rej(new DOMException("aborted", "AbortError")),
+      );
+    });
+
+  it("aborts an attempt at 20 s", async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn(hang);
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const p = callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl,
+      sleep,
+    });
+    await vi.advanceTimersByTimeAsync(19_999);
+    expect(sleep).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(sleep).toHaveBeenCalledWith(1000);
+    await vi.advanceTimersByTimeAsync(60_000);
+    const r = await p;
+    expect(r).toMatchObject({ ok: false, code: "unavailable" });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it("maps an aborted outer signal to unavailable without retrying", async () => {
+    const ctl = new AbortController();
+    const fetchImpl = vi.fn(hang);
+    const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
+    const p = callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl,
+      sleep,
+      signal: ctl.signal,
+    });
+    await Promise.resolve();
+    ctl.abort();
+    const r = await p;
+    expect(r).toMatchObject({ ok: false, code: "unavailable" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+});
