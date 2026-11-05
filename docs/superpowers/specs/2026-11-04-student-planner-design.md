@@ -119,8 +119,8 @@ preview.
    the holdout is excluded from the default `pnpm eval`.
 2. Capture latency: median from submit to card ≤ 4 s for text and ≤ 8 s for screenshots,
    measured separately in the spike.
-3. Onboarding: 3 classmates each go from install to a populated week (classes via screenshot
-   or .ics, a COOL or other deadline feed connected, two items captured, one block dragged) in
+3. Onboarding: 3 classmates each go from install to a populated week (classes via .ics or manual entry (screenshot import optional),
+   a COOL or other deadline feed connected, two items captured, one block dragged) in
    under 10 minutes, unassisted.
 4. Safety: no block can be dropped onto a clash or after its deadline without an explicit
    warning, and no preview can be applied while it has an unacknowledged conflict (enforced by
@@ -166,7 +166,7 @@ preview.
   printed `dsh web:` URL (one-time token) from stdout and loads it in a `WebContentsView` in the
   agent tab.
 - **Quick capture and split do not use dsh**: they are single structured model calls from the
-  Next server (Vercel AI SDK), for latency and predictability.
+  Next server (thin DeepSeek fetch client), for latency and predictability.
 - Both children are restarted with backoff if they exit; drafts and previews live in SQLite, so
   nothing is lost.
 
@@ -177,8 +177,8 @@ preview.
 | `db`       | Drizzle schema, migrations (with file backup), repositories.                                                                                                                |
 | `calendar` | Expand class sessions and fixed commitments into occurrences; merge with imported events and blocks; .ics import/export.                                                    |
 | `slots`    | Pure functions: free intervals for a range; validate a candidate block (clash, outside study window, after deadline). Used by drag shading, agent tools and preview checks. |
-| `ai`       | `AiRuntime` for single calls (`extract`, `split`): prompts, zod schemas, retries, zh-Hant enforcement (OpenCC), usage logging.                                              |
-| `capture`  | Turn text / image / PDF text into an item or timetable draft via `ai`; resolve relative dates.                                                                              |
+| `ai`       | `AiRuntime` for single calls (`extract`, `split`): thin DeepSeek fetch client: prompts, zod schemas, retries, zh-Hant enforcement (OpenCC s2twp), usage logging.            |
+| `capture`  | Turn text / image (PDF deferred) into an item or timetable draft via `ai`; resolve relative dates.                                                                          |
 | `previews` | Store agent change sets with the calendar revision; validate with `slots`; apply in one transaction.                                                                        |
 | `mcp`      | Planner MCP server (Streamable HTTP at `/mcp`, Bearer token) exposing the tools in §7.                                                                                      |
 | `proxy`    | Local model proxy for dsh: checks the proxy token, swaps in the real key, forwards to DeepSeek (chat, search, fetch), logs usage.                                           |
@@ -306,7 +306,7 @@ show the conflicts again) and runs as one transaction.
 | ------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------ |
 | `slots`             | Free-interval and validation properties on random calendars; worked examples.                           | Vitest + fast-check            |
 | `calendar`          | Occurrence expansion, skips, semester bounds; .ics round trip with fixtures.                            | Vitest                         |
-| `capture`, `ai`     | Prompt → schema with recorded responses; retry paths; date resolution; OpenCC.                          | Vitest + AI SDK mock model     |
+| `capture`, `ai`     | Prompt → schema with recorded responses; retry paths; date resolution; OpenCC.                          | Vitest + stubbed `fetch`       |
 | `previews`, `mcp`   | Tool contracts, stale-revision handling, apply transaction.                                             | Vitest (MCP client in-process) |
 | UI                  | Inbox, drag shading messages, 明天 panel, preview panel.                                                | Vitest + Testing Library       |
 | Web E2E             | capture → inbox → drag → done; preview apply/cancel (mock model, seeded preview).                       | Playwright (existing setup)    |
