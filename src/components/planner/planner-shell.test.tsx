@@ -14,6 +14,8 @@ import {
   setBlockStatusAction,
 } from "@/app/actions/items";
 import { refreshStaleSourcesAction } from "@/app/actions/calendar";
+import { closeCheckinAction } from "@/app/actions/checkin";
+import type { Checkin } from "@/server/planner/checkin";
 import { localToUtcMs } from "@/lib/time";
 import type { WeekData } from "@/lib/week-types";
 import type { InboxItem } from "@/server/planner/items";
@@ -21,6 +23,7 @@ import { PlannerShell } from "./planner-shell";
 
 vi.mock("@/app/actions/items");
 vi.mock("@/app/actions/calendar");
+vi.mock("@/app/actions/checkin");
 
 const { refresh, router } = vi.hoisted(() => {
   const refresh = vi.fn();
@@ -105,9 +108,19 @@ const dataTransfer = () => ({
   dropEffect: "",
 });
 
-function renderShell() {
+const checkin: Checkin = {
+  today: "2026-11-16",
+  tomorrow: "2026-11-17",
+  autoOpen: false,
+  tomorrowEvents: [],
+  dueSoon: [],
+  overdue: [],
+};
+
+function renderShell(value: Checkin = checkin) {
   return render(
     <PlannerShell
+      checkin={value}
       items={items}
       week={week}
       tz={tz}
@@ -333,5 +346,47 @@ describe("PlannerShell calendar auto refresh", () => {
     unmount();
     await vi.advanceTimersByTimeAsync(6 * 3_600_000);
     expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("PlannerShell check-in panel", () => {
+  const overdueCheckin: Checkin = {
+    ...checkin,
+    overdue: [
+      {
+        blockId: "b9",
+        title: "複習",
+        start: NOW - 7_200_000,
+        end: NOW - 3_600_000,
+        itemId: "i1",
+        stepId: null,
+      },
+    ],
+  };
+
+  beforeEach(() => {
+    vi.mocked(closeCheckinAction).mockResolvedValue({
+      ok: true,
+      data: undefined,
+    });
+  });
+
+  it("stays closed unless it is the first visit of the day", () => {
+    renderShell();
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens on its own on the first visit and closes with 知道了", async () => {
+    renderShell({ ...checkin, autoOpen: true });
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "知道了" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("reopens from the 明天 button, which counts overdue blocks", async () => {
+    renderShell(overdueCheckin);
+    await userEvent.click(screen.getByRole("button", { name: "明天 · 1" }));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    expect(screen.getByText("複習", { selector: "li span" })).toBeVisible();
   });
 });

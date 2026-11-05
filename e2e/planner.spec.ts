@@ -49,6 +49,14 @@ test("plan a week: setup, add work, drag onto the grid, clash, done", async ({
 
   // 2. The week shows the class, the commitment and the semester week
   await page.goto("/?week=2026-11-16");
+  // The first visit of a day opens the 明天 panel on its own; close it.
+  const checkinDialog = page.getByRole("dialog");
+  await expect(async () => {
+    if (await checkinDialog.isVisible()) {
+      await page.getByRole("button", { name: "知道了" }).click();
+    }
+    await expect(checkinDialog).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
   await expect(page.getByText("第 10 週")).toBeVisible();
   await expect(column(page, MONDAY).getByText("統計學")).toBeVisible();
   await expect(column(page, WEDNESDAY).getByText("打工")).toBeVisible();

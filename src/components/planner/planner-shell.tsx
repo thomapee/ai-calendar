@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { refreshStaleSourcesAction } from "@/app/actions/calendar";
@@ -12,9 +13,12 @@ import {
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
 import { SAVE_FAILED } from "@/lib/messages";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
+import type { Checkin } from "@/server/planner/checkin";
 import type { InboxItem } from "@/server/planner/items";
+import { CheckinPanel } from "./checkin-panel";
 import { Inbox, type DragPayload } from "./inbox";
 import { startMs } from "./use-drag-shading";
+import { WeekNav } from "./week-nav";
 import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
 
 const MS_PER_MINUTE = 60_000;
@@ -39,6 +43,7 @@ function blockPayload(event: WeekEvent, items: InboxItem[]): DragPayload {
 
 /** Owns the drag state shared by the inbox (source) and the week grid (target). */
 export function PlannerShell({
+  checkin,
   items,
   week,
   tz,
@@ -46,6 +51,7 @@ export function PlannerShell({
   itemForm,
   courses,
 }: {
+  checkin: Checkin;
   items: InboxItem[];
   week: WeekData;
   tz: string;
@@ -55,6 +61,7 @@ export function PlannerShell({
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
+  const [checkinOpen, setCheckinOpen] = useState(checkin.autoOpen);
   const [pending, startTransition] = useTransition();
   const blockAction = useAction();
   const router = useRouter();
@@ -138,58 +145,78 @@ export function PlannerShell({
   }
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row">
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        {notice && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center gap-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
-          >
-            <span>{notice.message}</span>
-            {notice.confirm && (
+    <>
+      <div className="flex items-center justify-between">
+        <WeekNav
+          weekStart={week.weekStart}
+          semesterWeek={week.semesterWeek}
+          overdueCount={checkin.overdue.length}
+          onOpenCheckin={() => setCheckinOpen(true)}
+        />
+        <Link href="/settings" className="text-sm underline">
+          設定
+        </Link>
+      </div>
+      {checkinOpen && (
+        <CheckinPanel
+          checkin={checkin}
+          tz={tz}
+          onClose={() => setCheckinOpen(false)}
+        />
+      )}
+      <div className="flex flex-col gap-6 lg:flex-row">
+        <div className="flex min-w-0 flex-1 flex-col gap-3">
+          {notice && (
+            <div
+              role="alert"
+              className="flex flex-wrap items-center gap-2 rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+            >
+              <span>{notice.message}</span>
+              {notice.confirm && (
+                <button
+                  type="button"
+                  className={buttonClass}
+                  disabled={pending}
+                  onClick={() => notice.confirm && send(notice.confirm, true)}
+                >
+                  仍要放
+                </button>
+              )}
               <button
                 type="button"
                 className={buttonClass}
-                disabled={pending}
-                onClick={() => notice.confirm && send(notice.confirm, true)}
+                onClick={() => setNotice(null)}
               >
-                仍要放
+                {notice.confirm ? "取消" : "關閉"}
               </button>
-            )}
-            <button
-              type="button"
-              className={buttonClass}
-              onClick={() => setNotice(null)}
-            >
-              {notice.confirm ? "取消" : "關閉"}
-            </button>
-          </div>
-        )}
-        <ErrorText error={blockAction.error} />
-        <WeekGrid
-          week={week}
-          tz={tz}
-          drag={drag}
-          onBlockDragStart={(event) =>
-            setDrag({
-              payload: blockPayload(event, items),
-              blockId: event.id,
-            })
-          }
-          onDropAt={onDropAt}
-          onBlockAction={onBlockAction}
-        />
+            </div>
+          )}
+          <ErrorText error={blockAction.error} />
+          <WeekGrid
+            week={week}
+            tz={tz}
+            drag={drag}
+            onBlockDragStart={(event) =>
+              setDrag({
+                payload: blockPayload(event, items),
+                blockId: event.id,
+              })
+            }
+            onDropAt={onDropAt}
+            onBlockAction={onBlockAction}
+          />
+        </div>
+        <aside className="flex w-full flex-col gap-4 lg:w-80">
+          {itemForm}
+          <Inbox
+            items={items}
+            courses={courses}
+            tz={tz}
+            now={now}
+            onDragStart={(payload) => setDrag({ payload })}
+          />
+        </aside>
       </div>
-      <aside className="flex w-full flex-col gap-4 lg:w-80">
-        {itemForm}
-        <Inbox
-          items={items}
-          courses={courses}
-          tz={tz}
-          now={now}
-          onDragStart={(payload) => setDrag({ payload })}
-        />
-      </aside>
-    </div>
+    </>
   );
 }

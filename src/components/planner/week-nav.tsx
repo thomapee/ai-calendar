@@ -6,9 +6,13 @@ const md = (date: string): string => date.slice(5).replace("-", "/");
 export function WeekNav({
   weekStart,
   semesterWeek,
+  overdueCount = 0,
+  onOpenCheckin,
 }: {
   weekStart: string;
   semesterWeek: number | null;
+  overdueCount?: number;
+  onOpenCheckin?: () => void;
 }) {
   const label = `${semesterWeek === null ? "" : `第 ${semesterWeek} 週 · `}${md(weekStart)} – ${md(addDays(weekStart, 6))}`;
   const linkClass =
@@ -36,6 +40,11 @@ export function WeekNav({
       <a className={linkClass} href="/api/export" download>
         匯出 .ics
       </a>
+      {onOpenCheckin && (
+        <button type="button" className={linkClass} onClick={onOpenCheckin}>
+          {overdueCount > 0 ? `明天 · ${overdueCount}` : "明天"}
+        </button>
+      )}
     </nav>
   );
 }
