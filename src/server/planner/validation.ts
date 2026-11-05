@@ -372,6 +372,18 @@ export const confirmItemsInput = z.object(
   { error: BAD_INPUT },
 );
 
+/** The reviewed steps of a split draft: 2 or more, each as `stepInput` allows. */
+export const confirmSplitInput = z.object(
+  {
+    draftId: idInput,
+    steps: z
+      .array(stepInput.omit({ itemId: true }), { error: BAD_INPUT })
+      .min(2, "至少需要 2 個步驟")
+      .max(50, BAD_INPUT),
+  },
+  { error: BAD_INPUT },
+);
+
 export const removeCardInput = z.object(
   {
     draftId: idInput,

@@ -5,15 +5,18 @@ import { appTimeZone } from "@/lib/time";
 import {
   captureToDraft,
   confirmItemDraft,
+  confirmSplitDraft,
   confirmTimetableDraft,
   removeDraftCard,
   retryDraftCapture,
 } from "@/server/ai/capture-drafts";
 import type { AiFailure } from "@/server/ai/deepseek";
+import { splitItem } from "@/server/ai/split";
 import { getDb } from "@/server/db/client";
 import { discardDraft, type Draft } from "@/server/planner/drafts";
 import {
   captureRequest,
+  confirmSplitInput,
   confirmTimetableInput,
   confirmItemsInput,
   idInput,
@@ -58,6 +61,30 @@ export async function retryDraftCaptureAction(
         retryDraftCapture(getDb(), id, { now: Date.now(), tz: appTimeZone() }),
       PATHS,
     ),
+  );
+}
+
+export async function splitItemAction(
+  itemId: unknown,
+): Promise<CaptureOutcome> {
+  return asAiFailure(
+    await runActionAsync(
+      idInput,
+      itemId,
+      (id) => splitItem(getDb(), id, { now: Date.now(), tz: appTimeZone() }),
+      PATHS,
+    ),
+  );
+}
+
+export async function confirmSplitDraftAction(
+  input: unknown,
+): Promise<ActionResult<number>> {
+  return runAction(
+    confirmSplitInput,
+    input,
+    (v) => confirmSplitDraft(getDb(), v),
+    PATHS,
   );
 }
 

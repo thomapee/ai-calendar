@@ -186,26 +186,32 @@ export function setItemStatus(
   });
 }
 
-export function addStep(db: Db, input: StepInput): string {
+/** Appends a step after the item's existing ones inside the caller's transaction; does not bump. */
+export function insertStep(tx: Db, input: StepInput): string {
   const id = ulid();
-  db.transaction((tx) => {
-    const last = tx
-      .select({ value: max(steps.position) })
-      .from(steps)
-      .where(eq(steps.itemId, input.itemId))
-      .get();
-    tx.insert(steps)
-      .values({
-        id,
-        itemId: input.itemId,
-        title: input.title,
-        minutes: input.minutes,
-        position: (last?.value ?? -1) + 1,
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  const last = tx
+    .select({ value: max(steps.position) })
+    .from(steps)
+    .where(eq(steps.itemId, input.itemId))
+    .get();
+  tx.insert(steps)
+    .values({
+      id,
+      itemId: input.itemId,
+      title: input.title,
+      minutes: input.minutes,
+      position: (last?.value ?? -1) + 1,
+    })
+    .run();
   return id;
+}
+
+export function addStep(db: Db, input: StepInput): string {
+  return db.transaction((tx) => {
+    const id = insertStep(tx, input);
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 export function setStepStatus(

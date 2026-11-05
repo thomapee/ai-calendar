@@ -16,12 +16,13 @@ import {
   updateDraftPayload,
   type Draft,
 } from "../planner/drafts";
-import { insertItem, listInbox } from "../planner/items";
+import { insertItem, insertStep, listInbox } from "../planner/items";
 import { getSettings } from "../planner/settings";
 import type {
   ActionResult,
   CaptureRequest,
   ItemInput,
+  StepInput,
   TimetableRow,
 } from "../planner/validation";
 import {
@@ -266,6 +267,37 @@ export function confirmTimetableDraft(
       }
       if (created || sessions > 0) bumpRevision(tx);
       return { ok: true as const, data: { courses: touched.size, sessions } };
+    });
+  } catch (e) {
+    if (e instanceof ConfirmAbort) return { ok: false, error: e.message };
+    throw e;
+  }
+}
+
+/**
+ * Appends the reviewed steps after the item's existing ones. One transaction, one
+ * revision bump. A draft whose item is gone no longer exists (it cascades), so it
+ * reads as already handled.
+ */
+export function confirmSplitDraft(
+  db: Db,
+  input: { draftId: string; steps: Array<Omit<StepInput, "itemId">> },
+): ActionResult<number> {
+  try {
+    return db.transaction((tx) => {
+      const draft = getDraft(tx, input.draftId);
+      if (
+        draft?.kind !== "split" ||
+        draft.itemId === null ||
+        !markDraft(tx, input.draftId, "confirmed")
+      ) {
+        throw new ConfirmAbort(ALREADY_HANDLED);
+      }
+      for (const step of input.steps) {
+        insertStep(tx, { itemId: draft.itemId, ...step });
+      }
+      bumpRevision(tx);
+      return { ok: true as const, data: input.steps.length };
     });
   } catch (e) {
     if (e instanceof ConfirmAbort) return { ok: false, error: e.message };

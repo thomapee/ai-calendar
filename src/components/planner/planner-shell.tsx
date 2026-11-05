@@ -19,6 +19,7 @@ import { CaptureBox } from "./capture-box";
 import { CheckinPanel } from "./checkin-panel";
 import type { ItemDraftData } from "./draft-card";
 import { Inbox, type DragPayload } from "./inbox";
+import type { SplitDraftData } from "./split-draft";
 import { startMs } from "./use-drag-shading";
 import { WeekNav } from "./week-nav";
 import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
@@ -55,6 +56,7 @@ export function PlannerShell({
   courses,
   drafts,
   hasTimetableDraft = false,
+  splitDrafts,
 }: {
   checkin: Checkin;
   items: InboxItem[];
@@ -65,6 +67,7 @@ export function PlannerShell({
   courses: Array<{ id: string; name: string }>;
   drafts: ItemDraftData[];
   hasTimetableDraft?: boolean;
+  splitDrafts?: Record<string, SplitDraftData>;
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -252,6 +255,7 @@ export function PlannerShell({
             courses={courses}
             tz={tz}
             now={now}
+            splitDrafts={splitDrafts}
             onDragStart={(payload) => setDrag({ payload })}
           />
         </aside>

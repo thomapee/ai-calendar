@@ -4,11 +4,12 @@ import { getDb } from "@/server/db/client";
 import { getWeek } from "@/server/calendar/week";
 import { getCheckin } from "@/server/planner/checkin";
 import { listCourses } from "@/server/planner/courses";
-import { listPendingDrafts } from "@/server/planner/drafts";
+import { listPendingDrafts, pendingSplitDraft } from "@/server/planner/drafts";
 import { listInbox } from "@/server/planner/items";
 import { addDays, appTimeZone, mondayOf, todayIn } from "@/lib/time";
 import { ItemForm } from "./item-form";
 import { PlannerShell } from "./planner-shell";
+import type { SplitDraftData } from "./split-draft";
 
 /** Read once per request after `connection()`; passed down so client and server agree. */
 const currentTime = () => Date.now();
@@ -39,18 +40,28 @@ export async function PlannerData({
     source: d.source,
     items: (d.payload as { items: DraftItemCard[] }).items,
   }));
+  const inbox = listInbox(db);
+  const splitDrafts = Object.fromEntries(
+    inbox.flatMap((item) => {
+      const d = pendingSplitDraft(db, item.id);
+      return d
+        ? [[item.id, { id: d.id, steps: (d.payload as SplitDraftData).steps }]]
+        : [];
+    }),
+  );
   const hasTimetableDraft = listPendingDrafts(db, "timetable").length > 0;
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6">
       <PlannerShell
         checkin={getCheckin(db, tz, now)}
-        items={listInbox(db)}
+        items={inbox}
         week={week}
         tz={tz}
         now={now}
         courses={courses}
         drafts={drafts}
         hasTimetableDraft={hasTimetableDraft}
+        splitDrafts={splitDrafts}
         itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>
