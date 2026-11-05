@@ -144,14 +144,34 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
     page.getByRole("alert").filter({ hasText: "會撞到" }),
   ).toHaveCount(0);
 
-  // 7. Export carries the placed block
+  // 7. Dragging the bottom handle down two slots lengthens the block
+  const block = column(page, FRIDAY).getByRole("button", {
+    name: "統計學 作業三",
+  });
+  const slotPx = localMinutesToY(7 * 60 + 15);
+  const box = await block.getByTestId("resize-handle").boundingBox();
+  if (!box) throw new Error("resize handle is not visible");
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + slotPx, { steps: 4 });
+  await page.mouse.move(x, y + 2 * slotPx, { steps: 4 });
+  await page.mouse.up();
+  // 10:00–11:00 becomes 10:00–11:30: 1.5 h tall once the server has saved it.
+  await expect
+    .poll(async () => (await block.boundingBox())?.height)
+    .toBeCloseTo(localMinutesToY(7 * 60 + 90), 0);
+
+  // 8. Export carries the placed block with its new end
   const exported = await page.request.get("/api/export");
   expect(exported.headers()["content-type"]).toContain("text/calendar");
   const body = await exported.text();
   expect(body).toContain("BEGIN:VCALENDAR");
   expect(body).toContain("統計學 作業三");
+  expect(body).toContain(`DTEND:${icsStamp(addDays(W, 4), "11:30")}`);
 
-  // 8. The 明天 panel opens on demand and closes again
+  // 9. The 明天 panel opens on demand and closes again
   await page.getByRole("button", { name: /^明天/ }).click();
   const dialog = page.getByRole("dialog", { name: /^明天/ });
   await expect(dialog).toBeVisible();
