@@ -1,6 +1,6 @@
 # ADR 0004: AI spike findings
 
-- Status: proposed (owner decides the agent runtime question before merge)
+- Status: proposed (agent runtime decided by the owner: dsh, 2026-11-05)
 - Date: 2026-11-05
 - Context documents: [Student Planner MVP design](../superpowers/specs/2026-11-04-student-planner-design.md)
   §4, §8, §9, §12 milestone 0; [AI spike plan](../superpowers/plans/2026-11-05-ai-spike.md);
@@ -111,57 +111,66 @@ More findings:
    zh-Hant test checks Simplified-only characters and also mainland vocabulary (視頻, 軟件,
    質量, 信息, …), which a character list misses. OpenCC is added if the real-input gate shows
    leaks. This changes spec §9.
-3. **Embedded dsh web UI: no-go for the MVP** (re-evaluate at dsh 0.3 stable). Measured
-   against spec §8, nearly every agent requirement failed or needs our own work:
-   - Approvals do not prompt for routine shell or writes, and requests carry no arguments.
-   - zh-TW needs a pack of hundreds of dictionaries, and missing keys fall back to Simplified.
-   - Hiding screens works in the UI only.
-   - The preview card, prefill and session allow are all plugins we would write.
-   - There is no office tooling.
-   - Settings never persist.
+3. **Agent runtime: dsh, embedded** (owner's decision, 2026-11-05: the agent must be able to
+   run shell commands and code, which only dsh offers).
 
-   What dsh actually adds is an agent loop, a shell tool, subagents and a Simplified UI, at the
-   cost of 823 MB, about 400 MB RAM, an rc dependency, and unconfined reads with open egress.
-   dsh headless/ACP fixes the UI problems but keeps the weight, the sandbox and the churn.
+   - **Rejected:** our own AI SDK tool loop. It is lighter, zh-Hant natively, with
+     argument-aware approvals and file access fenced in code, but it cannot execute code.
+     product-critic recommended it; the owner chose execution.
+   - **Cost accepted with this choice:** 823 MB and about 400 MB RAM; a pinned rc dependency;
+     a zh-TW pack of hundreds of dictionaries; and our own client plugins for the preview card,
+     prefill and branding.
 
-4. **Recommended agent runtime (pending the owner's answer on shell):** our own tool loop in
-   the Next server on the AI SDK stack capture already uses, with `deepseek-flash` and a zh-Hant
-   chat UI in the main window.
-   - Tools:
-     - planner tools in-process, including `propose_changes` and `complete_step`;
-     - `list_files`, `read_file` and `write_file`, fenced in code to `工作區/<課程>/`;
-     - `extract_text`, `create_docx` and `create_pptx`;
-     - `web_search` through DeepSeek;
-     - `web_fetch` with approval or a domain rule.
-   - Approvals are argument-aware and session-scoped (the AI SDK tool-approval API; verify the
-     exact v6/v7 shape).
-   - Dropped: shell and subagents. The effort goes to context instead: the prefilled item, the
-     course folder, steps and previews. File generation alone is something ChatGPT and
-     NotebookLM already give students; that context is what they do not have.
-   - The key-holding proxy is not needed in-process. The real key stays in the server.
-   - If the owner needs shell or code execution, dsh returns as the candidate, gated on G1
-     (modal) and G2 (approvals that cannot be waived by a disclosure). In that case the
-     egress gate must cover unconfined reads exfiltrated through public `web_fetch` or the
-     shell network, not only SSRF.
-5. **G0, criterion 5, before the agent runtime is final:** run the 10 scripted requests on a
-   seeded stub calendar with `deepseek-flash` through a bare loop with the same tools. Cost is
-   under US$0.10. Score the change sets (≥ 8/10) and count Simplified characters and vocabulary
-   in the replies. The spike did not measure criterion 5: one `propose_changes` call on fake
-   data shows the schema is followed, not that the agent plans well.
-6. **Plan order:** ai-capture (after the real-input gate) → a new agent-runtime ADR plus G0 →
-   desktop-shell, simpler without a dsh child process, WebContentsView or `/llm` proxy →
-   agent. The runtime is decided before desktop-shell because the shell's architecture
-   depends on it.
+4. **Gates before and during the agent work.** None of them can be passed by a disclosure
+   alone.
+   - **G0, criterion 5:** run the 10 scripted requests through dsh with the planner MCP stub on a
+     seeded calendar. Score the change sets (≥ 8/10), and count Simplified characters and
+     mainland vocabulary in the replies under a zh-Hant persona patch. Cost is under US$0.10. The
+     spike did not measure this: one `propose_changes` call on fake data shows the schema is
+     followed, not that the agent plans well.
+   - **G1, settings and modal:** the welcome modal can be acknowledged or suppressed, and
+     settings persist. Candidates: the Electron desktop carrier, disabling the notice row, or an
+     upstream fix. If none works, the embedded web UI is not shippable.
+   - **G2, approvals:** shell commands and file writes ask first, as spec §8 requires.
+     Candidates: the `read-only` preset with escalation for writes, or our own `approval/request`
+     answerer. A session-scoped allow is ours to build.
+   - **G3, documents:** our planner MCP server gains `extract_text` (pdf/docx/pptx) and
+     `create_docx` / `create_pptx` tools taking an outline. Its new dependencies are approved in
+     that plan. A student PC has no Python, pandoc or LibreOffice.
+   - **G4, exfiltration:** reads are unconfined and egress is open, so the gate is broader than
+     SSRF:
+     - `web_fetch` to loopback, link-local and private ranges is blocked, as ADR 0003 requires;
+     - shell network access and `web_fetch` to public hosts ask first, or are limited by policy;
+     - agent workspaces hold copies only, and the real path is registered.
+   - **G5, language:** every string in the trial script and every agent reply is zh-Hant
+     (criterion 6), checked by the scripted walk-through.
+   - **G6, footprint:** installer size, RAM and boot time are measured on a typical classmate
+     laptop. An upgrade smoke test checks the hidden-row ids, which are not a stable API.
+   - Always: `session-log-deepseek` is disabled, both telemetry switches are off, and the proxy
+     strips `dsh_session_log` and `dsh_plugin_packages`.
+
+5. **Effort goes to context, not breadth.** File generation alone is something ChatGPT and
+   NotebookLM already give students. What they lack is the context: the prefilled item, the
+   course folder, `complete_step` and previews.
+
+6. **Plan order:** ai-capture (after the real-input gate) → a dsh gate spike: G0 and G1, plus
+   a first look at G2, which is about one day → desktop-shell (dsh child process,
+   WebContentsView, `/llm` proxy, per ADR 0002) → agent (G2–G6). G1 runs before desktop-shell
+   because the shell is built around dsh.
 
 ## Consequences
 
 - Capture is the proven differentiator and can ship alone if the agent slips.
 - Direct-call cost is negligible: about 1000 captures for US$0.20, and about US$0.03 per agent
   document.
-- With our own loop, the installer loses about 0.9 GB, there is no second runtime, and zh-Hant
-  costs nothing extra. In exchange, the agent cannot run arbitrary code.
-- Images go to DeepSeek: inline for capture, and through the Files API in an agent. This
-  belongs in the first-run privacy notice.
-- Once the owner accepts this ADR, these change: spec §5 and §8 (agent runtime), §9 (OpenCC),
-  the date conventions, ADR 0002 decision 6 (superseded by the agent-runtime ADR), and
-  criterion 1 reporting (per-card).
+- The installer stays large (about 1 GB), and dsh churn (0.2.2-rc.1 shipped 6 days after rc.5)
+  is absorbed by pinning plus the upgrade smoke test.
+- The first-run privacy notice must state:
+  - the agent can run commands and read any file the student can read;
+  - images go to DeepSeek, inline for capture and through the Files API in the agent.
+- Once the owner accepts this ADR, these change:
+  - spec §9 (OpenCC) and the date conventions;
+  - criterion 1 reporting, now per card;
+  - §8 gains the G-gates.
+
+  ADR 0002 decision 6 stands.
