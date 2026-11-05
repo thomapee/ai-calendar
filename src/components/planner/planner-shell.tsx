@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { refreshStaleSourcesAction } from "@/app/actions/calendar";
 import {
@@ -12,7 +11,6 @@ import {
 } from "@/app/actions/items";
 import { addClassSkipAction } from "@/app/actions/setup";
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
-import { SOURCE_STALE_MS } from "@/lib/calendar";
 import { SAVE_FAILED } from "@/lib/messages";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { Checkin } from "@/server/planner/checkin";
@@ -24,6 +22,8 @@ import { WeekNav } from "./week-nav";
 import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
 
 const MS_PER_MINUTE = 60_000;
+/** How often to ask the server for stale sources; it applies the 6 h rule. */
+const STALE_POLL_MS = 30 * MS_PER_MINUTE;
 
 type Slot = { start: string; end: string };
 type Request =
@@ -65,23 +65,28 @@ export function PlannerShell({
   const [checkinOpen, setCheckinOpen] = useState(checkin.autoOpen);
   const [pending, startTransition] = useTransition();
   const blockAction = useAction();
-  const router = useRouter();
 
-  // Stale URL sources refresh when the planner opens and every 6 h after.
-  // Failures stay silent here; the settings page shows each source's error.
+  // URL sources older than 6 h refresh when the planner opens, then the server
+  // is asked every 30 min and whenever the window becomes visible again. The
+  // action re-renders the page when a source refreshed. Failures stay silent
+  // here; the settings page shows each source's error.
   useEffect(() => {
-    async function refreshStale() {
-      try {
-        const result = await refreshStaleSourcesAction();
-        if (result.ok && result.data.refreshed > 0) router.refresh();
-      } catch {
+    function refreshStale() {
+      refreshStaleSourcesAction().catch(() => {
         // Silent by design.
-      }
+      });
     }
-    void refreshStale();
-    const timer = setInterval(() => void refreshStale(), SOURCE_STALE_MS);
-    return () => clearInterval(timer);
-  }, [router]);
+    function onVisibilityChange() {
+      if (document.visibilityState === "visible") refreshStale();
+    }
+    refreshStale();
+    const timer = setInterval(refreshStale, STALE_POLL_MS);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, []);
 
   // dragend fires on the source element, which may have been re-rendered away.
   useEffect(() => {

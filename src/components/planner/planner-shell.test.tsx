@@ -569,50 +569,70 @@ describe("PlannerShell drop edge cases", () => {
 });
 
 describe("PlannerShell calendar auto refresh", () => {
-  beforeEach(() => {
-    refresh.mockReset();
-    vi.mocked(refreshStaleSourcesAction).mockReset();
-  });
-  afterEach(() => vi.useRealTimers());
+  const MINUTE = 60_000;
+  const setVisibility = (state: DocumentVisibilityState) => {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      get: () => state,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
 
-  it("refreshes stale sources once on mount and refreshes the page when any updated", async () => {
+  beforeEach(() => {
+    vi.mocked(refreshStaleSourcesAction).mockReset();
     vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
       ok: true,
       data: { refreshed: 1 },
     });
-    renderShell();
-    await waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
-    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    setVisibility("visible");
   });
 
-  it("leaves the page alone when nothing refreshed or the call fails", async () => {
-    vi.mocked(refreshStaleSourcesAction).mockResolvedValueOnce({
-      ok: true,
-      data: { refreshed: 0 },
-    });
+  it("checks stale sources once on mount and leaves re-rendering to the action", async () => {
     renderShell();
     await waitFor(() =>
       expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
     );
-    vi.mocked(refreshStaleSourcesAction).mockRejectedValueOnce(new Error("x"));
-    renderShell();
-    await waitFor(() =>
-      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2),
-    );
     expect(refresh).not.toHaveBeenCalled();
   });
 
-  it("checks again every 6 hours while open", async () => {
+  it("stays silent when the check fails", async () => {
+    vi.mocked(refreshStaleSourcesAction).mockRejectedValueOnce(new Error("x"));
+    renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
+    );
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("checks again every 30 minutes while open", async () => {
     vi.useFakeTimers();
-    vi.mocked(refreshStaleSourcesAction).mockResolvedValue({
-      ok: true,
-      data: { refreshed: 0 },
-    });
     const { unmount } = renderShell();
-    await vi.advanceTimersByTimeAsync(6 * 3_600_000);
+    await vi.advanceTimersByTimeAsync(29 * MINUTE);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(MINUTE);
     expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
     unmount();
-    await vi.advanceTimersByTimeAsync(6 * 3_600_000);
+    await vi.advanceTimersByTimeAsync(60 * MINUTE);
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
+  });
+
+  it("checks again when the window becomes visible", async () => {
+    const { unmount } = renderShell();
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1),
+    );
+    setVisibility("hidden");
+    expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(1);
+    setVisibility("visible");
+    await waitFor(() =>
+      expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2),
+    );
+    unmount();
+    setVisibility("hidden");
+    setVisibility("visible");
     expect(refreshStaleSourcesAction).toHaveBeenCalledTimes(2);
   });
 });
