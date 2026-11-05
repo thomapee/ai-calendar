@@ -1,0 +1,263 @@
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { captureAction } from "@/app/actions/capture";
+import { CaptureBox } from "./capture-box";
+import type * as ImagePrep from "./image-prep";
+
+vi.mock("@/app/actions/capture");
+
+// The browser decode and canvas services do not exist in jsdom; fake them here.
+const fake = vi.hoisted(() => ({
+  dims: { width: 100, height: 100 },
+  png: null as Blob | null,
+}));
+vi.mock("./image-prep", async (importOriginal) => {
+  const real = await importOriginal<typeof ImagePrep>();
+  return {
+    ...real,
+    prepareImage: (file: File) =>
+      real.prepareImage(file, {
+        decode: () => Promise.resolve(fake.dims),
+        toPng: () => Promise.resolve(fake.png),
+      }),
+  };
+});
+
+const NOW = Date.parse("2026-11-16T04:00:00Z");
+const MB = 1024 * 1024;
+const file = (type = "image/png", size = 3) =>
+  new File([new Uint8Array(size)], "shot", { type });
+const THREE_ZERO_BYTES = "AAAA";
+const NO_CAPTURE = { ok: true, data: null } as const;
+
+function renderBox() {
+  return render(
+    <CaptureBox courses={[]} tz="Asia/Taipei" now={NOW} drafts={[]} />,
+  );
+}
+
+function paste(target: Element, files: File[], text = "") {
+  fireEvent.paste(target, {
+    clipboardData: {
+      files,
+      types: files.length ? ["Files"] : ["text/plain"],
+      getData: () => text,
+    },
+  });
+}
+
+function drop(files: File[]) {
+  fireEvent.drop(document.body, {
+    dataTransfer: { files, types: ["Files"] },
+  });
+}
+
+describe("CaptureBox", () => {
+  beforeEach(() => {
+    fake.dims = { width: 100, height: 100 };
+    fake.png = new Blob(["x"]);
+    vi.mocked(captureAction).mockResolvedValue(NO_CAPTURE);
+  });
+
+  describe("text", () => {
+    it("sends the typed text and clears the box", async () => {
+      const user = userEvent.setup();
+      renderBox();
+      await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      expect(captureAction).toHaveBeenCalledWith({ text: "週五交報告" });
+      await waitFor(() =>
+        expect(screen.getByLabelText("擷取內容")).toHaveValue(""),
+      );
+    });
+
+    it("says so when nothing was found", async () => {
+      const user = userEvent.setup();
+      renderBox();
+      await user.type(screen.getByLabelText("擷取內容"), "哈囉");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      expect(
+        await screen.findByText("沒有找到需要處理的事項"),
+      ).toBeInTheDocument();
+    });
+
+    it("shows AI 讀取中… and disables every control while pending", async () => {
+      const user = userEvent.setup();
+      let finish!: (v: typeof NO_CAPTURE) => void;
+      vi.mocked(captureAction).mockReturnValue(
+        new Promise((r) => (finish = r)),
+      );
+      renderBox();
+      await user.type(screen.getByLabelText("擷取內容"), "x");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      expect(await screen.findByText("AI 讀取中…")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "擷取" })).toBeDisabled();
+      expect(screen.getByLabelText("擷取內容")).toBeDisabled();
+      expect(screen.getByLabelText("選擇圖片")).toBeDisabled();
+      finish(NO_CAPTURE);
+      await waitFor(() =>
+        expect(screen.queryByText("AI 讀取中…")).not.toBeInTheDocument(),
+      );
+    });
+
+    it("keeps the text on a retryable failure and 重試 resends it", async () => {
+      const user = userEvent.setup();
+      vi.mocked(captureAction).mockResolvedValueOnce({
+        ok: false,
+        code: "unavailable",
+        error: "AI 暫時無法回應，請稍後再試",
+        retryable: true,
+      });
+      renderBox();
+      await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      expect(
+        await screen.findByText("AI 暫時無法回應，請稍後再試"),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("擷取內容")).toHaveValue("週五交報告");
+      await user.click(screen.getByRole("button", { name: "重試" }));
+      expect(captureAction).toHaveBeenCalledTimes(2);
+      expect(captureAction).toHaveBeenLastCalledWith({ text: "週五交報告" });
+      await waitFor(() =>
+        expect(
+          screen.queryByText("AI 暫時無法回應，請稍後再試"),
+        ).not.toBeInTheDocument(),
+      );
+    });
+
+    it("links to the settings page when there is no key", async () => {
+      const user = userEvent.setup();
+      vi.mocked(captureAction).mockResolvedValue({
+        ok: false,
+        code: "no_key",
+        error: "尚未設定 DeepSeek API 金鑰",
+        retryable: false,
+      });
+      renderBox();
+      await user.type(screen.getByLabelText("擷取內容"), "x");
+      await user.click(screen.getByRole("button", { name: "擷取" }));
+      expect(
+        await screen.findByText("尚未設定 DeepSeek API 金鑰"),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "前往設定" })).toHaveAttribute(
+        "href",
+        "/settings",
+      );
+      expect(
+        screen.queryByRole("button", { name: "重試" }),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("images", () => {
+    it("captures an image pasted anywhere on the page", async () => {
+      renderBox();
+      paste(document.body, [file()]);
+      await waitFor(() =>
+        expect(captureAction).toHaveBeenCalledWith({
+          image: { mediaType: "image/png", base64: THREE_ZERO_BYTES },
+        }),
+      );
+    });
+
+    it("captures an image pasted into the capture textarea", async () => {
+      renderBox();
+      paste(screen.getByLabelText("擷取內容"), [file()]);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+    });
+
+    it("leaves pasted text in the textarea alone", () => {
+      renderBox();
+      paste(screen.getByLabelText("擷取內容"), [], "一些文字");
+      expect(captureAction).not.toHaveBeenCalled();
+    });
+
+    it("ignores an image pasted into another field", () => {
+      render(
+        <>
+          <input aria-label="其他欄位" />
+          <CaptureBox courses={[]} tz="Asia/Taipei" now={NOW} drafts={[]} />
+        </>,
+      );
+      paste(screen.getByLabelText("其他欄位"), [file()]);
+      expect(captureAction).not.toHaveBeenCalled();
+    });
+
+    it("rejects a GIF with the type message and no call", async () => {
+      renderBox();
+      paste(document.body, [file("image/gif")]);
+      expect(
+        await screen.findByText("只支援 PNG、JPEG、WebP 圖片"),
+      ).toBeInTheDocument();
+      expect(captureAction).not.toHaveBeenCalled();
+    });
+
+    it("rejects a 5000x1000 image as too tall", async () => {
+      fake.dims = { width: 5000, height: 1000 };
+      renderBox();
+      paste(document.body, [file()]);
+      expect(
+        await screen.findByText("圖片太長，請分段截圖"),
+      ).toBeInTheDocument();
+      expect(captureAction).not.toHaveBeenCalled();
+    });
+
+    it("re-encodes a 5 MB image under 4 MB", async () => {
+      fake.dims = { width: 3000, height: 2000 };
+      renderBox();
+      paste(document.body, [file("image/png", 5 * MB)]);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      const sent = vi.mocked(captureAction).mock.calls[0]![0] as {
+        image: { mediaType: string; base64: string };
+      };
+      expect(sent.image.mediaType).toBe("image/png");
+      expect(atob(sent.image.base64).length).toBeLessThan(4 * MB);
+    });
+
+    it("captures dropped images one after another", async () => {
+      let finish!: (v: typeof NO_CAPTURE) => void;
+      vi.mocked(captureAction).mockReturnValueOnce(
+        new Promise((r) => (finish = r)),
+      );
+      renderBox();
+      drop([file(), file("image/jpeg")]);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(captureAction).toHaveBeenCalledTimes(1);
+      finish(NO_CAPTURE);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      expect(vi.mocked(captureAction).mock.calls[1]![0]).toMatchObject({
+        image: { mediaType: "image/jpeg" },
+      });
+    });
+
+    it("shows a drop overlay while files are dragged over the window", () => {
+      renderBox();
+      const over = { dataTransfer: { types: ["Files"] } };
+      fireEvent.dragEnter(document.body, over);
+      expect(screen.getByText("放開以擷取圖片")).toBeInTheDocument();
+      fireEvent.dragLeave(document.body, over);
+      expect(screen.queryByText("放開以擷取圖片")).not.toBeInTheDocument();
+    });
+
+    it("does not react to a drag of planner text", () => {
+      renderBox();
+      fireEvent.dragEnter(document.body, {
+        dataTransfer: { types: ["text/plain"] },
+      });
+      expect(screen.queryByText("放開以擷取圖片")).not.toBeInTheDocument();
+    });
+
+    it("captures a file chosen with the picker", async () => {
+      const user = userEvent.setup();
+      renderBox();
+      const input = screen.getByLabelText("選擇圖片");
+      expect(input).toHaveAttribute(
+        "accept",
+        "image/png,image/jpeg,image/webp",
+      );
+      await user.upload(input, file());
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(1));
+    });
+  });
+});

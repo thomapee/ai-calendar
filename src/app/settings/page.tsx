@@ -6,6 +6,7 @@ import { CommitmentForm } from "@/components/setup/commitment-form";
 import { CourseForm } from "@/components/setup/course-form";
 import { SettingsForm } from "@/components/setup/settings-form";
 import { appTimeZone } from "@/lib/time";
+import { hasApiKey } from "@/server/ai/deepseek";
 import { getDb } from "@/server/db/client";
 import { listSources } from "@/server/ics/sources";
 import { listCommitments, listCourses } from "@/server/planner/courses";
@@ -24,6 +25,14 @@ async function SettingsData() {
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">固定行程（打工、社團）</h2>
         <CommitmentForm commitments={listCommitments(db)} />
+      </section>
+      <section className="flex flex-col gap-2">
+        <h2 className="text-lg font-semibold">AI 擷取</h2>
+        <p>
+          {hasApiKey()
+            ? "DeepSeek API 金鑰：已設定"
+            : "DeepSeek API 金鑰：未設定（開發階段請在 .env.local 設定 DEEPSEEK_API_KEY）"}
+        </p>
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">匯入行事曆</h2>

@@ -15,7 +15,9 @@ import { SAVE_FAILED } from "@/lib/messages";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { Checkin } from "@/server/planner/checkin";
 import type { InboxItem } from "@/server/planner/items";
+import { CaptureBox } from "./capture-box";
 import { CheckinPanel } from "./checkin-panel";
+import type { ItemDraftData } from "./draft-card";
 import { Inbox, type DragPayload } from "./inbox";
 import { startMs } from "./use-drag-shading";
 import { WeekNav } from "./week-nav";
@@ -51,6 +53,7 @@ export function PlannerShell({
   now,
   itemForm,
   courses,
+  drafts,
 }: {
   checkin: Checkin;
   items: InboxItem[];
@@ -59,6 +62,7 @@ export function PlannerShell({
   now: number;
   itemForm: ReactNode;
   courses: Array<{ id: string; name: string }>;
+  drafts: ItemDraftData[];
 }) {
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -234,6 +238,7 @@ export function PlannerShell({
         </div>
         <aside className="flex w-full flex-col gap-4 lg:w-80">
           {itemForm}
+          <CaptureBox courses={courses} tz={tz} now={now} drafts={drafts} />
           <Inbox
             items={items}
             courses={courses}

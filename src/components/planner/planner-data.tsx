@@ -1,8 +1,10 @@
 import { connection } from "next/server";
+import type { DraftItemCard } from "@/server/ai/capture-drafts";
 import { getDb } from "@/server/db/client";
 import { getWeek } from "@/server/calendar/week";
 import { getCheckin } from "@/server/planner/checkin";
 import { listCourses } from "@/server/planner/courses";
+import { listPendingDrafts } from "@/server/planner/drafts";
 import { listInbox } from "@/server/planner/items";
 import { addDays, appTimeZone, mondayOf, todayIn } from "@/lib/time";
 import { ItemForm } from "./item-form";
@@ -32,6 +34,11 @@ export async function PlannerData({
   const week = getWeek(db, weekStart, tz);
   const now = currentTime();
   const courses = listCourses(db).map(({ id, name }) => ({ id, name }));
+  const drafts = listPendingDrafts(db, "item").map((d) => ({
+    id: d.id,
+    source: d.source,
+    items: (d.payload as { items: DraftItemCard[] }).items,
+  }));
   return (
     <main className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-4 py-6">
       <PlannerShell
@@ -41,6 +48,7 @@ export async function PlannerData({
         tz={tz}
         now={now}
         courses={courses}
+        drafts={drafts}
         itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>

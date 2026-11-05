@@ -26,6 +26,7 @@ vi.mock("@/app/actions/items");
 vi.mock("@/app/actions/calendar");
 vi.mock("@/app/actions/setup");
 vi.mock("@/app/actions/checkin");
+vi.mock("@/app/actions/capture");
 
 const { refresh, router } = vi.hoisted(() => {
   const refresh = vi.fn();
@@ -129,6 +130,7 @@ function renderShell(value: Checkin = checkin) {
       now={NOW}
       itemForm={null}
       courses={[]}
+      drafts={[]}
     />,
   );
 }
@@ -329,6 +331,7 @@ function renderWeek(value: WeekData) {
       now={NOW}
       itemForm={null}
       courses={[]}
+      drafts={[]}
     />,
   );
 }
@@ -471,6 +474,7 @@ describe("PlannerShell resize and event menus", () => {
         now={NOW}
         itemForm={null}
         courses={[]}
+        drafts={[]}
       />,
     );
     expect(container.querySelector("[tabindex='-1']")).toHaveFocus();
