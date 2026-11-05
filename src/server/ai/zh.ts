@@ -1,5 +1,8 @@
 import { Converter } from "opencc-js/cn2t";
 
+// The OpenCC dictionaries are large; keep them out of any client bundle.
+if (typeof window !== "undefined") throw new Error("zh.ts is server-only");
+
 const convert = Converter({ from: "cn", to: "twp" });
 
 /** Simplified Chinese to Taiwan usage (characters and phrases). */

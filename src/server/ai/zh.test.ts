@@ -1,5 +1,18 @@
-import { describe, expect, it } from "vitest";
+// @vitest-environment node
+import { describe, expect, it, vi } from "vitest";
 import { normalizeName, toTaiwan, toTaiwanDeep } from "./zh";
+
+describe("server-only guard", () => {
+  it("refuses to load where a window exists", async () => {
+    vi.resetModules();
+    vi.stubGlobal("window", {});
+    try {
+      await expect(import("./zh")).rejects.toThrow("zh.ts is server-only");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
 
 describe("toTaiwan", () => {
   it("converts Simplified to Taiwan usage", () => {

@@ -12,6 +12,7 @@ import type { InboxItem } from "@/server/planner/items";
 vi.mock("@/app/actions/calendar");
 vi.mock("@/app/actions/items");
 vi.mock("@/app/actions/setup");
+vi.mock("@/app/actions/capture");
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const TZ = "Asia/Taipei";
