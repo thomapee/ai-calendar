@@ -26,7 +26,16 @@ type Request =
       };
     };
 type Job = Request | { file: File };
-type Failure = { message: string; noKey: boolean; retry: Job[] | null };
+type Failure = {
+  message: string;
+  noKey: boolean;
+  retry: Job[] | null;
+  /** Files left unprocessed when an account-level failure stopped the queue. */
+  skipped: number;
+};
+
+/** Failures that belong to one file; the rest of the queue can go on. */
+const PER_FILE_CODES = new Set(["bad_image", "invalid_input"]);
 type FileError = { name: string; message: string };
 
 const hasFiles = (e: DragEvent) =>
@@ -96,6 +105,17 @@ export function CaptureBox({
             retryable: true,
           };
         }
+        if (
+          !result.ok &&
+          "file" in job &&
+          !result.retryable &&
+          PER_FILE_CODES.has(result.code)
+        ) {
+          const { error: message } = result;
+          const name = job.file.name || "圖片";
+          setFileErrors((all) => [...all, { name, message }]);
+          continue;
+        }
         if (!result.ok) {
           const rest = queueRef.current;
           queueRef.current = [];
@@ -103,6 +123,7 @@ export function CaptureBox({
             message: result.error,
             noKey: result.code === "no_key",
             retry: result.retryable ? [request, ...rest] : null,
+            skipped: result.retryable ? 0 : rest.length,
           });
           return;
         }
@@ -120,12 +141,12 @@ export function CaptureBox({
 
   /** Adds jobs behind any that are running, or starts a fresh run. */
   const enqueue = useCallback(
-    (jobs: Job[]) => {
+    (jobs: Job[], fresh = true) => {
       queueRef.current.push(...jobs);
       if (busyRef.current) return;
       setFailure(null);
       setNotice(null);
-      setFileErrors([]);
+      if (fresh) setFileErrors([]);
       void drain();
     },
     [drain],
@@ -232,7 +253,10 @@ export function CaptureBox({
         {busy ? "AI 讀取中…" : (notice ?? "")}
       </p>
       {fileErrors.length > 0 && (
-        <ul className="flex flex-col gap-1 text-sm text-red-600 dark:text-red-400">
+        <ul
+          role="alert"
+          className="flex flex-col gap-1 text-sm text-red-600 dark:text-red-400"
+        >
           {fileErrors.map((e, i) => (
             <li key={i}>
               <span>{e.name}</span>：<span>{e.message}</span>
@@ -246,6 +270,9 @@ export function CaptureBox({
           className="flex flex-wrap items-center gap-2 text-sm text-red-600 dark:text-red-400"
         >
           <span>{failure.message}</span>
+          {failure.skipped > 0 && (
+            <span>{`其餘 ${failure.skipped} 個檔案未處理`}</span>
+          )}
           {failure.noKey && (
             <Link href="/settings" className="underline">
               前往設定
@@ -256,7 +283,7 @@ export function CaptureBox({
               type="button"
               className={buttonClass}
               disabled={busy}
-              onClick={() => enqueue(failure.retry ?? [])}
+              onClick={() => enqueue(failure.retry ?? [], false)}
             >
               重試
             </button>

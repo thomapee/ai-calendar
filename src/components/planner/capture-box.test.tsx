@@ -332,6 +332,61 @@ describe("CaptureBox", () => {
       ]);
     });
 
+    it("continues past a per-file server failure and names the file", async () => {
+      vi.mocked(captureAction).mockResolvedValueOnce({
+        ok: false,
+        code: "bad_image",
+        error: "圖片無法讀取，請換一張截圖",
+        retryable: false,
+      });
+      renderBox();
+      drop([file("image/png", 3, "a.png"), file("image/jpeg", 3, "b.jpg")]);
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      const list = await screen.findByRole("alert");
+      expect(list).toHaveTextContent("a.png");
+      expect(list).toHaveTextContent("圖片無法讀取，請換一張截圖");
+    });
+
+    it("stops on an account failure and says how many files were left", async () => {
+      vi.mocked(captureAction).mockResolvedValueOnce({
+        ok: false,
+        code: "bad_key",
+        error: "DeepSeek API 金鑰無效",
+        retryable: false,
+      });
+      renderBox();
+      drop([
+        file("image/png", 3, "a.png"),
+        file("image/jpeg", 3, "b.jpg"),
+        file("image/webp", 3, "c.webp"),
+      ]);
+      expect(
+        await screen.findByText("其餘 2 個檔案未處理"),
+      ).toBeInTheDocument();
+      expect(captureAction).toHaveBeenCalledTimes(1);
+    });
+
+    it("keeps file errors when 重試 resumes the queue", async () => {
+      const user = userEvent.setup();
+      vi.mocked(captureAction).mockResolvedValueOnce({
+        ok: false,
+        code: "unavailable",
+        error: "AI 暫時無法回應，請稍後再試",
+        retryable: true,
+      });
+      renderBox();
+      drop([file("image/gif", 3, "a.gif"), file("image/png", 3, "b.png")]);
+      await user.click(await screen.findByRole("button", { name: "重試" }));
+      await waitFor(() => expect(captureAction).toHaveBeenCalledTimes(2));
+      expect(screen.getByText("a.gif")).toBeInTheDocument();
+    });
+
+    it("announces skipped files in an alert", async () => {
+      renderBox();
+      drop([file("image/gif", 3, "a.gif")]);
+      expect(await screen.findByRole("alert")).toHaveTextContent("a.gif");
+    });
+
     it("queues a paste that arrives while busy", async () => {
       let finish!: (v: typeof NO_CAPTURE) => void;
       vi.mocked(captureAction).mockReturnValueOnce(
