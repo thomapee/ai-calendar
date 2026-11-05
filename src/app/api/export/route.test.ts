@@ -17,7 +17,7 @@ describe("GET /api/export", () => {
       "text/calendar; charset=utf-8",
     );
     expect(response.headers.get("Content-Disposition")).toBe(
-      'attachment; filename="study-planner.ics"',
+      `attachment; filename="study-planner.ics"; filename*=UTF-8''%E5%AD%B8%E7%BF%92%E6%8E%92%E7%A8%8B.ics`,
     );
     expect(await response.text()).toMatch(/^BEGIN:VCALENDAR\r\n/);
   });

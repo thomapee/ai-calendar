@@ -135,7 +135,9 @@ function SourceRow({ source, tz }: { source: Source; tz: string }) {
             className="flex flex-wrap items-center gap-2"
           >
             <span id={`confirm-${source.id}`}>
-              {`確定移除「${source.label}」？匯入的截止日會保留。`}
+              {source.role === "deadlines"
+                ? `確定移除「${source.label}」？匯入的截止日會保留。`
+                : `確定移除「${source.label}」？`}
             </span>
             <button
               type="button"

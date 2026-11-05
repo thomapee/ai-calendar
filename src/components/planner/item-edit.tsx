@@ -111,7 +111,7 @@ export function ItemEdit({
         </select>
       </label>
       <label className="text-sm">
-        名稱
+        標題
         <input
           name="title"
           maxLength={120}
@@ -126,7 +126,7 @@ export function ItemEdit({
           defaultValue={item.courseId ?? ""}
           className={`${inputClass} ml-1`}
         >
-          <option value="">無</option>
+          <option value="">（不指定）</option>
           {courses.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}

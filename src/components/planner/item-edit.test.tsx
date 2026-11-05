@@ -47,8 +47,11 @@ describe("ItemEdit", () => {
 
   it("starts from the stored values", () => {
     setup();
-    expect(screen.getByLabelText("名稱")).toHaveValue("作業一");
+    expect(screen.getByLabelText("標題")).toHaveValue("作業一");
     expect(screen.getByLabelText("課程")).toHaveValue("c1");
+    expect(
+      screen.getByRole("option", { name: "（不指定）" }),
+    ).toBeInTheDocument();
     expect(screen.getByLabelText("截止日期")).toHaveValue("2026-11-20");
     expect(screen.getByLabelText("截止時間")).toHaveValue("23:59");
     expect(screen.getByLabelText("預估分鐘")).toHaveValue(90);
@@ -57,7 +60,7 @@ describe("ItemEdit", () => {
 
   it("saves edited fields with the due as an offset-free instant and closes", async () => {
     const onClose = setup();
-    const title = screen.getByLabelText("名稱");
+    const title = screen.getByLabelText("標題");
     await userEvent.clear(title);
     await userEvent.type(title, "作業二");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
@@ -115,11 +118,11 @@ describe("ItemEdit", () => {
       error: "標題需為 1–120 個字",
     });
     const onClose = setup();
-    await userEvent.type(screen.getByLabelText("名稱"), "！");
+    await userEvent.type(screen.getByLabelText("標題"), "！");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
     expect(await screen.findByText("標題需為 1–120 個字")).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByLabelText("名稱")).toHaveValue("作業一！");
+    expect(screen.getByLabelText("標題")).toHaveValue("作業一！");
   });
 
   it("shows the warning and stays open", async () => {

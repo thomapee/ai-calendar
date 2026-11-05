@@ -213,11 +213,11 @@ describe("Inbox", () => {
 
   it("opens the edit form from 編輯 and closes it with 取消", async () => {
     render(<Inbox courses={[]} tz={TZ} now={NOW} items={[item({})]} />);
-    expect(screen.queryByLabelText("名稱")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("標題")).not.toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "編輯" }));
-    expect(screen.getByLabelText("名稱")).toHaveValue("作業一");
+    expect(screen.getByLabelText("標題")).toHaveValue("作業一");
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
-    expect(screen.queryByLabelText("名稱")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("標題")).not.toBeInTheDocument();
   });
 
   describe("step buttons", () => {

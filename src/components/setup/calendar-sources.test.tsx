@@ -224,6 +224,14 @@ describe("CalendarSources", () => {
     expect(reuploadSourceAction).not.toHaveBeenCalled();
   });
 
+  it("asks a shorter question before removing a busy-time source", async () => {
+    render(<CalendarSources sources={[fileSource]} tz={tz} />);
+    await userEvent.click(screen.getByRole("button", { name: "移除" }));
+    expect(
+      screen.getByRole("group", { name: "確定移除「課表」？" }),
+    ).toBeInTheDocument();
+  });
+
   it("moves focus to cancel when confirming a removal", async () => {
     render(<CalendarSources sources={[urlSource]} tz={tz} />);
     await userEvent.click(screen.getByRole("button", { name: "移除" }));
