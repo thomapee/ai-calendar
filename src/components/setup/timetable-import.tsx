@@ -159,6 +159,8 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
+  /** The failed file and the ones after it, kept when the failure may pass. */
+  const [retry, setRetry] = useState<File[] | null>(null);
   const busyRef = useRef(false);
   const router = useRouter();
 
@@ -169,8 +171,9 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
     setBusy(true);
     setMessage(null);
     setFailed(false);
+    setRetry(null);
     try {
-      for (const file of images) {
+      for (const [index, file] of images.entries()) {
         const prepared = await prepareImage(file);
         if (!prepared.ok) {
           setFailed(true);
@@ -183,6 +186,7 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
         if (!result.ok) {
           setFailed(true);
           setMessage(result.error);
+          if (result.retryable) setRetry(images.slice(index));
           return;
         }
         if (result.data === null) {
@@ -249,6 +253,15 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
       >
         {busy ? "AI 讀取中…" : (message ?? "")}
       </p>
+      {retry && !busy && (
+        <button
+          type="button"
+          className={`${buttonClass} self-start`}
+          onClick={() => void importFiles(retry)}
+        >
+          重試
+        </button>
+      )}
       {drafts.map((d) => (
         <TimetableDraft
           key={d.id}

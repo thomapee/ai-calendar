@@ -13,7 +13,10 @@ vi.mock("@/components/planner/ai-client");
 vi.mock("@/components/planner/image-prep");
 const router = vi.hoisted(() => ({ refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => router }));
-beforeEach(() => router.refresh.mockClear());
+beforeEach(() => {
+  router.refresh.mockClear();
+  vi.mocked(postCapture).mockReset();
+});
 
 const sessions = [
   {
@@ -127,6 +130,60 @@ describe("TimetableImport", () => {
     );
     expect(await screen.findByText("沒有找到課表")).toBeVisible();
     expect(router.refresh).not.toHaveBeenCalled();
+  });
+
+  it("offers 重試 on a retryable failure and resends the same image", async () => {
+    vi.mocked(prepareImage).mockResolvedValue({
+      ok: true,
+      mediaType: "image/png",
+      base64: "AAAA",
+    });
+    vi.mocked(postCapture)
+      .mockResolvedValueOnce({
+        ok: false,
+        code: "unavailable",
+        error: "AI 暫時無法回應，請稍後再試",
+        retryable: true,
+      })
+      .mockResolvedValueOnce({ ok: true, data: null });
+    const user = userEvent.setup();
+    setup([]);
+    await user.upload(
+      screen.getByLabelText("從課表截圖匯入"),
+      new File(["x"], "t.png", { type: "image/png" }),
+    );
+    expect(
+      await screen.findByText("AI 暫時無法回應，請稍後再試"),
+    ).toBeVisible();
+    await user.click(screen.getByRole("button", { name: "重試" }));
+    expect(await screen.findByText("沒有找到課表")).toBeVisible();
+    expect(postCapture).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(postCapture).mock.calls[1]).toEqual(
+      vi.mocked(postCapture).mock.calls[0],
+    );
+    expect(screen.queryByRole("button", { name: "重試" })).toBeNull();
+  });
+
+  it("offers no 重試 on a failure that will not go away", async () => {
+    vi.mocked(prepareImage).mockResolvedValue({
+      ok: true,
+      mediaType: "image/png",
+      base64: "AAAA",
+    });
+    vi.mocked(postCapture).mockResolvedValue({
+      ok: false,
+      code: "bad_key",
+      error: "DeepSeek API 金鑰無效",
+      retryable: false,
+    });
+    const user = userEvent.setup();
+    setup([]);
+    await user.upload(
+      screen.getByLabelText("從課表截圖匯入"),
+      new File(["x"], "t.png", { type: "image/png" }),
+    );
+    expect(await screen.findByText("DeepSeek API 金鑰無效")).toBeVisible();
+    expect(screen.queryByRole("button", { name: "重試" })).toBeNull();
   });
 
   it("refreshes the page when a timetable draft arrives", async () => {
