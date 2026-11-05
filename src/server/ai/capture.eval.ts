@@ -155,7 +155,8 @@ const latency = (rs: Timed[]) =>
 function report(name: string, s: Score, rs: Timed[]): void {
   const lines = [
     `== ${name} (${RUNS} runs) ==`,
-    `fields ${ratio(s.fields)} | cards no-edit ${ratio(s.cards)} | timetable ${ratio(s.sessions)}`,
+    `lenient: fields ${ratio(s.fields)} | cards no-edit ${ratio(s.cards)} | timetable ${ratio(s.sessions)}`,
+    `strict:  fields ${ratio(s.fieldsStrict)} | cards no-edit ${ratio(s.cardsStrict)}`,
     "per field: " +
       Object.entries(s.perField)
         .map(([f, r]) => `${f} ${ratio(r)}`)

@@ -46,6 +46,12 @@ export type Score = {
   /** Share of required expected cards with all five fields right (empty inputs count as one). */
   cardNoEdit: number;
   cards: Ratio;
+  /** `fieldAccuracy` without excusing a flagged card's wrong due on a relative-date label. */
+  fieldAccuracyStrict: number;
+  fieldsStrict: Ratio;
+  /** `cardNoEdit` without that excuse: a flagged card with a wrong due needs an edit. */
+  cardNoEditStrict: number;
+  cardsStrict: Ratio;
   /** Of labels whose date header is not visible, the share the app flagged. */
   markerRecall: number;
   /** Of flagged items, the share whose label has no visible date header. */
@@ -179,6 +185,9 @@ export function scoreRun(
     FIELDS.map((f) => [f, { right: 0, total: 0 }]),
   ) as Score["perField"];
   const cards: Ratio = { right: 0, total: 0 };
+  // Dues and cards counted right only because a flagged relative due was excused.
+  let excusedFields = 0;
+  let excusedCards = 0;
   const sessions: Ratio = { right: 0, total: 0 };
   const perInput: Record<string, string[]> = {};
   const texts: string[] = [];
@@ -288,22 +297,28 @@ export function scoreRun(
           }
           return;
         }
+        const dueRight =
+          e.due == null ? !p.due : minute(p.due) === minute(e.due);
+        const excused =
+          !dueRight && e.anchor?.relativeDays != null && p.needsConfirm;
         const oks: Record<(typeof FIELDS)[number], boolean> = {
           kind: p.kind === e.kind,
           title: titleOk(e, p.title),
           course:
             (p.courseName || null) === (e.course || null) ||
             (e.courseNullOk === true && !p.courseName),
-          due:
-            (e.anchor?.relativeDays != null && p.needsConfirm) ||
-            (e.due == null ? !p.due : minute(p.due) === minute(e.due)),
+          due: dueRight || excused,
           notes:
             e.notes == null
               ? !(p.notes ?? "").trim()
               : !!(p.notes ?? "").trim() &&
                 groupsOk(e.notesContains ?? [], p.notes ?? ""),
         };
-        if (Object.values(oks).every(Boolean)) cards.right++;
+        if (excused) excusedFields++;
+        if (Object.values(oks).every(Boolean)) {
+          cards.right++;
+          if (excused) excusedCards++;
+        }
         for (const f of FIELDS) {
           perField[f].total++;
           if (oks[f]) perField[f].right++;
@@ -318,12 +333,21 @@ export function scoreRun(
   }
 
   const text = texts.join("\n");
+  const fieldsStrict = {
+    right: fields.right - excusedFields,
+    total: fields.total,
+  };
+  const cardsStrict = { right: cards.right - excusedCards, total: cards.total };
   return {
     fieldAccuracy: ratio(fields),
     fields,
     perField,
     cardNoEdit: ratio(cards),
     cards,
+    fieldAccuracyStrict: ratio(fieldsStrict),
+    fieldsStrict,
+    cardNoEditStrict: ratio(cardsStrict),
+    cardsStrict,
     markerRecall: hidden ? hiddenFlagged / hidden : 1,
     markerPrecision: flagged ? flaggedCorrect / flagged : 1,
     flaggedRate: allItems ? flagged / allItems : 0,

@@ -177,6 +177,40 @@ describe("scoreRun on hand-made fixtures", () => {
     expect(s.fields.right).toBe(5);
   });
 
+  describe("strict scores", () => {
+    const relative = {
+      items: [label({ anchor: { relativeDays: 1, headerVisible: false } })],
+    };
+    const WRONG = "2026-11-21T23:59:00+08:00";
+
+    it("penalises an unflagged wrong due in both", () => {
+      const s = run("t", [card({ due: WRONG })], relative);
+      expect(s.fields).toEqual({ right: 4, total: 5 });
+      expect(s.fieldsStrict).toEqual({ right: 4, total: 5 });
+      expect(s.cardNoEdit).toBe(0);
+      expect(s.cardNoEditStrict).toBe(0);
+    });
+
+    it("penalises a flagged wrong due only in strict", () => {
+      const s = run("t", [card({ due: WRONG, needsConfirm: true })], relative);
+      expect(s.fields).toEqual({ right: 5, total: 5 });
+      expect(s.fieldAccuracy).toBe(1);
+      expect(s.cardNoEdit).toBe(1);
+      expect(s.fieldsStrict).toEqual({ right: 4, total: 5 });
+      expect(s.fieldAccuracyStrict).toBeCloseTo(0.8);
+      expect(s.cardsStrict).toEqual({ right: 0, total: 1 });
+      expect(s.cardNoEditStrict).toBe(0);
+    });
+
+    it("counts a flagged right due as correct in both", () => {
+      const s = run("t", [card({ needsConfirm: true })], relative);
+      expect(s.fieldAccuracy).toBe(1);
+      expect(s.fieldAccuracyStrict).toBe(1);
+      expect(s.cardNoEdit).toBe(1);
+      expect(s.cardNoEditStrict).toBe(1);
+    });
+  });
+
   it("flags mainland characters and words in card text", () => {
     const s = run("t", [card({ title: "视频 作业", notes: "軟件" })], {
       items: [label()],
@@ -286,6 +320,9 @@ describe("regression against the spike scorer (ADR 0004 v3, real set)", () => {
     expect((s.fieldAccuracy * 100).toFixed(1)).toBe("91.0");
     expect(s.cards).toEqual({ right: 38, total: 50 });
     expect((s.cardNoEdit * 100).toFixed(1)).toBe("76.0");
+    // No scored card in the v3 run is flagged with a wrong due, so strict equals lenient.
+    expect(s.fieldsStrict).toEqual({ right: 232, total: 255 });
+    expect(s.cardsStrict).toEqual({ right: 38, total: 50 });
     expect(s.sessions).toEqual({ right: 500, total: 500 });
   });
 });

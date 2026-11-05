@@ -264,7 +264,15 @@ EVAL_DUMP=<dir> RUNS=3 pnpm eval capture  # keep every call's cards as JSON for 
 ```
 
 Differences from the spike scorer, all on purpose: a card's `needsConfirm` replaces the model's
-`dateUncertain`; `markerRecall` is the share of `headerVisible: false` labels that come back
-matched and flagged; `markerPrecision` is the share of flagged cards that match such a label.
-`scoreRun` is checked against the spike's saved v3 real run (91.0% fields, 76.0% cards) in
-`eval-score.test.ts`.
+`dateUncertain`. A flagged card "fits" a `headerVisible: false` label when it was matched to that
+label or its title matches the label (its due may be off, which is why it is flagged).
+`markerRecall` is the share of `headerVisible: false` labels with at least one flagged card that
+fits them; `markerPrecision` is the number of flagged cards that fit such a label divided by all
+flagged cards; `flaggedRate` is flagged cards divided by all returned cards.
+
+The eval prints two sets of item scores. **Lenient** (`fieldAccuracy`, `cardNoEdit`) excuses a
+flagged card's due on a label with `anchor.relativeDays`, even when the due is wrong, because the
+student is asked to check it. **Strict** (`fieldAccuracyStrict`, `cardNoEditStrict`) counts such
+a wrong due as a field error and the card as needing an edit. The holdout gate is judged on the
+**strict** numbers. `scoreRun` is checked against the spike's saved v3 real run (91.0% fields,
+76.0% cards, lenient and strict alike) in `eval-score.test.ts`.
