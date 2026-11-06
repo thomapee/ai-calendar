@@ -15,11 +15,11 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 
 import { POST } from "./route";
 
-const post = (body: string) =>
+const post = (body: string, headers: Record<string, string> = {}) =>
   POST(
     new Request("http://localhost/api/capture", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...headers },
       body,
     }),
   );
@@ -118,5 +118,30 @@ describe("POST /api/capture", () => {
       fail("請貼上文字或圖片"),
     );
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a text/plain body", { "Content-Type": "text/plain" }],
+    ["a cross-site fetch", { "Sec-Fetch-Site": "cross-site" }],
+    ["a same-site fetch", { "Sec-Fetch-Site": "same-site" }],
+    ["a mismatched Origin", { Origin: "http://evil.example" }],
+  ])("refuses %s with 403 before any work", async (_n, headers) => {
+    const response = await post(
+      JSON.stringify({ text: "週五交報告" }),
+      headers,
+    );
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual(fail("輸入無效"));
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it("accepts a same-origin request", async () => {
+    const response = await post(JSON.stringify({ text: "  " }), {
+      "Sec-Fetch-Site": "same-origin",
+      Origin: "http://localhost",
+      Host: "localhost",
+    });
+    expect(response.status).toBe(200);
   });
 });

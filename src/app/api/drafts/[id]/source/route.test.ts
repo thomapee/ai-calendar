@@ -50,6 +50,19 @@ describe("GET /api/drafts/[id]/source", () => {
     expect((await get("")).status).toBe(404);
   });
 
+  it("is 404 for a pending timetable draft", async () => {
+    const d = createDraft(
+      getDb(),
+      {
+        kind: "timetable",
+        payload: { sessions: [] },
+        source: { image: { mediaType: "image/png", base64: "AQID" } },
+      },
+      NOW,
+    );
+    expect((await get(d.id)).status).toBe(404);
+  });
+
   it("is 404 once the draft is no longer pending", async () => {
     const d = draft({ image: { mediaType: "image/png", base64: "AQID" } });
     getDb().transaction((tx) => markDraft(tx, d.id, "discarded"));

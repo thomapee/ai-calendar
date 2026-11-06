@@ -16,9 +16,12 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 
 import { POST } from "./route";
 
-const post = (id: string) =>
+const post = (id: string, headers: Record<string, string> = {}) =>
   POST(
-    new Request(`http://localhost/api/items/${id}/split`, { method: "POST" }),
+    new Request(`http://localhost/api/items/${id}/split`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", ...headers },
+    }),
     { params: Promise.resolve({ id }) },
   );
 
@@ -79,6 +82,24 @@ describe("POST /api/items/[id]/split", () => {
       ok: false,
       code: "invalid_input",
       error: "找不到這個項目",
+      retryable: false,
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(revalidatePath).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a text/plain body", { "Content-Type": "text/plain" }],
+    ["a cross-site fetch", { "Sec-Fetch-Site": "cross-site" }],
+    ["a mismatched Origin", { Origin: "http://evil.example" }],
+  ])("refuses %s with 403 before any work", async (_n, headers) => {
+    const itemId = createItem(getDb(), { kind: "assignment", title: "報告" });
+    const response = await post(itemId, headers);
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({
+      ok: false,
+      code: "invalid_input",
+      error: "輸入無效",
       retryable: false,
     });
     expect(fetchSpy).not.toHaveBeenCalled();

@@ -12,7 +12,8 @@ export async function GET(
   await connection();
   const id = idInput.safeParse((await ctx.params).id);
   const draft = id.success ? getDraft(getDb(), id.data) : null;
-  const source = draft?.status === "pending" ? draft.source : null;
+  const source =
+    draft?.status === "pending" && draft.kind === "item" ? draft.source : null;
   if (source === null || !("image" in source)) {
     return new Response(null, { status: 404 });
   }
