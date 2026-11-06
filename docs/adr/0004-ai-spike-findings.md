@@ -229,3 +229,6 @@ More findings:
   the model's `dateUncertain` flag, image input only. The flag alone is unreliable (3/10 runs
   where it applies), so it only adds recall on top of the phrase rule; the spike saw no false
   flags on 180 synthetic outputs, so it costs no precision there.
+- 2026-11-06: G0 and G1 passed in the dsh gate spike; the "settings never persist" finding above
+  is a path-canonicalisation mismatch fixed by a launch rule. See
+  [ADR 0005](0005-dsh-gate-and-desktop-shell.md).
