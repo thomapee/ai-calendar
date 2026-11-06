@@ -1,4 +1,4 @@
-import { prepareImage, type ImageDeps } from "./image-prep";
+import { canvasToJpeg, prepareImage, type ImageDeps } from "./image-prep";
 
 const MB = 1024 * 1024;
 
@@ -110,5 +110,35 @@ describe("prepareImage", () => {
     };
     const r = await prepareImage(file(3, "image/png"), d);
     expect(r).toEqual({ ok: false, error: "圖片無法讀取，請換一張截圖" });
+  });
+});
+
+describe("canvasToJpeg", () => {
+  it("fills the canvas white before drawing so transparency is not black", async () => {
+    const calls: string[] = [];
+    const ctx = {
+      set fillStyle(v: string) {
+        calls.push(`fillStyle=${v}`);
+      },
+      fillRect: (...a: number[]) => calls.push(`fillRect(${a.join(",")})`),
+      drawImage: () => calls.push("drawImage"),
+    };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: () => ctx,
+      toBlob: (cb: BlobCallback) => cb(new Blob(["x"])),
+    } as unknown as HTMLCanvasElement;
+    const blob = await canvasToJpeg(() => canvas)(
+      { width: 9, height: 9 },
+      30,
+      20,
+    );
+    expect(blob?.size).toBe(1);
+    expect(calls).toEqual([
+      "fillStyle=#fff",
+      "fillRect(0,0,30,20)",
+      "drawImage",
+    ]);
   });
 });

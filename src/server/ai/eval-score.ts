@@ -52,9 +52,9 @@ export type Score = {
   /** `cardNoEdit` without that excuse: a flagged card with a wrong due needs an edit. */
   cardNoEditStrict: number;
   cardsStrict: Ratio;
-  /** Of labels whose date header is not visible, the share the app flagged. */
+  /** Share of `headerVisible: false` labels with at least one flagged card that fits them. */
   markerRecall: number;
-  /** Of flagged items, the share whose label has no visible date header. */
+  /** Flagged cards that fit such a label, divided by all flagged cards. */
   markerPrecision: number;
   /** Flagged items over all returned items. */
   flaggedRate: number;

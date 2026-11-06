@@ -28,19 +28,28 @@ export type ImageDeps = {
   ) => Promise<Blob | null>;
 };
 
-const browserDeps: ImageDeps = {
-  decode: (file) => createImageBitmap(file),
-  toJpeg: (bitmap, width, height) => {
-    const canvas = document.createElement("canvas");
+/** JPEG encoder over a canvas, white-filled first because JPEG has no alpha (transparent PNGs would turn black). */
+export function canvasToJpeg(
+  createCanvas: () => HTMLCanvasElement,
+): ImageDeps["toJpeg"] {
+  return (bitmap, width, height) => {
+    const canvas = createCanvas();
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext("2d");
     if (!ctx) return Promise.resolve(null);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, width, height);
     ctx.drawImage(bitmap as ImageBitmap, 0, 0, width, height);
     return new Promise((resolve) =>
       canvas.toBlob(resolve, "image/jpeg", JPEG_QUALITY),
     );
-  },
+  };
+}
+
+const browserDeps: ImageDeps = {
+  decode: (file) => createImageBitmap(file),
+  toJpeg: canvasToJpeg(() => document.createElement("canvas")),
 };
 
 function toBase64(blob: Blob): Promise<string> {
