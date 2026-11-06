@@ -17,28 +17,39 @@ export type InboxItem = Item & {
   steps: Array<Step & { scheduled: boolean }>;
 };
 
-const NOT_FOUND_ITEM = "找不到這個項目";
+export const NOT_FOUND_ITEM = "找不到這個項目";
 const NOT_FOUND_STEP = "找不到這個步驟";
 const normalizeDue = (due: string) => new Date(due).toISOString();
 
-export function createItem(db: Db, input: ItemInput): string {
+/** Inserts an item inside the caller's transaction; does not bump the revision. */
+export function insertItem(
+  tx: Db,
+  input: ItemInput,
+  origin: Item["origin"],
+): string {
   const id = ulid();
-  db.transaction((tx) => {
-    tx.insert(items)
-      .values({
-        id,
-        kind: input.kind,
-        title: input.title,
-        courseId: input.courseId ?? null,
-        due: input.due === undefined ? null : normalizeDue(input.due),
-        notes: input.notes ?? null,
-        estimateMinutes: input.estimateMinutes ?? null,
-        createdAt: new Date().toISOString(),
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  tx.insert(items)
+    .values({
+      id,
+      kind: input.kind,
+      title: input.title,
+      courseId: input.courseId ?? null,
+      due: input.due === undefined ? null : normalizeDue(input.due),
+      notes: input.notes ?? null,
+      estimateMinutes: input.estimateMinutes ?? null,
+      origin,
+      createdAt: new Date().toISOString(),
+    })
+    .run();
   return id;
+}
+
+export function createItem(db: Db, input: ItemInput): string {
+  return db.transaction((tx) => {
+    const id = insertItem(tx, input, "manual");
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 /** Planned blocks of the item that end after `dueIso`. */
@@ -175,26 +186,32 @@ export function setItemStatus(
   });
 }
 
-export function addStep(db: Db, input: StepInput): string {
+/** Appends a step after the item's existing ones inside the caller's transaction; does not bump. */
+export function insertStep(tx: Db, input: StepInput): string {
   const id = ulid();
-  db.transaction((tx) => {
-    const last = tx
-      .select({ value: max(steps.position) })
-      .from(steps)
-      .where(eq(steps.itemId, input.itemId))
-      .get();
-    tx.insert(steps)
-      .values({
-        id,
-        itemId: input.itemId,
-        title: input.title,
-        minutes: input.minutes,
-        position: (last?.value ?? -1) + 1,
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  const last = tx
+    .select({ value: max(steps.position) })
+    .from(steps)
+    .where(eq(steps.itemId, input.itemId))
+    .get();
+  tx.insert(steps)
+    .values({
+      id,
+      itemId: input.itemId,
+      title: input.title,
+      minutes: input.minutes,
+      position: (last?.value ?? -1) + 1,
+    })
+    .run();
   return id;
+}
+
+export function addStep(db: Db, input: StepInput): string {
+  return db.transaction((tx) => {
+    const id = insertStep(tx, input);
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 export function setStepStatus(

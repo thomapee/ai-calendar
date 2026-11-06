@@ -1,0 +1,1607 @@
+{
+  "source": "spike capture run 2026-11-05T11-50-41-480Z (prompt v3, real set, 10 runs)",
+  "results": [
+    {
+      "run": 0,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T 大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T 大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T 大 T203"
+          },
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          }
+        ]
+      }
+    },
+    {
+      "run": 0,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "Homework 需包含 Writing1_1（1st draft、2nd draft）與 Writing1_1 reflection（含 Digital Tools/AI Prompting and Revision Process Report）。1st draft：依 1151 Basic Writing Paragraph Formatting Requirements 格式，將上週課堂 Padlet Writing 貼到 1151 paragraph writing Format and reflection guidance 的 1st draft 位置，並在「1st draft」旁標註「AI 評估 CEFR Level:____」。2nd draft（一個段落即可）：參考 guidance 表格中的各類來源修改（上週 AI feedback 用蜂巢狀圖或 Ch 1 Paragraph ppt p.46 問題詢問、昨日課堂組員回饋、個別詢問老師或課堂所學、Week 1 介紹的各類工具，Week 1 PPT pp. 12-14）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 0,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假不上課",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": null,
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（共四個檔案）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "需上傳兩類檔案：(1) 學號Writing1.doc 與 .pdf，內含1st、2nd、3rd draft（須新增3rd draft，依老師示範的AI prompt或寫作輔助工具修改）；(2) 學號Writing1digitaltoolsuse.doc 與 .pdf，內含Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers）並新增使用digital tools的截圖或link，包含提問內容與AI回覆。每類皆需Word+PDF。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 0,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提出對老師提醒與示範的疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-02", "time": "15:00" },
+            "notes": "訊息所在日期分隔列為 11/2（週一），「明天 15:00 前」即 11/2 15:00 前；有問題可在此時間前提出",
+            "dateUncertain": true,
+            "dueResolved": "2026-11-02T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 0,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提供期中考段落寫作時間（30分鐘）的意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-06", "time": "12:00" },
+            "notes": "老師提到期中考段落寫作有30分鐘；有同學建議再增加5-10分鐘。直接在群組視窗留言即可，彙整後會轉達給老師。",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference 前的5分鐘錄影",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認我們知道錄影怎麼做，並給我們一些時間處理；目前已知繳交時間是當天23:59。",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 1,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館 2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T 大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T 大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館 2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T 大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 1,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 作業與反思（Revision & Reflection）",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "含 Writing1_1（1st draft、2nd draft）與 Writing1_1 reflection（Digital Tools/AI Prompting 與 Revision Process Report）。1st draft：依「1151 Basic Writing Paragraph Formatting Requirements」格式，將 Padlet Writing 貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在「1st draft」旁標註「AI 評估 CEFR Level:____」。2nd draft：參考 guidance 表格中各類來源，將 1st draft 修改成 2nd draft（一個段落即可），來源包括上週 AI 提供的 Feedback（蜂巢狀圖或 Ch 1 Paragraph ppt p.46 的問題）、昨日課堂組員回饋、個別詢問老師的內容或昨日課堂所學、老師 Week 1 介紹的各類工具（Week 1 PPT pp. 12-14）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 1,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假（不上課）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": null,
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（含 3rd draft 與 digital tools 使用紀錄）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "共四個檔案、分兩類上傳，每類都要 Word 和 PDF：1. 學號Writing1.doc/.pdf，內含 1st draft、2nd draft、3rd draft（需新增第 3rd draft）；2. 學號Writing1digitaltoolsuse.doc/.pdf，內含 Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），並新增使用 digital tools 的截圖或 link，包含你問了哪些問題、AI 給的回覆。可依「1151 paragraph writing Format and reflection guidance」檔案、同儕回饋、老師示範的 AI prompt 例子，或使用其他 writing 輔助工具修改成 3rd draft。",
+            "dateUncertain": true,
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 1,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提出對寫作作業與 AI 使用說明的疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "15:00", "dateUncertain": true },
+            "notes": "若看完老師提醒與示範有疑問，可在期限前提出",
+            "dueResolved": "2026-11-06T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 1,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見（30 分鐘是否延長 5-10 分鐘）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-03", "time": "12:00" },
+            "notes": "直接在這個視窗留言，會轉達給老師",
+            "dueResolved": "2026-11-03T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "5 分鐘錄影（T-S conference 前完成）繳交",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認大家知道怎麼做並給時間處理，目前繳交時間為當天 23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "Homework 需含 Writing1_1（1st draft、2nd draft）與 Writing1_1 reflection（含 Digital Tools/AI Prompting 及 Revision Process Report）。另需依「1151 Basic Writing Paragraph Formatting Requirements」格式將 Padlet Writing 貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在 1st draft 旁標註「AI 評估 CEFR Level:____」；再依 guidance 表格中的各類來源修改成 2nd draft（一個段落即可）：上週 AI feedback（蜂巢狀圖或 Ch 1 Paragraph ppt p.46 問題）、昨日課堂組員回饋、個別詢問老師或課堂所學、老師 Week 1 介紹的各類工具（Week 1 PPT pp.12-14）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假（不上課）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": null,
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（共四個檔案）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "需分兩類檔案上傳，每類都要 Word+PDF：1. 學號Writing1.doc／.pdf，包含 1st draft、2nd draft、3rd draft（新增第 3 版）；2. 學號Writing1digitaltoolsuse.doc／.pdf，包含 Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），需新增使用 digital tools 的截圖或 link，含你問了哪些問題、AI 的回覆。草稿依「1151 paragraph writing Format and reflection guidance」檔案、課堂同儕回饋與老師示範的 AI prompt 修改成 3rd draft。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "對寫作作業提醒與示範提出疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-06", "time": "15:00" },
+            "notes": "看完老師提醒與示範後若有疑問，請於期限前提出",
+            "dueResolved": "2026-11-06T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 2,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師今天在課堂提到期中考的段落寫作有30分鐘時間，有同學覺得可再增加5-10分鐘；其他想法請在明天中午12:00前直接在這個視窗留言，會轉達給老師",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference 前5分鐘錄影",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認大家知道5分鐘錄影怎麼做，然後給時間處理，目前知道的繳交時間是當天23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 3,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "攜英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "攜英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "攜英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "攜英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "攜英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 3,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "繳交 Writing 1_1（含 1st draft、2nd draft）與 Writing 1_1 reflection（含 Digital Tools/AI Prompting and Revision Process Report）。上週課堂 Padlet Writing 依「1151 Basic Writing Paragraph Formatting Requirements」格式貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在「1st draft」字樣旁標註「AI 評估 CEFR Level:＿＿」；再參考 guidance 表格來源把 1st draft 改成 2nd draft（一個段落就好），來源包含上週 AI feedback（蜂巢狀圖或 Ch 1 Paragraph ppt p.46 問題）、昨日課堂組員回饋、個別詢問老師或課堂所學、Week 1 介紹的各類工具（Week 1 PPT pp. 12-14）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 3,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假（不上課）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": null,
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（四份檔案）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "共兩類、四個檔案，每類都需 Word+PDF：(1) 學號 Writing1.doc/pdf，需含 1st draft、2nd draft、新增的 3rd draft；(2) 學號 Writing1digitaltoolsuse.doc/pdf，含 Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），需新增使用 digital tools 的截圖或 link，包含問了哪些問題、AI 給的回覆。3rd draft 依「1151 paragraph writing Format and reflection guidance」檔案、同儕回饋、老師示範的 AI prompt 例子或其它 writing 輔助工具修改。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 3,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提出對寫作課提醒事項的疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "15:00" },
+            "notes": "對群組中整理的「老師提醒與示範」內容有疑問者，請於期限前提出",
+            "dateUncertain": true,
+            "dueResolved": "2026-11-06T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 3,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "期末考段落寫作時間意見回覆",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師課堂提到期中為30分鐘，有同學建議增加5-10分鐘；其他想法於期限前在群組視窗留言即可，會轉達給老師",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference前5分鐘錄影",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16當天老師會確認大家知道錄影怎麼做，並給時間處理；目前繳交時間為當天23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 4,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館 2F)"
+          },
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T 大 T202"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T 大 T101"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館 2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T 大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 4,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "Homework: Writing1_1 & reflection。Writing1_1 需含 1st draft、2nd draft；reflection 需含 Digital Tools/AI Prompting and Revision Process Report。依「1151 Basic Writing Paragraph Formatting Requirements」格式，將 Padlet Writing 貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在 1st draft 旁標註「AI 評估 CEFR Level:____」。參考該指引表格所列來源，將 1st draft 修改成 2nd draft（一個段落即可）：上週 AI Feedback（蜂巢狀圖或 Ch 1 Paragraph ppt p.46 問題）、昨日課堂組員回饋、個別詢問老師或昨天課堂所學、老師 Week 1 介紹的各類工具（Week 1 PPT pp.12-14）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 4,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假不上課",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": null,
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（兩類共四個檔案）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "需含兩類檔案，每類都要 Word+PDF：1. 學號Writing1（含 1st/2nd/3rd draft，需新增 3rd draft）；2. 學號Writing1digitaltoolsuse（含 Revision Portfolio Reflection：Decision & what learned: self, digital tools, peers，需新增使用 digital tools 的截圖或 link，包含你問了哪些問題、AI 給的回覆）。依 1151 paragraph writing Format and reflection guidance 修改成 3rd draft。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 4,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提出對老師提醒與示範內容的疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-03", "time": "15:00" },
+            "notes": "訊息下方有 11/2（週一）日期分隔列，訊息中的「明天」指 11/3；若看完有疑問，請於 15:00 前提出",
+            "dueResolved": "2026-11-03T15:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "寫作作業第三版（重點為 objective）",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "老師說第三版的重點是 objective；寫作作業內容也是期中約 5 分鐘與老師個別 conference 的討論內容，並作為之後整理 Grammar review 的依據",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 4,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-03", "time": "12:00" },
+            "notes": "老師今天提到期中考段落寫作有30分鐘，有同學覺得可再增加5-10分鐘；直接在群組視窗留言",
+            "dueResolved": "2026-11-03T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference 前5分鐘錄影",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認我們知道怎麼做，然後給時間處理；目前知道的繳交時間是當天23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 5,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 5,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "Homework: Writing1_1 & reflection。1. Writing1_1：包含 1st draft、2nd draft。2. Writing1_1 reflection：包含 Digital Tools/AI Prompting and Revision Process Report。上月課堂寫的 Padlet Writing 需依 1151 Basic Writing Paragraph Formatting Requirements 格式貼到 1151 paragraph writing Format and reflection guidance 的 1st draft 位置，並在 1st draft 字樣旁標註「AI 評估 CEFR Level:____」；再參考該指引表格各類來源，將 1st draft 修改成 2nd draft（一個段落就好）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 5,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假不上課",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": "本週補假，不用上課",
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "共四個檔案、分兩類上傳，每類都需 Word+PDF。1. 學號Writing1.doc/.pdf：含1st、2nd、3rd draft（需新增第3rd draft，依1151 paragraph writing Format and reflection guidance、同儕回饋、老師示範的 AI prompt 例子或寫作輔助工具修改）。2. 學號Writing1digitaltoolsuse.doc/.pdf：含Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），需新增使用digital tools的截圖或link，包含你問了哪些問題、AI給的回覆",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 5,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "對老師提醒與示範有疑問請於期限前提出",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-03", "time": "15:00" },
+            "notes": "訊息日期分隔列為 11/2（週一），「明天 15:00 前」即 11/3 15:00 前",
+            "dueResolved": "2026-11-03T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 5,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師提到期中考段落寫作有30分鐘，有同學建議增加5-10分鐘；有其他想法請在期限前於群組視窗留言，會轉達給老師",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "other",
+            "title": "11/16 課堂確認 T-S conference 前5分鐘錄影做法",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16" },
+            "notes": "老師會確認大家知道 T-S conference 前要完成的5分鐘錄影怎麼做，並給時間處理；目前知道的繳交時間是當天23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 6,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 6,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 修改與反思作業（含 1st draft、2nd draft 與反思）",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "作業包含 Writing1_1（1st draft、2nd draft）與 Writing1_1 reflection（Digital Tools/AI Prompting 與 Revision Process Report）；Padlet Writing 依「1151 Basic Writing Paragraph Formatting Requirements」格式貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在 1st draft 旁標註「AI 評估 CEFR Level:____」；參考該 guidance 表格所列來源（上週 AI Feedback、昨日課堂組員回饋、個別詢問老師或課堂所學、Week 1 PPT pp.12-14 工具）將 1st draft 修改成 2nd draft（一個段落即可）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 6,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假（不上課）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": "當天上課取消",
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（共四個檔案）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "依老師示範的 AI prompt 例子或自行使用的 writing 輔助工具，將作業修改成 3rd draft，分兩類檔案上傳（每類皆需 Word+PDF）：1. 學號 Writing1.doc／.pdf（含 1st draft、2nd draft、3rd draft）；2. 學號 Writing1digitaltoolsuse.doc／.pdf（含 Revision Portfolio Reflection：Decision & what learned: self, digital tools, peers，需新增使用 digital tools 的截圖或 link，包含你問了哪些問題、AI 給的回覆）",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 6,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "對老師提醒與示範的疑問於期限前提出",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-03", "time": "15:00" },
+            "notes": "針對群組整理的老師提醒與示範有疑問，請在期限前提出；口頭提出即可，原文未寫繳交方式",
+            "dueResolved": "2026-11-03T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 6,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師提到期中考段落寫作有30分鐘，有同學建議增加5-10分鐘；直接在此視窗留言即可，會轉達給老師",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "other",
+            "title": "先了解T-S conference前5分鐘錄影怎麼做",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16當天老師會確認大家知道怎麼做，並給時間處理；目前繳交時間為當天23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 7,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 7,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "Homework: Writing1_1 & reflection。Writing1_1 含 1st draft、2nd draft；reflection 含 Digital Tools/AI Prompting 與 Revision Process Report。另需將上週課堂的 Padlet Writing 依「1151 Basic Writing Paragraph Formatting Requirements」格式貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在「1st draft」字樣旁標註「AI 評估 CEFR Level:＿＿＿」；再參考該指引表格所列來源，把 1st draft 修改為 2nd draft（一個段落就好），來源包括上週 AI 提供之 Feedback（蜂巢狀圖或 Ch 1 Paragraph ppt p.46 的問題）、昨日課堂組員回饋、個別詢問老師的內容或昨日課堂所學，以及 Week 1 PPT pp. 12-14 介紹的各類工具。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 7,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假（不上課）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": null,
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（四份檔案）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "需含兩類共四個檔案，每類都要 Word+PDF。1. 學號Writing1.doc / .pdf：包含 1st、2nd、3rd draft，需新增第 3rd draft（依本週已上傳的「1151 paragraph writing Format and reflection guidance」、同儕回饋、老師示範的 AI prompt 或其它 writing 輔助工具修改）。2. 學號Writing1digitaltoolsuse.doc / .pdf：包含 Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），需新增使用 digital tools 的截圖或 link，含你問了哪些問題、AI 給的回覆。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 7,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "對老師提醒與示範有疑問者於期限前提出",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-06", "time": "15:00" },
+            "notes": "訊息日期為 11/2（週一），「明天 15:00 前」指 11/3（週二）15:00 前，以該訊息所在日期為準",
+            "dueResolved": "2026-11-06T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 7,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師提到期中考段落寫作有 30 分鐘；有同學建議增加 5-10 分鐘。直接在群組視窗留言。",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference 前 5 分鐘錄影",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認並說明如何完成，並給時間處理；繳交時間為當天 23:59。",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 8,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T 大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T 大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T 大 T203"
+          },
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          }
+        ]
+      }
+    },
+    {
+      "run": 8,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "需含 Writing1_1（1st draft、2nd draft）與 reflection（Digital Tools/AI Prompting and Revision Process Report）。1st draft 依「1151 Basic Writing Paragraph Formatting Requirements」格式將 Padlet Writing 貼到指定位置，並在「1st draft」旁標註「AI 評估 CEFR Level:____」；再參考各類來源（上週 AI 回饋、組員回饋、個別詢問老師或課堂所學、Week 1 介紹的工具）將 1st draft 修改為 2nd draft（一個段落即可）。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 8,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假不上課",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": "補假，當天不上課",
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（含 3rd draft）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "共四個檔案、分兩類上傳，每類都需 Word 和 PDF。檔案一：學號 Writing1.doc/.pdf，包含 1st draft、2nd draft、3rd draft（需新增 3rd draft，依 1151 paragraph writing Format and reflection guidance、同儕回饋、老師示範的 AI prompt 例子或其它 writing 輔助工具修改）。檔案二：學號 Writing1digitaltoolsuse.doc/.pdf，包含 Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），需新增使用 digital tools 的截圖或 link，含提問內容與 AI 回覆。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 8,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提出對寫作提醒與示範的疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "15:00" },
+            "notes": "若看完老師提醒與示範有疑問，需在期限前提出",
+            "dateUncertain": true,
+            "dueResolved": "2026-11-06T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 8,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師今天課堂提到期中考段落寫作有30分鐘，有同學覺得可再增加5-10分鐘；有其他想法須在期限前直接在群組視窗留言，會轉達給老師",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference 前完成5分鐘錄影",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認大家知道怎麼做，並給一些時間處理，目前已知繳交時間為當天 23:59",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 9,
+      "id": "real-01",
+      "out": {
+        "sessions": [
+          {
+            "weekday": 1,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "體育(一)",
+            "room": "進德體育館 體育館"
+          },
+          {
+            "weekday": 1,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "基礎寫作(一)B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 2,
+            "start": "09:05",
+            "end": "12:00",
+            "course": "英語語音學",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 2,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "發音練習B組",
+            "room": "擷英館 13104"
+          },
+          {
+            "weekday": 3,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "閱讀指導B組",
+            "room": "擷英館 13102"
+          },
+          {
+            "weekday": 4,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "國文(一)",
+            "room": "T大 T202"
+          },
+          {
+            "weekday": 4,
+            "start": "13:10",
+            "end": "14:55",
+            "course": "西洋文學概論(一)",
+            "room": "T大 T101"
+          },
+          {
+            "weekday": 4,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "文學作品導讀(一)",
+            "room": "擷英館 英語小劇場(新館2F)"
+          },
+          {
+            "weekday": 5,
+            "start": "10:15",
+            "end": "12:00",
+            "course": "人工智慧及其應用",
+            "room": "圖書館 電一教室"
+          },
+          {
+            "weekday": 5,
+            "start": "15:15",
+            "end": "17:00",
+            "course": "英文(一)",
+            "room": "T大 T203"
+          }
+        ]
+      }
+    },
+    {
+      "run": 9,
+      "id": "real-02",
+      "out": {
+        "items": [
+          {
+            "kind": "assignment",
+            "title": "Writing 1_1 Revision & Reflection 作業",
+            "course": "基礎寫作(一)B組",
+            "due": null,
+            "notes": "Homework 含 Writing1_1（1st draft、2nd draft）與 Writing1_1 reflection（Digital Tools/AI Prompting and Revision Process Report）。另需將上週課堂 Padlet Writing 依「1151 Basic Writing Paragraph Formatting Requirements」格式貼到「1151 paragraph writing Format and reflection guidance」的 1st draft 位置，並在 1st draft 旁標註「AI 評估 CEFR Level:____」；再參考該 guidance 表格中的各類來源，將 1st draft 改成 2nd draft（一個段落就好），來源包含上週 AI 提供 Feedback（蜂巢狀圖或 Ch 1 Paragraph ppt p.46 問題）、昨日課堂組員回饋、個別詢問老師或課堂所學內容、Week 1 PPT pp. 12-14 介紹的各類工具。",
+            "dueResolved": null
+          }
+        ]
+      }
+    },
+    {
+      "run": 9,
+      "id": "real-03",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "10/26 補假（不上課）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-26" },
+            "notes": "本週停課一次",
+            "cancelsClass": true,
+            "dueResolved": "2026-10-26T13:10:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "上傳 Writing1 Portfolio（含 3rd draft 與 digital tools 反思）",
+            "course": "基礎寫作(一)B組",
+            "due": { "date": "2026-10-25", "time": "23:59" },
+            "notes": "共四檔兩類，每類都要 Word+PDF：1) 學號Writing1.doc/pdf 含 1st、2nd、3rd draft（需新增第 3rd draft，依本週已上傳的「1151 paragraph writing Format and reflection guidance」、同儕回饋、老師示範的 AI prompt 例子或其它 writing 輔助工具修改）；2) 學號Writing1digitaltoolsuse.doc/pdf 含 Revision Portfolio Reflection（Decision & what learned: self, digital tools, peers），需新增使用 digital tools 的截圖或 link，含你問了哪些問題、AI 給的回覆。",
+            "dueResolved": "2026-10-25T23:59:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 9,
+      "id": "real-04",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "提出對老師提醒與示範的疑問",
+            "course": "基礎寫作(一)B組",
+            "due": { "dayOffset": 1, "time": "15:00" },
+            "notes": "若看完有疑問，請在期限前提出",
+            "dueResolved": "2026-11-06T15:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "run": 9,
+      "id": "real-05",
+      "out": {
+        "items": [
+          {
+            "kind": "other",
+            "title": "回覆期中考段落寫作時間意見",
+            "course": null,
+            "due": { "dayOffset": 1, "time": "12:00" },
+            "notes": "老師今天提到期中考段落寫作有30分鐘；有同學建議增加5-10分鐘。有其他想法請在視窗留言，會轉達給老師。",
+            "dueResolved": "2026-11-06T12:00:00+08:00"
+          },
+          {
+            "kind": "assignment",
+            "title": "T-S conference 前5分鐘錄影",
+            "course": null,
+            "due": { "date": "2026-11-16", "time": "23:59" },
+            "notes": "11/16 當天老師會確認我們知道怎麼做，然後給時間處理；目前繳交時間為當天 23:59。",
+            "dueResolved": "2026-11-16T23:59:00+08:00"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -39,6 +39,8 @@ const eslintConfig = defineConfig([
     "playwright-report/**",
     "test-results/**",
     "next-env.d.ts",
+    // Git-ignored scratch (spikes, SDD reports).
+    ".superpowers/**",
     // Claude Code session worktrees are separate checkouts.
     ".claude/worktrees/**",
   ]),

@@ -14,20 +14,26 @@ export type Session = typeof classSessions.$inferSelect;
 export type SessionWithSkips = Session & { skips: string[] };
 export type Commitment = typeof commitments.$inferSelect;
 
-export function createCourse(db: Db, input: CourseInput): string {
+/** Inserts a course inside the caller's transaction; does not bump the revision. */
+export function insertCourse(tx: Db, input: CourseInput): string {
   const id = ulid();
-  db.transaction((tx) => {
-    tx.insert(courses)
-      .values({
-        id,
-        name: input.name,
-        code: input.code ?? null,
-        color: input.color,
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  tx.insert(courses)
+    .values({
+      id,
+      name: input.name,
+      code: input.code ?? null,
+      color: input.color,
+    })
+    .run();
   return id;
+}
+
+export function createCourse(db: Db, input: CourseInput): string {
+  return db.transaction((tx) => {
+    const id = insertCourse(tx, input);
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 export function deleteCourse(db: Db, id: string): void {
@@ -37,22 +43,28 @@ export function deleteCourse(db: Db, id: string): void {
   });
 }
 
-export function addSession(db: Db, input: SessionInput): string {
+/** Inserts a session inside the caller's transaction; does not bump the revision. */
+export function insertSession(tx: Db, input: SessionInput): string {
   const id = ulid();
-  db.transaction((tx) => {
-    tx.insert(classSessions)
-      .values({
-        id,
-        courseId: input.courseId,
-        weekday: input.weekday,
-        startTime: input.startTime,
-        endTime: input.endTime,
-        location: input.location ?? null,
-      })
-      .run();
-    bumpRevision(tx);
-  });
+  tx.insert(classSessions)
+    .values({
+      id,
+      courseId: input.courseId,
+      weekday: input.weekday,
+      startTime: input.startTime,
+      endTime: input.endTime,
+      location: input.location ?? null,
+    })
+    .run();
   return id;
+}
+
+export function addSession(db: Db, input: SessionInput): string {
+  return db.transaction((tx) => {
+    const id = insertSession(tx, input);
+    bumpRevision(tx);
+    return id;
+  });
 }
 
 export function deleteSession(db: Db, id: string): void {
@@ -74,6 +86,40 @@ function sessionExists(tx: Pick<Db, "select">, id: string): boolean {
   );
 }
 
+/** The session's ISO weekday (1 = Monday), or null when it does not exist. */
+export function sessionWeekday(
+  tx: Pick<Db, "select">,
+  id: string,
+): number | null {
+  return (
+    tx
+      .select({ weekday: classSessions.weekday })
+      .from(classSessions)
+      .where(eq(classSessions.id, id))
+      .get()?.weekday ?? null
+  );
+}
+
+/**
+ * Skips the class occurrence inside the caller's transaction; does not bump the
+ * revision. `changed` is false when the skip already existed.
+ */
+export function insertClassSkip(
+  tx: Db,
+  sessionId: string,
+  date: string,
+): ActionResult<{ changed: boolean }> {
+  if (!sessionExists(tx, sessionId)) {
+    return { ok: false, error: NO_SUCH_SESSION };
+  }
+  const { changes } = tx
+    .insert(classSkips)
+    .values({ sessionId, date })
+    .onConflictDoNothing()
+    .run();
+  return { ok: true, data: { changed: changes > 0 } };
+}
+
 /** Skips the class occurrence of `sessionId` on local `date`; repeating it is harmless. */
 export function addClassSkip(
   db: Db,
@@ -81,15 +127,9 @@ export function addClassSkip(
   date: string,
 ): ActionResult {
   return db.transaction((tx) => {
-    if (!sessionExists(tx, sessionId)) {
-      return { ok: false, error: NO_SUCH_SESSION };
-    }
-    const { changes } = tx
-      .insert(classSkips)
-      .values({ sessionId, date })
-      .onConflictDoNothing()
-      .run();
-    if (changes > 0) bumpRevision(tx);
+    const r = insertClassSkip(tx, sessionId, date);
+    if (!r.ok) return r;
+    if (r.data.changed) bumpRevision(tx);
     return { ok: true, data: undefined };
   });
 }

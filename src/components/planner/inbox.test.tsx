@@ -5,6 +5,8 @@ import type { InboxItem } from "@/server/planner/items";
 import { Inbox, type DragPayload } from "./inbox";
 
 vi.mock("@/app/actions/items");
+vi.mock("@/app/actions/capture");
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 const TZ = "Asia/Taipei";
 // 2026-11-16 12:00 in Taipei.
@@ -98,6 +100,53 @@ describe("Inbox", () => {
       />,
     );
     expect(screen.getByText(/已過期/)).toBeInTheDocument();
+  });
+
+  describe("拆一下", () => {
+    const step = {
+      id: "s1",
+      itemId: "i1",
+      title: "步驟",
+      minutes: 30,
+      position: 0,
+      status: "todo" as const,
+      scheduled: false,
+    };
+
+    it("shows on an item with no steps and no pending draft", () => {
+      render(<Inbox courses={[]} tz={TZ} now={NOW} items={[item({})]} />);
+      expect(
+        screen.getByRole("button", { name: "拆一下" }),
+      ).toBeInTheDocument();
+    });
+
+    it("is hidden once the item has steps", () => {
+      render(
+        <Inbox
+          courses={[]}
+          tz={TZ}
+          now={NOW}
+          items={[item({ steps: [step] })]}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "拆一下" })).toBeNull();
+    });
+
+    it("shows the draft editor instead when a split draft is pending", () => {
+      render(
+        <Inbox
+          courses={[]}
+          tz={TZ}
+          now={NOW}
+          items={[item({})]}
+          splitDrafts={{
+            i1: { id: "d1", steps: [{ title: "找資料", minutes: 60 }] },
+          }}
+        />,
+      );
+      expect(screen.queryByRole("button", { name: "拆一下" })).toBeNull();
+      expect(screen.getByLabelText("步驟 1 名稱")).toHaveValue("找資料");
+    });
   });
 
   it("shows the empty state", () => {

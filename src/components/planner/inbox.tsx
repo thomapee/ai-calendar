@@ -16,6 +16,7 @@ import {
 import { formatDue, todayIn, utcMsToLocal } from "@/lib/time";
 import type { InboxItem } from "@/server/planner/items";
 import { ItemEdit } from "./item-edit";
+import { SplitButton, SplitDraft, type SplitDraftData } from "./split-draft";
 
 export type DragPayload = {
   itemId: string;
@@ -89,12 +90,14 @@ function InboxRow({
   courses,
   now,
   tz,
+  splitDraft,
   onDragStart,
 }: {
   item: InboxItem;
   courses: CourseOption[];
   now: number;
   tz: string;
+  splitDraft?: SplitDraftData;
   onDragStart?: (p: DragPayload) => void;
 }) {
   const { error, pending, run } = useAction();
@@ -215,6 +218,11 @@ function InboxRow({
             </li>
           ))}
       </ul>
+      {splitDraft ? (
+        <SplitDraft key={splitDraft.id} draft={splitDraft} />
+      ) : (
+        item.steps.length === 0 && <SplitButton itemId={item.id} />
+      )}
       <StepForm itemId={item.id} />
     </li>
   );
@@ -225,12 +233,15 @@ export function Inbox({
   courses,
   tz,
   now,
+  splitDrafts = {},
   onDragStart,
 }: {
   items: InboxItem[];
   courses: CourseOption[];
   tz: string;
   now?: number;
+  /** Pending split drafts by item id. */
+  splitDrafts?: Record<string, SplitDraftData>;
   onDragStart?: (p: DragPayload) => void;
 }) {
   const [mountedAt] = useState(() => Date.now());
@@ -250,6 +261,7 @@ export function Inbox({
               courses={courses}
               now={now ?? mountedAt}
               tz={tz}
+              splitDraft={splitDrafts[item.id]}
               onDragStart={onDragStart}
             />
           ))}

@@ -29,7 +29,8 @@ Next.js 16, DeepSeek Harness (dsh) and DeepSeek-V4.1-Flash-1017.
    process over a MessagePort; never in the renderer, argv, env vars or logs. dsh (which has
    shell and network access) never sees it: it calls a local model proxy in the Next server
    with a per-launch proxy token, and the proxy adds the real key.
-5. **Single-shot AI calls (quick capture, split) go through the Vercel AI SDK** with the
+5. **Single-shot AI calls (quick capture, split) go through the Vercel AI SDK** (superseded in
+   part by ADR 0004: thin fetch client) with the
    DeepSeek provider (`deepseek-flash`); JSON validated with zod; output normalised to
    Traditional Chinese with OpenCC. They stay outside dsh for latency.
 6. **The agent is DeepSeek Harness (dsh) with its own web UI embedded** (`dsh --profile web` as

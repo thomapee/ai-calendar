@@ -5,6 +5,7 @@ import { mondayOf, utcMsToLocal } from "@/lib/time";
 import { getWeek } from "../calendar/week";
 import { bumpRevision, type Db } from "../db/client";
 import { blocks, items, steps } from "../db/schema";
+import { NOT_FOUND_ITEM } from "./items";
 import type { ActionResult, BlockInput, MoveBlockInput } from "./validation";
 
 export type PlaceResult =
@@ -45,7 +46,7 @@ function validateSlot(
   }
 
   const item = db.select().from(items).where(eq(items.id, slot.itemId)).get();
-  if (!item) return { ok: false, error: "找不到這個項目" };
+  if (!item) return { ok: false, error: NOT_FOUND_ITEM };
   const deadline = item.due === null ? null : Date.parse(item.due);
 
   const week = getWeek(db, mondayOf(first.date), tz);

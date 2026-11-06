@@ -303,3 +303,128 @@ export const reuploadInput = z.object(
 );
 
 export type SourceInput = z.infer<typeof sourceInput>;
+
+const CAPTURE_EMPTY = "請貼上文字或圖片";
+const IMAGE_MAX_BYTES = 4 * 1024 * 1024;
+
+function decodedBytes(base64: string): number {
+  const padding = base64.endsWith("==") ? 2 : base64.endsWith("=") ? 1 : 0;
+  return Math.floor((base64.length * 3) / 4) - padding;
+}
+
+/** Exactly one of `text` (trimmed, 1-5000 chars) or `image` (PNG/JPEG/WebP, at most 4 MB decoded). */
+export const captureRequest = z
+  .object(
+    {
+      text: z.string({ error: CAPTURE_EMPTY }).trim().optional(),
+      image: z
+        .object(
+          {
+            mediaType: z.enum(["image/png", "image/jpeg", "image/webp"], {
+              error: "只支援 PNG、JPEG、WebP 圖片",
+            }),
+            base64: z
+              .string({ error: BAD_INPUT })
+              .min(1, BAD_INPUT)
+              .refine((v) => decodedBytes(v) <= IMAGE_MAX_BYTES, {
+                message: "圖片太大（上限 4 MB）",
+              }),
+          },
+          { error: BAD_INPUT },
+        )
+        .optional(),
+    },
+    { error: CAPTURE_EMPTY },
+  )
+  .superRefine((v, ctx) => {
+    const hasText = v.text !== undefined && v.text !== "";
+    if (hasText === (v.image !== undefined)) {
+      ctx.addIssue({ code: "custom", message: CAPTURE_EMPTY });
+    } else if (v.text !== undefined && v.text.length > 5000) {
+      ctx.addIssue({ code: "custom", message: "文字太長（上限 5000 字）" });
+    }
+  })
+  .transform((v) => (v.image ? { image: v.image } : { text: v.text ?? "" }));
+
+export type CaptureRequest = z.infer<typeof captureRequest>;
+
+/** An item card the student confirmed; a skip pair turns it into a class skip instead of an item. */
+export const confirmItemsInput = z.object(
+  {
+    draftId: idInput,
+    items: z
+      .array(
+        itemInput
+          .extend({
+            skipSessionId: idInput.optional(),
+            skipDate: date.optional(),
+          })
+          .refine(
+            (i) =>
+              (i.skipSessionId === undefined) === (i.skipDate === undefined),
+            { message: BAD_INPUT },
+          ),
+        { error: BAD_INPUT },
+      )
+      .min(1, BAD_INPUT)
+      .max(50, BAD_INPUT),
+  },
+  { error: BAD_INPUT },
+);
+
+/** The reviewed steps of a split draft: 2 or more, each as `stepInput` allows. */
+export const confirmSplitInput = z.object(
+  {
+    draftId: idInput,
+    steps: z
+      .array(stepInput.omit({ itemId: true }), { error: BAD_INPUT })
+      .min(2, "至少需要 2 個步驟")
+      .max(50, BAD_INPUT),
+  },
+  { error: BAD_INPUT },
+);
+
+export const removeCardInput = z.object(
+  {
+    draftId: idInput,
+    index: z.number({ error: BAD_INPUT }).int(BAD_INPUT).min(0, BAD_INPUT),
+  },
+  { error: BAD_INPUT },
+);
+
+const BAD_PERIOD = "節次時間不正確";
+
+/** One reviewed timetable row. */
+export const timetableRowInput = z
+  .object(
+    {
+      courseName: z
+        .string({ error: "名稱需為 1–40 個字" })
+        .trim()
+        .min(1, "名稱需為 1–40 個字")
+        .max(40, "名稱需為 1–40 個字"),
+      weekday,
+      start: time,
+      end: time,
+      location: z
+        .string({ error: "地點不正確" })
+        .trim()
+        .nullable()
+        .transform((v) => (v ? v.slice(0, 40).trim() || null : null)),
+    },
+    { error: BAD_INPUT },
+  )
+  .refine((r) => r.end > r.start, { message: BAD_PERIOD, path: ["end"] });
+
+export const confirmTimetableInput = z.object(
+  {
+    draftId: idInput,
+    rows: z
+      .array(timetableRowInput, { error: BAD_INPUT })
+      .min(1, BAD_INPUT)
+      .max(100, BAD_INPUT),
+  },
+  { error: BAD_INPUT },
+);
+
+export type TimetableRow = z.infer<typeof timetableRowInput>;

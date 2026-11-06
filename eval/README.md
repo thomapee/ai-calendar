@@ -250,3 +250,29 @@ It uses the repo's Playwright chromium and writes `eval/capture/shot-NN.png` (ph
 390 px wide and 2x, desktop pages at their natural width and 1x). The mockups use Windows fonts
 (Microsoft JhengHei), so a rebuild on another OS will look slightly different; the labels do
 not depend on layout.
+
+## Running the eval through the app pipeline
+
+`src/server/ai/capture.eval.ts` runs the labelled inputs through the app's own `extractCapture`
+(real prompt, `callJson`, card mapping) and scores the cards with `src/server/ai/eval-score.ts`,
+which implements the rules above. It needs `DEEPSEEK_API_KEY` in `.env.local`.
+
+```
+RUNS=3 pnpm eval capture                  # synthetic, real, and real-01 with no courses entered
+EVAL_HOLDOUT=1 RUNS=3 pnpm eval capture   # also eval/capture/holdout, if present
+EVAL_DUMP=<dir> RUNS=3 pnpm eval capture  # keep every call's cards as JSON for inspecting misses
+```
+
+Differences from the spike scorer, all on purpose: a card's `needsConfirm` replaces the model's
+`dateUncertain`. A flagged card "fits" a `headerVisible: false` label when it was matched to that
+label or its title matches the label (its due may be off, which is why it is flagged).
+`markerRecall` is the share of `headerVisible: false` labels with at least one flagged card that
+fits them; `markerPrecision` is the number of flagged cards that fit such a label divided by all
+flagged cards; `flaggedRate` is flagged cards divided by all returned cards.
+
+The eval prints two sets of item scores. **Lenient** (`fieldAccuracy`, `cardNoEdit`) excuses a
+flagged card's due on a label with `anchor.relativeDays`, even when the due is wrong, because the
+student is asked to check it. **Strict** (`fieldAccuracyStrict`, `cardNoEditStrict`) counts such
+a wrong due as a field error and the card as needing an edit. The holdout gate is judged on the
+**strict** numbers. `scoreRun` is checked against the spike's saved v3 real run (91.0% fields,
+76.0% cards, lenient and strict alike) in `eval-score.test.ts`.
