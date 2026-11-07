@@ -182,15 +182,24 @@ describe("migration backup", () => {
     copy.close();
   });
 
-  it("turns a failing migration into a MigrationError and leaves the file openable", () => {
+  it("rolls back a failing migration, reports a MigrationError and leaves the file openable", () => {
     const dir = tmp();
     const file = path.join(dir, "planner.db");
     const mdir = path.join(dir, "m");
-    migrations(mdir, [m0]);
     const old = new Database(file);
     old.exec(m0);
+    old.exec(
+      "CREATE TABLE __drizzle_migrations (id integer PRIMARY KEY, hash text, created_at numeric)",
+    );
+    old.exec(
+      "INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('x', 1000)",
+    );
     old.close();
-    migrations(mdir, [m0, "THIS IS NOT SQL;"]);
+    // Only the second migration is pending: its first statement succeeds, its second fails.
+    migrations(mdir, [
+      m0,
+      "CREATE TABLE partial (id integer);\n--> statement-breakpoint\nTHIS IS NOT SQL;",
+    ]);
 
     let error: unknown;
     try {
@@ -200,12 +209,26 @@ describe("migration backup", () => {
     }
     expect(error).toBeInstanceOf(MigrationError);
     const e = error as MigrationError;
+    expect(e.message).toContain("THIS IS NOT SQL");
     expect(e.dbPath).toBe(path.resolve(file));
     expect(e.backupPath).toBe(path.resolve(path.join(dir, backups(dir)[0]!)));
+
+    const tables = (db: Database.Database) =>
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+        .all()
+        .map((r) => (r as { name: string }).name);
     const again = new Database(file);
+    expect(tables(again)).not.toContain("partial");
     expect(again.prepare("SELECT count(*) AS n FROM settings").get()).toEqual({
       n: 0,
     });
+    expect(
+      again.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get(),
+    ).toEqual({ n: 1 });
     again.close();
+    const copy = new Database(e.backupPath!, { readonly: true });
+    expect(tables(copy)).not.toContain("partial");
+    copy.close();
   });
 });
