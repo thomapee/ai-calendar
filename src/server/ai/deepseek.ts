@@ -1,6 +1,7 @@
 import { ulid } from "ulid";
 import type { z } from "zod";
 import type { Db } from "../db/client";
+import { getApiKey } from "./api-key";
 import { aiUsage } from "../db/schema";
 import { toTaiwanDeep } from "./zh";
 
@@ -92,7 +93,7 @@ const ATTEMPT_TIMEOUT_MS = 20_000;
 const BACKOFF_MS = [1000, 3000];
 
 export function hasApiKey(env: NodeJS.ProcessEnv = process.env): boolean {
-  return (env.DEEPSEEK_API_KEY ?? "").trim() !== "";
+  return getApiKey(env) !== "";
 }
 
 type Usage = {
@@ -150,7 +151,7 @@ export async function callJson<T>(
     return r;
   };
 
-  const key = (env.DEEPSEEK_API_KEY ?? "").trim();
+  const key = getApiKey(env);
   if (!key) return finish(FAILURES.no_key);
   const base = env.DEEPSEEK_BASE_URL || "https://api.deepseek.com";
 

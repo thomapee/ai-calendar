@@ -1,5 +1,8 @@
-import { app, BrowserWindow, dialog, session, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, session, shell } from "electron";
 import path from "node:path";
+import { checkKeyFormat } from "./key-format";
+import * as keyStore from "./key-store";
+import { KEY_UNAVAILABLE } from "./key-store";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
 import {
   MigrationFailedError,
@@ -10,6 +13,45 @@ import { startupErrorUrl } from "./startup-error";
 
 let mainWindow: BrowserWindow | null = null;
 let server: ServerHandle | null = null;
+/** Origin of the page allowed to call the key IPC: the server, or the dev server. */
+let trustedOrigin: string | null = null;
+/** Whether a key is stored; the key itself never leaves keyStore and the server port. */
+let keySet = false;
+
+function trusted(event: Electron.IpcMainInvokeEvent): boolean {
+  const url = event.senderFrame?.url;
+  return !!trustedOrigin && !!url && isAllowedNavigation(url, trustedOrigin);
+}
+
+function registerKeyIpc(): void {
+  ipcMain.handle("planner:api-key:status", (event) => {
+    if (!trusted(event)) return { set: false };
+    return { set: keySet };
+  });
+  ipcMain.handle("planner:api-key:save", async (event, raw: unknown) => {
+    if (!trusted(event)) return { ok: false, error: "無法儲存金鑰" };
+    const checked = checkKeyFormat(typeof raw === "string" ? raw : "");
+    if (!checked.ok) return checked;
+    try {
+      await keyStore.save(checked.key);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "";
+      return {
+        ok: false,
+        error: message === KEY_UNAVAILABLE ? message : "無法儲存金鑰",
+      };
+    }
+    keySet = true;
+    server?.post({ type: "api-key", key: checked.key });
+    return { ok: true };
+  });
+  ipcMain.handle("planner:api-key:clear", async (event) => {
+    if (!trusted(event)) return;
+    await keyStore.clear();
+    keySet = false;
+    server?.post({ type: "api-key", key: null });
+  });
+}
 
 function createWindow(appUrl: string): BrowserWindow {
   const appOrigin = new URL(appUrl).origin;
@@ -71,6 +113,10 @@ async function resolveAppUrl(): Promise<string | null> {
       throw err;
     }
     server = handle;
+    trustedOrigin = handle.origin;
+    const stored = await keyStore.load();
+    keySet = stored !== null;
+    handle.post({ type: "api-key", key: stored });
     session.defaultSession.webRequest.onBeforeSendHeaders(
       { urls: [`${handle.origin}/*`] },
       (details, callback) => {
@@ -89,6 +135,8 @@ async function resolveAppUrl(): Promise<string | null> {
     console.error("PLANNER_DEV_URL is not set.");
     return null;
   }
+  trustedOrigin = new URL(devUrl).origin;
+  keySet = (await keyStore.load()) !== null;
   return devUrl;
 }
 
@@ -102,6 +150,7 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    registerKeyIpc();
     try {
       const url = await resolveAppUrl();
       if (!url) {
