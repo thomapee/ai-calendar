@@ -19,6 +19,7 @@
     "eval": "node --env-file=.env.local ./node_modules/vitest/vitest.mjs run --config vitest.eval.config.mts",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "prepare": "lefthook install",
+    "desktop:stage-server": "node desktop/scripts/stage-server.mjs",
     "desktop:build": "tsc -p desktop/tsconfig.build.json",
     "desktop:dev": "pnpm desktop:build && electron desktop/dist/main.js",
     "db:generate": "drizzle-kit generate"

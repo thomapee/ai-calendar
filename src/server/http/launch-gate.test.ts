@@ -42,4 +42,27 @@ describe("checkLaunch", () => {
       checkLaunch({ ...ok, pathname: "/_next/static/x.js", token: null }, env),
     ).toBe("deny");
   });
+
+  it("denies when a token is set but PORT is unset", () => {
+    expect(checkLaunch(ok, { PLANNER_LAUNCH_TOKEN: "T-secret-token" })).toBe(
+      "deny",
+    );
+  });
+
+  it("denies an empty-string token header", () => {
+    expect(checkLaunch({ ...ok, token: "" }, env)).toBe("deny");
+  });
+
+  it("denies the right host with the wrong port", () => {
+    expect(checkLaunch({ ...ok, host: "127.0.0.1:9999" }, env)).toBe("deny");
+  });
+
+  it("allows everything when the launch token is an empty string (current behaviour)", () => {
+    expect(
+      checkLaunch(
+        { pathname: "/", host: "evil.test", token: null },
+        { PLANNER_LAUNCH_TOKEN: "" },
+      ),
+    ).toBe("allow");
+  });
 });

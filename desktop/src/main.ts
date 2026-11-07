@@ -1,8 +1,10 @@
-import { app, BrowserWindow, shell } from "electron";
+import { app, BrowserWindow, dialog, session, shell } from "electron";
 import path from "node:path";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
+import { startServer, type ServerHandle } from "./server-host";
 
 let mainWindow: BrowserWindow | null = null;
+let server: ServerHandle | null = null;
 
 function createWindow(appUrl: string): BrowserWindow {
   const appOrigin = new URL(appUrl).origin;
@@ -24,12 +26,51 @@ function createWindow(appUrl: string): BrowserWindow {
     return { action: "deny" };
   });
 
-  win.webContents.on("will-navigate", (event, url) => {
-    if (!isAllowedNavigation(url, appOrigin)) event.preventDefault();
+  const guard = (event: { url: string; preventDefault(): void }) => {
+    if (!isAllowedNavigation(event.url, appOrigin)) event.preventDefault();
+  };
+  win.webContents.on("will-navigate", guard);
+  win.webContents.on("will-redirect", guard);
+  win.webContents.on("will-frame-navigate", guard);
+
+  win.on("closed", () => {
+    if (mainWindow === win) mainWindow = null;
   });
 
-  void win.loadURL(appUrl);
+  win.loadURL(appUrl).catch((err: unknown) => {
+    console.error("Failed to load the planner window:", err);
+  });
   return win;
+}
+
+async function resolveAppUrl(): Promise<string | null> {
+  if (app.isPackaged || process.env.PLANNER_DESKTOP_PROD === "1") {
+    const handle = await startServer();
+    // An empty token would make the launch gate fail open.
+    if (typeof handle.token !== "string" || handle.token.length === 0) {
+      await handle.stop();
+      throw new Error("Launch token must be a non-empty string.");
+    }
+    server = handle;
+    session.defaultSession.webRequest.onBeforeSendHeaders(
+      { urls: [`${handle.origin}/*`] },
+      (details, callback) => {
+        callback({
+          requestHeaders: {
+            ...details.requestHeaders,
+            "x-planner-token": handle.token,
+          },
+        });
+      },
+    );
+    return handle.origin;
+  }
+  const devUrl = process.env.PLANNER_DEV_URL;
+  if (!devUrl) {
+    console.error("PLANNER_DEV_URL is not set.");
+    return null;
+  }
+  return devUrl;
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -41,14 +82,25 @@ if (!app.requestSingleInstanceLock()) {
     mainWindow.focus();
   });
 
-  void app.whenReady().then(() => {
-    const devUrl = process.env.PLANNER_DEV_URL;
-    if (!devUrl) {
-      console.error("PLANNER_DEV_URL is not set.");
+  void app.whenReady().then(async () => {
+    try {
+      const url = await resolveAppUrl();
+      if (!url) {
+        app.quit();
+        return;
+      }
+      mainWindow = createWindow(url);
+    } catch (err) {
+      console.error("Failed to start the planner:", err);
+      dialog.showErrorBox("學習排程", "無法啟動應用程式，請重新開啟。");
       app.quit();
-      return;
     }
-    mainWindow = createWindow(devUrl);
+  });
+
+  app.on("before-quit", () => {
+    const handle = server;
+    server = null;
+    void handle?.stop();
   });
 
   app.on("window-all-closed", () => app.quit());

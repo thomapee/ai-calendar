@@ -1,7 +1,9 @@
 /** True only when `url` shares the exact origin of the app server. */
 export function isAllowedNavigation(url: string, appOrigin: string): boolean {
   try {
-    return new URL(url).origin === new URL(appOrigin).origin;
+    const app = new URL(appOrigin);
+    if (app.protocol !== "http:" && app.protocol !== "https:") return false;
+    return new URL(url).origin === app.origin;
   } catch {
     return false;
   }

@@ -1,0 +1,125 @@
+import { app, utilityProcess, type UtilityProcess } from "electron";
+import { randomBytes } from "node:crypto";
+import net from "node:net";
+import path from "node:path";
+import { backoffMs, waitForHealth } from "./readiness";
+import { serverEnv } from "./server-env";
+
+export type ServerMessage = { type: "api-key"; key: string | null };
+
+export type ServerHandle = {
+  origin: string;
+  token: string;
+  port: number;
+  post(msg: ServerMessage): void;
+  stop(): Promise<void>;
+};
+
+const MAX_RESTARTS = 3;
+const START_TIMEOUT_MS = 30_000;
+
+function freePort(): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const srv = net.createServer();
+    srv.once("error", reject);
+    srv.listen(0, "127.0.0.1", () => {
+      const { port } = srv.address() as net.AddressInfo;
+      srv.close(() => resolve(port));
+    });
+  });
+}
+
+function serverDir(): string {
+  return app.isPackaged
+    ? path.join(process.resourcesPath, "server")
+    : path.join(__dirname, "..", "build", "server");
+}
+
+/** Starts the staged Next standalone server in a utility process on a free loopback port. */
+export async function startServer(): Promise<ServerHandle> {
+  const port = await freePort();
+  const token = randomBytes(32).toString("base64url");
+  const dir = serverDir();
+  const env = serverEnv({
+    port,
+    token,
+    dbPath: path.join(app.getPath("userData"), "planner.db"),
+    baseEnv: process.env,
+  });
+  const origin = `http://127.0.0.1:${port}`;
+
+  let child: UtilityProcess | null = null;
+  let stopping = false;
+  let restarts = 0;
+  let lastKey: ServerMessage | null = null;
+
+  const spawn = (): UtilityProcess => {
+    const proc = utilityProcess.fork(path.join(dir, "server-entry.cjs"), [], {
+      cwd: dir,
+      env,
+      serviceName: "planner-server",
+    });
+    child = proc;
+    if (lastKey) proc.postMessage(lastKey);
+    proc.once("exit", (code) => {
+      if (stopping || child !== proc) return;
+      child = null;
+      if (restarts >= MAX_RESTARTS) {
+        console.error(`Server exited (code ${code}); giving up.`);
+        return;
+      }
+      restarts += 1;
+      const delay = backoffMs(restarts);
+      console.error(
+        `Server exited (code ${code}); restart ${restarts}/${MAX_RESTARTS} in ${delay} ms.`,
+      );
+      setTimeout(() => {
+        if (stopping) return;
+        const next = spawn();
+        void waitForHealth({
+          url: origin,
+          token,
+          timeoutMs: START_TIMEOUT_MS,
+          fetchImpl: fetch,
+        }).then((ok) => {
+          if (ok && child === next) restarts = 0;
+        });
+      }, delay);
+    });
+    return proc;
+  };
+
+  const stop = async (): Promise<void> => {
+    stopping = true;
+    const proc = child;
+    child = null;
+    if (!proc) return;
+    await new Promise<void>((resolve) => {
+      proc.once("exit", () => resolve());
+      if (!proc.kill()) resolve();
+    });
+  };
+
+  spawn();
+  const ready = await waitForHealth({
+    url: origin,
+    token,
+    timeoutMs: START_TIMEOUT_MS,
+    fetchImpl: fetch,
+  });
+  if (!ready) {
+    await stop();
+    throw new Error("The planner server did not become ready in time.");
+  }
+
+  return {
+    origin,
+    token,
+    port,
+    post(msg) {
+      lastKey = msg;
+      child?.postMessage(msg);
+    },
+    stop,
+  };
+}

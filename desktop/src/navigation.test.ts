@@ -45,3 +45,13 @@ describe("externalLinkTarget", () => {
     expect(externalLinkTarget("garbage")).toBeNull();
   });
 });
+
+describe("isAllowedNavigation with a non-http app origin", () => {
+  it("rejects opaque and non-http(s) origins", () => {
+    expect(isAllowedNavigation("data:text/html,x", "data:text/html,y")).toBe(
+      false,
+    );
+    expect(isAllowedNavigation("file:///a", "file:///b")).toBe(false);
+    expect(isAllowedNavigation("about:blank", "about:blank")).toBe(false);
+  });
+});
