@@ -11,7 +11,6 @@ import inspector from "node:inspector";
 import path from "node:path";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
-import { KEY_UNAVAILABLE } from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
 import {
@@ -63,7 +62,7 @@ function registerKeyIpc(): void {
       const message = err instanceof Error ? err.message : "";
       return {
         ok: false,
-        error: message === KEY_UNAVAILABLE ? message : "無法儲存金鑰",
+        error: message === keyStore.KEY_UNAVAILABLE ? message : "無法儲存金鑰",
       };
     }
     keySet = true;

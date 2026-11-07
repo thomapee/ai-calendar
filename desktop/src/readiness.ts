@@ -1,9 +1,9 @@
+import type { StartupErrorInfo } from "./startup-error";
+
 /** Delay before restart attempt `attempt` (1-based): 1s, 3s, 9s. Callers stop after 3. */
 export function backoffMs(attempt: number): number {
   return 1000 * 3 ** (attempt - 1);
 }
-
-import type { StartupErrorInfo } from "./startup-error";
 
 export type HealthResult =
   { ready: true } | { ready: false; startupError?: StartupErrorInfo };
