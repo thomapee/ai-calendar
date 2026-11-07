@@ -495,7 +495,7 @@ runs outside the repo's test suite.
   - If it fails, report which tool shape or message caused each failing run, and **stop**: the
     controller decides before agent-tab.
 - [ ] **Step 4:** Append the result to ADR 0007. Commit `docs: record the g0 re-run on the real
-  planner tools`.
+planner tools`.
 
 ---
 
