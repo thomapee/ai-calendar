@@ -291,6 +291,10 @@ test.describe.serial("packaged app", () => {
   test("neither the key nor a launch token reaches userData or the output", () => {
     // Runs after the app has closed: Chromium keeps some userData files locked while it runs.
     expect(existsSync(path.join(userData, "deepseek-key.bin"))).toBe(true);
+    // The diagnostics log is one of the scanned files; it holds both processes' output.
+    const log = readFileSync(path.join(userData, "logs", "main.log"), "utf8");
+    expect(log).toContain("[main] Starting version");
+    expect(log).toContain("[server] ");
     const secrets = [FAKE_KEY, first.token, second.token];
     for (const file of filesUnder(userData)) {
       const bytes = readFileSync(file);

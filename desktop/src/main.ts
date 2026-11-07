@@ -12,6 +12,13 @@ import path from "node:path";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
+import {
+  captureConsole,
+  createLog,
+  logFile,
+  logFolderHint,
+  type Log,
+} from "./log";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
 import {
   MigrationFailedError,
@@ -47,7 +54,7 @@ function trusted(event: Electron.IpcMainInvokeEvent): boolean {
   return !!trustedOrigin && !!url && isAllowedNavigation(url, trustedOrigin);
 }
 
-function registerKeyIpc(): void {
+function registerKeyIpc(log: Log): void {
   ipcMain.handle("planner:api-key:status", (event) => {
     if (!trusted(event)) return { set: false };
     return { set: keySet };
@@ -56,6 +63,7 @@ function registerKeyIpc(): void {
     if (!trusted(event)) return { ok: false, error: "無法儲存金鑰" };
     const checked = checkKeyFormat(typeof raw === "string" ? raw : "");
     if (!checked.ok) return checked;
+    log.addSecret(checked.key);
     try {
       await keyStore.save(checked.key);
     } catch (err) {
@@ -114,15 +122,19 @@ function createWindow(appUrl: string): BrowserWindow {
   return win;
 }
 
-async function resolveAppUrl(): Promise<string | null> {
+async function resolveAppUrl(
+  log: Log,
+  logFolder: string,
+): Promise<string | null> {
   if (app.isPackaged || process.env.PLANNER_DESKTOP_PROD === "1") {
     let handle: ServerHandle;
     try {
       handle = await startServer({
+        log,
         onGaveUp: () => {
           dialog.showErrorBox(
             "學習排程無法啟動",
-            "背景服務一再停止，請關閉後重新開啟學習排程。",
+            `背景服務一再停止，請關閉後重新開啟學習排程。\n${logFolderHint(logFolder)}`,
           );
           app.quit();
         },
@@ -149,6 +161,7 @@ async function resolveAppUrl(): Promise<string | null> {
       });
     }
     const stored = await keyStore.load();
+    if (stored !== null) log.addSecret(stored);
     keySet = stored !== null;
     handle.post({ type: "api-key", key: stored });
     session.defaultSession.webRequest.onBeforeSendHeaders(
@@ -170,7 +183,9 @@ async function resolveAppUrl(): Promise<string | null> {
     return null;
   }
   trustedOrigin = new URL(devUrl).origin;
-  keySet = (await keyStore.load()) !== null;
+  const stored = await keyStore.load();
+  if (stored !== null) log.addSecret(stored);
+  keySet = stored !== null;
   return devUrl;
 }
 
@@ -180,6 +195,12 @@ if (refused) {
 } else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  const logPath = logFile(app.getPath("userData"));
+  const log = createLog(logPath);
+  const logFolder = path.dirname(logPath);
+  captureConsole(log);
+  console.info(`Starting version ${app.getVersion()}.`);
+
   app.on("second-instance", () => {
     if (!mainWindow) return;
     if (mainWindow.isMinimized()) mainWindow.restore();
@@ -190,9 +211,9 @@ if (refused) {
     // No default menu: it is English and offers Reload and the developer tools. Copy and paste
     // in text fields keep working without it on Windows.
     Menu.setApplicationMenu(null);
-    registerKeyIpc();
+    registerKeyIpc(log);
     try {
-      const url = await resolveAppUrl();
+      const url = await resolveAppUrl(log, logFolder);
       if (!url) {
         app.quit();
         return;
@@ -200,7 +221,10 @@ if (refused) {
       mainWindow = createWindow(url);
     } catch (err) {
       console.error("Failed to start the planner:", err);
-      dialog.showErrorBox("學習排程", "無法啟動應用程式，請重新開啟。");
+      dialog.showErrorBox(
+        "學習排程",
+        `無法啟動應用程式，請重新開啟。\n${logFolderHint(logFolder)}`,
+      );
       app.quit();
     }
   });

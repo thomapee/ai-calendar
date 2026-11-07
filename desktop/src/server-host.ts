@@ -2,6 +2,8 @@ import { app, utilityProcess, type UtilityProcess } from "electron";
 import { randomBytes } from "node:crypto";
 import net from "node:net";
 import path from "node:path";
+import { createInterface } from "node:readline";
+import type { Log } from "./log";
 import { backoffMs, waitForHealth } from "./readiness";
 import { serverEnv } from "./server-env";
 import type { StartupErrorInfo } from "./startup-error";
@@ -46,14 +48,23 @@ function serverDir(): string {
     : path.join(__dirname, "..", "build", "server");
 }
 
+/** Appends each line of a server output stream to the log. */
+function pipeLines(stream: NodeJS.ReadableStream | null, log: Log): void {
+  if (!stream) return;
+  createInterface({ input: stream, crlfDelay: Infinity }).on("line", (line) =>
+    log.write(`[server] ${line}`),
+  );
+}
+
 /** Starts the staged Next standalone server in a utility process on a free loopback port. */
-export async function startServer(
-  opts: {
-    onGaveUp?: () => void;
-  } = {},
-): Promise<ServerHandle> {
+export async function startServer(opts: {
+  onGaveUp?: () => void;
+  /** Receives the server's stdout and stderr; the launch token is redacted from it. */
+  log: Log;
+}): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
+  opts.log.addSecret(token);
   const dir = serverDir();
   const env = serverEnv({
     port,
@@ -74,7 +85,10 @@ export async function startServer(
       cwd: dir,
       env,
       serviceName: "planner-server",
+      stdio: "pipe",
     });
+    pipeLines(proc.stdout, opts.log);
+    pipeLines(proc.stderr, opts.log);
     child = proc;
     if (lastKey) proc.postMessage(lastKey);
     proc.once("exit", (code) => {
