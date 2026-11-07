@@ -35,11 +35,18 @@ off).
    matches (`timingSafeEqual` over SHA-256 digests) and `Host` is exactly `127.0.0.1:<port>`,
    which also defeats DNS rebinding. The smoke test checks a bare request, a foreign `Host` with
    the right token, and the right request as a control.
-4. **Fuses.** `runAsNode`, `enableNodeOptionsEnvironmentVariable` and
+4. **Fuses and debugging switches.** `runAsNode`, `enableNodeOptionsEnvironmentVariable` and
    `enableNodeCliInspectArguments` are off and `onlyLoadAppFromAsar` is on, so the shipped exe
-   cannot be turned into a Node runtime or debugged into. Playwright's `_electron.launch` needs
-   the Node inspector, so the smoke test runs a temporary copy of `win-unpacked` with only the
-   inspect fuse flipped back on, and separately asserts all four fuses on the shipped exe.
+   cannot be used as a Node runtime, cannot load code from outside `app.asar`, and ignores the
+   Node inspector flags. The fuses do not cover Chromium's own switches: the installed 0.1.0
+   accepted `--remote-debugging-port` and could be driven over CDP. Main therefore exits with
+   code 1 at startup when `remote-debugging-port` or `remote-debugging-pipe` is present and the
+   Node inspector is not active (`launch-guard.ts`). Whatever a same-user process can still do
+   (read memory, inject into the process, decrypt the key file) stays inside the same-user
+   threat model of decision 2. Playwright's `_electron.launch` needs the Node inspector, so the
+   smoke test runs a temporary copy of `win-unpacked` with only the inspect fuse flipped back
+   on; it separately asserts all four fuses on the shipped exe and that the shipped exe started
+   with `--remote-debugging-port=0` exits on its own.
 5. **Packaging** (`electron-builder.yml`, electron-builder 26.9.1):
    - `app.asar` holds only `package.json`, `desktop/dist/*.js` and `desktop/static/` (26 KB).
      A `beforeBuild` hook that resolves to `false` tells electron-builder that node_modules are
@@ -64,21 +71,31 @@ off).
    without foreground focus (from another process), the window loaded the page but never
    painted it: `performance.getEntriesByType("paint")` stayed empty and the window stayed white
    until something forced a frame. With the feature off, the same launch paints in about 1.3 s.
-7. **Test hooks** are active only with `PLANNER_TEST=1`: `PLANNER_USER_DATA` replaces `userData`
-   (before the single-instance lock, which is keyed on it) and main sets
-   `globalThis.__plannerTest = { port, serverPid, token }`. Reading it needs the main-process
-   inspector, which the shipped exe's fuses switch off.
+7. **Test hooks** need `PLANNER_TEST=1` and an active Node inspector (`inspector.url()`), so
+   they are dead in the shipped exe and only the smoke test's fuse-flipped copy can turn them
+   on. Then `PLANNER_USER_DATA` replaces `userData` (before the single-instance lock, which is
+   keyed on it) and main sets `globalThis.__plannerTest = { port, serverPid, token }`, read
+   through the inspector. The smoke test scans the captured stdout and stderr for the key and
+   the tokens, but capture starts when `_electron.launch` resolves, so lines logged before that
+   are not scanned.
+8. **No application menu** (`Menu.setApplicationMenu(null)`). Electron's default menu is English
+   and offers Reload and the developer tools. Copy and paste in text fields still work on
+   Windows without it. The smoke test asserts the menu is null.
 
-## Measurements (installer 0.1.0, 2026-11-07)
+## Measurements (2026-11-07)
 
-| What                                       | Result                                            |
-| ------------------------------------------ | ------------------------------------------------- |
-| Installer                                  | 123,282,960 bytes (117.6 MiB)                     |
-| Installed                                  | 387.7 MiB, 1,717 files                            |
-| Silent install (`/S`, Defender on)         | 24.9 s                                            |
-| First start after install to the week view | 5.4 s (includes the upgrade backup and migration) |
-| Later starts to the week view              | 1.3 s                                             |
-| RAM, whole process tree (5 processes)      | 507 MB working set, 374 MB private                |
+| What                                                          | Result                             |
+| ------------------------------------------------------------- | ---------------------------------- |
+| Installer                                                     | 123,283,508 bytes (117.6 MiB)      |
+| Installed                                                     | 387.7 MiB, 1,717 files             |
+| Silent install (`/S`, Defender on)                            | 24.9 s                             |
+| 0.1.1 first start after upgrade (includes backup + migration) | 5.4 s                              |
+| Later starts of 0.1.1 to the week view                        | 1.3 s                              |
+| RAM, whole process tree (5 processes)                         | 507 MB working set, 374 MB private |
+
+A clean 0.1.0 cold start was not measured: that build's window stayed white (decision 6).
+The installed size, install time, start times and RAM were measured on the builds before the
+menu and debugging-switch changes; the installer grew by 548 bytes with them.
 
 The week view time is from starting the Start menu shortcut until UI Automation finds the
 week's 本週 button. The tree is main, GPU, renderer, network service and the planner server
