@@ -33,8 +33,9 @@ off).
    draws a 32-byte `randomBytes` token, passed to the server in its env and added by main as
    `x-planner-token` to requests for that origin only. The proxy returns 403 unless the token
    matches (`timingSafeEqual` over SHA-256 digests) and `Host` is exactly `127.0.0.1:<port>`,
-   which also defeats DNS rebinding. The smoke test checks a bare request, a foreign `Host` with
-   the right token, and the right request as a control.
+   which also defeats DNS rebinding. Only an unset `PLANNER_LAUNCH_TOKEN` turns the gate off
+   (web dev and tests); an empty one denies everything. The smoke test checks a bare request, a
+   foreign `Host` with the right token, and the right request as a control.
 4. **Fuses and debugging switches.** `runAsNode`, `enableNodeOptionsEnvironmentVariable` and
    `enableNodeCliInspectArguments` are off and `onlyLoadAppFromAsar` is on, so the shipped exe
    cannot be used as a Node runtime, cannot load code from outside `app.asar`, and ignores the
