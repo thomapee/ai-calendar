@@ -56,6 +56,7 @@ export async function startServer(
   let child: UtilityProcess | null = null;
   let stopping = false;
   let restarts = 0;
+  let started = false;
   let lastKey: ServerMessage | null = null;
 
   const spawn = (): UtilityProcess => {
@@ -71,7 +72,7 @@ export async function startServer(
       child = null;
       if (restarts >= MAX_RESTARTS) {
         console.error(`Server exited (code ${code}); giving up.`);
-        opts.onGaveUp?.();
+        if (started) opts.onGaveUp?.();
         return;
       }
       restarts += 1;
@@ -110,6 +111,7 @@ export async function startServer(
     throw new Error("The planner server did not become ready in time.");
   }
 
+  started = true;
   return {
     origin,
     token,
