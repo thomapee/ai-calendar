@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import net from "node:net";
 import path from "node:path";
 import { backoffMs, waitForHealth } from "./readiness";
-import { serverEnv } from "./server-env";
+import { assertLaunchToken, serverEnv } from "./server-env";
 
 export type ServerMessage = { type: "api-key"; key: string | null };
 
@@ -36,9 +36,14 @@ function serverDir(): string {
 }
 
 /** Starts the staged Next standalone server in a utility process on a free loopback port. */
-export async function startServer(): Promise<ServerHandle> {
+export async function startServer(
+  opts: {
+    onGaveUp?: () => void;
+  } = {},
+): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
+  assertLaunchToken(token);
   const dir = serverDir();
   const env = serverEnv({
     port,
@@ -66,6 +71,7 @@ export async function startServer(): Promise<ServerHandle> {
       child = null;
       if (restarts >= MAX_RESTARTS) {
         console.error(`Server exited (code ${code}); giving up.`);
+        opts.onGaveUp?.();
         return;
       }
       restarts += 1;
@@ -75,15 +81,7 @@ export async function startServer(): Promise<ServerHandle> {
       );
       setTimeout(() => {
         if (stopping) return;
-        const next = spawn();
-        void waitForHealth({
-          url: origin,
-          token,
-          timeoutMs: START_TIMEOUT_MS,
-          fetchImpl: fetch,
-        }).then((ok) => {
-          if (ok && child === next) restarts = 0;
-        });
+        spawn();
       }, delay);
     });
     return proc;

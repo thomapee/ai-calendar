@@ -14,13 +14,28 @@ export async function waitForHealth(opts: {
   const deadline = Date.now() + opts.timeoutMs;
   const interval = opts.intervalMs ?? 250;
   for (;;) {
+    const left = deadline - Date.now();
+    const signal = AbortSignal.timeout(Math.max(1, Math.min(left, 2000)));
     try {
-      const res = await opts.fetchImpl(`${opts.url}/api/health`, {
-        headers: { "x-planner-token": opts.token },
-      });
+      const res = await Promise.race([
+        opts.fetchImpl(`${opts.url}/api/health`, {
+          headers: { "x-planner-token": opts.token },
+          signal,
+        }),
+        // A fetch that ignores the signal must not outlive the deadline.
+        new Promise<never>((_, reject) => {
+          signal.addEventListener(
+            "abort",
+            () => reject(new Error("health request timed out")),
+            {
+              once: true,
+            },
+          );
+        }),
+      ]);
       if (res.status === 200) return true;
     } catch {
-      // not listening yet
+      // not listening yet, or this attempt timed out
     }
     if (Date.now() + interval >= deadline) return false;
     await new Promise((r) => setTimeout(r, interval));

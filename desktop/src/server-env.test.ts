@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { serverEnv } from "./server-env";
+import { assertLaunchToken, serverEnv } from "./server-env";
 
 describe("serverEnv", () => {
   it("returns exactly the contract keys and drops secrets and Electron flags", () => {
@@ -12,11 +12,11 @@ describe("serverEnv", () => {
         DEEPSEEK_API_KEY: "real",
         DEEPSEEK_BASE_URL: "https://x.test",
         ELECTRON_RUN_AS_NODE: "1",
-        SystemRoot: "C:\Windows",
-        windir: "C:\Windows",
-        TEMP: "C:\t",
-        TMP: "C:\t",
-        PATH: "C:\bin",
+        SystemRoot: "C:/Windows",
+        windir: "C:/Windows",
+        TEMP: "C:/t",
+        TMP: "C:/t",
+        PATH: "C:/bin",
         OTHER: "x",
       },
     });
@@ -52,5 +52,16 @@ describe("serverEnv", () => {
     });
     expect(env).not.toHaveProperty("TEMP");
     expect(env.PATH).toBe("p");
+  });
+});
+
+describe("assertLaunchToken", () => {
+  it("accepts a non-empty string", () => {
+    expect(() => assertLaunchToken("abc")).not.toThrow();
+  });
+
+  it("rejects an empty or non-string token", () => {
+    expect(() => assertLaunchToken("")).toThrow();
+    expect(() => assertLaunchToken(undefined)).toThrow();
   });
 });

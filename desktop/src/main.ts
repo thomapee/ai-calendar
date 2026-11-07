@@ -45,12 +45,15 @@ function createWindow(appUrl: string): BrowserWindow {
 
 async function resolveAppUrl(): Promise<string | null> {
   if (app.isPackaged || process.env.PLANNER_DESKTOP_PROD === "1") {
-    const handle = await startServer();
-    // An empty token would make the launch gate fail open.
-    if (typeof handle.token !== "string" || handle.token.length === 0) {
-      await handle.stop();
-      throw new Error("Launch token must be a non-empty string.");
-    }
+    const handle = await startServer({
+      onGaveUp: () => {
+        dialog.showErrorBox(
+          "學習排程無法啟動",
+          "背景服務一再停止，請關閉後重新開啟學習排程。",
+        );
+        app.quit();
+      },
+    });
     server = handle;
     session.defaultSession.webRequest.onBeforeSendHeaders(
       { urls: [`${handle.origin}/*`] },

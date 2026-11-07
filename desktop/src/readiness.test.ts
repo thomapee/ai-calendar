@@ -50,4 +50,13 @@ describe("waitForHealth", () => {
       waitForHealth({ ...base, timeoutMs: 30, fetchImpl }),
     ).resolves.toBe(false);
   });
+
+  it("gives up at timeout even when fetch never settles", async () => {
+    const fetchImpl = (() => new Promise(() => {})) as unknown as typeof fetch;
+    const started = Date.now();
+    await expect(
+      waitForHealth({ ...base, timeoutMs: 50, fetchImpl }),
+    ).resolves.toBe(false);
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
 });
