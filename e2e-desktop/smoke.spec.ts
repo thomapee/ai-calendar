@@ -23,6 +23,7 @@ import {
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import packageJson from "../package.json";
 
 const unpacked = path.resolve("desktop/release/win-unpacked");
@@ -156,7 +157,9 @@ test.beforeAll(() => {
     );
   }
   root = mkdtempSync(path.join(os.tmpdir(), "planner-smoke-"));
-  const appDir = path.join(root, "app");
+  // A CJK install path, like C:\Users\王小明\AppData\Local\Programs\…: resourcesPath, the server
+  // cwd, the better-sqlite3 binary and the startup-error page's file URL all sit under it.
+  const appDir = path.join(root, "中文 安裝", "app");
   testExe = path.join(appDir, "student-planner.exe");
   userData = path.join(root, "中文 使用者", "userData");
   cpSync(unpacked, appDir, { recursive: true });
@@ -326,6 +329,20 @@ test("a database that cannot be migrated shows the packaged startup-error page",
     await expect(page).toHaveTitle("資料庫更新失敗");
     expect(page.url()).toMatch(
       /^file:\/\/\/.*\/resources\/app\.asar\/desktop\/static\/startup-error\.html\?/,
+    );
+    const pageFile = fileURLToPath(new URL(page.url()));
+    expect(pageFile).toBe(
+      path.join(
+        path.dirname(testExe),
+        "resources",
+        "app.asar",
+        "desktop",
+        "static",
+        "startup-error.html",
+      ),
+    );
+    await expect(page.locator("#db")).toHaveText(
+      path.join(brokenData, "planner.db"),
     );
   } finally {
     await app.close();
