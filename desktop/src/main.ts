@@ -11,6 +11,10 @@ import {
 } from "./server-host";
 import { startupErrorUrl } from "./startup-error";
 
+// Chromium's native occlusion tracking can leave the first page unpainted (a white window)
+// when the app starts without foreground focus, e.g. launched by another process.
+app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
+
 /** Test hooks for the desktop smoke test; never set in normal use. */
 const testMode = process.env.PLANNER_TEST === "1";
 // Must run before the single-instance lock, which is keyed on the userData folder.
