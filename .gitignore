@@ -43,3 +43,8 @@ CLAUDE.local.md
 
 # local planner database
 /.data/
+
+# desktop shell build output
+/desktop/dist
+/desktop/build
+/desktop/release

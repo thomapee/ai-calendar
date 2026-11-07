@@ -2,6 +2,7 @@
   "name": "webapp",
   "version": "0.1.0",
   "private": true,
+  "main": "desktop/dist/main.js",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -10,7 +11,7 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "typecheck": "next typegen && tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit && tsc -p desktop --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
@@ -18,6 +19,8 @@
     "eval": "node --env-file=.env.local ./node_modules/vitest/vitest.mjs run --config vitest.eval.config.mts",
     "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
     "prepare": "lefthook install",
+    "desktop:build": "tsc -p desktop/tsconfig.build.json",
+    "desktop:dev": "pnpm desktop:build && electron desktop/dist/main.js",
     "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
@@ -49,6 +52,8 @@
     "@vitejs/plugin-react": "^6.2.1",
     "@vitest/coverage-v8": "^5.1.0",
     "drizzle-kit": "^0.31.11",
+    "electron": "45.2.3",
+    "electron-builder": "26.9.1",
     "eslint": "^9",
     "eslint-config-next": "16.4.5",
     "eslint-config-prettier": "^10.1.8",

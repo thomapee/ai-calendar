@@ -36,6 +36,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "coverage/**",
+    "desktop/dist/**",
+    "desktop/release/**",
     "playwright-report/**",
     "test-results/**",
     "next-env.d.ts",
