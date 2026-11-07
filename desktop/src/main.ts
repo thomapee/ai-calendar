@@ -134,7 +134,7 @@ async function resolveAppUrl(
         onGaveUp: () => {
           dialog.showErrorBox(
             "學習排程無法啟動",
-            `背景服務一再停止，請關閉後重新開啟學習排程。\n${logFolderHint(logFolder)}`,
+            `背景服務一再停止。按「確定」後學習排程會關閉，請再重新開啟。\n${logFolderHint(logFolder)}`,
           );
           app.quit();
         },
