@@ -78,7 +78,15 @@ off).
    through the inspector. The smoke test scans the captured stdout and stderr for the key and
    the tokens, but capture starts when `_electron.launch` resolves, so lines logged before that
    are not scanned.
-8. **No application menu** (`Menu.setApplicationMenu(null)`). Electron's default menu is English
+8. **Diagnostics log.** A packaged app's console output goes nowhere, so main appends its own
+   console output (`[main]`) and the server's stdout and stderr (`[server]`, forked with
+   `stdio: "pipe"`) to `<userData>/logs/main.log` (`%APPDATA%\學習排程\logs`), one
+   ISO-timestamped line each. A log over 5 MB at startup is renamed to `main.log.1`. Every line has the launch
+   token and the key (once loaded or saved) replaced with `[redacted]`, as defence in depth
+   behind not logging them at all. Both startup error dialogs and the install guide name the
+   folder. The smoke test asserts the log exists with lines from both processes and scans it with
+   the rest of `userData`.
+9. **No application menu** (`Menu.setApplicationMenu(null)`). Electron's default menu is English
    and offers Reload and the developer tools. Copy and paste in text fields still work on
    Windows without it. The smoke test asserts the menu is null.
 
