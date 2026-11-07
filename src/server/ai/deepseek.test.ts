@@ -449,3 +449,32 @@ describe("callJson timeouts and abort", () => {
     expect(sleep).not.toHaveBeenCalled();
   });
 });
+
+describe("callJson runtime key", () => {
+  it("sends the runtime key when the env has none", async () => {
+    const slot = globalThis as Record<symbol, unknown>;
+    slot[Symbol.for("planner.apiKey")] = "sk-runtime-key-456";
+    try {
+      const { fetchImpl, sleep } = setup([reply('{"ok":true}')]);
+      const r = await callJson({
+        db,
+        kind: "capture",
+        system: "s",
+        user: "u",
+        schema,
+        env: asEnv({}),
+        fetchImpl,
+        sleep,
+      });
+      expect(r.ok).toBe(true);
+      const headers = fetchImpl.mock.calls[0]?.[1]?.headers as Record<
+        string,
+        string
+      >;
+      expect(headers.Authorization).toBe("Bearer sk-runtime-key-456");
+      expect(hasApiKey(asEnv({}))).toBe(true);
+    } finally {
+      delete slot[Symbol.for("planner.apiKey")];
+    }
+  });
+});

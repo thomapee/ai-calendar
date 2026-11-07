@@ -1,6 +1,15 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { bumpRevision, openDb } from "./client";
+import Database from "better-sqlite3";
+import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import {
+  bumpRevision,
+  MigrationError,
+  openDb,
+  pendingMigrations,
+} from "./client";
 import { eq } from "drizzle-orm";
 import {
   calendarSources,
@@ -104,5 +113,122 @@ describe("database", () => {
       expect(row?.editedFields).toBe("[]");
       expect(row?.sourceRemoved).toBe(false);
     });
+  });
+});
+
+describe("migration backup", () => {
+  const tmp = () => mkdtempSync(path.join(tmpdir(), "planner-db-"));
+  const migrations = (dir: string, sqls: string[]) => {
+    mkdirSync(path.join(dir, "meta"), { recursive: true });
+    const entries = sqls.map((sql, idx) => {
+      const tag = `000${idx}_m`;
+      writeFileSync(path.join(dir, `${tag}.sql`), sql);
+      return { idx, version: "6", when: 1000 + idx, tag, breakpoints: true };
+    });
+    writeFileSync(
+      path.join(dir, "meta", "_journal.json"),
+      JSON.stringify({ version: "7", dialect: "sqlite", entries }),
+    );
+  };
+  const m0 = "CREATE TABLE settings (id integer PRIMARY KEY);";
+  const m1 = "CREATE TABLE meta (key text PRIMARY KEY, value text);";
+  const close = (db: ReturnType<typeof openDb>) =>
+    (db as unknown as { $client: Database.Database }).$client.close();
+  const backups = (dir: string) =>
+    readdirSync(dir).filter((f) => f.includes(".bak-"));
+
+  // Wraps the app schema so settings/meta inserts in openDb keep working.
+  const realMigrations = path.join(process.cwd(), "drizzle");
+
+  it("writes no backup for a fresh file or an up-to-date file", () => {
+    const dir = tmp();
+    const file = path.join(dir, "planner.db");
+    close(openDb(file, realMigrations));
+    expect(backups(dir)).toEqual([]);
+    close(openDb(file, realMigrations));
+    expect(backups(dir)).toEqual([]);
+  });
+
+  it("backs up an existing file with a pending migration, old schema intact", () => {
+    const dir = tmp();
+    const file = path.join(dir, "planner.db");
+    const mdir = path.join(dir, "m");
+    migrations(mdir, [m0]);
+    const old = new Database(file);
+    old.exec(m0);
+    old.exec(
+      "CREATE TABLE __drizzle_migrations (id integer PRIMARY KEY, hash text, created_at numeric)",
+    );
+    old.exec(
+      "INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('x', 1000)",
+    );
+    expect(pendingMigrations(old, mdir)).toBe(0);
+    old.close();
+    migrations(mdir, [m0, m1]);
+    const check = new Database(file);
+    expect(pendingMigrations(check, mdir)).toBe(1);
+    check.close();
+
+    expect(() => openDb(file, mdir)).toThrow(MigrationError); // no app tables to seed
+    const [bak] = backups(dir);
+    expect(bak).toMatch(/^planner\.db\.bak-\d{14}$/);
+    const copy = new Database(path.join(dir, bak!), { readonly: true });
+    const tables = copy
+      .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+      .all()
+      .map((r) => (r as { name: string }).name);
+    expect(tables).toContain("settings");
+    expect(tables).not.toContain("meta");
+    copy.close();
+  });
+
+  it("rolls back a failing migration, reports a MigrationError and leaves the file openable", () => {
+    const dir = tmp();
+    const file = path.join(dir, "planner.db");
+    const mdir = path.join(dir, "m");
+    const old = new Database(file);
+    old.exec(m0);
+    old.exec(
+      "CREATE TABLE __drizzle_migrations (id integer PRIMARY KEY, hash text, created_at numeric)",
+    );
+    old.exec(
+      "INSERT INTO __drizzle_migrations (hash, created_at) VALUES ('x', 1000)",
+    );
+    old.close();
+    // Only the second migration is pending: its first statement succeeds, its second fails.
+    migrations(mdir, [
+      m0,
+      "CREATE TABLE partial (id integer);\n--> statement-breakpoint\nTHIS IS NOT SQL;",
+    ]);
+
+    let error: unknown;
+    try {
+      openDb(file, mdir);
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeInstanceOf(MigrationError);
+    const e = error as MigrationError;
+    expect(e.message).toContain("THIS IS NOT SQL");
+    expect(e.dbPath).toBe(path.resolve(file));
+    expect(e.backupPath).toBe(path.resolve(path.join(dir, backups(dir)[0]!)));
+
+    const tables = (db: Database.Database) =>
+      db
+        .prepare("SELECT name FROM sqlite_master WHERE type='table'")
+        .all()
+        .map((r) => (r as { name: string }).name);
+    const again = new Database(file);
+    expect(tables(again)).not.toContain("partial");
+    expect(again.prepare("SELECT count(*) AS n FROM settings").get()).toEqual({
+      n: 0,
+    });
+    expect(
+      again.prepare("SELECT count(*) AS n FROM __drizzle_migrations").get(),
+    ).toEqual({ n: 1 });
+    again.close();
+    const copy = new Database(e.backupPath!, { readonly: true });
+    expect(tables(copy)).not.toContain("partial");
+    copy.close();
   });
 });

@@ -29,6 +29,11 @@ const eslintConfig = defineConfig([
     files: ["src/app/actions/**/*.ts"],
     rules: { "@typescript-eslint/require-await": "off" },
   },
+  {
+    // Runs in the server utility process, which only loads CommonJS.
+    files: ["desktop/server-entry.cjs"],
+    rules: { "@typescript-eslint/no-require-imports": "off" },
+  },
   // Must stay last: turns off stylistic rules that Prettier owns.
   prettier,
   globalIgnores([
@@ -36,6 +41,9 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "coverage/**",
+    "desktop/dist/**",
+    "desktop/build/**",
+    "desktop/release/**",
     "playwright-report/**",
     "test-results/**",
     "next-env.d.ts",

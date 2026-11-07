@@ -3,6 +3,10 @@ import { defineConfig, devices } from "@playwright/test";
 const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
 
+// Every run starts from an empty database, never the developer's real one. This runs before the
+// server starts: /api/health opens the database, which on Windows locks it against deletion.
+const resetDb = `node -e "for (const s of ['', '-wal', '-shm', '-journal']) require('fs').rmSync('.data/e2e.db' + s, { force: true })"`;
+
 export default defineConfig({
   testDir: "./e2e",
   globalSetup: "./e2e/global-setup.ts",
@@ -21,8 +25,8 @@ export default defineConfig({
   webServer: {
     // CI tests the production build; locally the dev server is faster to start.
     command: process.env.CI
-      ? `pnpm build && pnpm start --port ${PORT}`
-      : `pnpm dev --port ${PORT}`,
+      ? `${resetDb} && pnpm build && pnpm start --port ${PORT}`
+      : `${resetDb} && pnpm dev --port ${PORT}`,
     url: `${baseURL}/api/health`,
     // Never reuse a running server: it would point at the developer's real database.
     reuseExistingServer: false,

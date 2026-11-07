@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "網頁應用程式",
+  title: "學習排程",
   description: "全端網頁應用程式",
 };
 

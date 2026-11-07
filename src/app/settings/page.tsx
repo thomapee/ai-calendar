@@ -1,19 +1,21 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { ApiKeyForm } from "@/components/settings/api-key-form";
 import { CalendarSources } from "@/components/setup/calendar-sources";
 import { CommitmentForm } from "@/components/setup/commitment-form";
 import { CourseForm } from "@/components/setup/course-form";
 import { TimetableImport } from "@/components/setup/timetable-import";
 import { SettingsForm } from "@/components/setup/settings-form";
 import { appTimeZone } from "@/lib/time";
-import { hasApiKey } from "@/server/ai/deepseek";
 import { getDb } from "@/server/db/client";
 import { listSources } from "@/server/ics/sources";
 import { listCommitments, listCourses } from "@/server/planner/courses";
 import { listPendingDrafts } from "@/server/planner/drafts";
 import type { SessionCard } from "@/server/ai/capture";
 import { getSettings } from "@/server/planner/settings";
+// Bundled at build time, so the version needs no IPC from the desktop shell.
+import packageJson from "../../../package.json";
 
 async function SettingsData() {
   await connection();
@@ -37,11 +39,7 @@ async function SettingsData() {
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">AI 擷取</h2>
-        <p>
-          {hasApiKey()
-            ? "DeepSeek API 金鑰：已設定"
-            : "DeepSeek API 金鑰：未設定（開發階段請在 .env.local 設定 DEEPSEEK_API_KEY）"}
-        </p>
+        <ApiKeyForm />
       </section>
       <section className="flex flex-col gap-2">
         <h2 className="text-lg font-semibold">匯入行事曆</h2>
@@ -63,6 +61,7 @@ export default function SettingsPage() {
       <Suspense fallback={<p>載入中…</p>}>
         <SettingsData />
       </Suspense>
+      <p className="text-sm text-zinc-500">版本 {packageJson.version}</p>
     </main>
   );
 }
