@@ -1,7 +1,12 @@
 import { app, BrowserWindow, dialog, session, shell } from "electron";
 import path from "node:path";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
-import { startServer, type ServerHandle } from "./server-host";
+import {
+  MigrationFailedError,
+  startServer,
+  type ServerHandle,
+} from "./server-host";
+import { startupErrorUrl } from "./startup-error";
 
 let mainWindow: BrowserWindow | null = null;
 let server: ServerHandle | null = null;
@@ -45,15 +50,26 @@ function createWindow(appUrl: string): BrowserWindow {
 
 async function resolveAppUrl(): Promise<string | null> {
   if (app.isPackaged || process.env.PLANNER_DESKTOP_PROD === "1") {
-    const handle = await startServer({
-      onGaveUp: () => {
-        dialog.showErrorBox(
-          "學習排程無法啟動",
-          "背景服務一再停止，請關閉後重新開啟學習排程。",
+    let handle: ServerHandle;
+    try {
+      handle = await startServer({
+        onGaveUp: () => {
+          dialog.showErrorBox(
+            "學習排程無法啟動",
+            "背景服務一再停止，請關閉後重新開啟學習排程。",
+          );
+          app.quit();
+        },
+      });
+    } catch (err) {
+      if (err instanceof MigrationFailedError) {
+        return startupErrorUrl(
+          path.join(__dirname, "..", "static", "startup-error.html"),
+          err.info,
         );
-        app.quit();
-      },
-    });
+      }
+      throw err;
+    }
     server = handle;
     session.defaultSession.webRequest.onBeforeSendHeaders(
       { urls: [`${handle.origin}/*`] },

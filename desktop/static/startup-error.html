@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
+    />
+    <title>資料庫更新失敗</title>
+    <style>
+      body {
+        font-family: "Microsoft JhengHei UI", system-ui, sans-serif;
+        margin: 0;
+        padding: 48px;
+        max-width: 720px;
+        color: #1f2937;
+      }
+      h1 {
+        font-size: 24px;
+        margin: 0 0 12px;
+      }
+      dt {
+        font-weight: 600;
+        margin-top: 16px;
+      }
+      dd {
+        margin: 4px 0 0;
+        word-break: break-all;
+        font-family: Consolas, monospace;
+        font-size: 13px;
+      }
+      #message {
+        margin-top: 16px;
+        color: #6b7280;
+        font-size: 13px;
+      }
+      button {
+        margin-top: 32px;
+        padding: 8px 24px;
+        font: inherit;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>資料庫更新失敗</h1>
+    <p>學習排程無法更新你的資料庫，為了保護資料，主畫面暫時不會開啟。</p>
+    <dl>
+      <dt>資料庫位置</dt>
+      <dd id="db"></dd>
+      <dt id="backup-label">備份位置</dt>
+      <dd id="backup"></dd>
+    </dl>
+    <p id="message"></p>
+    <button id="close" type="button">關閉</button>
+    <script>
+      const q = new URLSearchParams(location.search);
+      document.getElementById("db").textContent = q.get("db") ?? "";
+      const backup = q.get("backup");
+      if (backup) document.getElementById("backup").textContent = backup;
+      else {
+        document.getElementById("backup-label").hidden = true;
+        document.getElementById("backup").hidden = true;
+      }
+      document.getElementById("message").textContent = q.get("message") ?? "";
+      document
+        .getElementById("close")
+        .addEventListener("click", () => window.close());
+    </script>
+  </body>
+</html>

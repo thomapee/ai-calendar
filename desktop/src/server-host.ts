@@ -4,6 +4,15 @@ import net from "node:net";
 import path from "node:path";
 import { backoffMs, waitForHealth } from "./readiness";
 import { assertLaunchToken, serverEnv } from "./server-env";
+import type { StartupErrorInfo } from "./startup-error";
+
+/** Thrown by `startServer` when the database migration failed; the server is stopped. */
+export class MigrationFailedError extends Error {
+  constructor(readonly info: StartupErrorInfo) {
+    super(`Database migration failed: ${info.message}`);
+    this.name = "MigrationFailedError";
+  }
+}
 
 export type ServerMessage = { type: "api-key"; key: string | null };
 
@@ -100,14 +109,16 @@ export async function startServer(
   };
 
   spawn();
-  const ready = await waitForHealth({
+  const health = await waitForHealth({
     url: origin,
     token,
     timeoutMs: START_TIMEOUT_MS,
     fetchImpl: fetch,
   });
-  if (!ready) {
+  if (!health.ready) {
     await stop();
+    if (health.startupError)
+      throw new MigrationFailedError(health.startupError);
     throw new Error("The planner server did not become ready in time.");
   }
 

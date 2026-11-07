@@ -13,7 +13,7 @@ describe("backoffMs", () => {
 describe("waitForHealth", () => {
   const base = { url: "http://127.0.0.1:5000", token: "tok", intervalMs: 1 };
 
-  it("resolves true once fetch answers 200 on its third call", async () => {
+  it("resolves ready once fetch answers 200 on its third call", async () => {
     const fetchImpl = vi
       .fn()
       .mockRejectedValueOnce(new Error("ECONNREFUSED"))
@@ -21,7 +21,7 @@ describe("waitForHealth", () => {
       .mockResolvedValueOnce(res(200));
     await expect(
       waitForHealth({ ...base, timeoutMs: 1000, fetchImpl }),
-    ).resolves.toBe(true);
+    ).resolves.toEqual({ ready: true });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
   });
 
@@ -41,14 +41,14 @@ describe("waitForHealth", () => {
     const fetchImpl = vi.fn().mockRejectedValue(new Error("down"));
     await expect(
       waitForHealth({ ...base, timeoutMs: 30, fetchImpl }),
-    ).resolves.toBe(false);
+    ).resolves.toEqual({ ready: false });
   });
 
   it("treats 503 as not ready", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(res(503));
     await expect(
       waitForHealth({ ...base, timeoutMs: 30, fetchImpl }),
-    ).resolves.toBe(false);
+    ).resolves.toEqual({ ready: false });
   });
 
   it("gives up at timeout even when fetch never settles", async () => {
@@ -56,7 +56,42 @@ describe("waitForHealth", () => {
     const started = Date.now();
     await expect(
       waitForHealth({ ...base, timeoutMs: 50, fetchImpl }),
-    ).resolves.toBe(false);
+    ).resolves.toEqual({ ready: false });
     expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it("stops at once on a migration_failed 503 and returns its details", async () => {
+    const body = {
+      status: "migration_failed",
+      dbPath: String.raw`C:\Users\王小明\planner.db`,
+      backupPath: null,
+      message: "boom",
+    };
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValue(Response.json(body, { status: 503 }));
+    await expect(
+      waitForHealth({ ...base, timeoutMs: 5000, fetchImpl }),
+    ).resolves.toEqual({
+      ready: false,
+      startupError: {
+        dbPath: body.dbPath,
+        backupPath: null,
+        message: "boom",
+      },
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps polling on a 503 with some other body", async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        Response.json({ status: "starting" }, { status: 503 }),
+      )
+      .mockResolvedValueOnce(res(200));
+    await expect(
+      waitForHealth({ ...base, timeoutMs: 1000, fetchImpl }),
+    ).resolves.toEqual({ ready: true });
   });
 });
