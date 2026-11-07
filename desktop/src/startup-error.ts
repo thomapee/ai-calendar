@@ -1,3 +1,5 @@
+import { pathToFileURL } from "node:url";
+
 export type StartupErrorInfo = {
   dbPath: string;
   backupPath: string | null;
@@ -9,8 +11,7 @@ export function startupErrorUrl(
   htmlPath: string,
   info: StartupErrorInfo,
 ): string {
-  const url = new URL("file:///");
-  url.pathname = htmlPath.replaceAll("\\", "/").replace(/^\/?/, "/");
+  const url = pathToFileURL(htmlPath);
   url.searchParams.set("db", info.dbPath);
   if (info.backupPath !== null) url.searchParams.set("backup", info.backupPath);
   url.searchParams.set("message", info.message);

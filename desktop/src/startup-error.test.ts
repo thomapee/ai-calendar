@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { startupErrorUrl } from "./startup-error";
 
@@ -17,6 +18,19 @@ describe("startupErrorUrl", () => {
     expect(url.searchParams.get("db")).toBe(info.dbPath);
     expect(url.searchParams.get("backup")).toBe(info.backupPath);
     expect(url.searchParams.get("message")).toBe(info.message);
+  });
+
+  it("keeps % and # in the page path", () => {
+    const htmlPath = String.raw`C:\Users\王小明\50%#1\static\startup-error.html`;
+    const url = new URL(
+      startupErrorUrl(htmlPath, {
+        dbPath: "d",
+        backupPath: null,
+        message: "m",
+      }),
+    );
+    expect(fileURLToPath(url)).toBe(htmlPath);
+    expect(url.searchParams.get("db")).toBe("d");
   });
 
   it("omits the backup parameter when there is none", () => {
