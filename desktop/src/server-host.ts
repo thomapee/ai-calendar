@@ -20,6 +20,8 @@ export type ServerHandle = {
   origin: string;
   token: string;
   port: number;
+  /** PID of the current server process, if one is running. */
+  readonly pid: number | undefined;
   post(msg: ServerMessage): void;
   stop(): Promise<void>;
 };
@@ -127,6 +129,9 @@ export async function startServer(
     origin,
     token,
     port,
+    get pid() {
+      return child?.pid;
+    },
     post(msg) {
       lastKey = msg;
       child?.postMessage(msg);

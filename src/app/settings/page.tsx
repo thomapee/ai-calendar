@@ -14,6 +14,8 @@ import { listCommitments, listCourses } from "@/server/planner/courses";
 import { listPendingDrafts } from "@/server/planner/drafts";
 import type { SessionCard } from "@/server/ai/capture";
 import { getSettings } from "@/server/planner/settings";
+// Bundled at build time, so the version needs no IPC from the desktop shell.
+import packageJson from "../../../package.json";
 
 async function SettingsData() {
   await connection();
@@ -59,6 +61,7 @@ export default function SettingsPage() {
       <Suspense fallback={<p>載入中…</p>}>
         <SettingsData />
       </Suspense>
+      <p className="text-sm text-zinc-500">版本 {packageJson.version}</p>
     </main>
   );
 }

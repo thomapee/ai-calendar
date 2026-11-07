@@ -11,6 +11,13 @@ import {
 } from "./server-host";
 import { startupErrorUrl } from "./startup-error";
 
+/** Test hooks for the desktop smoke test; never set in normal use. */
+const testMode = process.env.PLANNER_TEST === "1";
+// Must run before the single-instance lock, which is keyed on the userData folder.
+if (testMode && process.env.PLANNER_USER_DATA) {
+  app.setPath("userData", process.env.PLANNER_USER_DATA);
+}
+
 let mainWindow: BrowserWindow | null = null;
 let server: ServerHandle | null = null;
 /** Origin of the page allowed to call the key IPC: the server, or the dev server. */
@@ -114,6 +121,16 @@ async function resolveAppUrl(): Promise<string | null> {
     }
     server = handle;
     trustedOrigin = handle.origin;
+    if (testMode) {
+      // Read by the smoke test through the main-process inspector only.
+      Object.assign(globalThis, {
+        __plannerTest: {
+          port: handle.port,
+          serverPid: handle.pid,
+          token: handle.token,
+        },
+      });
+    }
     const stored = await keyStore.load();
     keySet = stored !== null;
     handle.post({ type: "api-key", key: stored });

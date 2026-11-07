@@ -15,6 +15,8 @@ const nextConfig: NextConfig = {
       "playwright-report/**",
       "docs/**",
       "e2e/**",
+      "e2e-desktop/**",
+      "electron-builder.yml",
       "eval/**",
       ".superpowers/**",
       ".claude/**",
