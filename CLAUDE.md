@@ -33,6 +33,15 @@ Next.js 16 (App Router, Cache Components) + React 19 + TypeScript strict + Tailw
 - Unit tests: `pnpm test` (single file: `pnpm exec vitest run src/app/page.test.tsx`)
 - E2E: `pnpm test:e2e` (Playwright, starts its own server on port 3100)
 - Build: `pnpm build`
+- Desktop shell (Windows only):
+  - `pnpm desktop:dev`: Electron against `PLANNER_DEV_URL` (run `pnpm dev` first).
+  - `pnpm desktop:package`: build, stage the server, compile the shell and write the NSIS
+    installer and `win-unpacked` to `desktop/release/`.
+  - `pnpm test:desktop`: Playwright smoke test of `desktop/release/win-unpacked` (package first).
+  - pnpm may install `electron` without its binary; `desktop:package` then stops with a message.
+    Fix it with `node node_modules/electron/install.js`.
+  - No Windows Developer Mode is needed: staging copies real files instead of symlinks, and the
+    exe keeps Electron's version info because editing it needs the symlinked winCodeSign tools.
 - Add a dependency: `pnpm add <pkg>` / `pnpm add -D <pkg>`. Ask before adding any, and say why.
 
 ## Language rules
