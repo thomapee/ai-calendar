@@ -23,10 +23,3 @@ export function serverEnv(o: {
   }
   return env;
 }
-
-/** An empty launch token would make the server's gate fail open, so refuse it. */
-export function assertLaunchToken(token: unknown): asserts token is string {
-  if (typeof token !== "string" || token.length === 0) {
-    throw new Error("Launch token must be a non-empty string.");
-  }
-}

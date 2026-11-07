@@ -57,12 +57,12 @@ describe("checkLaunch", () => {
     expect(checkLaunch({ ...ok, host: "127.0.0.1:9999" }, env)).toBe("deny");
   });
 
-  it("allows everything when the launch token is an empty string (current behaviour)", () => {
+  it("denies everything when the launch token is an empty string", () => {
+    const empty = { PLANNER_LAUNCH_TOKEN: "", PORT: "5123" };
     expect(
-      checkLaunch(
-        { pathname: "/", host: "evil.test", token: null },
-        { PLANNER_LAUNCH_TOKEN: "" },
-      ),
-    ).toBe("allow");
+      checkLaunch({ pathname: "/", host: "evil.test", token: null }, empty),
+    ).toBe("deny");
+    // An empty token header must not match an empty configured token.
+    expect(checkLaunch({ ...ok, token: "" }, empty)).toBe("deny");
   });
 });

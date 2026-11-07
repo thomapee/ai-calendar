@@ -17,14 +17,16 @@ function tokensMatch(given: string, expected: string): boolean {
 /**
  * Gate for the packaged desktop server: only the Electron window, which knows
  * the per-launch token and addresses the server by its loopback IP, may reach
- * it. With no token configured (web dev, tests) everything is allowed.
+ * it. With no token configured (web dev, tests) everything is allowed; an empty token is a
+ * misconfiguration and denies everything.
  */
 export function checkLaunch(
   req: LaunchRequest,
   env: LaunchEnv,
 ): "allow" | "deny" {
   const expected = env.PLANNER_LAUNCH_TOKEN;
-  if (!expected) return "allow";
+  if (expected === undefined) return "allow";
+  if (expected === "") return "deny";
   if (req.host !== `127.0.0.1:${env.PORT ?? ""}`) return "deny";
   if (req.token === null || !tokensMatch(req.token, expected)) return "deny";
   return "allow";

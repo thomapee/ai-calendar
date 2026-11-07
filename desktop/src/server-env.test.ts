@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
-import { assertLaunchToken, serverEnv } from "./server-env";
+import { serverEnv } from "./server-env";
 
 describe("serverEnv", () => {
   it("returns exactly the contract keys and drops secrets and Electron flags", () => {
@@ -52,16 +52,5 @@ describe("serverEnv", () => {
     });
     expect(env).not.toHaveProperty("TEMP");
     expect(env.PATH).toBe("p");
-  });
-});
-
-describe("assertLaunchToken", () => {
-  it("accepts a non-empty string", () => {
-    expect(() => assertLaunchToken("abc")).not.toThrow();
-  });
-
-  it("rejects an empty or non-string token", () => {
-    expect(() => assertLaunchToken("")).toThrow();
-    expect(() => assertLaunchToken(undefined)).toThrow();
   });
 });

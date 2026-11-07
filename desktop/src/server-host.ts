@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import net from "node:net";
 import path from "node:path";
 import { backoffMs, waitForHealth } from "./readiness";
-import { assertLaunchToken, serverEnv } from "./server-env";
+import { serverEnv } from "./server-env";
 import type { StartupErrorInfo } from "./startup-error";
 
 /** Thrown by `startServer` when the database migration failed; the server is stopped. */
@@ -54,7 +54,6 @@ export async function startServer(
 ): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
-  assertLaunchToken(token);
   const dir = serverDir();
   const env = serverEnv({
     port,
