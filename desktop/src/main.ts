@@ -1,8 +1,18 @@
-import { app, BrowserWindow, dialog, ipcMain, session, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  Menu,
+  session,
+  shell,
+} from "electron";
+import inspector from "node:inspector";
 import path from "node:path";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { KEY_UNAVAILABLE } from "./key-store";
+import { refusesDebugging, testHooksEnabled } from "./launch-guard";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
 import {
   MigrationFailedError,
@@ -15,8 +25,12 @@ import { startupErrorUrl } from "./startup-error";
 // when the app starts without foreground focus, e.g. launched by another process.
 app.commandLine.appendSwitch("disable-features", "CalculateNativeWinOcclusion");
 
-/** Test hooks for the desktop smoke test; never set in normal use. */
-const testMode = process.env.PLANNER_TEST === "1";
+const refused = refusesDebugging(
+  (name) => app.commandLine.hasSwitch(name),
+  inspector.url(),
+);
+/** Test hooks for the desktop smoke test; dead without the Node inspector, as shipped. */
+const testMode = testHooksEnabled(process.env, inspector.url());
 // Must run before the single-instance lock, which is keyed on the userData folder.
 if (testMode && process.env.PLANNER_USER_DATA) {
   app.setPath("userData", process.env.PLANNER_USER_DATA);
@@ -161,7 +175,10 @@ async function resolveAppUrl(): Promise<string | null> {
   return devUrl;
 }
 
-if (!app.requestSingleInstanceLock()) {
+if (refused) {
+  console.error("Refusing to start with remote debugging enabled.");
+  app.exit(1);
+} else if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on("second-instance", () => {
@@ -171,6 +188,9 @@ if (!app.requestSingleInstanceLock()) {
   });
 
   void app.whenReady().then(async () => {
+    // No default menu: it is English and offers Reload and the developer tools. Copy and paste
+    // in text fields keep working without it on Windows.
+    Menu.setApplicationMenu(null);
     registerKeyIpc();
     try {
       const url = await resolveAppUrl();

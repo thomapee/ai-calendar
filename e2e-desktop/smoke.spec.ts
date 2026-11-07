@@ -5,7 +5,11 @@ import {
   type ElectronApplication,
   type Page,
 } from "@playwright/test";
-import { execFileSync, spawn } from "node:child_process";
+import {
+  execFileSync,
+  spawn,
+  type ChildProcessWithoutNullStreams,
+} from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -67,6 +71,7 @@ async function launch(dataDir: string): Promise<ElectronApplication> {
     env: env(dataDir),
     timeout: 60_000,
   });
+  // Capture starts only once launch() resolves: lines logged before that are not scanned.
   const proc = app.process();
   proc.stdout?.on("data", (d: Buffer) => output.push(d.toString("utf8")));
   proc.stderr?.on("data", (d: Buffer) => output.push(d.toString("utf8")));
@@ -104,6 +109,23 @@ function request(
     );
     req.on("error", reject);
     req.end();
+  });
+}
+
+/** Resolves with the exit code, or "timeout" (after killing the process) if it is still running. */
+function exitWithin(
+  child: ChildProcessWithoutNullStreams,
+  ms: number,
+): Promise<number | null | "timeout"> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      child.kill();
+      resolve("timeout");
+    }, ms);
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      resolve(code);
+    });
   });
 }
 
@@ -164,6 +186,16 @@ test("the shipped build has its fuses set and no node_modules in app.asar", () =
   expect(Object.keys(files).sort()).toEqual(["desktop", "package.json"]);
 });
 
+test("the shipped exe refuses to start with remote debugging", async () => {
+  const child = spawn(shippedExe, ["--remote-debugging-port=0"], {
+    stdio: "pipe",
+  });
+  child.stdout.on("data", (d: Buffer) => output.push(d.toString("utf8")));
+  child.stderr.on("data", (d: Buffer) => output.push(d.toString("utf8")));
+  // Exit code 1 is the refusal; the single-instance path would exit 0.
+  expect(await exitWithin(child, 10_000)).toBe(1);
+});
+
 test.describe.serial("packaged app", () => {
   let app: ElectronApplication | undefined;
   let page: Page;
@@ -186,6 +218,9 @@ test.describe.serial("packaged app", () => {
         ),
       )
       .toBe("學習排程");
+    expect(
+      await app.evaluate(({ Menu }) => Menu.getApplicationMenu() === null),
+    ).toBe(true);
 
     await openSettings(page, first.port);
     await expect(
@@ -212,21 +247,15 @@ test.describe.serial("packaged app", () => {
   });
 
   test("a second instance exits on its own and the window count stays 1", async () => {
-    const child = spawn(testExe, [], {
+    // The test hooks need the Node inspector; without them this instance would use the real
+    // userData and never meet the first instance's lock.
+    const child = spawn(testExe, ["--inspect=0"], {
       env: { ...process.env, PLANNER_TEST: "1", PLANNER_USER_DATA: userData },
       stdio: "pipe",
     });
     child.stdout.on("data", (d: Buffer) => output.push(d.toString("utf8")));
     child.stderr.on("data", (d: Buffer) => output.push(d.toString("utf8")));
-    const exited = await new Promise<boolean>((resolve) => {
-      const timer = setTimeout(() => resolve(false), 10_000);
-      child.once("exit", () => {
-        clearTimeout(timer);
-        resolve(true);
-      });
-    });
-    if (!exited) child.kill();
-    expect(exited).toBe(true);
+    expect(await exitWithin(child, 10_000)).toBe(0);
     expect(
       await app!.evaluate(
         ({ BrowserWindow }) => BrowserWindow.getAllWindows().length,
