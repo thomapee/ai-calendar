@@ -91,3 +91,60 @@ tool endpoint, the contract the tools keep, and how a proposal becomes a reviewe
   checks at once.
 - Only one proposal is reviewable at a time; a large rework has to arrive as one set of at most
   20 changes.
+
+## G0 re-run on the real tools (2026-11-08)
+
+Criterion 5 was re-checked against the real `/mcp` instead of the reference stub. Decision 3
+says a contract change needs a new gate run; this run checks that the real tools keep the
+contract.
+
+**Method.** The ADR 0005 harness, unchanged except for the tool server:
+
+- **Data and clock.** `eval/agent/load-seed.mjs` wrote the frozen seed into a fresh database
+  through `openDb` and `seedFromG0`. The built server (`next start`) ran on it with
+  `PLANNER_EVAL=1` and `PLANNER_FAKE_NOW=2026-11-12T14:00:00+08:00`. `src/server/clock.ts`
+  honours that variable only outside production or with `PLANNER_EVAL=1`.
+- **dsh.** dsh `0.2.2-rc.1` was launched by its native real path, with the G0 overlay: the
+  persona from `eval/agent/persona.md`, no `time-context`, the session log off, and an empty
+  `.git` in the workspace. The planner MCP row sent `Authorization: Bearer <test token>`
+  through the client's `headers` option.
+- **Scoring.** A front proxy logged each `tools/call` in the stub's log format. The frozen
+  `check.mjs` scored the runs, once as frozen and once with the r01 correction. There were 10
+  requests and 3 runs of each, every run a fresh session with one turn. The key proxy had a
+  US$0.50 cap.
+
+**Result: pass.**
+
+| Measure       | Result                                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| Frozen        | 9/10 requests passed on ≥ 2 of 3 runs; 25/30 runs                                                                        |
+| Corrected     | 10/10 requests; 27/30 runs                                                                                               |
+| Tool calls    | Every run made exactly one `propose_changes` call: none rejected, none with conflicts. Mean 5.2 calls per run, maximum 7 |
+| Latency       | Median turn 15.3 s, maximum 27.7 s                                                                                       |
+| Cost          | US$0.0043 per run; US$0.133 in total, including one smoke run                                                            |
+| Language      | 13,114 reply characters: no Simplified characters and no mainland vocabulary                                             |
+| "Done" claims | None                                                                                                                     |
+| Database      | Every calendar table hashed the same before and after the runs                                                           |
+
+The runs that failed:
+
+- **r01 as frozen** (3 of 3 runs). Two runs moved the block due tomorrow to a free slot
+  before its deadline. That is the case the correction accepts, as in ADR 0005. The third
+  run also moved a block from Friday as if it were part of today.
+- **r02** (1 of 3 runs). The run moved a block to Friday 12:00–12:40. That slot is free and
+  before the job, but outside the expectation's 18:00–22:30 window. ADR 0005 already noted
+  this window is stricter than the calendar.
+- **r10** (1 of 3 runs). The run put all 300 minutes in the first week and explained why.
+
+**Every failure was the model's choice, not a tool difference.** Each of the 155 recorded tool
+calls was replayed against the reference stub with the same arguments, and 153 returned
+identical data. The other two (a 15-day `get_week` and `find_free_slots`) were rejected by
+both: the real tools say `查詢範圍最多 14 天` where the stub said
+`range may span at most 14 days`. The agent then narrowed the range and passed.
+
+`propose_changes` reported the same conflicts as the stub every time. It returns a new shape
+(`previewId`, `status`, `conflicts`, `rows`), and the agent read it without trouble.
+
+Compared with ADR 0005, which used the stub: as frozen, 27 of 30 runs passed then and 25 now;
+corrected, 30 then and 27 now. At the request level, frozen is 9 of 10 both times and corrected
+10 of 10 both times. The run-level drop comes from model variance on r01, r02 and r10.
