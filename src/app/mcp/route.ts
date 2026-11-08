@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { appTimeZone } from "@/lib/time";
+import { serverNow } from "@/server/clock";
 import { getDb } from "@/server/db/client";
 import { handleMcp, PARSE_ERROR, rpcError } from "@/server/mcp/protocol";
 import { tools } from "@/server/mcp/tools";
@@ -63,7 +64,7 @@ async function handle(request: Request): Promise<Response> {
   const response = handleMcp(body, {
     db: getDb(),
     tz: appTimeZone(),
-    now: Date.now(),
+    now: serverNow(),
     tools,
   });
   return response === null
