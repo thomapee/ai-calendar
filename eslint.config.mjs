@@ -51,6 +51,8 @@ const eslintConfig = defineConfig([
     ".superpowers/**",
     // Claude Code session worktrees are separate checkouts.
     ".claude/worktrees/**",
+    // Frozen G0 agent set, copied verbatim (see eval/agent/README.md).
+    "eval/agent/**",
   ]),
 ]);
 
