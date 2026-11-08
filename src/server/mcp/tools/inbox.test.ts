@@ -72,4 +72,10 @@ describe("list_inbox", () => {
     }
     expect(call({ course: "不存在" }).items).toEqual([]);
   });
+
+  it("treats an empty or blank course as no filter", () => {
+    for (const course of ["", "  "]) {
+      expect(call({ course }).items).toHaveLength(3);
+    }
+  });
 });

@@ -38,7 +38,7 @@ function card(over: Partial<Card> = {}): Card {
 
 function setup(
   items: Card[],
-  source: Pick<ItemDraftData, "hasSource" | "sourceText"> = {
+  source: Pick<ItemDraftData, "hasSource" | "sourceText" | "fromAgent"> = {
     hasSource: false,
     sourceText: null,
   },
@@ -232,6 +232,27 @@ describe("ItemDraft", () => {
   it("shows no 原文 without a source", () => {
     setup([card()]);
     expect(screen.queryByText("原文")).toBeNull();
+  });
+
+  it("names the agent as the source, with no 原文", () => {
+    setup([card()], { hasSource: false, sourceText: null, fromAgent: true });
+    expect(screen.getByText("來源：隨時問")).toBeInTheDocument();
+    expect(screen.queryByText("原文")).toBeNull();
+  });
+
+  it("shows no agent source for a captured draft", () => {
+    setup([card()]);
+    expect(screen.queryByText("來源：隨時問")).toBeNull();
+  });
+
+  it("passes the agent's estimate on when confirming", async () => {
+    const user = userEvent.setup();
+    setup([card({ estimateMinutes: 90 })]);
+    await user.click(screen.getByRole("button", { name: "加入待安排" }));
+    expect(confirmItemDraftAction).toHaveBeenCalledWith({
+      draftId: "d1",
+      items: [expect.objectContaining({ estimateMinutes: 90 })],
+    });
   });
 
   it("loads an image source only when 原文 is opened", async () => {

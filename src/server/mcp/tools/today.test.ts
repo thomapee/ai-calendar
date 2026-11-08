@@ -27,7 +27,7 @@ describe("get_today", () => {
     expect(getToday.run(db, {}, { tz: TZ, now: NOW })).toEqual({
       date: "2026-11-11",
       weekday: "Wed",
-      now: "2026-11-11T09:30:00.000+08:00",
+      now: "2026-11-11T09:30:00+08:00",
       timeZone: TZ,
       semesterWeek: 9,
       semester: { start: "2026-09-14", end: "2027-01-17" },

@@ -156,7 +156,10 @@ export const meta = sqliteTable("meta", {
 });
 
 export type DraftSource =
-  { text: string } | { image: { mediaType: string; base64: string } } | null;
+  | { text: string }
+  | { image: { mediaType: string; base64: string } }
+  | { agent: true }
+  | null;
 
 export const drafts = sqliteTable("drafts", {
   id: text("id").primaryKey(),

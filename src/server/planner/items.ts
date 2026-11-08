@@ -218,6 +218,7 @@ export function setStepStatus(
   db: Db,
   id: string,
   status: Step["status"],
+  opts: { bump?: boolean } = {},
 ): ActionResult {
   return db.transaction((tx) => {
     const { changes } = tx
@@ -226,7 +227,7 @@ export function setStepStatus(
       .where(eq(steps.id, id))
       .run();
     if (changes === 0) return { ok: false, error: NOT_FOUND_STEP };
-    bumpRevision(tx);
+    if (opts.bump !== false) bumpRevision(tx);
     return { ok: true, data: undefined };
   });
 }

@@ -37,7 +37,11 @@ import { AI_BUDGET_MS, callJson, type AiFailure } from "./deepseek";
 import { normalizeName } from "./zh";
 
 export type Duplicate = { itemId: string; title: string } | null;
-export type DraftItemCard = ItemCard & { duplicate: Duplicate };
+/** `estimateMinutes` is set only by cards the agent drafts. */
+export type DraftItemCard = ItemCard & {
+  duplicate: Duplicate;
+  estimateMinutes?: number | null;
+};
 
 export function captureContext(
   db: Db,

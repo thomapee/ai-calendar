@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { TZDate } from "@date-fns/tz";
 import { semesterWeek, utcMsToLocal } from "@/lib/time";
 import { getSettings } from "../../planner/settings";
+import { toIso } from "../iso";
 import type { Tool } from "../protocol";
 
 const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -19,7 +19,7 @@ export const getToday: Tool<z.infer<typeof input>> = {
     return {
       date: local.date,
       weekday: WEEKDAYS[local.weekday],
-      now: new TZDate(now, tz).toISOString(),
+      now: toIso(now, tz),
       timeZone: tz,
       semesterWeek: semesterWeek(
         local.date,

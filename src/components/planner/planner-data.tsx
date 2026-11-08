@@ -37,7 +37,8 @@ export async function PlannerData({
   const courses = listCourses(db).map(({ id, name }) => ({ id, name }));
   const drafts = listPendingDrafts(db, "item").map((d) => ({
     id: d.id,
-    hasSource: d.source !== null,
+    hasSource: d.source !== null && !("agent" in d.source),
+    fromAgent: d.source !== null && "agent" in d.source,
     // Image bytes stay on the server; the card fetches them when 原文 opens.
     sourceText: d.source !== null && "text" in d.source ? d.source.text : null,
     items: (d.payload as { items: DraftItemCard[] }).items,

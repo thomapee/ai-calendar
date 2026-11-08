@@ -42,6 +42,20 @@ function toSteps(raw: z.infer<typeof modelOutput>["steps"]): SplitStep[] {
     .slice(0, STEPS_MAX);
 }
 
+/** Stores the steps as a pending split draft; the caller has checked the item and any older draft. */
+export function createSplitDraft(
+  db: Db,
+  itemId: string,
+  steps: SplitStep[],
+  now: number,
+): Draft {
+  return createDraft(
+    db,
+    { kind: "split", itemId, payload: { steps }, source: null },
+    now,
+  );
+}
+
 /**
  * One model call that splits an open item into 2-8 steps, stored as a pending
  * split draft. An item has at most one pending draft: it is returned as is, with no call.
@@ -89,10 +103,6 @@ export async function splitItem(
   if (raced) return { ok: true, data: raced };
   return {
     ok: true,
-    data: createDraft(
-      db,
-      { kind: "split", itemId, payload: { steps }, source: null },
-      deps.now,
-    ),
+    data: createSplitDraft(db, itemId, steps, deps.now),
   };
 }
