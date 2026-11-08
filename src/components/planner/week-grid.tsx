@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
   formatTimeRange,
@@ -23,6 +23,7 @@ import {
 } from "./grid-geometry";
 import { EventMenu, type MenuItem } from "./event-menu";
 import type { DragPayload } from "./inbox";
+import type { PreviewGhost } from "./preview-ghosts";
 import { checkAt, shadeDay } from "./use-drag-shading";
 
 /** What is being dragged; `blockId` is set when an existing block is moved. */
@@ -103,6 +104,10 @@ const SHADE_CLASS: Record<CheckStatus, string> = {
   outside_window: "",
   crosses_midnight: "",
 };
+const GHOST_CLASS =
+  "pointer-events-none absolute inset-x-0.5 z-10 overflow-hidden rounded border-2 px-1 text-xs leading-tight";
+const GHOST_OK = "border-sky-500 bg-sky-200/60 dark:bg-sky-900/60";
+const GHOST_CONFLICT = "border-red-500 bg-red-200/60 dark:bg-red-900/60";
 const HATCH =
   "repeating-linear-gradient(45deg, rgb(113 113 122 / 0.45) 0 3px, transparent 3px 6px)";
 const SLOT_PX = (SNAP_MINUTES / 60) * PX_PER_HOUR;
@@ -128,6 +133,7 @@ export function WeekGrid({
   onBlockAction,
   onResize,
   onSkipClass,
+  ghosts = [],
 }: {
   week: WeekData;
   tz: string;
@@ -138,6 +144,8 @@ export function WeekGrid({
   /** Moves a block's end to `endMs`, keeping its start. */
   onResize?: (blockId: string, endMs: number) => void;
   onSkipClass?: (sessionId: string, date: string) => void;
+  /** Changes of the open agent preview, drawn over whichever week is shown. */
+  ghosts?: PreviewGhost[];
 }) {
   const [hover, setHover] = useState<Hover | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -195,6 +203,14 @@ export function WeekGrid({
       { label: "刪除", run: () => onBlockAction?.(e.id, "delete") },
     ];
   }
+
+  const removedIds = new Set(
+    ghosts.flatMap((g) => (g.op === "remove" && g.blockId ? [g.blockId] : [])),
+  );
+  const ghostStyle = (id: string, s: { start: number; end: number }) =>
+    eventStyle({ id, kind: "block", title: "", color: null, ...s }, tz);
+  const onDate = (ms: number, date: string) =>
+    utcMsToLocal(ms, tz).date === date;
 
   const allDayEvents = week.events.filter(
     (e) => e.kind === "imported" && e.allDay,
@@ -370,7 +386,10 @@ export function WeekGrid({
                   aria-label={
                     e.kind === "imported" ? `${e.title}（匯入）` : undefined
                   }
-                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
+                  data-preview-removed={
+                    removedIds.has(e.id) ? "true" : undefined
+                  }
+                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${removedIds.has(e.id) ? "line-through opacity-60" : ""} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
                   style={{
                     ...eventStyle(piece, tz),
                     ...(resizing
@@ -484,10 +503,36 @@ export function WeekGrid({
                   onClose={(reason) => onMenuClose(e.id, reason)}
                 />
               ))}
+            {ghosts.map((g) => {
+              const first = g.reasons[0];
+              return (
+                <Fragment key={g.index}>
+                  {g.op === "move" && g.from && onDate(g.from.start, date) && (
+                    <div
+                      data-testid="preview-ghost-from"
+                      className="pointer-events-none absolute inset-x-0.5 z-10 rounded border-2 border-dashed border-sky-500"
+                      style={ghostStyle(`from-${g.index}`, g.from)}
+                    />
+                  )}
+                  {g.to && onDate(g.to.start, date) && (
+                    <div
+                      data-testid="preview-ghost"
+                      data-op={g.op}
+                      title={first}
+                      className={`${GHOST_CLASS} ${first ? GHOST_CONFLICT : GHOST_OK}`}
+                      style={ghostStyle(`to-${g.index}`, g.to)}
+                    >
+                      <span className="block font-medium">{g.title}</span>
+                      {first && <span className="block">{first}</span>}
+                    </div>
+                  )}
+                </Fragment>
+              );
+            })}
             {drag && hover && ghostCheck && hover.date === date && (
               <div
                 data-testid="drag-ghost"
-                className="pointer-events-none absolute inset-x-0.5 z-10 overflow-hidden rounded border-2 border-sky-500 bg-sky-200/60 px-1 text-xs leading-tight dark:bg-sky-900/60"
+                className={`${GHOST_CLASS} ${GHOST_OK}`}
                 style={{
                   top: localMinutesToY(hover.startMin),
                   height: Math.max(

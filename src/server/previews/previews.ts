@@ -219,6 +219,19 @@ export function validateChanges(
   return checkSet(db, changes, tz, now, false);
 }
 
+/**
+ * Conflicts of a stored preview against the calendar right now, found the way
+ * `applyPreview` finds them, so `ackToken` of the result is the token it accepts.
+ */
+export function currentConflicts(
+  db: Db,
+  preview: Preview,
+  tz: string,
+  now: number,
+): Conflict[] {
+  return checkSet(db, preview.changes, tz, now, true);
+}
+
 /** JSON with object keys sorted and undefined members dropped. */
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
@@ -290,7 +303,7 @@ export function createPreview(
   });
 }
 
-function notPending(status: Preview["status"] | undefined): string {
+export function notPending(status: Preview["status"] | undefined): string {
   if (status === undefined) return NOT_FOUND_PREVIEW;
   return status === "stale" ? REPLACED : ALREADY_DECIDED;
 }
