@@ -11,12 +11,6 @@ import { PreviewPanel } from "./preview-panel";
 
 vi.mock("@/app/actions/previews");
 
-const { refresh, router } = vi.hoisted(() => {
-  const refresh = vi.fn();
-  return { refresh, router: { refresh } };
-});
-vi.mock("next/navigation", () => ({ useRouter: () => router }));
-
 const rows: PreviewRowView[] = [
   {
     index: 0,
@@ -85,7 +79,6 @@ const applyButton = () => screen.getByRole("button", { name: "套用" });
 beforeEach(() => {
   vi.mocked(applyPreviewAction).mockReset();
   vi.mocked(cancelPreviewAction).mockReset();
-  refresh.mockClear();
   onClose.mockClear();
   onConflicts.mockClear();
 });
@@ -127,7 +120,7 @@ describe("PreviewPanel", () => {
     expect(applyButton()).toBeDisabled();
   });
 
-  it("sends the token of the conflicts shown, then refreshes and closes", async () => {
+  it("sends the token of the conflicts shown, then closes", async () => {
     const user = userEvent.setup();
     vi.mocked(applyPreviewAction).mockResolvedValue({ ok: true });
     render(<Harness conflicts={[clash]} token="tok-1" />);
@@ -137,7 +130,6 @@ describe("PreviewPanel", () => {
       previewId: "p1",
       acknowledged: "tok-1",
     });
-    expect(refresh).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -177,7 +169,6 @@ describe("PreviewPanel", () => {
     expect(screen.getByRole("checkbox")).not.toBeChecked();
     expect(applyButton()).toBeDisabled();
     expect(onClose).not.toHaveBeenCalled();
-    expect(refresh).not.toHaveBeenCalled();
 
     vi.mocked(applyPreviewAction).mockResolvedValueOnce({ ok: true });
     await user.click(screen.getByRole("checkbox"));
@@ -224,7 +215,7 @@ describe("PreviewPanel", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
-  it("cancels the preview, then refreshes and closes", async () => {
+  it("cancels the preview, then closes", async () => {
     const user = userEvent.setup();
     vi.mocked(cancelPreviewAction).mockResolvedValue({
       ok: true,
@@ -234,7 +225,6 @@ describe("PreviewPanel", () => {
     await user.click(screen.getByRole("button", { name: "取消" }));
     expect(cancelPreviewAction).toHaveBeenCalledWith("p1");
     expect(applyPreviewAction).not.toHaveBeenCalled();
-    expect(refresh).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });
 
@@ -245,5 +235,38 @@ describe("PreviewPanel", () => {
     expect(onClose).toHaveBeenCalled();
     expect(applyPreviewAction).not.toHaveBeenCalled();
     expect(cancelPreviewAction).not.toHaveBeenCalled();
+  });
+
+  it("drops the acknowledgement when the same preview gets new conflicts and a new token", async () => {
+    const user = userEvent.setup();
+    const props = {
+      preview: { id: "p1", summary: "把讀書移到下週", rows },
+      onConflicts: vi.fn(),
+      onClose,
+    };
+    const { rerender } = render(
+      <PreviewPanel {...props} conflicts={[clash]} token="tok-1" />,
+    );
+    await user.click(screen.getByRole("checkbox"));
+    expect(applyButton()).toBeEnabled();
+
+    const added: Conflict = {
+      index: 0,
+      reasons: [{ status: "clash", message: "和「微積分」撞時間" }],
+    };
+    rerender(
+      <PreviewPanel {...props} conflicts={[clash, added]} token="tok-2" />,
+    );
+    expect(screen.getByRole("checkbox")).not.toBeChecked();
+    expect(applyButton()).toBeDisabled();
+    expect(applyPreviewAction).not.toHaveBeenCalled();
+
+    vi.mocked(applyPreviewAction).mockResolvedValue({ ok: true });
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(applyButton());
+    expect(applyPreviewAction).toHaveBeenCalledWith({
+      previewId: "p1",
+      acknowledged: "tok-2",
+    });
   });
 });

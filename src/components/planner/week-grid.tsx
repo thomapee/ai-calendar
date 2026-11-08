@@ -108,6 +108,19 @@ const GHOST_CLASS =
   "pointer-events-none absolute inset-x-0.5 z-10 overflow-hidden rounded border-2 px-1 text-xs leading-tight";
 const GHOST_OK = "border-sky-500 bg-sky-200/60 dark:bg-sky-900/60";
 const GHOST_CONFLICT = "border-red-500 bg-red-200/60 dark:bg-red-900/60";
+/** A block the preview moves away: dimmed, dotted violet (red when it has a problem). */
+const ORIGIN_MOVE =
+  "border-2 border-dotted border-violet-500 bg-violet-100/60 opacity-60 dark:bg-violet-950/60";
+/** A block the preview deletes (or a move origin with a problem): red, never the block's own dashed sky. */
+const ORIGIN_RED = {
+  remove:
+    "border-2 border-solid border-red-500 bg-red-100/70 opacity-70 dark:bg-red-950/60",
+  move: "border-2 border-dotted border-red-500 bg-red-100/60 opacity-60 dark:bg-red-950/60",
+} as const;
+function touchClass(g: PreviewGhost): string {
+  if (g.op === "remove") return ORIGIN_RED.remove;
+  return g.reasons.length > 0 ? ORIGIN_RED.move : ORIGIN_MOVE;
+}
 const HATCH =
   "repeating-linear-gradient(45deg, rgb(113 113 122 / 0.45) 0 3px, transparent 3px 6px)";
 const SLOT_PX = (SNAP_MINUTES / 60) * PX_PER_HOUR;
@@ -204,8 +217,11 @@ export function WeekGrid({
     ];
   }
 
-  const removedIds = new Set(
-    ghosts.flatMap((g) => (g.op === "remove" && g.blockId ? [g.blockId] : [])),
+  // Blocks the open preview moves away or deletes, drawn in place so they keep their column.
+  const touched = new Map(
+    ghosts.flatMap((g) =>
+      g.blockId && g.op !== "add" ? [[g.blockId, g] as const] : [],
+    ),
   );
   const ghostStyle = (id: string, s: { start: number; end: number }) =>
     eventStyle({ id, kind: "block", title: "", color: null, ...s }, tz);
@@ -361,6 +377,7 @@ export function WeekGrid({
               ),
             ).map(({ event: piece, col, cols }) => {
               const e = week.events.find((x) => x.id === piece.id) ?? piece;
+              const touch = touched.get(e.id);
               const movable = isPlannedBlock(e);
               const interactive = canMenu(e);
               const resizing = resize?.id === e.id ? resize : null;
@@ -387,9 +404,11 @@ export function WeekGrid({
                     e.kind === "imported" ? `${e.title}（匯入）` : undefined
                   }
                   data-preview-removed={
-                    removedIds.has(e.id) ? "true" : undefined
+                    touch?.op === "remove" ? "true" : undefined
                   }
-                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${removedIds.has(e.id) ? "line-through opacity-60" : ""} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
+                  data-preview-from={touch?.op === "move" ? "true" : undefined}
+                  title={touch?.reasons[0]}
+                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${touch ? touchClass(touch) : KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
                   style={{
                     ...eventStyle(piece, tz),
                     ...(resizing
@@ -424,7 +443,14 @@ export function WeekGrid({
                       : undefined
                   }
                 >
-                  <span className="block font-medium">
+                  {touch && (
+                    <span className="block text-[10px] font-semibold">
+                      {touch.op === "remove" ? "刪除" : "移動前"}
+                    </span>
+                  )}
+                  <span
+                    className={`block font-medium ${touch?.op === "remove" ? "line-through" : ""}`}
+                  >
                     {e.kind === "block" && e.blockStatus === "done"
                       ? `✓ ${e.title}`
                       : e.title}
@@ -507,13 +533,6 @@ export function WeekGrid({
               const first = g.reasons[0];
               return (
                 <Fragment key={g.index}>
-                  {g.op === "move" && g.from && onDate(g.from.start, date) && (
-                    <div
-                      data-testid="preview-ghost-from"
-                      className="pointer-events-none absolute inset-x-0.5 z-10 rounded border-2 border-dashed border-sky-500"
-                      style={ghostStyle(`from-${g.index}`, g.from)}
-                    />
-                  )}
                   {g.to && onDate(g.to.start, date) && (
                     <div
                       data-testid="preview-ghost"

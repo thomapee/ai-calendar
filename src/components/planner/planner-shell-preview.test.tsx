@@ -171,7 +171,7 @@ describe("PlannerShell preview", () => {
       preview: { ...view, conflicts: [], token: "" },
     });
     await user.click(screen.getByRole("button", { name: "套用" }));
-    expect(refresh).toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
     expect(replace).toHaveBeenCalledWith("/?week=2026-11-16");
   });
 

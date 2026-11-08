@@ -113,6 +113,13 @@ describe("PlannerData preview", () => {
     expect(props.week.weekStart).toBe("2026-11-02");
   });
 
+  it("treats a repeated ?preview= as not found", async () => {
+    const id = propose();
+    const props = await shellProps({ preview: [id, id] } as never);
+    expect(props.preview).toBeNull();
+    expect(props.previewError).toBe("找不到這份變更");
+  });
+
   it("shows an error for a preview that is not the pending one", async () => {
     const old = propose("舊的");
     propose("新的");

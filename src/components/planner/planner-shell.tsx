@@ -208,6 +208,7 @@ export function PlannerShell({
   }
 
   function closePreview() {
+    // Navigating away from `?preview=` re-renders the server data, so no extra refresh.
     router.replace(`/?week=${week.weekStart}`);
   }
 

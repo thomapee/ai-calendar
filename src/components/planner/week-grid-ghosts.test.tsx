@@ -74,22 +74,79 @@ describe("WeekGrid preview ghosts", () => {
     expect(ghost).toHaveClass("border-sky-500");
   });
 
-  it("draws a move as a dashed outline at the old time plus a ghost at the new one", () => {
+  it("marks the old block of a move apart from ordinary blocks, and ghosts the new time", () => {
     render(<WeekGrid week={week} tz={tz} ghosts={[move]} />);
-    const outline = within(column(1)).getByTestId("preview-ghost-from");
-    expect(outline).toHaveClass("border-dashed");
-    expect(outline.style.top).toBe(`${localMinutesToY(1140)}px`);
+    const origin = document.querySelector<HTMLElement>("[data-preview-from]");
+    expect(origin).not.toBeNull();
+    expect(origin).toHaveTextContent("移動前");
+    expect(origin).toHaveClass(
+      "border-violet-500",
+      "border-dotted",
+      "opacity-60",
+    );
+    expect(origin).not.toHaveClass("border-dashed");
+    expect(origin).not.toHaveClass("border-sky-500");
     const ghost = within(column(3)).getByTestId("preview-ghost");
     expect(ghost).toHaveTextContent("讀書");
     expect(ghost.style.top).toBe(`${localMinutesToY(840)}px`);
   });
 
-  it("strikes through the existing block of a remove", () => {
+  it("keeps the old block of a move in its overlap column", () => {
+    const twin = {
+      ...week.events[0]!,
+      id: "b2",
+      title: "別的",
+    };
+    render(
+      <WeekGrid
+        week={{ ...week, events: [...week.events, twin] }}
+        tz={tz}
+        ghosts={[move]}
+      />,
+    );
+    const origin = document.querySelector<HTMLElement>("[data-preview-from]");
+    expect(origin?.style.width).toBe("50%");
+  });
+
+  it("marks the block of a remove with a red box, a 刪除 label and a struck title", () => {
     render(<WeekGrid week={week} tz={tz} ghosts={[remove]} />);
-    const block = screen.getByText("讀書").closest("[data-preview-removed]");
+    const block = screen
+      .getByText("讀書")
+      .closest<HTMLElement>("[data-preview-removed]");
     expect(block).not.toBeNull();
-    expect(block).toHaveClass("line-through");
+    expect(block).toHaveTextContent("刪除");
+    expect(block).toHaveClass("border-red-500");
+    expect(block).not.toHaveClass("border-dashed");
+    expect(screen.getByText("讀書")).toHaveClass("line-through");
     expect(screen.queryByTestId("preview-ghost")).toBeNull();
+  });
+
+  it("makes a remove or move origin with a problem red, with the first reason as its title", () => {
+    render(
+      <WeekGrid
+        week={week}
+        tz={tz}
+        ghosts={[{ ...move, reasons: ["這個時段已經不存在", "別的"] }]}
+      />,
+    );
+    const origin = document.querySelector<HTMLElement>("[data-preview-from]");
+    expect(origin).toHaveClass("border-red-500");
+    expect(origin).not.toHaveClass("border-violet-500");
+    expect(origin).toHaveAttribute("title", "這個時段已經不存在");
+  });
+
+  it("gives a remove with a reason that reason as its title", () => {
+    render(
+      <WeekGrid
+        week={week}
+        tz={tz}
+        ghosts={[{ ...remove, reasons: ["這個時段已經不存在"] }]}
+      />,
+    );
+    const block = screen
+      .getByText("讀書")
+      .closest<HTMLElement>("[data-preview-removed]");
+    expect(block).toHaveAttribute("title", "這個時段已經不存在");
   });
 
   it("draws a conflicting ghost in red and puts the first reason in its title", () => {

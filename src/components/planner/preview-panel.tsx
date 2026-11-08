@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   applyPreviewAction,
@@ -43,15 +42,15 @@ export function PreviewPanel({
   onConflicts: (conflicts: Conflict[], token: string) => void;
   onClose: () => void;
 }) {
-  const router = useRouter();
-  const [acknowledged, setAcknowledged] = useState(false);
+  // The acknowledgement is of one token; new conflicts bring a new token and so un-tick it.
+  const [ackedToken, setAckedToken] = useState<string | null>(null);
+  const acknowledged = ackedToken === token;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const reasonsOf = new Map(conflicts.map((c) => [c.index, c.reasons]));
   const hasConflicts = conflicts.length > 0;
 
   function done() {
-    router.refresh();
     onClose();
   }
 
@@ -70,7 +69,6 @@ export function PreviewPanel({
           result.needsAck !== undefined
         ) {
           onConflicts(result.conflicts, result.needsAck);
-          setAcknowledged(false);
         }
       } catch {
         setError(SAVE_FAILED);
@@ -125,7 +123,7 @@ export function PreviewPanel({
           <input
             type="checkbox"
             checked={acknowledged}
-            onChange={(e) => setAcknowledged(e.target.checked)}
+            onChange={(e) => setAckedToken(e.target.checked ? token : null)}
           />
           我知道有衝突，仍要套用
         </label>

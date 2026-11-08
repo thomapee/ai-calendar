@@ -36,9 +36,15 @@ export async function PlannerData({
   const now = currentTime();
   const today = todayIn(tz, now);
   const opened =
-    typeof previewParam === "string" && previewParam !== ""
-      ? previewView(db, previewParam, tz, now)
-      : null;
+    previewParam === undefined || previewParam === ""
+      ? null
+      : // A repeated `?preview=` names no single preview.
+        previewView(
+          db,
+          Array.isArray(previewParam) ? "" : previewParam,
+          tz,
+          now,
+        );
   const preview = opened?.ok ? opened.view : null;
   // An explicit week wins; otherwise a preview opens on the week of its first change.
   const firstChange = preview?.rows[0]?.to ?? preview?.rows[0]?.from;
