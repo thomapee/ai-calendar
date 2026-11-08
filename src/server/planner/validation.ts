@@ -119,7 +119,7 @@ export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** ISO-8601 instant with an explicit `Z` or `±hh:mm` offset. */
-const isoInstant = z
+export const isoInstant = z
   .string({ error: "時間格式不正確" })
   .regex(ISO_INSTANT, "時間格式不正確")
   .refine((v) => !Number.isNaN(Date.parse(v)), { message: "時間格式不正確" });

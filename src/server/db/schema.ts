@@ -181,3 +181,19 @@ export const aiUsage = sqliteTable("ai_usage", {
   error: text("error"),
   createdAt: text("created_at").notNull(),
 });
+
+/** Agent change sets; `changes` and `conflicts` are JSON. Only applying one changes the calendar. */
+export const previews = sqliteTable("previews", {
+  id: text("id").primaryKey(),
+  summary: text("summary").notNull(),
+  changes: text("changes").notNull(),
+  baseRevision: integer("base_revision").notNull(),
+  conflicts: text("conflicts").notNull(),
+  status: text("status", {
+    enum: ["pending", "applied", "cancelled", "stale"],
+  })
+    .notNull()
+    .default("pending"),
+  createdAt: text("created_at").notNull(),
+  decidedAt: text("decided_at"),
+});

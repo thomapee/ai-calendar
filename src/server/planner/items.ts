@@ -18,7 +18,7 @@ export type InboxItem = Item & {
 };
 
 export const NOT_FOUND_ITEM = "找不到這個項目";
-const NOT_FOUND_STEP = "找不到這個步驟";
+export const NOT_FOUND_STEP = "找不到這個步驟";
 const normalizeDue = (due: string) => new Date(due).toISOString();
 
 /** Inserts an item inside the caller's transaction; does not bump the revision. */
