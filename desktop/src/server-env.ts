@@ -9,6 +9,8 @@ export function serverEnv(o: {
   token: string;
   dbPath: string;
   baseEnv: NodeJS.ProcessEnv;
+  /** Bearer token of the /mcp endpoint; the endpoint stays off without it. */
+  mcpToken?: string;
 }): Record<string, string> {
   const env: Record<string, string> = {
     PORT: String(o.port),
@@ -17,6 +19,7 @@ export function serverEnv(o: {
     PLANNER_LAUNCH_TOKEN: o.token,
     PLANNER_DB_PATH: o.dbPath,
   };
+  if (o.mcpToken !== undefined) env.PLANNER_MCP_TOKEN = o.mcpToken;
   for (const key of INHERITED) {
     const value = o.baseEnv[key];
     if (value !== undefined) env[key] = value;

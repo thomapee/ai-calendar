@@ -21,6 +21,8 @@ export type ServerMessage = { type: "api-key"; key: string | null };
 export type ServerHandle = {
   origin: string;
   token: string;
+  /** Bearer token of the /mcp endpoint, for the agent. */
+  mcpToken: string;
   port: number;
   /** PID of the current server process, if one is running. */
   readonly pid: number | undefined;
@@ -64,11 +66,14 @@ export async function startServer(opts: {
 }): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
+  const mcpToken = randomBytes(32).toString("base64url");
   opts.log.addSecret(token);
+  opts.log.addSecret(mcpToken);
   const dir = serverDir();
   const env = serverEnv({
     port,
     token,
+    mcpToken,
     dbPath: path.join(app.getPath("userData"), "planner.db"),
     baseEnv: process.env,
   });
@@ -141,6 +146,7 @@ export async function startServer(opts: {
   return {
     origin,
     token,
+    mcpToken,
     port,
     get pid() {
       return child?.pid;

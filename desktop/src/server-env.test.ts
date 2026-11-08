@@ -54,3 +54,12 @@ describe("serverEnv", () => {
     expect(env.PATH).toBe("p");
   });
 });
+
+describe("serverEnv PLANNER_MCP_TOKEN", () => {
+  const base = { port: 1, token: "t", dbPath: "d", baseEnv: {} };
+
+  it("is passed only when given", () => {
+    expect(serverEnv(base)).not.toHaveProperty("PLANNER_MCP_TOKEN");
+    expect(serverEnv({ ...base, mcpToken: "m" }).PLANNER_MCP_TOKEN).toBe("m");
+  });
+});

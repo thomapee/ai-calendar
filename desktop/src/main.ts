@@ -157,6 +157,7 @@ async function resolveAppUrl(
           port: handle.port,
           serverPid: handle.pid,
           token: handle.token,
+          mcpToken: handle.mcpToken,
         },
       });
     }
