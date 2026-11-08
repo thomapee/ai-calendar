@@ -77,14 +77,18 @@ function callTool(params: unknown, deps: McpDeps): object {
   }
 }
 
+/** The request id if it may be echoed (string, number, null), else null. */
+function validId(body: unknown): string | number | null {
+  const id = isObject(body) ? body.id : null;
+  return typeof id === "string" || typeof id === "number" ? id : null;
+}
+
 /** One JSON-RPC message in, the response out; null for a notification (HTTP 202). */
 export function handleMcp(body: unknown, deps: McpDeps): object | null {
   if (!isObject(body) || typeof body.method !== "string")
-    return rpcError(
-      isObject(body) ? body.id : null,
-      INVALID_REQUEST,
-      "Invalid Request",
-    );
+    return rpcError(validId(body), INVALID_REQUEST, "Invalid Request");
+  if (body.id !== undefined && validId(body) !== body.id)
+    return rpcError(null, INVALID_REQUEST, "Invalid Request");
   if (body.id === undefined) return null;
   const params = isObject(body.params) ? body.params : {};
   const ok = (result: object) => ({ jsonrpc: "2.0", id: body.id, result });

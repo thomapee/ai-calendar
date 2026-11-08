@@ -102,6 +102,19 @@ describe("handleMcp", () => {
     }
   });
 
+  it("answers an id that is not a string, number or null with id null", () => {
+    for (const id of [{ a: 1 }, [1], true]) {
+      expect(handleMcp({ id, method: "ping" }, deps())).toMatchObject({
+        id: null,
+        error: { code: -32600 },
+      });
+    }
+    expect(handleMcp({ id: "abc", method: "ping" }, deps())).toMatchObject({
+      id: "abc",
+      result: {},
+    });
+  });
+
   it("returns null for a notification", () => {
     expect(
       handleMcp(

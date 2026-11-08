@@ -74,6 +74,59 @@ describe("/mcp", () => {
       expect(res.status).toBe(413);
     });
 
+    it("accepts the bearer scheme in any case", async () => {
+      const res = await post({ authorization: "bearer test-token" });
+      expect(res.status).toBe(200);
+    });
+
+    it("answers GET with 405 even without auth", async () => {
+      expect((await GET(new Request(URL))).status).toBe(405);
+    });
+
+    describe("streamed bodies", () => {
+      const streamed = (chunks: Uint8Array[], pulled: { n: number }) =>
+        POST(
+          new Request(URL, {
+            method: "POST",
+            headers: auth,
+            body: new ReadableStream({
+              pull(controller) {
+                const chunk = chunks[pulled.n++];
+                if (chunk) controller.enqueue(chunk);
+                else controller.close();
+              },
+            }),
+            // @ts-expect-error Node requires duplex for stream bodies
+            duplex: "half",
+          }),
+        );
+
+      it("stops reading and answers 413 once past 256 KB", async () => {
+        const pulled = { n: 0 };
+        const chunk = new Uint8Array(64 * 1024).fill(120);
+        const res = await streamed(
+          Array.from({ length: 100 }, () => chunk),
+          pulled,
+        );
+        expect(res.status).toBe(413);
+        expect(pulled.n).toBeLessThan(20);
+      });
+
+      it("handles a streamed body under the limit", async () => {
+        const bytes = new TextEncoder().encode(ping);
+        const res = await streamed([bytes.slice(0, 10), bytes.slice(10)], {
+          n: 0,
+        });
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ jsonrpc: "2.0", id: 1, result: {} });
+      });
+    });
+
+    it("treats a non-numeric Content-Length as unknown", async () => {
+      const res = await post({ ...auth, "content-length": "abc" });
+      expect(res.status).toBe(200);
+    });
+
     it("answers GET with 405 and DELETE with 200", async () => {
       const get = await GET(new Request(URL, { headers: auth }));
       expect(get.status).toBe(405);
