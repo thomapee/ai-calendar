@@ -106,8 +106,8 @@ const ackBox = (page: Page) => page.getByLabel("我知道有衝突，仍要套�
 
 // The 明天 panel opens on the first visit of a day and records that it was seen only when closed.
 // Settle that once, so a dev-server reload in a later test cannot bring the dialog back.
-test.beforeAll(async ({ browser }) => {
-  const page = await browser.newPage({ baseURL: "http://localhost:3100" });
+test.beforeAll(async ({ browser, baseURL }) => {
+  const page = await browser.newPage({ baseURL });
   await page.goto("/");
   await expect(page.getByTestId("day-column")).toHaveCount(7);
   const dialog = page.getByRole("dialog", { name: /^明天/ });
@@ -232,6 +232,11 @@ test("a calendar change after the panel opened asks for a new acknowledgement", 
   await page.getByRole("button", { name: "查看" }).click();
   await expect(applyButton(page)).toBeEnabled();
   await expect(ackBox(page)).toHaveCount(0);
+  // The block being moved is marked where it stands now.
+  const from = column(page, FRIDAY).locator("[data-preview-from]");
+  await expect(from).toHaveCount(1);
+  await expect(from).toContainText("移動前");
+  await expect(from).toContainText("預覽 過期");
 
   // Meanwhile, in another tab, the 14:00 block is dragged onto the 16:00 slot.
   const other = await page.context().newPage();
@@ -242,8 +247,8 @@ test("a calendar change after the panel opened asks for a new acknowledgement", 
   await blocks.last().dragTo(column(other, FRIDAY), {
     targetPosition: { x: 20, y: localMinutesToY(16 * 60) },
   });
-  const confirm = other.getByRole("button", { name: "仍要放" });
-  if (await confirm.isVisible().catch(() => false)) await confirm.click();
+  // The 16:00 slot is free (the preview is not a block), so the drop needs no confirmation;
+  // the stored block is the signal that it landed.
   await expect
     .poll(async () =>
       (await blocksOf(request, itemId)).filter(
@@ -256,6 +261,7 @@ test("a calendar change after the panel opened asks for a new acknowledgement", 
   // The first tab still shows no conflict. Apply finds the new one and applies nothing.
   await applyButton(page).click();
   await expect(ackBox(page)).toBeVisible();
+  await expect(ackBox(page)).not.toBeChecked();
   await expect(applyButton(page)).toBeDisabled();
   await expect(page).toHaveURL(/\?preview=/);
   const unchanged = (await blocksOf(request, itemId)).find(
@@ -335,6 +341,39 @@ test("cancel removes the banner and the ghosts and adds nothing", async ({
   await expect(ghosts(page)).toHaveCount(0);
   await expect(banner(page, 1)).toHaveCount(0);
   await expect(column(page, THURSDAY).getByText("預覽 取消")).toHaveCount(0);
+});
+
+test("a removal marks the block in place and cancel leaves it", async ({
+  page,
+  request,
+}) => {
+  const itemId = await createItem(page, request, "預覽 刪除", dueDate);
+  const start = at(THURSDAY, "18:00");
+  await propose(request, "先排一段", [
+    { op: "add", itemId, start, end: at(THURSDAY, "19:00") },
+  ]);
+  await home(page);
+  await page.getByRole("button", { name: "查看" }).click();
+  await applyButton(page).click();
+  await expect(page).not.toHaveURL(/preview=/);
+  const blockId = (await blocksOf(request, itemId)).find(
+    (x) => Date.parse(x.start) === Date.parse(start),
+  )!.id;
+
+  await propose(request, "不要這段了", [{ op: "remove", blockId }]);
+  await home(page);
+  await page.getByRole("button", { name: "查看" }).click();
+  const removed = column(page, THURSDAY).locator("[data-preview-removed]");
+  await expect(removed).toHaveCount(1);
+  await expect(removed).toContainText("刪除");
+  await expect(removed).toContainText("預覽 刪除");
+  await cancelButton(page).click();
+  await expect(page).not.toHaveURL(/preview=/);
+  await expect(
+    column(page, THURSDAY).locator("[data-preview-removed]"),
+  ).toHaveCount(0);
+  await expect(column(page, THURSDAY).getByText("預覽 刪除")).toHaveCount(1);
+  expect(await blocksOf(request, itemId)).toHaveLength(1);
 });
 
 test("/mcp refuses a request without the Bearer token", async ({ request }) => {

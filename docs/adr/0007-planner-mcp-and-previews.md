@@ -64,11 +64,13 @@ tool endpoint, the contract the tools keep, and how a proposal becomes a reviewe
    student one sentence. The panel also has `稍後再看`, which closes the panel and leaves the
    proposal pending so the banner stays; the spec lists only apply and cancel, and without it
    the only ways out of the panel would discard the proposal.
-8. **Ghosts on the grid.** An open preview is drawn on the week grid itself: a ghost sits where a block
-   would appear (an added block, the new place of a moved one), so the student judges it against
-   the real week rather than a list. Removals and the old place of a moved block appear only as
-   rows in the panel. The grid opens on the week of the first change. Conflict
-   reasons show on the ghost and in the panel from the same data.
+8. **Ghosts on the grid.** An open preview is drawn on the week grid itself, so the student judges it
+   against the real week rather than a list. A ghost sits where a block would appear (an added
+   block, the new place of a moved one). Blocks the proposal touches are marked in place: a removed
+   block shows 刪除 with a line through its title, and a moved block shows 移動前 where it stands
+   now (`data-preview-removed` and `data-preview-from`). The conflict reasons are the block's
+   title tooltip. The panel lists the same rows with their reasons from the same data. The grid
+   opens on the week of the first change.
 9. **Polling, not push.** The banner polls `/api/previews/current` every 5 s while the window is
    visible and calls `router.refresh()` only when the pending id changes. The agent and the
    window already share one server and one database, a proposal is rare, and a few seconds'
