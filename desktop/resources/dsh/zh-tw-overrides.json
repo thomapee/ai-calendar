@@ -11,11 +11,51 @@
     ["智慧體", "代理"],
     ["審批", "核准"],
     ["會話", "對話"],
-    ["配置", "設定"]
+    ["配置", "設定"],
+    ["運行", "執行"],
+    ["加載", "載入"],
+    ["全局", "全域"],
+    ["用戶", "使用者"],
+    ["登錄", "登入"],
+    ["程序", "程式"]
   ],
   "strings": {
     "conversation": {
-      "hero.headline": "有什麼想做的？"
+      "hero.headline": "有什麼想做的？",
+      "error.sessionInUse": "當前對話已被佔用，可能是其他正在執行的隨時問導致的（如其他 dsh web、桌面端），請退出其他正在執行的隨時問後重試。"
+    },
+    "settings.models": {
+      "readOnly": "當前部署的設定檔案為只讀。"
+    },
+    "sidebarImage": {
+      "loading": "檔案渲染中..."
+    },
+    "sidebarPdf": {
+      "loading": "檔案渲染中..."
+    },
+    "sidebarExcel": {
+      "loading": "檔案渲染中..."
+    },
+    "sidebarDocumentPreview": {
+      "loading": "檔案渲染中..."
+    },
+    "sidebarOffice": {
+      "loading": "檔案渲染中..."
+    },
+    "documentHtml": {
+      "loading": "檔案渲染中..."
+    },
+    "common": {
+      "brand.localBuild": "隨時問"
+    },
+    "chat": {
+      "message.failure.interrupted": "隨時問程式在本輪完成前退出（例如被強制結束、崩潰或關閉超時），重新啟動後本輪已中止。未完成的工具呼叫結果未知。"
+    },
+    "model": {
+      "error.sessionInUse": "當前對話已被佔用，可能是其他正在執行的隨時問導致的（如其他 dsh web、桌面端），請退出其他正在執行的隨時問後重試。"
+    },
+    "creationRecommendations": {
+      "restart-required": "變更已儲存，重啟隨時問後生效"
     }
   }
 }

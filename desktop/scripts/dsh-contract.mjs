@@ -407,11 +407,14 @@ async function checkBranding(dshUrl, rpc) {
     await page.goto(dshUrl, { waitUntil: "domcontentloaded" });
     const logoRow = page.locator("[data-window-drag]").first();
     await logoRow.waitFor({ timeout: 30_000 });
-    await page
+    const brandWait = await page
       .getByText("隨時問")
       .first()
       .waitFor({ timeout: 15_000 })
-      .catch(() => {});
+      .then(
+        () => "ok",
+        () => "timeout",
+      );
     const seen = await page.evaluate(() => {
       const row = document.querySelector("[data-window-drag]");
       let sidebar = row;
@@ -443,12 +446,55 @@ async function checkBranding(dshUrl, rpc) {
       "sidebar shows 隨時問, no DSH; html lang is zh-TW",
       seen.sidebar.includes("隨時問") &&
         !/DSH/i.test(seen.sidebar) &&
+        !seen.body.includes("預覽版") &&
         /zh-TW$/i.test(seen.lang),
-      `lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/s+/g, " ").slice(0, 120))}`,
+      `隨時問 wait ${brandWait}; lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/s+/g, " ").slice(0, 120))}`,
     );
+    await checkPrefill(page, rpc);
   } finally {
     await browser.close();
   }
+}
+
+/**
+ * Task 9's prefill precondition: uiWorkspace.startSession needs a current or recent workspace.
+ * Posts planner:prefill from the page itself (event.source === window) before and after the
+ * supervisor's workspace/create, and reads the composer.
+ */
+async function checkPrefill(page, rpc) {
+  const prompt = "PREFILL-CONTRACT 幫我拆解期末報告";
+  const post = () =>
+    page.evaluate(
+      (p) => window.postMessage({ type: "planner:prefill", prompt: p }, "*"),
+      prompt,
+    );
+  const composerHas = () =>
+    page.evaluate(
+      (p) =>
+        [...document.querySelectorAll("textarea,[contenteditable]")].some((e) =>
+          (e.value ?? e.innerText ?? "").includes(p),
+        ),
+      prompt,
+    );
+  await post();
+  await sleep(1500);
+  const before = await composerHas();
+  await rpc("workspace/create", { args: { request: { path: workspace } } });
+  await sleep(1500);
+  await post();
+  const after =
+    (await until(() => composerHas().then((v) => v || null), 8000)) === true;
+  await page.screenshot({ path: path.join(logs, "prefill.png") });
+  measurements.prefill = {
+    beforeWorkspaceCreate: before,
+    afterWorkspaceCreate: after,
+  };
+  check(
+    "prefill",
+    "planner:prefill fills an unsent draft once workspace/create has run",
+    after,
+    `draft before workspace/create: ${before}; after: ${after}`,
+  );
 }
 
 /** Runs one scripted turn in a fresh session with the workspace as its cwd. */
