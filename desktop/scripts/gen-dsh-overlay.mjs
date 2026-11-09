@@ -29,6 +29,9 @@ export const DISABLED_PRIVACY_ROWS = [
   "plugin-package-inventory-deepseek",
 ];
 
+/** Rows replaced by another provider: search runs through web-deepseek-api, not this plugin. */
+export const UNUSED_ROWS = ["web-search-deepseek"];
+
 /** UI rows hidden from the student (research report section 8). */
 export const HIDDEN_UI_ROWS = [
   "ui-model-selection",
@@ -141,13 +144,12 @@ export function buildOverlay(presetBlock, persona) {
     "        headers:",
     "          Authorization: !!js \"'Bearer ' + process.env.PLANNER_MCP_TOKEN\"",
     "        failOnStartupError: true",
-    ...[...DISABLED_PRIVACY_ROWS, ...HIDDEN_UI_ROWS].flatMap((id) => [
-      `- id: ${id}`,
-      "  disabled: true",
-    ]),
+    ...[...DISABLED_PRIVACY_ROWS, ...UNUSED_ROWS, ...HIDDEN_UI_ROWS].flatMap(
+      (id) => [`- id: ${id}`, "  disabled: true"],
+    ),
     "- id: web",
     "  config:",
-    "    searchProvider: deepseek-official",
+    "    searchProvider: deepseek-search-api",
     "    fetchProvider: deepseek-fetch-api",
     "- id: web-deepseek-api",
     "  config:",

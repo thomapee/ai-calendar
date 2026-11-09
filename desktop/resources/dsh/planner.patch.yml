@@ -31,6 +31,8 @@
   disabled: true
 - id: plugin-package-inventory-deepseek
   disabled: true
+- id: web-search-deepseek
+  disabled: true
 - id: ui-model-selection
   disabled: true
 - id: ui-settings-models
@@ -73,7 +75,7 @@
   disabled: true
 - id: web
   config:
-    searchProvider: deepseek-official
+    searchProvider: deepseek-search-api
     fetchProvider: deepseek-fetch-api
 - id: web-deepseek-api
   config:

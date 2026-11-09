@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   DISABLED_PRIVACY_ROWS,
+  UNUSED_ROWS,
   HIDDEN_UI_ROWS,
   buildOverlay,
   extractPresetStandard,
@@ -20,10 +21,25 @@ const read = (name) => fs.readFileSync(path.join(RESOURCES, name), "utf8");
 const persona = read("persona.md");
 
 // js-yaml is eslint's own dependency; resolving it through eslint avoids a new root dependency.
-const requireFromEslint = createRequire(
-  createRequire(import.meta.url).resolve("eslint"),
-);
-const jsYaml = requireFromEslint("js-yaml");
+// js-yaml is not a root dependency. It resolves through pnpm's private hoist
+// (node_modules/.pnpm/node_modules/js-yaml), reachable from inside the store, so the lookup is
+// anchored at eslint's real path. The owner decides on a devDependency at the end of the plan.
+function loadJsYaml() {
+  try {
+    const fromEslint = createRequire(
+      createRequire(import.meta.url).resolve("eslint"),
+    );
+    const mod = fromEslint("js-yaml");
+    if (typeof mod?.DEFAULT_SCHEMA?.extend !== "function")
+      throw new Error("no DEFAULT_SCHEMA.extend");
+    return mod;
+  } catch (error) {
+    throw new Error(
+      `gen-dsh-overlay.test needs js-yaml 4 (DEFAULT_SCHEMA.extend) resolvable from the repo root: ${error.message}. Run pnpm install or add js-yaml as a devDependency.`,
+    );
+  }
+}
+const jsYaml = loadJsYaml();
 // dsh config uses `!!js <expression>` scalars; keep the expression as a string.
 const jsTag = new jsYaml.Type("tag:yaml.org,2002:js", {
   kind: "scalar",
@@ -78,7 +94,11 @@ function expectPlannerOverlay(text) {
   const rows = parse(text);
   const byId = new Map(rows.filter((r) => r.id).map((r) => [r.id, r]));
 
-  for (const id of [...DISABLED_PRIVACY_ROWS, ...HIDDEN_UI_ROWS]) {
+  for (const id of [
+    ...DISABLED_PRIVACY_ROWS,
+    ...UNUSED_ROWS,
+    ...HIDDEN_UI_ROWS,
+  ]) {
     expect(byId.get(id), id).toMatchObject({ disabled: true });
   }
   expect(HIDDEN_UI_ROWS).toHaveLength(20);
@@ -100,6 +120,7 @@ function expectPlannerOverlay(text) {
     failOnStartupError: true,
   });
 
+  expect(byId.get("web").config.searchProvider).toBe("deepseek-search-api");
   expect(byId.get("web").config.fetchProvider).toBe("deepseek-fetch-api");
   expect(byId.get("web-deepseek-api").config.baseURL.js).toContain("/v1/tools");
 

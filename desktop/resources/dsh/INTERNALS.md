@@ -37,7 +37,7 @@ Home seed: `home-seed.patch.yml` (written once by `desktop/src/dsh/home-seed.ts`
 | `@deepseek-ai/dsh-subprocess`                 | `lib/index.js`          | `SENSITIVE_ENV_PATTERN = /KEY`            | 32    | child-env name filter /KEY, PASSWORD, SECRET, TOKEN/i keeps PLANNER_*_TOKEN out of shells |
 | `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`          | `launchEnvironmentOf(ctx).get(apiKeyEnv)` | 26    | dsh reads DEEPSEEK_API_KEY from its launch snapshot                                       |
 | `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`          | `deepseek-fetch-api`                      | 342   | fetchProvider id through the proxy                                                        |
-| `@deepseek-ai/dsh-web-search-deepseek`        | `lib/index.js`          | `DEEPSEEK_SEARCH_BASE_URL`                | 17    | search base URL env (searchProvider deepseek-official)                                    |
+| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`          | `deepseek-search-api`                     | 250   | searchProvider id through the proxy (POST baseURL/search)                                 |
 | `@deepseek-ai/dsh-home-paths`                 | `lib/index.js`          | `DSH_AGENTS_HOME`                         | 21    | empty agents home under userData                                                          |
 | `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`          | `cordis.patch.yml`                        | 1308  | profile patch file the home seed is written to                                            |
 | `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`          | `anchorInsertedPluginNames`               | 4718  | inserted plugin names with ./ resolve against the patch file                              |
@@ -49,45 +49,46 @@ Home seed: `home-seed.patch.yml` (written once by `desktop/src/dsh/home-seed.ts`
 
 ## dump-row: rows the overlay disables
 
-| Kind     | Row id                              | After overlay        |
-| -------- | ----------------------------------- | -------------------- |
-| dump-row | `session-log-deepseek`              | disabled (privacy)   |
-| dump-row | `session-telemetry-otel`            | disabled (privacy)   |
-| dump-row | `desktop-product-telemetry`         | disabled (privacy)   |
-| dump-row | `product-analytics`                 | disabled (privacy)   |
-| dump-row | `message-feedback`                  | disabled (privacy)   |
-| dump-row | `ui-message-feedback`               | disabled (privacy)   |
-| dump-row | `plugin-package-inventory-deepseek` | disabled (privacy)   |
-| dump-row | `ui-model-selection`                | disabled (hidden UI) |
-| dump-row | `ui-settings-models`                | disabled (hidden UI) |
-| dump-row | `ui-settings-subagent`              | disabled (hidden UI) |
-| dump-row | `subagent-model-selection-settings` | disabled (hidden UI) |
-| dump-row | `ui-settings-account`               | disabled (hidden UI) |
-| dump-row | `ui-plugin-manager`                 | disabled (hidden UI) |
-| dump-row | `ui-settings-plugin-inventory`      | disabled (hidden UI) |
-| dump-row | `ui-settings-plugins`               | disabled (hidden UI) |
-| dump-row | `ui-brand-official`                 | disabled (hidden UI) |
-| dump-row | `ui-settings-shell`                 | disabled (hidden UI) |
-| dump-row | `ui-settings-agent-loop`            | disabled (hidden UI) |
-| dump-row | `ui-settings-web-search`            | disabled (hidden UI) |
-| dump-row | `ui-settings-session-log`           | disabled (hidden UI) |
-| dump-row | `ui-agent-preset`                   | disabled (hidden UI) |
-| dump-row | `ui-schedule`                       | disabled (hidden UI) |
-| dump-row | `ui-cordis`                         | disabled (hidden UI) |
-| dump-row | `ui-sidebar-terminal`               | disabled (hidden UI) |
-| dump-row | `ui-sidebar-browser`                | disabled (hidden UI) |
-| dump-row | `entry-customization`               | disabled (hidden UI) |
-| dump-row | `session-log-download`              | disabled (hidden UI) |
+| Kind     | Row id                              | After overlay                                   |
+| -------- | ----------------------------------- | ----------------------------------------------- |
+| dump-row | `session-log-deepseek`              | disabled (privacy)                              |
+| dump-row | `session-telemetry-otel`            | disabled (privacy)                              |
+| dump-row | `desktop-product-telemetry`         | disabled (privacy)                              |
+| dump-row | `product-analytics`                 | disabled (privacy)                              |
+| dump-row | `message-feedback`                  | disabled (privacy)                              |
+| dump-row | `ui-message-feedback`               | disabled (privacy)                              |
+| dump-row | `plugin-package-inventory-deepseek` | disabled (privacy)                              |
+| dump-row | `web-search-deepseek`               | disabled (search goes through web-deepseek-api) |
+| dump-row | `ui-model-selection`                | disabled (hidden UI)                            |
+| dump-row | `ui-settings-models`                | disabled (hidden UI)                            |
+| dump-row | `ui-settings-subagent`              | disabled (hidden UI)                            |
+| dump-row | `subagent-model-selection-settings` | disabled (hidden UI)                            |
+| dump-row | `ui-settings-account`               | disabled (hidden UI)                            |
+| dump-row | `ui-plugin-manager`                 | disabled (hidden UI)                            |
+| dump-row | `ui-settings-plugin-inventory`      | disabled (hidden UI)                            |
+| dump-row | `ui-settings-plugins`               | disabled (hidden UI)                            |
+| dump-row | `ui-brand-official`                 | disabled (hidden UI)                            |
+| dump-row | `ui-settings-shell`                 | disabled (hidden UI)                            |
+| dump-row | `ui-settings-agent-loop`            | disabled (hidden UI)                            |
+| dump-row | `ui-settings-web-search`            | disabled (hidden UI)                            |
+| dump-row | `ui-settings-session-log`           | disabled (hidden UI)                            |
+| dump-row | `ui-agent-preset`                   | disabled (hidden UI)                            |
+| dump-row | `ui-schedule`                       | disabled (hidden UI)                            |
+| dump-row | `ui-cordis`                         | disabled (hidden UI)                            |
+| dump-row | `ui-sidebar-terminal`               | disabled (hidden UI)                            |
+| dump-row | `ui-sidebar-browser`                | disabled (hidden UI)                            |
+| dump-row | `entry-customization`               | disabled (hidden UI)                            |
+| dump-row | `session-log-download`              | disabled (hidden UI)                            |
 
 ## dump-row: rows patched or seeded
 
-| Kind     | Row id                | Change                                                |
-| -------- | --------------------- | ----------------------------------------------------- |
-| dump-row | `web`                 | patched: searchProvider, fetchProvider                |
-| dump-row | `web-deepseek-api`    | patched: baseURL                                      |
-| dump-row | `preset-standard`     | patched: persona, projectRootMarkers, plugin removals |
-| dump-row | `permission`          | home seed: presets, defaultPreset                     |
-| dump-row | `ui-settings-general` | home seed: welcomeNoticeVersion                       |
+| Kind     | Row id                | Change                                                                        |
+| -------- | --------------------- | ----------------------------------------------------------------------------- |
+| dump-row | `web`                 | patched: searchProvider deepseek-search-api, fetchProvider deepseek-fetch-api |
+| dump-row | `web-deepseek-api`    | patched: baseURL                                                              |
+| dump-row | `preset-standard`     | patched: persona, projectRootMarkers, plugin removals                         |
+| dump-row | `permission`          | home seed: presets, defaultPreset                                             |
+| dump-row | `ui-settings-general` | home seed: welcomeNoticeVersion                                               |
 
 ## preset-plugin: inside `preset-standard`
 
