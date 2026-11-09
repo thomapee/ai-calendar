@@ -9,6 +9,8 @@ import {
 } from "electron";
 import inspector from "node:inspector";
 import path from "node:path";
+import { startApprovalHost, type ApprovalHost } from "./approval-host";
+import { createDialogAsk } from "./approval-dialog";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -48,6 +50,22 @@ let server: ServerHandle | null = null;
 let trustedOrigin: string | null = null;
 /** Whether a key is stored; the key itself never leaves keyStore and the server port. */
 let keySet = false;
+
+/**
+ * Starts the approval host for the agent: dialogs on the main window, its token on the log
+ * redaction list. Not started at launch; the agent supervisor calls this (Task 7).
+ */
+export async function startAgentApprovalHost(
+  log: Log,
+  onHello: () => void,
+): Promise<ApprovalHost> {
+  const host = await startApprovalHost({
+    onHello,
+    ask: createDialogAsk(() => mainWindow),
+  });
+  log.addSecret(host.token);
+  return host;
+}
 
 function trusted(event: Electron.IpcMainInvokeEvent): boolean {
   const url = event.senderFrame?.url;
