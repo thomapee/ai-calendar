@@ -1,0 +1,11 @@
+{
+  "name": "planner-gate",
+  "version": "0.1.0",
+  "private": true,
+  "description": "dsh host plugin: the student approves the agent's shell commands and outside-workspace writes",
+  "type": "module",
+  "main": "index.js",
+  "exports": {
+    ".": "./index.js"
+  }
+}

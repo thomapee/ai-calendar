@@ -17,3 +17,5 @@ desktop/release/
 desktop/build/
 # Frozen G0 agent set (copied verbatim; hashes in its README)
 eval/agent/
+# Vendored OpenCC build, copied unchanged
+desktop/resources/dsh/plugins/planner-gate/vendor/

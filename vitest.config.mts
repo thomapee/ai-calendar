@@ -15,6 +15,7 @@ export default defineConfig({
       "src/**/*.test.{ts,tsx}",
       "desktop/src/**/*.test.ts",
       "desktop/scripts/**/*.test.mjs",
+      "desktop/resources/**/*.test.mjs",
     ],
     coverage: {
       provider: "v8",

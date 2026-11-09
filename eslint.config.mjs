@@ -53,6 +53,8 @@ const eslintConfig = defineConfig([
     ".claude/worktrees/**",
     // Frozen G0 agent set, copied verbatim (see eval/agent/README.md).
     "eval/agent/**",
+    // Vendored OpenCC build, copied unchanged (see the plugin's README).
+    "desktop/resources/dsh/plugins/planner-gate/vendor/**",
   ]),
 ]);
 
