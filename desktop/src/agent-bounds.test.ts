@@ -20,16 +20,26 @@ describe("checkRect", () => {
     ).toEqual({ x: 1280, y: 800, width: 0, height: 0 });
   });
 
+  it("clamps a slightly negative x/y to 0, keeping the far edge in place", () => {
+    expect(
+      checkRect({ x: -0.6, y: -3, width: 100, height: 50 }, CONTENT),
+    ).toEqual({ x: 0, y: 0, width: 99, height: 47 });
+    expect(
+      checkRect({ x: -200, y: 0, width: 100, height: 50 }, CONTENT),
+    ).toEqual({ x: 0, y: 0, width: 0, height: 50 });
+  });
+
   it.each([
     undefined,
     null,
     "rect",
     [0, 0, 10, 10],
     { x: 0, y: 0, width: 10 },
-    { x: -1, y: 0, width: 10, height: 10 },
     { x: 0, y: 0, width: -10, height: 10 },
+    { x: 0, y: 0, width: 10, height: -1 },
     { x: Number.NaN, y: 0, width: 10, height: 10 },
     { x: 0, y: Infinity, width: 10, height: 10 },
+    { x: -Infinity, y: 0, width: 10, height: 10 },
     { x: "0", y: 0, width: 10, height: 10 },
   ])("rejects %j", (raw) => {
     expect(checkRect(raw, CONTENT)).toBeNull();

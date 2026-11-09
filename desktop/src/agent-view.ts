@@ -11,8 +11,12 @@ const PARTITION = "persist:dsh";
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);
 
 export type AgentView = {
-  /** The agent tab is showing at `rect` (validated); false when the rect was refused. */
+  /**
+   * The agent tab is open, at `rect` (validated). False when the rect was refused: the view
+   * then stays hidden until a valid `setBounds` while the tab is still open.
+   */
   show(rect: unknown): boolean;
+  /** Moves the view; a refused rect keeps the last good bounds. */
   setBounds(rect: unknown): boolean;
   /** The tab was left: hide the view, keep it loaded. */
   hide(): void;
@@ -36,7 +40,10 @@ export function createAgentView(opts: {
   let loadedUrl: string | null = null;
   let loaded = false;
   let ready = false;
+  /** The tab is open. */
   let shown = false;
+  /** The view has valid bounds for this visit. */
+  let placed = false;
 
   const queue = new PrefillQueue((prompt) => {
     const contents = view?.webContents;
@@ -57,7 +64,7 @@ export function createAgentView(opts: {
   };
 
   function update(): void {
-    view?.setVisible(shown && ready && loaded);
+    view?.setVisible(shown && placed && ready && loaded);
     queue.setReady(ready && loaded);
   }
 
@@ -106,6 +113,8 @@ export function createAgentView(opts: {
     };
     contents.on("will-redirect", deny);
     contents.on("will-frame-navigate", deny);
+    // No `will-download` handler on purpose: Electron's default shows the save dialog, so a
+    // download from dsh's page needs the student's click before anything is written.
     contents.on("did-finish-load", () => {
       loaded = allowed(contents.getURL());
       update();
@@ -152,13 +161,18 @@ export function createAgentView(opts: {
 
   return {
     show(rect) {
-      const ok = place(rect);
-      shown = ok;
+      shown = true;
+      placed = place(rect);
       update();
-      return ok;
+      return placed;
     },
     setBounds(rect) {
-      return place(rect);
+      const ok = place(rect);
+      if (ok && shown) {
+        placed = true;
+        update();
+      }
+      return ok;
     },
     hide() {
       shown = false;

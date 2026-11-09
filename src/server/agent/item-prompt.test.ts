@@ -45,16 +45,16 @@ describe("buildItemPrompt", () => {
     ],
   };
 
-  it("lists the title, course, due, steps, folder and notes", () => {
+  it("lists the title, course, due, folder, steps and notes", () => {
     expect(buildItemPrompt(item, TZ)).toBe(
       [
         "請幫我處理這項作業：期末報告",
         "課程：資料結構",
         "截止：11/20（五）23:59",
+        "請把檔案放在工作區裡的「資料結構」資料夾（例如 資料結構/大綱.md）。",
         "步驟：",
         "- 找資料（30 分鐘，已完成）",
         "- 寫大綱（20 分鐘）",
-        "需要建立檔案的話，請放在「工作區/資料結構/」資料夾。",
         "備註：",
         "需要 10 頁，附參考資料",
       ].join("\n"),
@@ -74,20 +74,38 @@ describe("buildItemPrompt", () => {
         },
         TZ,
       ),
-    ).toBe(
-      [
-        "請幫我處理這項考試：期中考",
-        "需要建立檔案的話，請放在「工作區/」資料夾。",
-      ].join("\n"),
-    );
+    ).toBe(["請幫我處理這項考試：期中考", "請把檔案放在工作區裡。"].join("\n"));
   });
 
   it("stays within the 8,000 characters the agent tab accepts", () => {
     const prompt = buildItemPrompt({ ...item, notes: "長".repeat(9000) }, TZ);
     expect(prompt.length).toBe(8000);
-    expect(prompt).toContain("「工作區/資料結構/」");
+    expect(prompt).toContain("「資料結構」資料夾");
     expect(prompt.endsWith("…")).toBe(true);
   });
+
+  it("keeps the folder line when the steps alone run past the limit", () => {
+    const steps = Array.from({ length: 400 }, (_, i) => ({
+      title: `步驟${i}`.padEnd(30, "長"),
+      minutes: 30,
+      status: "todo" as const,
+    }));
+    const prompt = buildItemPrompt({ ...item, steps }, TZ);
+    expect(prompt.length).toBeLessThanOrEqual(8000);
+    expect(prompt).toContain("「資料結構」資料夾");
+  });
+
+  it.each([0, 1])(
+    "never ends on half of a surrogate pair (offset %i)",
+    (offset) => {
+      const notes = "a".repeat(offset) + "\u{1d11e}".repeat(5000);
+      const prompt = buildItemPrompt({ ...item, notes }, TZ);
+      expect(prompt.length).toBeLessThanOrEqual(8000);
+      expect(prompt.endsWith("…")).toBe(true);
+      expect(prompt).not.toMatch(/[\ud800-\udbff](?![\udc00-\udfff])/u);
+      expect(prompt.isWellFormed()).toBe(true);
+    },
+  );
 });
 
 describe("itemPrompt", () => {

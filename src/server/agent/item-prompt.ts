@@ -40,11 +40,21 @@ export function courseFolderName(name: string): string | null {
   return folder === "" ? null : folder;
 }
 
-/** The 「用 AI 做」 prompt: title, course, due, open and done steps, a folder, then notes. */
+/**
+ * The 「用 AI 做」 prompt: title, course, due, the folder (relative to the session's workspace,
+ * 學習排程工作區), then the open and done steps and the notes, which are the parts a cut at
+ * 8,000 characters may shorten.
+ */
 export function buildItemPrompt(item: PromptItem, tz: string): string {
   const lines = [`請幫我處理這項${KIND_WORDS[item.kind]}：${item.title}`];
   if (item.courseName) lines.push(`課程：${item.courseName}`);
   if (item.due) lines.push(`截止：${formatDue(Date.parse(item.due), tz)}`);
+  const folder = item.courseName ? courseFolderName(item.courseName) : null;
+  lines.push(
+    folder
+      ? `請把檔案放在工作區裡的「${folder}」資料夾（例如 ${folder}/大綱.md）。`
+      : "請把檔案放在工作區裡。",
+  );
   const shown = item.steps.filter((s) => s.status !== "dropped");
   if (shown.length > 0) {
     lines.push("步驟：");
@@ -53,15 +63,14 @@ export function buildItemPrompt(item: PromptItem, tz: string): string {
         `- ${s.title}（${s.minutes} 分鐘${s.status === "done" ? "，已完成" : ""}）`,
       );
   }
-  const folder = item.courseName ? courseFolderName(item.courseName) : null;
-  lines.push(
-    `需要建立檔案的話，請放在「工作區/${folder ? `${folder}/` : ""}」資料夾。`,
-  );
   if (item.notes) lines.push("備註：", item.notes);
   const prompt = lines.join("\n");
-  return prompt.length <= MAX_PROMPT_LENGTH
-    ? prompt
-    : `${prompt.slice(0, MAX_PROMPT_LENGTH - 1)}…`;
+  if (prompt.length <= MAX_PROMPT_LENGTH) return prompt;
+  let cut = MAX_PROMPT_LENGTH - 1;
+  // Never keep the high half of a surrogate pair without its low half.
+  const last = prompt.charCodeAt(cut - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
+  return `${prompt.slice(0, cut)}…`;
 }
 
 /** The prompt for one item (any status), or null when it does not exist. */

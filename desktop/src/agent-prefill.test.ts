@@ -128,6 +128,18 @@ describe("prefillScript", () => {
     expect(page.posted).toHaveLength(1);
   });
 
+  it("lets a newer delivery win: the older script stops posting", async () => {
+    const page = fakePage({ workspaceAfterMs: 40 });
+    const older = page.run(prefillScript("舊的", { tickMs: 5, ...READY }));
+    await new Promise((r) => setTimeout(r, 10));
+    const newer = page.run(prefillScript("新的", { tickMs: 5, ...READY }));
+    expect(await Promise.all([older, newer])).toEqual([false, true]);
+    expect(
+      page.posted.map((p) => (p.data as { prompt: string }).prompt),
+    ).toEqual(["新的"]);
+    expect(page.composer.value).toBe("新的");
+  });
+
   it("posts again a few times while the composer stays empty, then gives up", async () => {
     const page = fakePage({ fills: false });
     expect(await page.run(prefillScript("x", { tickMs: 1, ...READY }))).toBe(

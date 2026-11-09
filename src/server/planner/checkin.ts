@@ -127,7 +127,7 @@ export function resolveOverdue(
       const status = action === "done" ? "done" : "dropped";
       if (block.stepId) {
         tx.update(s.steps)
-          .set({ status, updatedAt: new Date().toISOString() })
+          .set({ status, updatedAt: new Date(now).toISOString() })
           .where(eq(s.steps.id, block.stepId))
           .run();
       } else {

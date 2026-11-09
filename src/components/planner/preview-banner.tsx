@@ -36,8 +36,8 @@ export function PreviewBanner({
           cache: "no-store",
         });
         if (!response.ok) return;
-        const { stamp: now } = (await response.json()) as { stamp: string };
-        if (now !== seen.current) {
+        const { stamp: now } = (await response.json()) as { stamp?: unknown };
+        if (typeof now === "string" && now !== seen.current) {
           seen.current = now;
           router.refresh();
         }

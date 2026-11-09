@@ -55,13 +55,21 @@ export function prefillScript(
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const composers = () => [...document.querySelectorAll("textarea,[contenteditable]")];
   const filled = () => composers().some((e) => String(e.value ?? e.innerText ?? "").includes(probe));
+  // A newer delivery wins: this script stops as soon as another one has started.
+  const gen = (window.__plannerPrefillGen = (window.__plannerPrefillGen ?? 0) + 1);
+  const stale = () => window.__plannerPrefillGen !== gen;
   const readyText = ${JSON.stringify(readyText)};
   const ready = () => composers().length > 0 && String(document.body?.innerText ?? "").includes(readyText);
-  for (let i = 0; i < 120 && !ready(); i++) await sleep(${tickMs});
+  for (let i = 0; i < 120 && !ready(); i++) {
+    await sleep(${tickMs});
+    if (stale()) return false;
+  }
   for (let attempt = 0; attempt < 5; attempt++) {
+    if (stale()) return false;
     window.postMessage({ type: "planner:prefill", prompt }, window.location.origin);
     for (let i = 0; i < 8; i++) {
       await sleep(${tickMs});
+      if (stale()) return false;
       if (filled()) return true;
     }
   }

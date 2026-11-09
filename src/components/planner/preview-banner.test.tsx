@@ -110,6 +110,17 @@ describe("PreviewBanner", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it("ignores a reply without a string stamp", async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: () => Promise.resolve({ previewId: null }),
+    });
+    render(<PreviewBanner current={null} stamp="s1" />);
+    await tick(5000);
+    expect(fetchMock).toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it("ignores a failed poll", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
     render(<PreviewBanner current={{ id: "p1", count: 3 }} stamp="s1" />);
