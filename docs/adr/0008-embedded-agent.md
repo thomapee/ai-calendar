@@ -41,13 +41,15 @@ preview, and dsh folds its tool rows after each turn anyway.
      `apply_patch` whose target (real path of the nearest existing ancestor, with `~`,
      `%VAR%` and `$env:` spellings as extra candidates) is outside the workspace or cannot be
      placed.
-   - **Runs:** in-workspace writes, reads, glob, grep, search, fetch and the planner tools.
+   - **Asks, even inside the workspace:** a write to a file dsh loads as instructions or skills
+     (decision 9).
+   - **Runs:** other in-workspace writes, reads, glob, grep, search, fetch and the planner tools.
    - **Fails closed:** a missing, slow or erroring approval host gives `unavailable`, which dsh
      treats as a denial.
    - **Escalation** (dsh's "run outside the sandbox" retry, any `sandbox_permissions`) gets its
      own wording and never a session option. `這次對話都允許` is offered only for an
-     out-of-workspace write to one path, never for commands and never for userData or the dsh
-     home. It is limited in practice: **an allowed write outside temp costs 2 approvals**, our
+     out-of-workspace write to one path, never for commands, a protected folder (decision 10) or
+     a file dsh loads. It is limited in practice: **an allowed write outside temp costs 2 approvals**, our
      ask and then dsh's escalation retry with the same `callId`, because dsh's sandbox denies the
      first write.
 2. **The gate's load is proven, not assumed.** On `apply` the gate POSTs a `hello` carrying the
@@ -76,7 +78,7 @@ preview, and dsh folds its tool rows after each turn anyway.
    `DSH_TELEMETRY_DISABLED=1`, an empty `DSH_AGENTS_HOME`. **dsh loads `<launch cwd>\.env`**, so it
    is never launched with the workspace as its cwd; it runs from an empty folder under userData,
    and each session's cwd is set to the workspace. The workspace may not sit inside, or contain,
-   userData or the dsh home.
+   any protected folder (decision 10).
 6. **Session partition.** The view runs in `persist:dsh` with context isolation, the sandbox and
    no preload; it shares no cookies or storage with the planner window, and only
    `clipboard-sanitized-write` is granted. Navigation is locked to the dsh origin and other
@@ -92,6 +94,26 @@ preview, and dsh folds its tool rows after each turn anyway.
    when a character-level cn→tw conversion would change it, and backtick spans and fences are
    never touched, because s2twp is not idempotent on Traditional text (台灣→臺灣, 文件→檔案).
    Vocabulary such as 質量 is the persona's job.
+9. **Files dsh loads ask, even in the workspace** (controller ruling 2026-11-10, a narrow
+   carve-out from owner decision 4). dsh adds `AGENTS.md`, `CLAUDE.md`, `AGENTS.local.md` and
+   `CLAUDE.local.md` to the system prompt from every folder between the workspace root and the
+   cwd and from folders the agent touches, and loads skills from `.dsh\skills` and
+   `.agents\skills`. A silent write there, for example one planted by a fetched page, would
+   steer every later session without the student seeing it. So a write whose target has one of
+   those names in any folder, or any `.dsh` or `.agents` folder in its path, asks with no
+   session option, inside the workspace or out. The name match follows Windows: case-insensitive,
+   after the real-path resolution above, ignoring trailing dots, spaces and `:stream` suffixes.
+   The dialog says 寫入隨時問會自動讀取的檔案 and warns that later sessions will read the file,
+   and the privacy notice says these writes ask. Ordinary coursework files, such as
+   `英國文學/大綱.md`, still run without asking. The loaders' file and line are in the gate's
+   README, and `INTERNALS.md` rows fail `pnpm desktop:internals` if a dsh upgrade moves them.
+10. **The app's own code and config are protected.** Besides userData and the dsh home, the
+    protected folders are the gate's code and config: the dsh-config folder (the overlay, the
+    home seed, and the `planner-gate` and `planner-ui` plugins), the staged dsh, and its
+    `node.exe` folder. In packaged builds all of `resources` is protected, because `app.asar`
+    holds the approval host. In dev the folders are `desktop/resources/dsh`, `desktop/build/dsh`
+    and `desktop/build/node`. A write there would outlive the session and the restart, so it
+    asks with the ⚠ 這會動到學習排程自己的資料 warning and never offers 這次對話都允許.
 
 ## Gate results
 
@@ -115,7 +137,9 @@ shifted to the seed's "now" by a preload, because the shipped `time-context` rep
 
 **G2 (approvals): pass.** The contract (mock model) proved: in-workspace write runs unasked; an
 outside write asks, and refused leaves no file; `pwsh` asks without a session option; a userData
-write arrives `protected`; with the host stopped `pwsh` is refused.
+write arrives `protected`; a workspace `AGENTS.md` write asks with no session option and leaves
+no file when the session allow is answered (contract 6b, 2026-11-10); with the host stopped
+`pwsh` is refused.
 
 The live count ran one 「用 AI 做」 session ("寫一份這份作業的大綱和初稿到課程資料夾" on an 英國文學
 assignment). It wrote `英國文學/大綱.md` and `英國文學/初稿.md` with 2 writes and 3 edits, and the
@@ -200,6 +224,14 @@ Until then the persona asks the student to paste PDF or PPTX text.
 - `web_fetch`'s DNS check fails open on lookup errors and does not stop DNS rebinding; the
   proxy's literal check and the remote fetch are the first layer.
 - Command protection is a text heuristic; it only adds a warning, since commands always ask.
+  It matches each protected folder's bare name too, so a command that names `node`, `dsh` or
+  `resources` also shows the ⚠ warning.
+- The files-dsh-loads rule (decision 9) matches names, not dsh's exact roots, so it also asks
+  for an `AGENTS.md` or a `.dsh` folder dsh would never read. dsh's home, agents home and
+  process cwd, which it also loads from, are under userData and protected. dsh 0.2.2 has no
+  rename or move tool; `apply_patch` moves are checked on both paths. The
+  `creation-recommendations` row would write plugin sources under `<cwd>\.dsh-created-plugins`;
+  it is not in the profile the app boots, so the rule does not cover it.
 - Crashes after ready share the run's 3-restart budget; 重新啟動 resets it.
 - A BOM-prefixed message body skips the proxy's field stripping (dsh never sends one); the
   approval dialog shows a ZWJ escaped and may split a surrogate in a cut.
