@@ -5,8 +5,6 @@ import type { Db } from "../db/client";
 import { blocks } from "../db/schema";
 import { titleOf, type ConflictReason, type Preview } from "./previews";
 
-export const OP_LABEL = { add: "新增", move: "移動", remove: "刪除" } as const;
-
 type IsoSpan = { start: string; end: string };
 
 /** One change as the panel and the agent's preview card show it. */

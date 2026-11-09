@@ -7,7 +7,7 @@ import { deleteBlock } from "../planner/blocks";
 import { createCourse } from "../planner/courses";
 import { addStep, createItem } from "../planner/items";
 import { createPreview, getPreview } from "./previews";
-import { OP_LABEL, previewRows } from "./rows";
+import { previewRows } from "./rows";
 
 const TZ = "Asia/Taipei";
 const at = (date: string, time: string) => `${date}T${time}:00+08:00`;
@@ -145,9 +145,5 @@ describe("previewRows", () => {
       title: "已不存在的時段",
       reasons: [],
     });
-  });
-
-  it("labels the operations in zh-Hant", () => {
-    expect(OP_LABEL).toEqual({ add: "新增", move: "移動", remove: "刪除" });
   });
 });
