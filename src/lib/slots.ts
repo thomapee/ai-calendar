@@ -40,6 +40,66 @@ export function checkCandidate(
   return { status: inWindow ? "ok" : "outside_window", clashes };
 }
 
+/** A slot may end exactly at 24:00, so this compares with the last instant it uses. */
+export function crossesMidnight(start: number, end: number, tz: string) {
+  return utcMsToLocal(start, tz).date !== utcMsToLocal(end - 1, tz).date;
+}
+
+export type Reason = {
+  status:
+    | "in_the_past"
+    | "after_deadline"
+    | "clash"
+    | "outside_window"
+    | "crosses_midnight";
+  message: string;
+  with?: { kind: Busy["kind"]; id: string; title: string };
+};
+
+/**
+ * Every problem with a candidate, in a fixed order, with one `clash` per busy
+ * interval hit (unlike `checkCandidate`, which returns only the top status).
+ */
+export function checkCandidateAll(
+  c: Interval,
+  ctx: Parameters<typeof checkCandidate>[1] & { now: number; tz: string },
+): Reason[] {
+  const opts = { tz: ctx.tz, deadline: ctx.deadline ?? null };
+  const describe = (status: CheckStatus, clashes: Busy[] = []) =>
+    describeCheck({ status, clashes }, opts);
+  const reasons: Reason[] = [];
+  if (c.start < ctx.now) {
+    reasons.push({ status: "in_the_past", message: "這個時段已經過去了" });
+  }
+  if (ctx.deadline != null && c.end > ctx.deadline) {
+    reasons.push({
+      status: "after_deadline",
+      message: describe("after_deadline"),
+    });
+  }
+  for (const b of ctx.busy) {
+    if (b.id === ctx.ignoreId || !overlaps(c, b)) continue;
+    reasons.push({
+      status: "clash",
+      message: describe("clash", [b]),
+      with: { kind: b.kind, id: b.id, title: b.title },
+    });
+  }
+  if (!ctx.windows.some((w) => w.start <= c.start && c.end <= w.end)) {
+    reasons.push({
+      status: "outside_window",
+      message: describe("outside_window"),
+    });
+  }
+  if (crossesMidnight(c.start, c.end, ctx.tz)) {
+    reasons.push({
+      status: "crosses_midnight",
+      message: describe("crosses_midnight"),
+    });
+  }
+  return reasons;
+}
+
 /** Merges overlapping (not merely touching) intervals; sorted output. */
 function mergeOverlapping(list: Interval[]): Interval[] {
   const out: Interval[] = [];

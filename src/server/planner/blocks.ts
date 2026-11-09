@@ -1,6 +1,11 @@
 import { eq } from "drizzle-orm";
 import { ulid } from "ulid";
-import { checkCandidate, describeCheck, toBusy } from "@/lib/slots";
+import {
+  checkCandidate,
+  crossesMidnight,
+  describeCheck,
+  toBusy,
+} from "@/lib/slots";
 import { mondayOf, utcMsToLocal } from "@/lib/time";
 import { getWeek } from "../calendar/week";
 import { bumpRevision, type Db } from "../db/client";
@@ -12,7 +17,7 @@ export type PlaceResult =
   | { ok: true; data: { blockId: string } }
   | { ok: false; error: string; needsConfirm?: boolean };
 
-const NOT_FOUND_BLOCK = "找不到這個時段";
+export const NOT_FOUND_BLOCK = "找不到這個時段";
 
 type Block = typeof blocks.$inferSelect;
 
@@ -39,9 +44,7 @@ function validateSlot(
   const end = Date.parse(slot.end);
   if (!(end > start)) return { ok: false, error: "結束時間必須晚於開始時間" };
 
-  // A block may end exactly at 24:00, so compare with the last instant it uses.
-  const first = utcMsToLocal(start, tz);
-  if (first.date !== utcMsToLocal(end - 1, tz).date) {
+  if (crossesMidnight(start, end, tz)) {
     return { ok: false, error: "時段不能跨過午夜" };
   }
 
@@ -49,7 +52,7 @@ function validateSlot(
   if (!item) return { ok: false, error: NOT_FOUND_ITEM };
   const deadline = item.due === null ? null : Date.parse(item.due);
 
-  const week = getWeek(db, mondayOf(first.date), tz);
+  const week = getWeek(db, mondayOf(utcMsToLocal(start, tz).date), tz);
   const check = checkCandidate(
     { start, end },
     {

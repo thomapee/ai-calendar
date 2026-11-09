@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import {
   checkCandidate,
+  checkCandidateAll,
   describeCheck,
   freeIntervals,
   toBusy,
@@ -98,6 +99,69 @@ describe("checkCandidate", () => {
         deadline: h(20),
       }).status,
     ).toBe("ok"));
+});
+
+describe("checkCandidateAll", () => {
+  const ctx = { windows: [iv(8, 23)], tz: TZ, now: h(0) };
+  const block = (a: number, b: number, id: string, title: string): Busy => ({
+    ...iv(a, b),
+    id,
+    kind: "block",
+    title,
+  });
+
+  it("returns both the deadline and the clash", () =>
+    expect(
+      checkCandidateAll(iv(19, 21), {
+        ...ctx,
+        busy: [busy(20, 22)],
+        deadline: h(20),
+      }),
+    ).toEqual([
+      { status: "after_deadline", message: "已超過截止（11/09（一）20:00）" },
+      {
+        status: "clash",
+        message: "會撞到 Lab（20:00–22:00）",
+        with: { kind: "commitment", id: "x", title: "Lab" },
+      },
+    ]));
+
+  it("returns one clash per busy interval hit", () =>
+    expect(
+      checkCandidateAll(iv(10, 12), {
+        ...ctx,
+        busy: [block(9, 10.5, "b1", "讀書"), block(11.5, 13, "b2", "報告")],
+      }),
+    ).toEqual([
+      {
+        status: "clash",
+        message: "會撞到 讀書（09:00–10:30）",
+        with: { kind: "block", id: "b1", title: "讀書" },
+      },
+      {
+        status: "clash",
+        message: "會撞到 報告（11:30–13:00）",
+        with: { kind: "block", id: "b2", title: "報告" },
+      },
+    ]));
+
+  it("flags a start before now", () =>
+    expect(
+      checkCandidateAll(iv(10, 11), { ...ctx, busy: [], now: h(10.5) }),
+    ).toEqual([{ status: "in_the_past", message: "這個時段已經過去了" }]));
+
+  it("flags outside the window and crossing midnight", () =>
+    expect(checkCandidateAll(iv(23.5, 24.5), { ...ctx, busy: [] })).toEqual([
+      { status: "outside_window", message: "不在可讀書時段" },
+      { status: "crosses_midnight", message: "時段不能跨過午夜" },
+    ]));
+
+  it("returns nothing for an ok candidate, even ending at midnight", () => {
+    expect(checkCandidateAll(iv(19, 20), { ...ctx, busy: [] })).toEqual([]);
+    expect(
+      checkCandidateAll(iv(23, 24), { ...ctx, busy: [], windows: [iv(8, 24)] }),
+    ).toEqual([]);
+  });
 });
 
 describe("freeIntervals", () => {

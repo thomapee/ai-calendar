@@ -23,6 +23,7 @@ import {
 } from "./grid-geometry";
 import { EventMenu, type MenuItem } from "./event-menu";
 import type { DragPayload } from "./inbox";
+import type { PreviewGhost } from "./preview-ghosts";
 import { checkAt, shadeDay } from "./use-drag-shading";
 
 /** What is being dragged; `blockId` is set when an existing block is moved. */
@@ -103,6 +104,23 @@ const SHADE_CLASS: Record<CheckStatus, string> = {
   outside_window: "",
   crosses_midnight: "",
 };
+const GHOST_CLASS =
+  "pointer-events-none absolute inset-x-0.5 z-10 overflow-hidden rounded border-2 px-1 text-xs leading-tight";
+const GHOST_OK = "border-sky-500 bg-sky-200/60 dark:bg-sky-900/60";
+const GHOST_CONFLICT = "border-red-500 bg-red-200/60 dark:bg-red-900/60";
+/** A block the preview moves away: dimmed, dotted violet (red when it has a problem). */
+const ORIGIN_MOVE =
+  "border-2 border-dotted border-violet-500 bg-violet-100/60 opacity-60 dark:bg-violet-950/60";
+/** A block the preview deletes (or a move origin with a problem): red, never the block's own dashed sky. */
+const ORIGIN_RED = {
+  remove:
+    "border-2 border-solid border-red-500 bg-red-100/70 opacity-70 dark:bg-red-950/60",
+  move: "border-2 border-dotted border-red-500 bg-red-100/60 opacity-60 dark:bg-red-950/60",
+} as const;
+function touchClass(g: PreviewGhost): string {
+  if (g.op === "remove") return ORIGIN_RED.remove;
+  return g.reasons.length > 0 ? ORIGIN_RED.move : ORIGIN_MOVE;
+}
 const HATCH =
   "repeating-linear-gradient(45deg, rgb(113 113 122 / 0.45) 0 3px, transparent 3px 6px)";
 const SLOT_PX = (SNAP_MINUTES / 60) * PX_PER_HOUR;
@@ -128,6 +146,7 @@ export function WeekGrid({
   onBlockAction,
   onResize,
   onSkipClass,
+  ghosts = [],
 }: {
   week: WeekData;
   tz: string;
@@ -138,6 +157,8 @@ export function WeekGrid({
   /** Moves a block's end to `endMs`, keeping its start. */
   onResize?: (blockId: string, endMs: number) => void;
   onSkipClass?: (sessionId: string, date: string) => void;
+  /** Changes of the open agent preview, drawn over whichever week is shown. */
+  ghosts?: PreviewGhost[];
 }) {
   const [hover, setHover] = useState<Hover | null>(null);
   const [menuId, setMenuId] = useState<string | null>(null);
@@ -195,6 +216,17 @@ export function WeekGrid({
       { label: "刪除", run: () => onBlockAction?.(e.id, "delete") },
     ];
   }
+
+  // Blocks the open preview moves away or deletes, drawn in place so they keep their column.
+  const touched = new Map(
+    ghosts.flatMap((g) =>
+      g.blockId && g.op !== "add" ? [[g.blockId, g] as const] : [],
+    ),
+  );
+  const ghostStyle = (id: string, s: { start: number; end: number }) =>
+    eventStyle({ id, kind: "block", title: "", color: null, ...s }, tz);
+  const onDate = (ms: number, date: string) =>
+    utcMsToLocal(ms, tz).date === date;
 
   const allDayEvents = week.events.filter(
     (e) => e.kind === "imported" && e.allDay,
@@ -345,6 +377,7 @@ export function WeekGrid({
               ),
             ).map(({ event: piece, col, cols }) => {
               const e = week.events.find((x) => x.id === piece.id) ?? piece;
+              const touch = touched.get(e.id);
               const movable = isPlannedBlock(e);
               const interactive = canMenu(e);
               const resizing = resize?.id === e.id ? resize : null;
@@ -370,7 +403,12 @@ export function WeekGrid({
                   aria-label={
                     e.kind === "imported" ? `${e.title}（匯入）` : undefined
                   }
-                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
+                  data-preview-removed={
+                    touch?.op === "remove" ? "true" : undefined
+                  }
+                  data-preview-from={touch?.op === "move" ? "true" : undefined}
+                  title={touch?.reasons[0]}
+                  className={`absolute overflow-hidden rounded px-1 py-0.5 leading-tight ${touch ? touchClass(touch) : KIND_CLASS[e.kind]} ${movable ? "cursor-grab" : interactive ? "cursor-pointer" : ""}`}
                   style={{
                     ...eventStyle(piece, tz),
                     ...(resizing
@@ -405,7 +443,14 @@ export function WeekGrid({
                       : undefined
                   }
                 >
-                  <span className="block font-medium">
+                  {touch && (
+                    <span className="block text-[10px] font-semibold">
+                      {touch.op === "remove" ? "刪除" : "移動前"}
+                    </span>
+                  )}
+                  <span
+                    className={`block font-medium ${touch?.op === "remove" ? "line-through" : ""}`}
+                  >
                     {e.kind === "block" && e.blockStatus === "done"
                       ? `✓ ${e.title}`
                       : e.title}
@@ -484,10 +529,27 @@ export function WeekGrid({
                   onClose={(reason) => onMenuClose(e.id, reason)}
                 />
               ))}
+            {ghosts.map((g) => {
+              if (!g.to || !onDate(g.to.start, date)) return null;
+              const first = g.reasons[0];
+              return (
+                <div
+                  key={g.index}
+                  data-testid="preview-ghost"
+                  data-op={g.op}
+                  title={first}
+                  className={`${GHOST_CLASS} ${first ? GHOST_CONFLICT : GHOST_OK}`}
+                  style={ghostStyle(`to-${g.index}`, g.to)}
+                >
+                  <span className="block font-medium">{g.title}</span>
+                  {first && <span className="block">{first}</span>}
+                </div>
+              );
+            })}
             {drag && hover && ghostCheck && hover.date === date && (
               <div
                 data-testid="drag-ghost"
-                className="pointer-events-none absolute inset-x-0.5 z-10 overflow-hidden rounded border-2 border-sky-500 bg-sky-200/60 px-1 text-xs leading-tight dark:bg-sky-900/60"
+                className={`${GHOST_CLASS} ${GHOST_OK}`}
                 style={{
                   top: localMinutesToY(hover.startMin),
                   height: Math.max(

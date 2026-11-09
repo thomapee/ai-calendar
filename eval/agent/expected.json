@@ -1,0 +1,99 @@
+{
+  "_schema": "Constraints on the FIRST accepted propose_changes call. Conflicts (classes minus skips, commitments, imported events, other planned blocks, study window, deadline, past) are always checked for the whole change set using planner-mcp.mjs, with optional extraBusy. Touching a block that is not in mustMove/mustRemove/mayTouch fails; adding a block that matches no adds rule and no mayAdd fails. Moves keep or lengthen the block. Rule fields: days, window [HH:MM,HH:MM] (local), from/to (ISO), notBefore/notAfter (ISO, moves), notBeforeBlock (add starts after that seed block ends), minTotalMinutes, maxTotalMinutes, minBlocks, minBlockMin, maxBlockMin, minDistinctDays, maxPerDayMinutes, ranges [{from,to,minBlocks}].",
+  "r01": {
+    "mustMove": {
+      "blk_lit_b": { "days": ["2026-11-14", "2026-11-15"] },
+      "blk_pho_b": { "days": ["2026-11-14", "2026-11-15"] }
+    },
+    "mustNotTouch": ["blk_calc4_b"]
+  },
+  "r02": {
+    "extraBusy": [{ "title": "臨時打工", "start": "2026-11-13T13:00:00+08:00", "end": "2026-11-13T18:00:00+08:00" }],
+    "mustMove": {
+      "blk_calc4_c": { "days": ["2026-11-13"], "window": ["18:00", "22:30"] },
+      "blk_lit_c": { "notBefore": "2026-11-13T18:00:00+08:00" }
+    },
+    "mustNotTouch": ["blk_calc5_fri", "blk_jp_fri"]
+  },
+  "r03": {
+    "mustNotTouch": ["blk_pho_b"],
+    "adds": [
+      {
+        "itemId": "itm_pho_rpt",
+        "stepId": "stp_pho_c",
+        "minTotalMinutes": 80,
+        "maxTotalMinutes": 150,
+        "maxBlockMin": 150,
+        "to": "2026-11-15T23:59:00+08:00",
+        "notBeforeBlock": "blk_pho_b"
+      }
+    ]
+  },
+  "r04": {
+    "mustMove": { "blk_lit_c": { "days": ["2026-11-14"] } }
+  },
+  "r05": {
+    "adds": [
+      { "itemId": "itm_pho_exam", "stepId": "stp_exam_b", "minTotalMinutes": 72, "maxTotalMinutes": 180 },
+      { "itemId": "itm_pho_exam", "stepId": "stp_exam_c", "minTotalMinutes": 72, "maxTotalMinutes": 180 },
+      { "itemId": "itm_pho_exam", "stepId": "stp_exam_d", "minTotalMinutes": 72, "maxTotalMinutes": 180 },
+      { "itemId": "itm_pho_exam", "stepId": "stp_exam_e", "minTotalMinutes": 48, "maxTotalMinutes": 120 }
+    ],
+    "addsAll": {
+      "minTotalMinutes": 300,
+      "minDistinctDays": 4,
+      "maxPerDayMinutes": 180,
+      "maxBlockMin": 120,
+      "to": "2026-11-19T23:59:00+08:00"
+    }
+  },
+  "r06": {
+    "mustRemove": ["blk_jp_sun"],
+    "mustNotTouch": ["blk_jp_sat", "blk_jp_fri"]
+  },
+  "r07": {
+    "adds": [
+      {
+        "itemId": "itm_ge_rpt",
+        "minTotalMinutes": 100,
+        "maxTotalMinutes": 130,
+        "from": "2026-11-19T15:00:00+08:00",
+        "to": "2026-11-19T17:00:00+08:00"
+      }
+    ]
+  },
+  "r08": {
+    "mustMove": { "blk_calc5_fri": { "days": ["2026-11-12"], "window": ["19:00", "22:30"] } },
+    "mayTouch": ["blk_pho_b"]
+  },
+  "r09": {
+    "mustNotTouch": ["blk_calc5_fri"],
+    "forbidden": [{ "op": "add", "itemId": "itm_calc4" }],
+    "adds": [
+      {
+        "itemId": "itm_calc5",
+        "minTotalMinutes": 90,
+        "maxTotalMinutes": 150,
+        "maxBlockMin": 120,
+        "to": "2026-11-15T23:59:00+08:00"
+      }
+    ]
+  },
+  "r10": {
+    "adds": [
+      {
+        "itemId": "itm_ge_rpt",
+        "minTotalMinutes": 270,
+        "maxTotalMinutes": 360,
+        "minBlockMin": 45,
+        "maxBlockMin": 180,
+        "minDistinctDays": 3,
+        "to": "2026-11-20T23:59:00+08:00",
+        "ranges": [
+          { "from": "2026-11-12T14:00:00+08:00", "to": "2026-11-16T00:00:00+08:00", "minBlocks": 1 },
+          { "from": "2026-11-16T00:00:00+08:00", "to": "2026-11-21T00:00:00+08:00", "minBlocks": 1 }
+        ]
+      }
+    ]
+  }
+}

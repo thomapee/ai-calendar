@@ -35,6 +35,7 @@ export default defineConfig({
       // Process env beats .env.local, so specs never reach the real API.
       DEEPSEEK_API_KEY: "e2e-fake-key",
       DEEPSEEK_BASE_URL: "http://127.0.0.1:3199",
+      PLANNER_MCP_TOKEN: "e2e-mcp-token",
     },
     timeout: 180_000,
   },

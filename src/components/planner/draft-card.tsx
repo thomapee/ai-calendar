@@ -19,6 +19,8 @@ import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
 export type ItemDraftData = {
   id: string;
   hasSource: boolean;
+  /** The agent drafted this card (隨時問); there is no 原文 to show. */
+  fromAgent?: boolean;
   /** The source text; null for an image source, which loads only when 原文 opens. */
   sourceText: string | null;
   items: DraftItemCard[];
@@ -86,6 +88,7 @@ type ConfirmItem = {
   courseId?: string;
   due?: string;
   notes?: string;
+  estimateMinutes?: number;
   skipSessionId?: string;
   skipDate?: string;
 };
@@ -105,6 +108,7 @@ function toConfirmItem(
   if (edit.courseId) item.courseId = edit.courseId;
   if (due.iso) item.due = due.iso;
   if (edit.notes.trim()) item.notes = edit.notes.trim();
+  if (card.estimateMinutes) item.estimateMinutes = card.estimateMinutes;
   if (canSkip(card) && edit.skip) {
     if (!edit.dueDate) return { ok: false, error: SKIP_DATE_MISSING };
     item.skipSessionId = card.skipSessionId ?? undefined;
@@ -248,6 +252,7 @@ function CardFields({
 
 function Source({ draft }: { draft: ItemDraftData }) {
   const [opened, setOpened] = useState(false);
+  if (draft.fromAgent) return <p className="text-sm">來源：隨時問</p>;
   if (!draft.hasSource) return null;
   return (
     <details

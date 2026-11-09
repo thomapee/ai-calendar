@@ -66,3 +66,26 @@ describe("checkLaunch", () => {
     expect(checkLaunch({ ...ok, token: "" }, empty)).toBe("deny");
   });
 });
+
+describe("checkLaunch /mcp", () => {
+  const mcp = { pathname: "/mcp", host: "127.0.0.1:5123", token: null };
+
+  it("needs no launch token on the right host", () => {
+    expect(checkLaunch(mcp, env)).toBe("allow");
+  });
+
+  it("still denies the wrong host", () => {
+    expect(checkLaunch({ ...mcp, host: "evil.test:5123" }, env)).toBe("deny");
+    expect(checkLaunch({ ...mcp, host: null }, env)).toBe("deny");
+  });
+
+  it("still denies everything for an empty launch token", () => {
+    expect(checkLaunch(mcp, { PLANNER_LAUNCH_TOKEN: "", PORT: "5123" })).toBe(
+      "deny",
+    );
+  });
+
+  it("does not exempt other paths", () => {
+    expect(checkLaunch({ ...mcp, pathname: "/mcp/x" }, env)).toBe("deny");
+  });
+});

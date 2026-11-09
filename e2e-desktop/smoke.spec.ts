@@ -47,7 +47,12 @@ function fuseOffset(exe: Buffer): number {
   return at + SENTINEL.length + 2;
 }
 
-type TestHooks = { port: number; serverPid: number; token: string };
+type TestHooks = {
+  port: number;
+  serverPid: number;
+  token: string;
+  mcpToken: string;
+};
 
 const FAKE_KEY = "sk-smoke-test-0123456789abcdef";
 
@@ -99,10 +104,11 @@ async function hooks(app: ElectronApplication): Promise<TestHooks> {
 function request(
   port: number,
   headers: Record<string, string>,
+  urlPath = "/",
 ): Promise<number> {
   return new Promise((resolve, reject) => {
     const req = http.request(
-      { host: "127.0.0.1", port, path: "/", headers },
+      { host: "127.0.0.1", port, path: urlPath, headers },
       (res) => {
         res.resume();
         resolve(res.statusCode ?? 0);
@@ -249,6 +255,43 @@ test.describe.serial("packaged app", () => {
     ).toBe(200);
   });
 
+  test("the agent endpoint answers with the MCP token and refuses without it", async () => {
+    const url = `http://127.0.0.1:${first.port}/mcp`;
+    const body = JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-06-18" },
+    });
+    const post = (headers: Record<string, string>) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json", ...headers },
+        body,
+      });
+
+    // No launch token is sent: /mcp is the agent's door and has its own Bearer token.
+    const ok = await post({ authorization: `Bearer ${first.mcpToken}` });
+    expect(ok.status).toBe(200);
+    const answer = (await ok.json()) as {
+      result: { serverInfo: { name: string } };
+    };
+    expect(answer.result.serverInfo.name).toBe("planner");
+    expect((await post({})).status).toBe(401);
+    expect((await post({ authorization: "Bearer wrong" })).status).toBe(401);
+    // The Host rule still applies, even with the right token.
+    expect(
+      await request(
+        first.port,
+        {
+          host: `evil.example:${first.port}`,
+          authorization: `Bearer ${first.mcpToken}`,
+        },
+        "/mcp",
+      ),
+    ).toBe(403);
+  });
+
   test("a second instance exits on its own and the window count stays 1", async () => {
     // The test hooks need the Node inspector; without them this instance would use the real
     // userData and never meet the first instance's lock.
@@ -298,7 +341,13 @@ test.describe.serial("packaged app", () => {
     const log = readFileSync(path.join(userData, "logs", "main.log"), "utf8");
     expect(log).toContain("[main] Starting version");
     expect(log).toContain("[server] ");
-    const secrets = [FAKE_KEY, first.token, second.token];
+    const secrets = [
+      FAKE_KEY,
+      first.token,
+      second.token,
+      first.mcpToken,
+      second.mcpToken,
+    ];
     for (const file of filesUnder(userData)) {
       const bytes = readFileSync(file);
       for (const secret of secrets) {

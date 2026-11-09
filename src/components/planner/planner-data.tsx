@@ -6,6 +6,8 @@ import { getCheckin } from "@/server/planner/checkin";
 import { listCourses } from "@/server/planner/courses";
 import { listPendingDrafts, pendingSplitDraft } from "@/server/planner/drafts";
 import { listInbox } from "@/server/planner/items";
+import { currentPreview } from "@/server/previews/previews";
+import { previewView } from "@/server/previews/view";
 import { addDays, appTimeZone, mondayOf, todayIn } from "@/lib/time";
 import { ItemForm } from "./item-form";
 import { PlannerShell } from "./planner-shell";
@@ -29,15 +31,35 @@ export async function PlannerData({
 }) {
   await connection();
   const tz = appTimeZone();
-  const { week: weekParam } = await searchParams;
-  const weekStart = mondayOf(parseWeekParam(weekParam, todayIn(tz)));
+  const { week: weekParam, preview: previewParam } = await searchParams;
   const db = getDb();
-  const week = getWeek(db, weekStart, tz);
   const now = currentTime();
+  const today = todayIn(tz, now);
+  const opened =
+    previewParam === undefined || previewParam === ""
+      ? null
+      : // A repeated `?preview=` names no single preview.
+        previewView(
+          db,
+          Array.isArray(previewParam) ? "" : previewParam,
+          tz,
+          now,
+        );
+  const preview = opened?.ok ? opened.view : null;
+  // An explicit week wins; otherwise a preview opens on the week of its first change.
+  const firstChange = preview?.rows[0]?.to ?? preview?.rows[0]?.from;
+  const weekStart = mondayOf(
+    weekParam === undefined && firstChange
+      ? firstChange.start.slice(0, 10)
+      : parseWeekParam(weekParam, today),
+  );
+  const week = getWeek(db, weekStart, tz);
+  const pending = currentPreview(db);
   const courses = listCourses(db).map(({ id, name }) => ({ id, name }));
   const drafts = listPendingDrafts(db, "item").map((d) => ({
     id: d.id,
-    hasSource: d.source !== null,
+    hasSource: d.source !== null && !("agent" in d.source),
+    fromAgent: d.source !== null && "agent" in d.source,
     // Image bytes stay on the server; the card fetches them when 原文 opens.
     sourceText: d.source !== null && "text" in d.source ? d.source.text : null,
     items: (d.payload as { items: DraftItemCard[] }).items,
@@ -64,6 +86,11 @@ export async function PlannerData({
         drafts={drafts}
         hasTimetableDraft={hasTimetableDraft}
         splitDrafts={splitDrafts}
+        pendingPreview={
+          pending ? { id: pending.id, count: pending.changes.length } : null
+        }
+        preview={preview}
+        previewError={opened && !opened.ok ? opened.error : null}
         itemForm={<ItemForm courses={courses} tz={tz} />}
       />
     </main>

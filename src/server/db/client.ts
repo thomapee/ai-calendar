@@ -103,6 +103,13 @@ export function getDb(): Db {
   return singleton;
 }
 
+export function getRevision(db: Db): number {
+  const row = db.get<{ value: string }>(
+    sql`SELECT value FROM meta WHERE key = ${REVISION_KEY}`,
+  );
+  return Number(row.value);
+}
+
 export function bumpRevision(db: Db): number {
   const row = db.get<{ value: string }>(
     sql`UPDATE meta SET value = CAST(CAST(value AS INTEGER) + 1 AS TEXT) WHERE key = ${REVISION_KEY} RETURNING value`,

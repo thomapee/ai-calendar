@@ -28,6 +28,9 @@ export function checkLaunch(
   if (expected === undefined) return "allow";
   if (expected === "") return "deny";
   if (req.host !== `127.0.0.1:${env.PORT ?? ""}`) return "deny";
+  // /mcp is the embedded agent's door: it authenticates with its own bearer
+  // token, so only the loopback host is required here.
+  if (req.pathname === "/mcp") return "allow";
   if (req.token === null || !tokensMatch(req.token, expected)) return "deny";
   return "allow";
 }

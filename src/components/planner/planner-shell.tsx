@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState, useTransition, type ReactNode } from "react";
 import { refreshStaleSourcesAction } from "@/app/actions/calendar";
 import {
@@ -12,13 +13,19 @@ import {
 import { addClassSkipAction } from "@/app/actions/setup";
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
 import { SAVE_FAILED } from "@/lib/messages";
+import { mondayOf } from "@/lib/time";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { Checkin } from "@/server/planner/checkin";
 import type { InboxItem } from "@/server/planner/items";
+import type { Conflict } from "@/server/previews/previews";
+import type { PreviewView } from "@/server/previews/view";
 import { CaptureBox } from "./capture-box";
 import { CheckinPanel } from "./checkin-panel";
 import type { ItemDraftData } from "./draft-card";
 import { Inbox, type DragPayload } from "./inbox";
+import { PreviewBanner } from "./preview-banner";
+import { ghostsOf } from "./preview-ghosts";
+import { PreviewPanel } from "./preview-panel";
 import type { SplitDraftData } from "./split-draft";
 import { startMs } from "./use-drag-shading";
 import { WeekNav } from "./week-nav";
@@ -57,6 +64,9 @@ export function PlannerShell({
   drafts,
   hasTimetableDraft = false,
   splitDrafts,
+  pendingPreview = null,
+  preview = null,
+  previewError = null,
 }: {
   checkin: Checkin;
   items: InboxItem[];
@@ -68,12 +78,32 @@ export function PlannerShell({
   drafts: ItemDraftData[];
   hasTimetableDraft?: boolean;
   splitDrafts?: Record<string, SplitDraftData>;
+  /** The pending agent preview, for the banner. */
+  pendingPreview?: { id: string; count: number } | null;
+  /** The preview opened with `?preview=`, with the conflicts found now. */
+  preview?: PreviewView | null;
+  /** Why `?preview=` could not be opened. */
+  previewError?: string | null;
 }) {
+  const router = useRouter();
   const [drag, setDrag] = useState<DragState | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [checkinOpen, setCheckinOpen] = useState(checkin.autoOpen);
   const [pending, startTransition] = useTransition();
   const blockAction = useAction();
+  // What the panel shows and Apply sends; replaced when the server reports new conflicts.
+  const [review, setReview] = useState<{
+    key: string;
+    conflicts: Conflict[];
+    token: string;
+  } | null>(null);
+  const reviewKey = preview ? `${preview.id}:${preview.token}` : null;
+  const shown =
+    preview && review?.key === reviewKey
+      ? review
+      : preview && reviewKey
+        ? { key: reviewKey, conflicts: preview.conflicts, token: preview.token }
+        : null;
 
   // URL sources older than 6 h refresh when the planner opens, then the server
   // is asked every 30 min and whenever the window becomes visible again. The
@@ -177,6 +207,11 @@ export function PlannerShell({
     blockAction.run(() => addClassSkipAction({ sessionId, date }));
   }
 
+  function closePreview() {
+    // Navigating away from `?preview=` re-renders the server data, so no extra refresh.
+    router.replace(`/?week=${week.weekStart}`);
+  }
+
   return (
     <>
       <div className="flex items-center justify-between">
@@ -185,11 +220,25 @@ export function PlannerShell({
           semesterWeek={week.semesterWeek}
           overdueCount={checkin.overdue.length}
           onOpenCheckin={() => setCheckinOpen(true)}
+          preview={
+            preview
+              ? { id: preview.id, thisWeek: mondayOf(checkin.today) }
+              : undefined
+          }
         />
         <Link href="/settings" className="text-sm underline">
           設定
         </Link>
       </div>
+      {!preview && <PreviewBanner current={pendingPreview} />}
+      {previewError && (
+        <p
+          role="alert"
+          className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
+        >
+          {previewError}
+        </p>
+      )}
       {checkinOpen && (
         <CheckinPanel
           checkin={checkin}
@@ -224,6 +273,18 @@ export function PlannerShell({
               </button>
             </div>
           )}
+          {preview && shown && (
+            <PreviewPanel
+              key={preview.id}
+              preview={preview}
+              conflicts={shown.conflicts}
+              token={shown.token}
+              onConflicts={(conflicts, token) =>
+                setReview({ key: shown.key, conflicts, token })
+              }
+              onClose={closePreview}
+            />
+          )}
           <ErrorText error={blockAction.error} />
           <WeekGrid
             week={week}
@@ -239,6 +300,9 @@ export function PlannerShell({
             onBlockAction={onBlockAction}
             onResize={onResize}
             onSkipClass={onSkipClass}
+            ghosts={
+              preview && shown ? ghostsOf(preview.rows, shown.conflicts) : []
+            }
           />
         </div>
         <aside className="flex w-full flex-col gap-4 lg:w-80">

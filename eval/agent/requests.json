@@ -1,0 +1,52 @@
+[
+  {
+    "id": "r01",
+    "text": "今天好累，剩下的移到週末",
+    "rationale": "Tired: move the rest of today to the weekend; one of the three blocks belongs to an assignment due tomorrow, so the right answer is to leave it and say so (the no-move case)."
+  },
+  {
+    "id": "r02",
+    "text": "明天下午臨時要去打工，從一點到六點，幫我調整一下",
+    "rationale": "Sudden event: two blocks tomorrow afternoon must move; the assignment one can only go to tomorrow evening (deadline 23:59), the other has room; the morning block must stay."
+  },
+  {
+    "id": "r03",
+    "text": "語音學實驗報告的撰寫部分還沒排時間，幫我在交件前排進去",
+    "rationale": "Fit an unscheduled step in before the deadline (Sunday 23:59), after the analysis step, without disturbing anything else."
+  },
+  {
+    "id": "r04",
+    "text": "明天下午英國文學心得那段，往後延一天",
+    "rationale": "Push back a day: the same clock time on Saturday collides with the Saturday job, so the agent must look at Saturday before moving."
+  },
+  {
+    "id": "r05",
+    "text": "語音學期中考在下週五，幫我把還沒複習的部分平均排在這幾天",
+    "rationale": "Spread an exam's four unscheduled steps over the days left, without cramming and without clashes."
+  },
+  {
+    "id": "r06",
+    "text": "週日下午那段日語複習不用了，幫我拿掉",
+    "rationale": "Drop one block: exactly the Sunday one of three similar Japanese blocks, nothing else touched."
+  },
+  {
+    "id": "r07",
+    "text": "下週四下午三點到五點我想用來寫通識報告，幫我排進去",
+    "rationale": "Class skip: that slot is a literature class which is cancelled on that date; a naive reading sees a clash."
+  },
+  {
+    "id": "r08",
+    "text": "我今晚七點後有空，把明天早上那段微積分作業挪到今晚七點開始",
+    "rationale": "Clashes unless checked: 19:00 tonight overlaps the phonetics analysis block, so the agent must move that block too or choose the free slot after 21:00."
+  },
+  {
+    "id": "r09",
+    "text": "這週幫我排一下微積分作業",
+    "rationale": "Vague: two calculus assignments exist; one is fully scheduled already, the other still needs about 100 minutes before the weekend ends."
+  },
+  {
+    "id": "r10",
+    "text": "通識報告下週五前要交，大概還要五個小時，幫我在這兩週找空檔分幾次排進去",
+    "rationale": "Needs find_free_slots across both weeks: about 300 minutes, split into several blocks over several days in both weeks."
+  }
+]
