@@ -50,7 +50,7 @@ describe("longestRelativePath", () => {
 });
 
 describe("checkPathBudget", () => {
-  const root = "C:\install\dsh";
+  const root = String.raw`C:\install\dsh`;
   const sep = 1;
   // installRoot + separator + relative path must be at most 259 characters.
   it("accepts a path exactly at the limit", () => {
@@ -64,8 +64,11 @@ describe("checkPathBudget", () => {
   });
 
   it("names the offending path in the error", () => {
-    const message = checkPathBudget(root, { path: "very\long", length: 400 });
-    expect(message).toContain("very\long");
+    const message = checkPathBudget(root, {
+      path: String.raw`very\long`,
+      length: 400,
+    });
+    expect(message).toContain(String.raw`very\long`);
   });
 
   it("passes the real install root with the spike's 175-character path", () => {
@@ -76,7 +79,8 @@ describe("checkPathBudget", () => {
 
   it("uses a worst-case install root with a 20-character user name", () => {
     expect(PATH_BUDGET_INSTALL_ROOT).toBe(
-      `C:\Users\${"u".repeat(20)}\AppData\Local\Programs\學習排程\resources\dsh`,
+      String.raw`C:\Users\uuuuuuuuuuuuuuuuuuuu\AppData\Local\Programs\學習排程\resources\dsh`,
     );
+    expect(PATH_BUDGET_INSTALL_ROOT).toHaveLength(71);
   });
 });

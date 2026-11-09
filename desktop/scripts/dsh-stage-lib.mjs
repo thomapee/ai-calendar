@@ -6,7 +6,16 @@ import path from "node:path";
 export const MAX_PATH_LENGTH = 259;
 
 /** Worst-case install root: a 20-character user name and the Chinese product folder. */
-export const PATH_BUDGET_INSTALL_ROOT = `C:\Users\${"u".repeat(20)}\AppData\Local\Programs\學習排程\resources\dsh`;
+export const PATH_BUDGET_INSTALL_ROOT = path.win32.join(
+  "C:\\Users",
+  "u".repeat(20),
+  "AppData",
+  "Local",
+  "Programs",
+  "學習排程",
+  "resources",
+  "dsh",
+);
 
 /** Longest path under dir, relative to it; lengths are JS string lengths. */
 export function longestRelativePath(dir) {

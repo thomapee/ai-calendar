@@ -6,6 +6,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -51,21 +52,24 @@ if (!expected) fail(`SHASUMS256.txt has no entry for ${ZIP}.`);
 
 if (!existsSync(zip) || sha256(zip) !== expected) {
   console.log(`Downloading ${ZIP}`);
-  writeFileSync(zip, await download(ZIP));
-}
-if (sha256(zip) !== expected) {
-  rmSync(zip, { force: true });
-  fail(`Hash mismatch for ${ZIP}; expected ${expected}.`);
+  // Verify a temp file first so a bad download never replaces the cached zip.
+  const partial = `${zip}.partial`;
+  writeFileSync(partial, await download(ZIP));
+  if (sha256(partial) !== expected) {
+    rmSync(partial, { force: true });
+    fail(`Hash mismatch for ${ZIP}; expected ${expected}.`);
+  }
+  renameSync(partial, zip);
 }
 console.log(`Verified ${ZIP} (sha256 ${expected})`);
 
 const extractDir = path.join(cache, `extract-${VERSION}`);
 rmSync(extractDir, { recursive: true, force: true });
 mkdirSync(extractDir, { recursive: true });
-// Windows ships bsdtar as System32	ar.exe, which reads zip files. Call it by full path: a
+// Windows ships bsdtar as System32\tar.exe, which reads zip files. Call it by full path: a
 // GNU tar earlier on PATH (Git Bash) reads "C:" as a remote host.
 const systemTar = path.join(
-  process.env.SystemRoot ?? "C:\Windows",
+  process.env.SystemRoot ?? "C:\\Windows",
   "System32",
   "tar.exe",
 );
