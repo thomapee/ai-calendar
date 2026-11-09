@@ -21,31 +21,39 @@ Home seed: `home-seed.patch.yml` (written once by `desktop/src/dsh/home-seed.ts`
 
 ## file-literal
 
-| Package                                       | File                    | Literal                                   | Line  | Used for                                                                                  |
-| --------------------------------------------- | ----------------------- | ----------------------------------------- | ----- | ----------------------------------------------------------------------------------------- |
-| `@deepseek-ai/dsh-llm`                        | `lib/types/index.d.ts`  | `'llm/stream'`                            | 45    | host event waterfall: s2twp on replies (planner-gate)                                     |
-| `@deepseek-ai/dsh-tools`                      | `lib/types/events.d.ts` | `'tools/pre-execute'`                     | 17    | planner-gate forces ask before tools run                                                  |
-| `@deepseek-ai/dsh-user-approval`              | `lib/types/types.d.ts`  | `'approval/request'`                      | 81    | planner-gate answers approvals through the host                                           |
-| `@deepseek-ai/dsh-client-ui-workspace`        | `lib/client.js`         | `startSession(workspaceId, options)`      | 1502  | uiWorkspace.startSession: planner-ui prefill (Task 8)                                     |
-| `@deepseek-ai/dsh-client-ui-chat`             | `lib/client.js`         | `"uiWorkspace"`                           | 15270 | client service planner-ui injects (Task 8)                                                |
-| `@deepseek-ai/dsh-client-ui-brand-official`   | `lib/client.js`         | `"sidebar.brand.mark"`                    | 36    | brand slot replaced by planner-ui (Task 8)                                                |
-| `@deepseek-ai/dsh-client-ui-brand-official`   | `lib/client.js`         | `"sidebar.brand.name"`                    | 36    | brand slot replaced by planner-ui (Task 8)                                                |
-| `@deepseek-ai/dsh-client-ui-conversation`     | `lib/client.js`         | `"conversation.hero.brand.mark"`          | 20450 | hero slot replaced by planner-ui (Task 8)                                                 |
-| `@deepseek-ai/dsh-client-ui-action-cards`     | `lib/client.js`         | `"tool.call.toolview"`                    | 873   | tool-row slot (preview card, Task 8)                                                      |
-| `@deepseek-ai/dsh-client-ui-settings-general` | `lib/index.js`          | `welcomeNoticeVersion`                    | 4     | welcome notice version (home seed)                                                        |
-| `@deepseek-ai/dsh-agent-instructions`         | `lib/index.js`          | `projectRootMarkers`                      | 26    | workspace root marker .planner-workspace                                                  |
-| `@deepseek-ai/dsh-subprocess`                 | `lib/index.js`          | `SENSITIVE_ENV_PATTERN = /KEY`            | 32    | child-env name filter /KEY, PASSWORD, SECRET, TOKEN/i keeps PLANNER_*_TOKEN out of shells |
-| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`          | `launchEnvironmentOf(ctx).get(apiKeyEnv)` | 26    | dsh reads DEEPSEEK_API_KEY from its launch snapshot                                       |
-| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`          | `deepseek-fetch-api`                      | 342   | fetchProvider id through the proxy                                                        |
-| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`          | `deepseek-search-api`                     | 250   | searchProvider id through the proxy (POST baseURL/search)                                 |
-| `@deepseek-ai/dsh-home-paths`                 | `lib/index.js`          | `DSH_AGENTS_HOME`                         | 21    | empty agents home under userData                                                          |
-| `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`          | `cordis.patch.yml`                        | 1308  | profile patch file the home seed is written to                                            |
-| `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`          | `anchorInsertedPluginNames`               | 4718  | inserted plugin names with ./ resolve against the patch file                              |
-| `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`          | `DSH_TELEMETRY_DISABLED`                  | 1882  | telemetry switch (launch env)                                                             |
-| `@deepseek-ai/dsh-permission-presets`         | `lib/index.js`          | `defaultPreset`                           | 159   | permission default preset (home seed)                                                     |
-| `@deepseek-ai/dsh-mcp-client`                 | `lib/index.js`          | `failOnStartupError`                      | 489   | planner MCP row                                                                           |
-| `@deepseek-ai/dsh-mcp-client`                 | `lib/index.js`          | `streamable-http`                         | 46    | planner MCP transport                                                                     |
-| `@deepseek-ai/dsh-mcp-client`                 | `lib/index.js`          | `mcp__${serverName}__`                    | 97    | public tool names mcp__planner__*                                                         |
+| Package                                       | File                          | Literal                                                  | Line  | Used for                                                                                  |
+| --------------------------------------------- | ----------------------------- | -------------------------------------------------------- | ----- | ----------------------------------------------------------------------------------------- |
+| `@deepseek-ai/dsh-llm`                        | `lib/types/index.d.ts`        | `'llm/stream'`                                           | 45    | host event waterfall: s2twp on replies (planner-gate)                                     |
+| `@deepseek-ai/dsh-tools`                      | `lib/types/events.d.ts`       | `'tools/pre-execute'`                                    | 17    | planner-gate forces ask before tools run                                                  |
+| `@deepseek-ai/dsh-user-approval`              | `lib/types/types.d.ts`        | `'approval/request'`                                     | 81    | planner-gate answers approvals through the host                                           |
+| `@deepseek-ai/dsh-client-ui-workspace`        | `lib/client.js`               | `startSession(workspaceId, options)`                     | 1502  | uiWorkspace.startSession: planner-ui prefill (Task 8)                                     |
+| `@deepseek-ai/dsh-client-ui-chat`             | `lib/client.js`               | `"uiWorkspace"`                                          | 15270 | client service planner-ui injects (Task 8)                                                |
+| `@deepseek-ai/dsh-client-ui-brand-official`   | `lib/client.js`               | `"sidebar.brand.mark"`                                   | 36    | brand slot replaced by planner-ui (Task 8)                                                |
+| `@deepseek-ai/dsh-client-ui-brand-official`   | `lib/client.js`               | `"sidebar.brand.name"`                                   | 36    | brand slot replaced by planner-ui (Task 8)                                                |
+| `@deepseek-ai/dsh-client-ui-conversation`     | `lib/client.js`               | `"conversation.hero.brand.mark"`                         | 20450 | hero slot replaced by planner-ui (Task 8)                                                 |
+| `@deepseek-ai/dsh-client-locale`              | `lib/client.js`               | `addLanguage(input) {`                                   | 1585  | zh-TW language registered with fallback zh (planner-ui)                                   |
+| `@deepseek-ai/dsh-client-locale`              | `lib/types/client/index.d.ts` | `register(ns: string, locale: string, dict: LocaleDict)` | 209   | locale.register of the zh-TW pack (planner-ui)                                            |
+| `@deepseek-ai/dsh-client-locale`              | `lib/client.js`               | `document.documentElement.lang = language`               | 1463  | `<html lang>` follows the active locale (contract asserts zh-TW)                          |
+| `@deepseek-ai/dsh-client-ui-workspace`        | `lib/client.js`               | `whenDraftExists`                                        | 1505  | prefill option `whenDraftExists: "replace"` (planner-ui)                                  |
+| `@deepseek-ai/dsh-client-ui-sidebar`          | `lib/client.js`               | `renderSlot("sidebar.brand.name"`                        | 446   | sidebar build label is this slot's fallback (planner-ui fills the slot)                   |
+| `@deepseek-ai/dsh-client-ui-sidebar`          | `lib/client.js`               | `renderSlot("sidebar.brand.mark"`                        | 438   | sidebar mark slot (planner-ui fills it)                                                   |
+| `@deepseek-ai/dsh-client-ui-conversation`     | `lib/client.js`               | `"hero.headline"`                                        | 16484 | hero headline key; the pack overrides it (zh-tw-overrides.json)                           |
+| `@deepseek-ai/dsh-client-ui-conversation`     | `lib/client.js`               | `"previewBadge"`                                         | 20334 | hero preview badge: CSS class, hidden by `[class*="_previewBadge"]` (planner-ui)          |
+| `@deepseek-ai/dsh-client-ui-action-cards`     | `lib/client.js`               | `"tool.call.toolview"`                                   | 873   | tool-row slot (preview card, Task 8)                                                      |
+| `@deepseek-ai/dsh-client-ui-settings-general` | `lib/index.js`                | `welcomeNoticeVersion`                                   | 4     | welcome notice version (home seed)                                                        |
+| `@deepseek-ai/dsh-agent-instructions`         | `lib/index.js`                | `projectRootMarkers`                                     | 26    | workspace root marker .planner-workspace                                                  |
+| `@deepseek-ai/dsh-subprocess`                 | `lib/index.js`                | `SENSITIVE_ENV_PATTERN = /KEY`                           | 32    | child-env name filter /KEY, PASSWORD, SECRET, TOKEN/i keeps PLANNER_*_TOKEN out of shells |
+| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`                | `launchEnvironmentOf(ctx).get(apiKeyEnv)`                | 26    | dsh reads DEEPSEEK_API_KEY from its launch snapshot                                       |
+| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`                | `deepseek-fetch-api`                                     | 342   | fetchProvider id through the proxy                                                        |
+| `@deepseek-ai/dsh-web-deepseek-api`           | `lib/index.js`                | `deepseek-search-api`                                    | 250   | searchProvider id through the proxy (POST baseURL/search)                                 |
+| `@deepseek-ai/dsh-home-paths`                 | `lib/index.js`                | `DSH_AGENTS_HOME`                                        | 21    | empty agents home under userData                                                          |
+| `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`                | `cordis.patch.yml`                                       | 1308  | profile patch file the home seed is written to                                            |
+| `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`                | `anchorInsertedPluginNames`                              | 4718  | inserted plugin names with ./ resolve against the patch file                              |
+| `@deepseek-ai/dsh-app-boot`                   | `lib/index.js`                | `DSH_TELEMETRY_DISABLED`                                 | 1882  | telemetry switch (launch env)                                                             |
+| `@deepseek-ai/dsh-permission-presets`         | `lib/index.js`                | `defaultPreset`                                          | 159   | permission default preset (home seed)                                                     |
+| `@deepseek-ai/dsh-mcp-client`                 | `lib/index.js`                | `failOnStartupError`                                     | 489   | planner MCP row                                                                           |
+| `@deepseek-ai/dsh-mcp-client`                 | `lib/index.js`                | `streamable-http`                                        | 46    | planner MCP transport                                                                     |
+| `@deepseek-ai/dsh-mcp-client`                 | `lib/index.js`                | `mcp__${serverName}__`                                   | 97    | public tool names mcp__planner__*                                                         |
 
 ## dump-row: rows the overlay disables
 
@@ -105,8 +113,16 @@ Home seed: `home-seed.patch.yml` (written once by `desktop/src/dsh/home-seed.ts`
 
 ## Notes
 
-- Slot names for Task 8: `sidebar.brand.mark`, `sidebar.brand.name`,
-  `conversation.hero.brand.mark`, `tool.call.toolview`.
-- `planner-ui` is not in the overlay yet; Task 8 adds it to the generator.
+- Client slots planner-ui fills: `sidebar.brand.mark`, `sidebar.brand.name`,
+  `conversation.hero.brand.mark` (the hero mascot; the slot returns nothing). The hero headline is
+  locale text (`conversation` `hero.headline`, overridden in `zh-tw-overrides.json`) and the
+  preview badge is hidden with CSS, because neither has a slot. `tool.call.toolview` is for the
+  preview card (a later task).
+- `planner-ui` is an overlay insert row (`./plugins/planner-ui/index.js`). Its `client.js` is
+  generated by `desktop/scripts/gen-zh-tw.mjs`; `gen-zh-tw.mjs --check` fails when a dsh
+  upgrade changes the namespace/key set, breaks a placeholder, adds a locale registration the
+  AST extractor cannot resolve, or leaves an override unmatched.
+- The planner sets the locale preference with `settings/mutate` (`ns: "locale"`, `preference`
+  `zh-TW`) after ready; the contract does the same before its branding check.
 - `failOnStartupError: true` does not stop dsh from booting when the MCP server is down: dsh
   prints `1 entry did not activate` and keeps serving. The supervisor must check for it.

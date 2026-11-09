@@ -57,6 +57,7 @@ for (const [file, fix] of [
     process.exit(2);
   }
 }
+const { chromium } = require("@playwright/test");
 const { startApprovalHost } = require(HOST_JS);
 const { ensureHomeSeed } = require(SEED_JS);
 
@@ -386,6 +387,70 @@ async function bootDsh(name, overlay, nextBase) {
   return { ...dsh, gateInstance };
 }
 
+/**
+ * Task 8: the embedded UI is rebranded and in zh-TW. Renders dsh's web client in headless
+ * Chromium (the repo's Playwright browser) after setting the locale the way the supervisor
+ * does, and asserts the sidebar carries no "DSH" and the document language is zh-TW.
+ */
+async function checkBranding(dshUrl, rpc) {
+  await rpc("settings/mutate", {
+    args: {
+      ns: "locale",
+      ops: [{ op: "set", path: ["preference"], value: "zh-TW" }],
+    },
+  });
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1280, height: 800 },
+    });
+    await page.goto(dshUrl, { waitUntil: "domcontentloaded" });
+    const logoRow = page.locator("[data-window-drag]").first();
+    await logoRow.waitFor({ timeout: 30_000 });
+    await page
+      .getByText("隨時問")
+      .first()
+      .waitFor({ timeout: 15_000 })
+      .catch(() => {});
+    const seen = await page.evaluate(() => {
+      const row = document.querySelector("[data-window-drag]");
+      let sidebar = row;
+      while (
+        sidebar?.parentElement &&
+        sidebar.parentElement !== document.body
+      ) {
+        const next = sidebar.parentElement;
+        if (next.innerText.length > 4000) break;
+        sidebar = next;
+      }
+      return {
+        lang: document.documentElement.lang,
+        sidebar: sidebar?.innerText ?? "",
+        body: document.body.innerText,
+      };
+    });
+    fs.writeFileSync(
+      path.join(logs, "branding.txt"),
+      JSON.stringify(seen, null, 2),
+    );
+    await page.screenshot({ path: path.join(logs, "branding.png") });
+    measurements.branding = {
+      lang: seen.lang,
+      sidebar: seen.sidebar.slice(0, 200),
+    };
+    check(
+      "brand",
+      "sidebar shows 隨時問, no DSH; html lang is zh-TW",
+      seen.sidebar.includes("隨時問") &&
+        !/DSH/i.test(seen.sidebar) &&
+        /zh-TW$/i.test(seen.lang),
+      `lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/s+/g, " ").slice(0, 120))}`,
+    );
+  } finally {
+    await browser.close();
+  }
+}
+
 /** Runs one scripted turn in a fresh session with the workspace as its cwd. */
 async function turn(rpc, label, lines) {
   const hostFrom = hostState.requests.length;
@@ -537,6 +602,7 @@ async function main() {
   );
 
   const rpc = await connect(dsh.url);
+  await checkBranding(dsh.url, rpc);
 
   // 2 + 1b. planner MCP
   const mcpFrom = mcpRecorder.calls.length;

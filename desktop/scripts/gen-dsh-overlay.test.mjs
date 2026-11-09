@@ -107,8 +107,14 @@ function expectPlannerOverlay(text) {
   expect(UNUSED_ROWS).toEqual(["web-search-deepseek", "otel"]);
 
   const inserted = rows.find((r) => r.insert).insert;
-  expect(inserted.map((r) => r.id)).toEqual(["planner-gate", "mcp-planner"]);
-  const [gate, mcp] = inserted;
+  expect(inserted.map((r) => r.id)).toEqual([
+    "planner-gate",
+    "planner-ui",
+    "mcp-planner",
+  ]);
+  const [gate, ui, mcp] = inserted;
+  expect(ui.name).toBe("./plugins/planner-ui/index.js");
+  expect(ui.config).toBeUndefined();
   expect(gate.name).toBe("./plugins/planner-gate/index.js");
   expect(Object.keys(gate.config).sort()).toEqual([
     "hostToken",
@@ -127,7 +133,7 @@ function expectPlannerOverlay(text) {
   expect(byId.get("web-deepseek-api").config.baseURL.js).toContain("/v1/tools");
 
   // Rows that must stay out: students edit them (R4, R5), or other tasks own them.
-  for (const id of ["permission", "ui-settings-general", "planner-ui"]) {
+  for (const id of ["permission", "ui-settings-general"]) {
     expect(byId.has(id), id).toBe(false);
     expect(text).not.toContain(`id: ${id}`);
   }

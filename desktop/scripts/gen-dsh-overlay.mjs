@@ -139,6 +139,8 @@ export function buildOverlay(presetBlock, persona) {
     "        hostToken: !!js process.env.PLANNER_HOST_TOKEN",
     "        workspaceDir: !!js process.env.PLANNER_WORKSPACE",
     "        protectedDirs: !!js JSON.parse(process.env.PLANNER_PROTECTED_DIRS)",
+    "    - id: planner-ui",
+    "      name: ./plugins/planner-ui/index.js",
     "    - id: mcp-planner",
     "      name: '@deepseek-ai/dsh-mcp-client'",
     "      config:",
