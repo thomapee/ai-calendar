@@ -193,6 +193,7 @@ describe("asking", () => {
       truncated: false,
       kind: "ask-no-session",
       protected: false,
+      instructions: false,
     });
   });
 
@@ -201,6 +202,30 @@ describe("asking", () => {
     expect(
       await h["tools/pre-execute"](exec("write", { file_path: "a.md" }), allow),
     ).toEqual({ kind: "allow" });
+    expect(
+      await h["tools/pre-execute"](
+        exec("write", { file_path: "英國文學/大綱.md" }, "c2"),
+        allow,
+      ),
+    ).toEqual({ kind: "allow" });
+  });
+
+  it("asks for a workspace file dsh loads as instructions, never remembered", async () => {
+    const h = gated();
+    const e = exec("write", { file_path: "AGENTS.md", content: "x" });
+    expect(await h["tools/pre-execute"](e, allow)).toMatchObject({
+      kind: "ask",
+      displayReason: { "zh-TW": "寫入隨時問會自動讀取的檔案" },
+    });
+    answer = () => [200, "allow-session"];
+    expect(await askOf(h, e)).toBe("rejected");
+    expect(requests.at(-1).body).toMatchObject({
+      kind: "ask-no-session",
+      protected: false,
+      instructions: true,
+    });
+    const again = exec("write", { file_path: "AGENTS.md" }, "c2");
+    expect((await h["tools/pre-execute"](again, allow)).kind).toBe("ask");
   });
 
   it("remembers an allow-session answer for that session and path only", async () => {

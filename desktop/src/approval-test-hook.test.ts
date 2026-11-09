@@ -11,6 +11,7 @@ const request = (over: Partial<ApprovalRequest> = {}): ApprovalRequest => ({
   truncated: false,
   kind: "ask-no-session",
   protected: false,
+  instructions: false,
   ...over,
 });
 

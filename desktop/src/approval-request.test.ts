@@ -46,8 +46,14 @@ describe("parseApprovalRequest", () => {
     ["huge tool name", body({ toolName: "x".repeat(500) })],
     ["non-boolean truncated", body({ truncated: "no" })],
     ["non-boolean protected", body({ protected: 1 })],
+    ["non-boolean instructions", body({ instructions: "yes" })],
   ])("rejects %s", (_name, value) => {
     expect(parseApprovalRequest(value)).toBeNull();
+  });
+
+  it("reads instructions, false when absent", () => {
+    expect(req().instructions).toBe(false);
+    expect(req({ instructions: true }).instructions).toBe(true);
   });
 
   it("caps long strings and marks the request truncated", () => {
@@ -103,6 +109,36 @@ describe("buildDialog", () => {
     const spec = dlg(req({ protected: true }));
     expect(spec.message).toContain("⚠ 這會動到學習排程自己的資料");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
+  });
+
+  it("words a write dsh loads as instructions, with a warning and no session option", () => {
+    const spec = dlg(
+      req({
+        kind: "ask-no-session",
+        instructions: true,
+        args: { file_path: "AGENTS.md" },
+      }),
+    );
+    expect(spec.message).toContain(
+      "⚠ 隨時問之後的每次對話都會讀取這個檔案，當成指示或技能",
+    );
+    expect(spec.message).toContain("寫入隨時問會自動讀取的檔案");
+    expect(spec.message).not.toContain("寫入工作區以外的檔案");
+    expect(spec.message).toContain("AGENTS.md");
+    expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
+    const patch = dlg(
+      req({
+        toolName: "apply_patch",
+        kind: "ask-no-session",
+        instructions: true,
+        args: {
+          input: ["*** Begin Patch", "*** Add File: AGENTS.md", "+x"].join(
+            "\n",
+          ),
+        },
+      }),
+    );
+    expect(patch.message).toContain("寫入隨時問會自動讀取的檔案");
   });
 
   it("says when the content was cut and drops the session option", () => {
@@ -275,5 +311,6 @@ describe("display safety", () => {
   it("offers a session allow for a plain write only", () => {
     expect(offersSessionAllow(req())).toBe(true);
     expect(offersSessionAllow(req({ toolName: "plugin_manager" }))).toBe(false);
+    expect(offersSessionAllow(req({ instructions: true }))).toBe(false);
   });
 });

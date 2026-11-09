@@ -11,6 +11,8 @@ export type ApprovalRequest = {
   truncated: boolean;
   kind: ApprovalKind;
   protected: boolean;
+  /** A write to a file dsh loads as instructions or skills (planner-gate `loadsAsInstructions`). */
+  instructions: boolean;
 };
 
 /** Longest string the dialog shows; the plugin already cuts at 8 KB, so this is a backstop. */
@@ -44,6 +46,8 @@ export function parseApprovalRequest(body: unknown): ApprovalRequest | null {
   if (typeof b.kind !== "string" || !KINDS.includes(b.kind)) return null;
   if (typeof b.truncated !== "boolean" || typeof b.protected !== "boolean")
     return null;
+  if (b.instructions !== undefined && typeof b.instructions !== "boolean")
+    return null;
   const args = b.args;
   if (typeof args !== "object" || args === null || Array.isArray(args))
     return null;
@@ -67,6 +71,7 @@ export function parseApprovalRequest(body: unknown): ApprovalRequest | null {
     truncated,
     kind: b.kind as ApprovalKind,
     protected: b.protected,
+    instructions: b.instructions === true,
   };
 }
 
@@ -89,6 +94,7 @@ export function offersSessionAllow(req: ApprovalRequest): boolean {
   return (
     req.kind === "ask" &&
     !req.protected &&
+    !req.instructions &&
     !req.truncated &&
     !isCommandName(req.toolName) &&
     FILE_TOOLS.has(req.toolName)
@@ -181,6 +187,9 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
   let fallback = false; // the expected field is missing: show the raw arguments instead
   let note = req.truncated; // show the "cut" line
   const hasArgs = Object.keys(req.args).length > 0;
+  const writeHeader = req.instructions
+    ? "寫入隨時問會自動讀取的檔案"
+    : "寫入工作區以外的檔案";
 
   if (isCommandName(req.toolName)) {
     header.push("執行指令");
@@ -188,11 +197,11 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
     folder = nonEmptyString(req.args.workdir);
     fallback = content === null;
   } else if (req.toolName === "apply_patch") {
-    header.push("寫入工作區以外的檔案");
+    header.push(writeHeader);
     content = patchHeaders(req.args.input);
     fallback = content === null;
   } else if (FILE_TOOLS.has(req.toolName)) {
-    header.push("寫入工作區以外的檔案");
+    header.push(writeHeader);
     content = nonEmptyString(req.args.file_path);
     fallback = content === null;
   } else {
@@ -227,6 +236,8 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
   if (req.kind === "escalation")
     warnings.push("在沙箱外執行（可以動到工作區以外的地方）");
   if (req.protected) warnings.push("⚠ 這會動到學習排程自己的資料");
+  if (req.instructions)
+    warnings.push("⚠ 隨時問之後的每次對話都會讀取這個檔案，當成指示或技能");
   if (note) warnings.push("（內容過長，已截斷顯示）");
   const lines = warnings.flatMap((w) => [w, ""]);
   lines.push(...header);

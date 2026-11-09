@@ -11,6 +11,7 @@ import {
   decide,
   isExecutorTool,
   isEscalation,
+  loadsAsInstructions,
   sessionKeys,
   touchesProtected,
 } from "./lib/policy.js";
@@ -113,15 +114,17 @@ function boundedArgs(args) {
 }
 
 /** The localized prompt dsh records with the ask. Students read zh-Hant in both zh keys. */
-function displayReason(toolName, kind) {
+function displayReason(toolName, kind, instructions) {
   const zh =
     kind === "escalation"
       ? "在沙箱外執行（可以動到工作區以外的地方）"
       : toolName === "pwsh" || toolName === "bash"
         ? "執行指令"
-        : ["write", "edit", "apply_patch"].includes(toolName)
-          ? "寫入工作區以外的檔案"
-          : `執行工具：${toolName}`;
+        : instructions
+          ? "寫入隨時問會自動讀取的檔案"
+          : ["write", "edit", "apply_patch"].includes(toolName)
+            ? "寫入工作區以外的檔案"
+            : `執行工具：${toolName}`;
   const en =
     kind === "escalation"
       ? `Run ${toolName} outside the sandbox`
@@ -229,6 +232,7 @@ export function apply(ctx, config = {}) {
         return downstream;
 
       const kind = isEscalation(exec.arguments) ? "escalation" : decision;
+      const instructions = loadsAsInstructions(exec.name, exec.arguments, pctx);
       record(key, {
         name: exec.name,
         args: exec.arguments,
@@ -241,11 +245,12 @@ export function apply(ctx, config = {}) {
           settings.protectedDirs,
           pctx,
         ),
+        instructions,
       });
       return {
         kind: "ask",
         reason: `${GATE_REASON}${kind} ${exec.name}`,
-        displayReason: displayReason(exec.name, kind),
+        displayReason: displayReason(exec.name, kind, instructions),
       };
     },
     { prepend: true },
@@ -298,6 +303,7 @@ export function apply(ctx, config = {}) {
             truncated,
             kind,
             protected: call?.protected === true,
+            instructions: call?.instructions === true,
           },
           AbortSignal.any(signals),
         );

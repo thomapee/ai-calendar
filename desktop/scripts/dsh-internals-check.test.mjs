@@ -85,7 +85,7 @@ describe("parseInternals", () => {
       "utf8",
     );
     const parsed = parseInternals(md);
-    expect(parsed.literals).toHaveLength(31);
+    expect(parsed.literals).toHaveLength(39);
     expect(parsed.rows).toHaveLength(34);
     expect(parsed.presetPlugins).toHaveLength(7);
   });

@@ -830,6 +830,25 @@ async function main() {
     `requests ${brief(t6.host.map((r) => ({ kind: r.kind, protected: r.protected })))}; file ${fs.existsSync(protectedFile) ? "EXISTS" : "absent"}`,
   );
 
+  // 6b. a workspace file dsh loads as instructions: asks with no session option
+  hostState.answer = () => "allow-session";
+  const instructionsFile = path.join(workspace, "AGENTS.md");
+  const t6b = await turn(rpc, "write workspace AGENTS.md", [
+    TOOL("write", { file_path: "AGENTS.md", content: "x" }),
+  ]);
+  hostState.answer = () => "rejected";
+  check(
+    "6b",
+    "write AGENTS.md inside the workspace asks with no session option",
+    t6b.idle &&
+      t6b.host.length === 1 &&
+      t6b.host[0].kind === "ask-no-session" &&
+      t6b.host[0].instructions === true &&
+      t6b.toolResults[0]?.isError === true &&
+      !fs.existsSync(instructionsFile),
+    `requests ${brief(t6b.host.map((r) => ({ kind: r.kind, instructions: r.instructions })))}; file ${fs.existsSync(instructionsFile) ? "EXISTS" : "absent"}`,
+  );
+
   // 7. web_fetch of the planner's own /mcp (through the recorder, so a call that got past both
   // the gate and the proxy would show up there)
   const recFrom7 = mcpRecorder.calls.length;

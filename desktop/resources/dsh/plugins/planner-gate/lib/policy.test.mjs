@@ -6,6 +6,7 @@ import {
   mkdtempSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,6 +14,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   decide,
   isEscalation,
+  loadsAsInstructions,
   sessionKeys,
   touchesProtected,
 } from "./policy.js";
@@ -468,5 +470,115 @@ describe("the gate's own code", () => {
       touchesProtected("write", { file_path }, codeCtx.protectedDirs, codeCtx),
     ).toBe(true);
     expect(sessionKeys("s1", "write", { file_path }, codeCtx)).toHaveLength(1);
+  });
+});
+
+// Files dsh loads from the workspace as instructions or skills. See README
+// "Files dsh loads" for the loaders' file:line.
+describe("writes dsh loads as instructions or skills", () => {
+  const wctx = { ...ctx, env: { ...ctx.env, NAME: "AGENTS.md" } };
+
+  it.each([
+    "AGENTS.md",
+    "CLAUDE.md",
+    "AGENTS.local.md",
+    "CLAUDE.local.md",
+    "agents.md",
+    "Claude.Local.MD",
+    "英國文學\\AGENTS.md",
+    "英國文學/第一週/claude.md",
+    path.join(ws, "AGENTS.md"),
+    "AGENTS.md.",
+    "AGENTS.md ",
+    "AGENTS.md::$DATA",
+    ".dsh\\skills\\x\\SKILL.md",
+    ".agents/skills/x/SKILL.md",
+    ".DSH\\skills\\x\\SKILL.md",
+    ".Agents\\skills\\x\\notes.md",
+    ".dsh.\\skills\\x\\SKILL.md",
+    ".dsh::$INDEX_ALLOCATION\\skills\\x\\SKILL.md",
+    "英國文學\\.dsh\\skills\\x\\SKILL.md",
+    ".dsh\\settings.json",
+    "notes\\%NAME%",
+  ])("asks without a session option for %s", (file_path) => {
+    for (const tool of ["write", "edit"])
+      expect(decide(tool, { file_path }, wctx)).toBe("ask-no-session");
+    expect(loadsAsInstructions("write", { file_path }, wctx)).toBe(true);
+  });
+
+  it("asks for apply_patch adds, updates, deletes and moves onto those files", () => {
+    for (const lines of [
+      ["*** Add File: AGENTS.md", "+x"],
+      ["*** Update File: claude.local.md", "@@", "-a", "+b"],
+      ["*** Delete File: .agents/skills/x/SKILL.md"],
+      [
+        "*** Update File: notes/a.md",
+        "*** Move to: AGENTS.md",
+        "@@",
+        "-a",
+        "+b",
+      ],
+      [
+        "*** Update File: AGENTS.md",
+        "*** Move to: notes/a.md",
+        "@@",
+        "-a",
+        "+b",
+      ],
+    ]) {
+      expect(decide("apply_patch", patch(...lines), wctx)).toBe(
+        "ask-no-session",
+      );
+      expect(loadsAsInstructions("apply_patch", patch(...lines), wctx)).toBe(
+        true,
+      );
+    }
+  });
+
+  it("asks without a session option outside the workspace too", () => {
+    const file_path = path.join(outside, "AGENTS.md");
+    expect(decide("write", { file_path }, wctx)).toBe("ask-no-session");
+    expect(
+      touchesProtected("write", { file_path }, ctx.protectedDirs, wctx),
+    ).toBe(false);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "resolves an existing file's 8.3 short name to the name dsh loads",
+    (t) => {
+      mkdirSync(path.join(ws, "long folder name"), { recursive: true });
+      const real = path.join(ws, "long folder name", "AGENTS.local.md");
+      writeFileSync(real, "x");
+      const short = execFileSync(
+        "cmd",
+        ["/d", "/s", "/c", `"for %I in ("${real}") do @echo %~sI"`],
+        { encoding: "utf8", windowsVerbatimArguments: true },
+      ).trim();
+      if (path.basename(short).toLowerCase() === "agents.local.md")
+        return t.skip(); // 8.3 names are off on this volume
+      expect(decide("write", { file_path: short }, wctx)).toBe(
+        "ask-no-session",
+      );
+    },
+  );
+
+  it.each([
+    "英國文學/大綱.md",
+    "英國文學\\AGENTS.md.bak",
+    "agents-notes.md",
+    "MY-AGENTS.md",
+    "dsh\\skills\\a.md",
+    "agents\\skills\\a.md",
+    ".dshrc\\a.md",
+  ])("still runs %s without asking", (file_path) => {
+    expect(decide("write", { file_path }, wctx)).toBe("run");
+    expect(loadsAsInstructions("write", { file_path }, wctx)).toBe(false);
+  });
+
+  it("does not apply to tools that do not write", () => {
+    expect(decide("read", { file_path: "AGENTS.md" }, wctx)).toBe("run");
+    expect(loadsAsInstructions("read", { file_path: "AGENTS.md" }, wctx)).toBe(
+      false,
+    );
   });
 });

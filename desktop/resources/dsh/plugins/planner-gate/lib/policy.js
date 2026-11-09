@@ -205,6 +205,55 @@ export function touchesProtected(name, args, dirs, ctx) {
 }
 
 /**
+ * Names dsh loads as instructions or skills (README "Files dsh loads"):
+ * - agent-instructions: these four in every folder from the workspace root down to the cwd, and
+ *   in the folders crossed to a touched file (dsh-agent-instructions/lib/index.js:17-18, 684-689,
+ *   749, 1127).
+ * - skill-filesystem: everything under `<project root>\.dsh\skills` and `.agents\skills`, the
+ *   project root being the nearest `.git` ancestor of the cwd, else the cwd
+ *   (dsh-skill-filesystem/lib/index.js:162-171, 821-828). Any `.dsh` or `.agents` folder counts,
+ *   because that root moves with the cwd.
+ */
+const INSTRUCTION_FILES = new Set([
+  "agents.md",
+  "claude.md",
+  "agents.local.md",
+  "claude.local.md",
+]);
+const LOADED_FOLDERS = new Set([".dsh", ".agents"]);
+
+/** A path segment as Windows opens it: no `:stream` suffix, no trailing dots or spaces. */
+function openedName(segment) {
+  return segment
+    .replace(/:.*$/su, "")
+    .replace(/[. ]+$/u, "")
+    .toLowerCase();
+}
+
+function isDshLoaded(target) {
+  const names = target.split(/[\\/]+/u).map(openedName);
+  return (
+    INSTRUCTION_FILES.has(names.at(-1)) ||
+    names.some((n) => LOADED_FOLDERS.has(n))
+  );
+}
+
+/**
+ * Whether a write lands on a file dsh loads as instructions or skills, in or out of the
+ * workspace. Such a write steers every later session, so it always asks, never remembered.
+ * @param {string} name
+ * @param {unknown} args
+ * @param {PolicyContext} ctx
+ * @returns {boolean}
+ */
+export function loadsAsInstructions(name, args, ctx) {
+  if (!WRITE_TOOLS.has(name)) return false;
+  return writeTargets(name, args, ctx).some(
+    (t) => t !== null && isDshLoaded(t),
+  );
+}
+
+/**
  * The approval decision for one tool call. Writes are judged on every candidate target: outside
  * if any candidate is outside, protected if any is protected or cannot be placed.
  * @param {string} name
@@ -222,6 +271,7 @@ export function decide(name, args, ctx) {
   if (!WRITE_TOOLS.has(name)) return "run";
   const targets = writeTargets(name, args, ctx);
   if (targets.includes(null)) return "ask-no-session";
+  if (targets.some(isDshLoaded)) return "ask-no-session";
   if (targets.every((t) => isInside(t, ctx.workspaceDir))) return "run";
   return touchesProtected(name, args, ctx.protectedDirs, ctx)
     ? "ask-no-session"
