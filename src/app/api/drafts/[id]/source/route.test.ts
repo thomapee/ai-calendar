@@ -41,6 +41,10 @@ describe("GET /api/drafts/[id]/source", () => {
     expect((await get(d.id)).status).toBe(404);
   });
 
+  it("is 404 for a draft the agent made", async () => {
+    expect((await get(draft({ agent: true }).id)).status).toBe(404);
+  });
+
   it("is 404 for a draft with no source", async () => {
     expect((await get(draft(null).id)).status).toBe(404);
   });

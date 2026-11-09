@@ -34,6 +34,19 @@ describe("/mcp", () => {
       expect((await post({ authorization: "test-token" })).status).toBe(401);
     });
 
+    it("refuses DELETE without a bearer", async () => {
+      const res = await DELETE(new Request(URL, { method: "DELETE" }));
+      expect(res.status).toBe(401);
+    });
+
+    it("refuses a notification with a wrong bearer", async () => {
+      const res = await post(
+        { authorization: "Bearer nope" },
+        JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" }),
+      );
+      expect(res.status).toBe(401);
+    });
+
     it("answers JSON-RPC with the right bearer", async () => {
       const res = await post(auth);
       expect(res.status).toBe(200);
