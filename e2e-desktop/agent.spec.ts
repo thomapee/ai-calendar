@@ -52,8 +52,13 @@ const ITEM = SEED.items.find((i) => i.id === "itm_jp_quiz")!;
 const PREFILL_TITLE = "代理測試：期末報告大綱";
 const FIRST_BOOT_MS = 180_000;
 const TURN_TIMEOUT_MS = 120_000;
-/** The preview banner polls every 5 s (src/components/planner/preview-banner.tsx). */
+/**
+ * The preview banner polls every 5 s (src/components/planner/preview-banner.tsx). The limit
+ * allows that interval plus 3 s for the fetch and the refresh's render on a loaded machine
+ * (measured 4.95-5.5 s in all); a missed poll (10 s) or polling that stopped still fails.
+ */
 const BANNER_POLL_MS = 5_000;
+const BANNER_LIMIT_MS = BANNER_POLL_MS + 3_000;
 
 type AgentStatus = {
   state: "idle" | "starting" | "ready" | "failed";
@@ -96,12 +101,13 @@ function launch(): Promise<ElectronApplication> {
   );
 }
 
-/**
- * Shows the planner window as a student sees it, before each click that places the agent view.
- * Launched from a test runner, the window can show minimized (the parent's startup info) at any
- * point of its first show: its content size is then 0×0 and a view placed meanwhile gets no
- * size. A student cannot click a minimized window, so this is a test-run artefact.
- */
+/** Minimizes the planner window (the window may also first show minimized when launched). */
+const minimizeWindow = (app: ElectronApplication) =>
+  app.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()[0]!.minimize();
+  });
+
+/** Restores and shows the planner window, as a student does before looking at the tab. */
 async function showWindow(app: ElectronApplication): Promise<void> {
   await expect
     .poll(() =>
@@ -187,9 +193,11 @@ function inView<T>(
 ): Promise<T> {
   return app.evaluate(
     async ({ webContents }, arg) => {
+      const originOf = (u: string) =>
+        URL.canParse(u) ? new URL(u).origin : "";
       const view = webContents
         .getAllWebContents()
-        .find((w) => !w.isDestroyed() && w.getURL().startsWith(arg.origin));
+        .find((w) => !w.isDestroyed() && originOf(w.getURL()) === arg.origin);
       if (!view) {
         const seen = webContents.getAllWebContents().map((w) => {
           const u = w.getURL();
@@ -402,7 +410,6 @@ test.describe.serial("embedded agent", () => {
     await expect(page.getByText("開啟隨時問之前")).toBeVisible();
     expect(await agentStatus(app)).toBeNull();
     const ackAt = Date.now();
-    await showWindow(app);
     await page.getByRole("button", { name: "我了解，開啟隨時問" }).click();
     await expect
       .poll(async () => (await agentStatus(app!))?.state)
@@ -418,11 +425,14 @@ test.describe.serial("embedded agent", () => {
     await expect(doWithAi).toBeVisible();
     const atPress = await agentStatus(app);
     expect(atPress?.state, "用 AI 做 pressed during startup").toBe("starting");
-    await showWindow(app);
+    // Minimized while the tab opens, the window's content size is 0×0: the view must be
+    // placed again from the slot's rect once the window is restored.
+    await minimizeWindow(app);
     await doWithAi.click();
     await expect(page.getByRole("heading", { name: "隨時問" })).toBeVisible();
 
     const ready = await waitReady(app, FIRST_BOOT_MS);
+    await showWindow(app);
     footprint.firstBootMs = Date.now() - ackAt;
     expect(ready.settingsWritable).toBe(true);
     origin = new URL(ready.url).origin;
@@ -470,7 +480,9 @@ test.describe.serial("embedded agent", () => {
     const shot = await app.evaluate(async ({ webContents }, o) => {
       const view = webContents
         .getAllWebContents()
-        .find((w) => w.getURL().startsWith(o));
+        .find(
+          (w) => URL.canParse(w.getURL()) && new URL(w.getURL()).origin === o,
+        );
       const image = await view!.capturePage();
       return image.toPNG().toString("base64");
     }, origin);
@@ -583,8 +595,7 @@ test.describe.serial("embedded agent", () => {
     const doneAt = Date.now();
     expect(proposed.idle).toBe(true);
     expect(proposed.results[0]?.isError, proposed.results[0]?.text).toBe(false);
-    // One poll interval, plus the refresh's render.
-    await expect(banner).toBeVisible({ timeout: BANNER_POLL_MS + 1500 });
+    await expect(banner).toBeVisible({ timeout: BANNER_LIMIT_MS });
     footprint.bannerAfterTurnMs = Date.now() - doneAt;
 
     footprint.ramAfterTurnsMB = Math.round(
@@ -640,7 +651,9 @@ test.describe.serial("embedded agent", () => {
       const frames = await app!.evaluate(({ webContents }, o) => {
         const view = webContents
           .getAllWebContents()
-          .find((w) => w.getURL().startsWith(o));
+          .find(
+            (w) => URL.canParse(w.getURL()) && new URL(w.getURL()).origin === o,
+          );
         return view?.mainFrame.framesInSubtree.map((f) => f.url) ?? [];
       }, origin);
       expect(hits, "requests that reached the cross-origin server").toBe(0);
@@ -666,7 +679,6 @@ test.describe.serial("embedded agent", () => {
     page = await app.firstWindow();
     await closeCheckin(page);
     await expect(page.getByTestId("day-column")).toHaveCount(7);
-    await showWindow(app);
     const openAt = Date.now();
     await page.getByRole("link", { name: "隨時問" }).click();
     // Acknowledged before: no notice, dsh starts at once.
