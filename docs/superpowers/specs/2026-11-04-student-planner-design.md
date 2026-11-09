@@ -31,7 +31,7 @@ Differentiators:
 3. **A real agent that knows your coursework**: 「用 AI 做」 on any assignment opens the
    embedded DeepSeek Harness (dsh) agent already loaded with that assignment (brief, due date,
    steps, course folder), so it can research, draft and produce the report itself. It has a
-   Claude-Code-like experience (files, shell, web, subagents) that also knows the student's
+   Claude-Code-like experience (files, shell, web; subagents are off for the trial, ADR 0008) that also knows the student's
    calendar, and can only change it through previews the student approves.
 4. **No guilt pile**: unfinished work returns to the inbox; overdue items are shown once with a
    one-tap choice.
@@ -238,7 +238,8 @@ show the conflicts again) and runs as one transaction.
   DeepSeek Search/Fetch APIs for `web_search`/`web_fetch`; insert `dsh-mcp-client` for the
   planner server (`failOnStartupError: true`); system prompt prefix describing the planner tools
   and the preview rule; plugin manager and account/branding rows disabled. Built-in file,
-  shell, subagent, skill, todo and plan tools stay on.
+  shell, skill, todo and plan tools stay on; subagents (and `workflow`, which needs them),
+  schedule and the plugin manager are off for the trial (owner decision 2026-11-09, ADR 0008).
 - **Sandbox and approvals (Claude Code-like defaults)**: `workspace-write` in the chosen
   workspace folder (default `文件\學習排程工作區`, created on first run); shell commands and
   writes outside the workspace ask for approval before running; **writes inside the workspace
@@ -322,7 +323,7 @@ show the conflicts again) and runs as one transaction.
    separately), split quality in zh-TW, screenshot timetables, cost per call; dsh web booting on
    Windows with the planner MCP row, the model proxy, workspace sandbox and approval defaults;
    which dsh config screens can be hidden; whether dsh can produce .docx/.pptx deliverables
-   (built-in tools or a skill) and what to add if not; opening a session with prefilled context; feasibility of the preview card bridge and a
+   (built-in tools or a skill) and what to add if not; opening a session with prefilled context; feasibility of the preview card bridge (the card was later dropped, ADR 0008) and a
    session-scoped allow. Findings → ADR 0003.
 1. **Desktop shell**: Electron, Next standalone in a utility process, token gate, safeStorage,
    unsigned NSIS installer, desktop smoke test.
@@ -332,7 +333,8 @@ show the conflicts again) and runs as one transaction.
 4. **Direct AI**: `AiRuntime`, capture box, split, zh-Hant enforcement.
 5. **Planner MCP and previews**: tools, preview panel, apply transaction.
 6. **Agent tab**: dsh runtime packaging, model proxy, profile patch, embedding, privacy notice,
-   zh-TW language pack, preview card, contract test.
+   zh-TW language pack, contract test (the preview card was dropped, ADR 0008; the main-window
+   banner leads to previews).
 7. **Phone reach**: Google OAuth (testing mode), dedicated calendar, one-way push.
 8. **Trial**: installer to 3+ classmates, feedback round, product-critic review.
 

@@ -36,7 +36,9 @@ Next.js 16 (App Router, Cache Components) + React 19 + TypeScript strict + Tailw
 - Desktop shell (Windows only):
   - `pnpm desktop:dev`: Electron against `PLANNER_DEV_URL` (run `pnpm dev` first). A key saved
     there stays in Electron and does not reach the separate `pnpm dev` server. It skips the
-    Electron-binary check that `desktop:package` runs.
+    Electron-binary check that `desktop:package` runs. 隨時問 (the agent tab) cannot start under
+    `PLANNER_DEV_URL`, because there is no server handle; for the agent use the packaged-style
+    run below or `pnpm test:desktop`.
   - Packaged-style local run (Electron starts the staged server itself):
     `pnpm build && pnpm desktop:stage-server && PLANNER_DESKTOP_PROD=1 pnpm desktop:dev`.
     Main and server output go to `<userData>/logs/main.log`.

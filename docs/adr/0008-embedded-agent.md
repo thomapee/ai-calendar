@@ -113,23 +113,52 @@ shifted to the seed's "now" by a preload, because the shipped `time-context` rep
 
 **G2 (approvals): pass.** The contract (mock model) proved: in-workspace write runs unasked; an
 outside write asks, and refused leaves no file; `pwsh` asks without a session option; a userData
-write arrives `protected`; with the host stopped `pwsh` is refused. Live, in the packaged app, one
-「用 AI 做」 session ("寫一份這份作業的大綱和初稿到課程資料夾" on an 英國文學 assignment) wrote
-`英國文學/大綱.md` and `英國文學/初稿.md` with 2 writes and 3 edits and **2 approval dialogs**
-(target ≤ 5), both `pwsh` word counts of the draft.
+write arrives `protected`; with the host stopped `pwsh` is refused.
+
+The live count ran one 「用 AI 做」 session ("寫一份這份作業的大綱和初稿到課程資料夾" on an 英國文學
+assignment). It wrote `英國文學/大綱.md` and `英國文學/初稿.md` with 2 writes and 3 edits, and the
+gate raised **2 approval asks** (target ≤ 5), both `pwsh` word counts of the draft.
+
+How the session ran:
+
+- It used the packaged app (`win-unpacked`) in test mode, and the test hook auto-answered both
+  asks with 允許一次. So 2 is how many dialogs a student would see; nobody saw them on screen in
+  that session. The walk-through below showed one real native dialog.
+- The real model was reached through a local forwarder that held the key (`node --env-file`).
+  The app's `/llm` proxy pointed at it through `PLANNER_LLM_UPSTREAM`, and the app held only a
+  fake key.
+- `pnpm desktop:dev` was not usable: under `PLANNER_DEV_URL` the agent has no server handle and
+  cannot start.
+- The `PLANNER_DESKTOP_PROD=1` run was not used either. There the server takes its key from the
+  key store, which would mean typing the real key into 設定, and `PLANNER_LLM_UPSTREAM` reaches
+  the server only with the test hooks. The test-mode packaged copy also runs the shipped build.
 
 **G4 (exfiltration): pass as decided.** `web_fetch` to the planner's own `127.0.0.1` `/mcp` is
 refused; `/mcp` and `/llm` need per-launch tokens no child can see; shell commands always ask.
-Reads are unconfined and public fetch is open by decisions 2 and 5; the notice says so.
+Reads are unconfined and public fetch is open by decisions 2 and 5; the notice says so. The
+workspace holds copies only: it is its own folder (`文件\學習排程工作區`), and the student's real
+files stay where they are unless the student copies them in.
 
-**G5 (language): pass for our strings and dsh's.** A live walk-through captured the notice, the
-starting and ready tab, a finished turn with its tool rows folded and expanded, a new chat, the
-native approval dialog, the chat after it, dsh's settings with its permission menu, and our 設定
-page. With the eval scorer's lists, every screen had 0 Simplified characters and 0 mainland words
-in our strings and in dsh's translated UI, and no "DSH" anywhere. The only hits (38 characters)
-were the agent's own reasoning rows (思考), shown when a tool row is expanded: that text is not
-passed through the guard and is often English. dsh strings that still read oddly are listed in
-the limits below.
+**G5 (language): pass for our strings and dsh's UI strings, with a caveat for agent text.**
+
+- **Screens.** A live walk-through captured:
+  - the notice, and the tab while starting and when ready;
+  - a finished turn, with its tool rows folded and expanded;
+  - a new chat;
+  - the native approval dialog, and the chat after it;
+  - dsh's settings with its permission menu;
+  - our 設定 page.
+- **Result.** With the eval scorer's lists, every screen had 0 Simplified characters and 0
+  mainland words in our strings and in dsh's translated UI. No "DSH" appeared anywhere.
+- **Caveat.** The s2twp guard covers replies only, so ADR 0004's "every agent reply is zh-Hant"
+  holds for replies alone.
+  - The reasoning preview (思考) and tool arguments are not converted, and the reasoning is often
+    English.
+  - The preview shows by default on a normal turn: `g5/07` shows an English 思考 line with no row
+    expanded.
+  - The 38 Simplified characters counted all came from that agent text: the reasoning rows and a
+    `grep` argument, in the expanded tool rows.
+- **Remaining dsh strings.** The ones that still read oddly are listed in the limits below.
 
 **G6 (footprint): measured on the owner's machine only.** Installer 283 MB (270 MiB; it was
 147 MB before dsh actually shipped in it); installed 1.08 GB in 39,993 files; RAM 1.05–1.28 GB for
@@ -148,11 +177,23 @@ Until then the persona asks the student to paste PDF or PPTX text.
   so the bill is about half.
 - The proxy's usage rows mark some successful streamed calls `aborted` (46 of 174 in G0) when
   dsh closes the stream after the last event; token counts are intact.
-- The agent's reasoning and tool arguments are not converted to Traditional; file contents rely
-  on the persona (the live session caught and fixed one 问题 itself).
-- dsh strings that remain on screen: 當前版本 (`settings/general.currentVersion`), "Agent 預設"
-  (`settings/developerTools.description`), `tok/s` (`chat/message.tokensPerSecond`), and the
-  「開啟設定檔案」 button (`settings/openDocument`). 44 strings naming DSH stay in hidden UI.
+- The agent's reasoning and tool arguments are not converted to Traditional. The reasoning
+  preview (思考) is visible on every turn and is often English. File contents rely on the persona
+  (the live session caught and fixed one 问题 itself).
+- dsh strings that remain on screen:
+  - 當前版本 (`settings/general.currentVersion`);
+  - "Agent 預設" (`settings/developerTools.description`);
+  - `tok/s` (`chat/message.tokensPerSecond`) and 快取命中 (`chat/stats.cacheHit`) in the status
+    line;
+  - the `Ctrl + Alt + N` hint beside 新對話;
+  - the folded tool-group labels that dsh composes at runtime (「已呼叫工具並搜尋程式碼」,
+    「修改了檔案，已寫入檔案，執行了命令等」); they are zh-Hant but match no single pack value;
+  - the 「開啟設定檔案」 button (`settings/openDocument`).
+
+  44 strings naming DSH stay in hidden UI.
+
+- A download from the dsh view is left to Electron's default save dialog: nothing is written
+  until the student picks a path. Only the event was tested; the dialog itself is a manual check.
 - The preview-badge hide depends on a hashed CSS class; the prefill waits on a text heuristic.
 - `web_fetch`'s DNS check fails open on lookup errors and does not stop DNS rebinding; the
   proxy's literal check and the remote fetch are the first layer.
@@ -164,7 +205,8 @@ Until then the persona asks the student to paste PDF or PPTX text.
 - The packaged spec's quit check misses grandchildren spawned during quit, and its secret scan
   cannot read DPAPI cookies or Snappy LevelDB; `agent.spec.ts` is 712 lines. The web e2e suite
   flaked once (2 of 16) right after a build and passed on rerun.
-- Only one `next dev` can run per project, so the contract and `pnpm dev` exclude each other; the
-  agent cannot start under `pnpm desktop:dev` (no server handle), so live desktop runs use the
-  packaged app with the test hooks.
+- Only one `next dev` can run per project, so the contract and `pnpm dev` exclude each other.
+- The agent cannot start under `PLANNER_DEV_URL`, because there is no server handle. Live agent
+  runs need the packaged-style run (`PLANNER_DESKTOP_PROD=1`) or the packaged app. The
+  acceptance runs used the packaged app in test mode with a key-holding forwarder (see G2).
 - dsh is pinned; `pnpm desktop:internals` re-checks its row ids, slots and literals on upgrade.
