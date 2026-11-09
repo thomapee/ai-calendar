@@ -3,7 +3,7 @@ import { duplicateOf, type DraftItemCard } from "../../ai/capture-drafts";
 import { createDraft } from "../../planner/drafts";
 import { parseIso } from "../iso";
 import type { Tool } from "../protocol";
-import { courseQuery, matchingCourses } from "./course";
+import { courseQuery, namedCourse } from "./course";
 
 const input = z.object({
   kind: z.enum(["assignment", "exam", "other"], {
@@ -30,11 +30,11 @@ const input = z.object({
 export const createItemDraft: Tool<z.infer<typeof input>> = {
   name: "create_item_draft",
   description:
-    "Create a new item card (assignment, exam or other) for the student to confirm. Nothing is saved to the planner until the student confirms the draft. Optional: course (id, name or code), due (ISO-8601 time with offset), estimateMin (5 to 1440), notes.",
+    "Create a new item card (assignment, exam or other) for the student to confirm. Nothing is saved to the planner until the student confirms the draft. Optional: course (id, code or name; part of a name works when only one course matches), due (ISO-8601 time with offset), estimateMin (5 to 1440), notes.",
   input,
   run(db, { kind, title, course, due, estimateMin, notes }, { tz, now }) {
     const q = courseQuery(course);
-    const match = q === undefined ? undefined : matchingCourses(db, q)[0];
+    const match = q === undefined ? undefined : namedCourse(db, q);
     const dueIso =
       due === undefined ? null : new Date(parseIso(due)).toISOString();
     const card: DraftItemCard = {

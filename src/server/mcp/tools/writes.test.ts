@@ -108,6 +108,54 @@ describe("create_item_draft", () => {
     });
   });
 
+  describe("course", () => {
+    const courseOf = (db: Db, course: string) => {
+      const r = call(setupDeps(db), "create_item_draft", {
+        kind: "other",
+        title: "x",
+        course,
+      });
+      const payload = getDraft(db, r.json().draftId)!.payload as {
+        items: { courseId: string | null }[];
+      };
+      return payload.items[0]!.courseId;
+    };
+    const setupDeps = (db: Db): McpDeps => ({
+      db,
+      tz: SMALL_TZ,
+      now: SMALL_NOW,
+      tools,
+    });
+    const withCourses = () => {
+      const { db } = setup();
+      for (const [id, name, code] of [
+        ["crs_stat_long", "統計學", "STAT2001"],
+        ["crs_stat", "統計", null],
+        ["crs_a2", "微積分（二）", "MATH1102"],
+      ] as const)
+        db.insert(s.courses).values({ id, name, code, color: "#000" }).run();
+      return db;
+    };
+
+    it("prefers an exact name over an earlier partial match", () => {
+      expect(courseOf(withCourses(), "統計")).toBe("crs_stat");
+    });
+
+    it("matches an exact id or code", () => {
+      const db = withCourses();
+      expect(courseOf(db, "crs_a2")).toBe("crs_a2");
+      expect(courseOf(db, "math1101")).toBe("crs_a");
+    });
+
+    it("takes the only partial match", () => {
+      expect(courseOf(withCourses(), "（二）")).toBe("crs_a2");
+    });
+
+    it("leaves an ambiguous partial match empty", () => {
+      expect(courseOf(withCourses(), "微積")).toBeNull();
+    });
+  });
+
   it.each([
     ["empty title", { kind: "other", title: "" }],
     ["long title", { kind: "other", title: "x".repeat(121) }],
