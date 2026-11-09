@@ -139,10 +139,10 @@ describe("tools/call", () => {
     });
   });
 
-  it("reports invalid arguments with the zod messages", () => {
+  it("reports invalid arguments with the zod messages, each after its path", () => {
     expect(call("echo", { n: "x" }).result).toEqual({
       isError: true,
-      content: [{ type: "text", text: "n 必須是數字" }],
+      content: [{ type: "text", text: "n：n 必須是數字" }],
     });
   });
 

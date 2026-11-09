@@ -63,6 +63,7 @@ describe("create_item_draft", () => {
       notes: "第二章",
     });
     expect(r.isError).toBe(false);
+    expect(r.json().status).toBe("pending-confirmation");
     const draft = getDraft(db, r.json().draftId)!;
     expect(draft.kind).toBe("item");
     expect(draft.status).toBe("pending");
@@ -138,6 +139,7 @@ describe("split_item_draft", () => {
     const r = call(deps, "split_item_draft", { itemId: "itm_c", steps });
     expect(r.isError).toBe(false);
     expect(r.json().replaced).toBe(false);
+    expect(r.json().status).toBe("pending-confirmation");
     const draft = getDraft(db, r.json().draftId)!;
     expect(draft).toMatchObject({
       kind: "split",
@@ -201,6 +203,26 @@ describe("complete_step", () => {
     const { deps } = setup();
     expect(call(deps, "complete_step", { stepId: "nope" }).isError).toBe(true);
   });
+
+  it("refuses a step that is already done or dropped, as the stub did", () => {
+    const { db, deps } = setup();
+    db.update(s.steps)
+      .set({ status: "dropped" })
+      .where(eq(s.steps.id, "s2"))
+      .run();
+    const before = counts(db);
+    for (const stepId of ["s1", "s2"]) {
+      const r = call(deps, "complete_step", { stepId });
+      expect(r).toMatchObject({
+        isError: true,
+        text: "這個步驟已經完成或放棄",
+      });
+    }
+    const status = (id: string) =>
+      db.select().from(s.steps).where(eq(s.steps.id, id)).get()!.status;
+    expect([status("s1"), status("s2")]).toEqual(["done", "dropped"]);
+    expect(counts(db)).toEqual(before);
+  });
 });
 
 describe("propose_changes", () => {
@@ -229,6 +251,27 @@ describe("propose_changes", () => {
     const row = db.select().from(s.previews).get()!;
     expect(row.id).toBe(out.previewId);
     expect(row.status).toBe("pending");
+  });
+
+  it("treats stepId null as no step, as the stub did", () => {
+    const { db, deps } = setup();
+    const r = call(deps, "propose_changes", {
+      summary: "排一小時",
+      changes: [{ ...good.changes[0], itemId: "itm_c", stepId: null }],
+    });
+    expect(r.isError).toBe(false);
+    expect(r.json().conflicts).toEqual([]);
+    expect(db.select().from(s.previews).all()).toHaveLength(1);
+  });
+
+  it("names the field of an invalid change", () => {
+    const { deps } = setup();
+    const r = call(deps, "propose_changes", {
+      summary: "x",
+      changes: [good.changes[0], { ...good.changes[0], stepId: "" }],
+    });
+    expect(r.isError).toBe(true);
+    expect(r.text).toBe("changes.1.stepId：編號需為 1–40 個字");
   });
 
   it("returns conflicts without failing", () => {

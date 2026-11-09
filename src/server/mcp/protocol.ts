@@ -57,7 +57,14 @@ function callTool(params: unknown, deps: McpDeps): object {
   if (!tool) return failure("找不到這個工具");
   const parsed = tool.input.safeParse(p.arguments ?? {});
   if (!parsed.success)
-    return failure(parsed.error.issues.map((i) => i.message).join("；"));
+    return failure(
+      parsed.error.issues
+        .map((i) =>
+          // The path tells the agent which field to fix, as the G0 stub did.
+          i.path.length ? `${i.path.join(".")}：${i.message}` : i.message,
+        )
+        .join("；"),
+    );
   try {
     const result = tool.run(deps.db, parsed.data, {
       tz: deps.tz,

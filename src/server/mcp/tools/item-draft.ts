@@ -56,6 +56,6 @@ export const createItemDraft: Tool<z.infer<typeof input>> = {
       { kind: "item", payload: { items: [card] }, source: { agent: true } },
       now,
     );
-    return { draftId: draft.id };
+    return { draftId: draft.id, status: "pending-confirmation" };
   },
 };

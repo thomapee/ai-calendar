@@ -12,7 +12,8 @@ export const changeInput = z.discriminatedUnion(
     z.object({
       op: z.literal("add"),
       itemId: id,
-      stepId: id.optional(),
+      // null means no step, as the G0 stub accepted it.
+      stepId: id.nullish(),
       start: isoInstant,
       end: isoInstant,
     }),

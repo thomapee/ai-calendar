@@ -35,7 +35,11 @@ export const splitItemDraft: Tool<z.infer<typeof input>> = {
       const older = pendingSplitDraft(tx, itemId);
       if (older) discardDraft(tx, older.id);
       const draft = createSplitDraft(tx, itemId, steps, now);
-      return { draftId: draft.id, replaced: older !== null };
+      return {
+        draftId: draft.id,
+        status: "pending-confirmation",
+        replaced: older !== null,
+      };
     });
   },
 };
