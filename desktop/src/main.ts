@@ -16,6 +16,10 @@ import {
   type AgentStatusPayload,
 } from "./agent-runtime";
 import { createAgentView, type AgentView } from "./agent-view";
+import {
+  createApprovalTestHook,
+  type ApprovalTestHook,
+} from "./approval-test-hook";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -48,6 +52,14 @@ const testMode = testHooksEnabled(process.env, inspector.url());
 if (testMode && process.env.PLANNER_USER_DATA) {
   app.setPath("userData", process.env.PLANNER_USER_DATA);
 }
+// The agent workspace goes under Documents: the agent spec keeps it out of the real one.
+if (testMode && process.env.PLANNER_DOCUMENTS) {
+  app.setPath("documents", process.env.PLANNER_DOCUMENTS);
+}
+/** Answers approval dialogs for the agent spec (ruling R12); test hooks only. */
+const approvalTestHook: ApprovalTestHook | undefined = testMode
+  ? createApprovalTestHook()
+  : undefined;
 
 let mainWindow: BrowserWindow | null = null;
 let server: ServerHandle | null = null;
@@ -119,6 +131,7 @@ function ensureAgent(log: Log): Promise<AgentRuntime> {
     getWindow: () => mainWindow,
     push: pushAgentStatus,
     onStatus: (status) => agentView?.statusChanged(status),
+    approvalTestHook,
   }).then((runtime) => {
     if (quitting) void runtime.stop();
     return runtime;
@@ -228,6 +241,7 @@ async function resolveAppUrl(
     try {
       handle = await startServer({
         log,
+        testHooks: testMode,
         onMcpToolsListed: () => {
           const at = Date.now();
           void agentStart
@@ -262,6 +276,19 @@ async function resolveAppUrl(
           token: handle.token,
           mcpToken: handle.mcpToken,
           proxyToken: handle.proxyToken,
+        },
+        // The agent spec's handles: approval answers, and the agent's status with dsh's URL.
+        __plannerAgentTest: {
+          approvals: approvalTestHook,
+          status: async () => {
+            const runtime = await agentStart?.catch(() => null);
+            if (!runtime) return null;
+            const s = runtime.supervisor.status();
+            return {
+              ...runtime.payload(),
+              url: s.state === "ready" ? s.url : null,
+            };
+          },
         },
       });
     }

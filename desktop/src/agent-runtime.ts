@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { startAgentApprovalHost } from "./agent-approval";
 import type { ApprovalHost } from "./approval-host";
+import type { ApprovalTestHook } from "./approval-test-hook";
 import { WELCOME_NOTICE_VERSION, ensureHomeSeed } from "./dsh/home-seed";
 import { buildDshLaunch } from "./dsh/launch";
 import { connectDsh } from "./dsh/rpc";
@@ -63,6 +64,8 @@ export async function startAgentRuntime(opts: {
   push: (payload: AgentStatusPayload) => void;
   /** Every status change, with dsh's URL when ready; for the agent view in main only. */
   onStatus?: (status: DshStatus) => void;
+  /** Desktop test hooks only: answers approval dialogs (ruling R12). */
+  approvalTestHook?: ApprovalTestHook;
 }): Promise<AgentRuntime> {
   const paths = dshPaths();
   const userData = nativeDir(app.getPath("userData"));
@@ -83,6 +86,7 @@ export async function startAgentRuntime(opts: {
     log: opts.log,
     getWindow: opts.getWindow,
     onHello: ({ instance }) => supervisor?.hello(instance),
+    testHook: opts.approvalTestHook,
   });
 
   const payload = (): AgentStatusPayload => {

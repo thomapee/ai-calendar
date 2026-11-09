@@ -67,6 +67,8 @@ export async function startServer(opts: {
   log: Log;
   /** The /mcp endpoint answered a Bearer tools/list: the agent loaded the planner tools. */
   onMcpToolsListed?: () => void;
+  /** The desktop test hooks are on: pass the test-only env names (`serverEnv`). */
+  testHooks?: boolean;
 }): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
@@ -83,6 +85,7 @@ export async function startServer(opts: {
     proxyToken,
     dbPath: path.join(app.getPath("userData"), "planner.db"),
     baseEnv: process.env,
+    testHooks: opts.testHooks,
   });
   const origin = `http://127.0.0.1:${port}`;
 

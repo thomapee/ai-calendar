@@ -82,3 +82,35 @@ describe("serverEnv PLANNER_PROXY_TOKEN", () => {
     expect(env).not.toHaveProperty("PLANNER_LLM_UPSTREAM");
   });
 });
+
+describe("serverEnv test-only names (ruling R1)", () => {
+  const base = { port: 1, token: "t", dbPath: "d" };
+  const testEnv = {
+    PLANNER_LLM_UPSTREAM: "http://127.0.0.1:9/mock",
+    PLANNER_FAKE_NOW: "2026-11-12T14:00:00+08:00",
+    PLANNER_EVAL: "1",
+  };
+
+  it("passes the upstream, fake clock and eval flag only with the test hooks", () => {
+    const env = serverEnv({ ...base, baseEnv: testEnv, testHooks: true });
+    expect(env).toMatchObject(testEnv);
+  });
+
+  it("never passes them without the test hooks", () => {
+    for (const testHooks of [undefined, false]) {
+      const env = serverEnv({ ...base, baseEnv: testEnv, testHooks });
+      for (const name of Object.keys(testEnv))
+        expect(env).not.toHaveProperty(name);
+    }
+  });
+
+  it("still drops secrets with the test hooks on", () => {
+    const env = serverEnv({
+      ...base,
+      baseEnv: { ...testEnv, DEEPSEEK_API_KEY: "real", OTHER: "x" },
+      testHooks: true,
+    });
+    expect(env).not.toHaveProperty("DEEPSEEK_API_KEY");
+    expect(env).not.toHaveProperty("OTHER");
+  });
+});
