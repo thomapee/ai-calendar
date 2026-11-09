@@ -14,7 +14,7 @@ import {
 } from "./dsh/supervisor";
 import type { Log } from "./log";
 import { freePort, type ServerHandle } from "./server-host";
-import { ensureWorkspace, isInside } from "./workspace";
+import { ensureWorkspace, workspaceLayoutError } from "./workspace";
 
 /** What the agent tab is told (`planner:agent:status`); dsh's URL stays in main. */
 export type AgentStatusPayload = {
@@ -73,16 +73,14 @@ export async function startAgentRuntime(opts: {
     fs.readFileSync(path.join(paths.configDir, "home-seed.patch.yml"), "utf8"),
   );
   const workspace = ensureWorkspace(app.getPath("documents"));
-  for (const dir of [userData, dshHome]) {
-    if (isInside(workspace, dir))
-      throw new Error(`The workspace ${workspace} is inside ${dir}.`);
-  }
+  const layoutError = workspaceLayoutError(workspace, [userData, dshHome]);
+  if (layoutError) throw new Error(layoutError);
 
   let supervisor: DshSupervisor | null = null;
   const host: ApprovalHost = await startAgentApprovalHost({
     log: opts.log,
     getWindow: opts.getWindow,
-    onHello: () => supervisor?.hello(),
+    onHello: ({ instance }) => supervisor?.hello(instance),
   });
 
   const payload = (): AgentStatusPayload => {
@@ -108,7 +106,7 @@ export async function startAgentRuntime(opts: {
   };
 
   supervisor = new DshSupervisor({
-    prepare: async () => {
+    prepare: async (gateInstance) => {
       const port = await freePort();
       const launch = buildDshLaunch({
         nodeExe: paths.nodeExe,
@@ -134,6 +132,7 @@ export async function startAgentRuntime(opts: {
         workspace,
         protectedDirs: [userData, dshHome],
         baseEnv: process.env,
+        gateInstance,
       });
       return { launch, port };
     },

@@ -7,6 +7,7 @@ import {
   WORKSPACE_NAME,
   ensureWorkspace,
   isInside,
+  workspaceLayoutError,
 } from "./workspace";
 
 describe("ensureWorkspace", () => {
@@ -35,6 +36,63 @@ describe("ensureWorkspace", () => {
     expect(fs.readFileSync(path.join(ws, ".planner-workspace"), "utf8")).toBe(
       "kept",
     );
+  });
+});
+
+describe("ensureWorkspace on odd paths", () => {
+  let docs: string;
+  beforeEach(() => {
+    docs = fs.mkdtempSync(path.join(os.tmpdir(), "文件-"));
+  });
+  afterEach(() => {
+    fs.rmSync(docs, { recursive: true, force: true });
+  });
+
+  it("fails clearly when the workspace path is a file", () => {
+    fs.writeFileSync(path.join(docs, WORKSPACE_NAME), "not a folder");
+    expect(() => ensureWorkspace(docs)).toThrow(/is not a folder/);
+  });
+
+  it("returns the junction's target, so the layout check sees where it really is", () => {
+    const userData = path.join(docs, "AppData", "學習排程");
+    fs.mkdirSync(userData, { recursive: true });
+    fs.symlinkSync(userData, path.join(docs, WORKSPACE_NAME), "junction");
+    const ws = ensureWorkspace(docs);
+    expect(ws).toBe(fs.realpathSync.native(userData));
+    expect(
+      workspaceLayoutError(ws, [fs.realpathSync.native(userData)]),
+    ).not.toBeNull();
+  });
+});
+
+describe("workspaceLayoutError", () => {
+  const userData = "C:\\Users\\X\\AppData\\Roaming\\學習排程";
+  const dshHome = `${userData}\\dsh-home`;
+
+  it("accepts a workspace apart from userData and the dsh home", () => {
+    expect(
+      workspaceLayoutError("C:\\Users\\X\\Documents\\學習排程工作區", [
+        userData,
+        dshHome,
+      ]),
+    ).toBeNull();
+  });
+
+  it("refuses a workspace inside userData or the dsh home", () => {
+    expect(
+      workspaceLayoutError(`${userData}\\ws`, [userData, dshHome]),
+    ).toMatch(/inside/);
+    expect(workspaceLayoutError(`${dshHome}\\ws`, [dshHome])).toMatch(/inside/);
+  });
+
+  it("refuses a workspace that contains userData or the dsh home (a junction to the user folder)", () => {
+    expect(workspaceLayoutError("C:\\Users\\X", [userData, dshHome])).toMatch(
+      /contains/,
+    );
+    expect(workspaceLayoutError("c:\\users\\x\\appdata", [dshHome])).toMatch(
+      /contains/,
+    );
+    expect(workspaceLayoutError(userData, [userData])).not.toBeNull();
   });
 });
 

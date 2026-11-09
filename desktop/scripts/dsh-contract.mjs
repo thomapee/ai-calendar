@@ -201,7 +201,8 @@ const hostState = {
 async function startHost() {
   hostState.hellos = [];
   return startApprovalHost({
-    onHello: () => hostState.hellos.push(Date.now()),
+    onHello: ({ instance }) =>
+      hostState.hellos.push({ at: Date.now(), instance }),
     ask: async (req) => {
       hostState.requests.push(req);
       return hostState.answer(req);
@@ -359,6 +360,7 @@ let dshPid;
 let mcpRecorder;
 async function bootDsh(name, overlay, nextBase) {
   const port = await freePort();
+  const gateInstance = randomUUID();
   const dsh = await launchDsh({
     overlay,
     home: dshHome,
@@ -373,6 +375,7 @@ async function bootDsh(name, overlay, nextBase) {
     hostToken: host.token,
     workspace,
     protectedDirs: [userData, dshHome],
+    gateInstance,
     logFile: path.join(logs, `dsh-${name}.log`),
     onSpawn: (pid) => {
       track(pid);
@@ -380,7 +383,7 @@ async function bootDsh(name, overlay, nextBase) {
     },
   });
   log(`dsh ${name} up in ${dsh.bootMs} ms (pid ${dsh.pid})`);
-  return dsh;
+  return { ...dsh, gateInstance };
 }
 
 /** Runs one scripted turn in a fresh session with the workspace as its cwd. */
@@ -526,10 +529,10 @@ async function main() {
   const hello = await until(() => hostState.hellos[0], HELLO_WAIT_MS);
   check(
     "1",
-    "hello arrives at the host",
-    hello !== null,
+    "hello arrives at the host with this dsh's instance",
+    hello !== null && hello.instance === dsh.gateInstance,
     hello
-      ? `hello ${hello - spawnedAt} ms after spawn (dsh URL at ${dsh.bootMs} ms)`
+      ? `hello ${hello.at - spawnedAt} ms (instance ${hello.instance === dsh.gateInstance ? "matches" : "WRONG"}) after spawn (dsh URL at ${dsh.bootMs} ms)`
       : `no hello within ${HELLO_WAIT_MS} ms of boot`,
   );
 

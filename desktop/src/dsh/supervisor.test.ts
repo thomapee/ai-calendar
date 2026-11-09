@@ -11,6 +11,7 @@ import {
 type Proc = {
   pid: number;
   port: number;
+  instance: string;
   line(text: string): void;
   exit(reason: string): void;
 };
@@ -29,9 +30,11 @@ function setup(over: Partial<SupervisorDeps> = {}) {
   let nextPid = 100;
   let nextPort = 5000;
   let pendingPort = 0;
+  let pendingInstance = "";
   const failMethods = new Set<string>();
   const deps: SupervisorDeps = {
-    prepare: () => {
+    prepare: (instance) => {
+      pendingInstance = instance;
       pendingPort = nextPort++;
       const launch: DshLaunch = {
         command: "node.exe",
@@ -42,7 +45,12 @@ function setup(over: Partial<SupervisorDeps> = {}) {
       return Promise.resolve({ launch, port: pendingPort });
     },
     spawn: (_launch, on) => {
-      const proc: Proc = { pid: nextPid++, port: pendingPort, ...on };
+      const proc: Proc = {
+        pid: nextPid++,
+        port: pendingPort,
+        instance: pendingInstance,
+        ...on,
+      };
       procs.push(proc);
       return { pid: proc.pid };
     },
@@ -83,7 +91,7 @@ function setup(over: Partial<SupervisorDeps> = {}) {
     /** All three ready signals for the newest process. */
     signalAll: () => {
       last().line(`dsh web: ${URL_OF(last().port)}`);
-      sup.hello();
+      sup.hello(last().instance);
       sup.mcpToolsListed();
     },
   };
@@ -118,7 +126,7 @@ describe("DshSupervisor", () => {
     t.last().line(`dsh web: ${URL_OF(t.last().port)}`);
     await flush();
     expect(t.sup.status().state).toBe("starting");
-    t.sup.hello();
+    t.sup.hello(t.last().instance);
     await flush();
     expect(t.sup.status().state).toBe("starting");
     t.sup.mcpToolsListed();
@@ -135,7 +143,7 @@ describe("DshSupervisor", () => {
     t.sup.start();
     await flush();
     t.sup.mcpToolsListed();
-    t.sup.hello();
+    t.sup.hello(t.last().instance);
     await flush();
     expect(t.sup.status().state).toBe("starting");
     t.last().line(`dsh web: ${URL_OF(t.last().port)}`);
@@ -148,7 +156,7 @@ describe("DshSupervisor", () => {
     t.sup.start();
     await flush();
     t.last().line(`dsh web: ${URL_OF(9)}`);
-    t.sup.hello();
+    t.sup.hello(t.last().instance);
     t.sup.mcpToolsListed();
     await flush();
     expect(t.sup.status().state).toBe("starting");
@@ -337,7 +345,7 @@ describe("DshSupervisor", () => {
     const t = setup();
     t.sup.start();
     await flush();
-    t.sup.hello();
+    t.sup.hello(t.last().instance);
     t.sup.mcpToolsListed();
     t.last().exit("code 1");
     await vi.advanceTimersByTimeAsync(1000);
@@ -356,7 +364,7 @@ describe("DshSupervisor", () => {
     expect(t.sup.status().state).toBe("idle");
     proc.exit("killed");
     proc.line(`dsh web: ${URL_OF(proc.port)}`);
-    t.sup.hello();
+    t.sup.hello(t.last().instance);
     t.sup.mcpToolsListed();
     await vi.advanceTimersByTimeAsync(200_000);
     expect(t.procs).toHaveLength(1);
@@ -437,6 +445,77 @@ describe("DshSupervisor", () => {
     await vi.advanceTimersByTimeAsync(20_000);
     expect(calls).toBe(4);
     expect(t.sup.status().state).toBe("failed");
+  });
+
+  it("counts only a hello that carries the current attempt's instance", async () => {
+    const t = setup();
+    t.sup.start();
+    await flush();
+    t.last().line(`dsh web: ${URL_OF(t.last().port)}`);
+    t.sup.mcpToolsListed();
+    t.sup.hello();
+    t.sup.hello("someone-else");
+    await flush();
+    expect(t.sup.status().state).toBe("starting");
+    t.sup.hello(t.last().instance);
+    await flush();
+    expect(t.sup.status().state).toBe("ready");
+  });
+
+  it("gives each attempt its own instance", async () => {
+    const t = setup();
+    t.sup.start();
+    await flush();
+    const first = t.last().instance;
+    t.last().exit("code 1");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(t.last().instance).not.toBe(first);
+    expect(first).toMatch(/^[A-Za-z0-9_-]{16,}$/);
+    t.last().line(`dsh web: ${URL_OF(t.last().port)}`);
+    t.sup.mcpToolsListed();
+    t.sup.hello(first);
+    await flush();
+    expect(t.sup.status().state).toBe("starting");
+  });
+
+  it("ignores an MCP signal received before the current attempt spawned", async () => {
+    const t = setup();
+    t.sup.start();
+    await flush();
+    const before = Date.now() - 1;
+    t.last().line(`dsh web: ${URL_OF(t.last().port)}`);
+    t.sup.hello(t.last().instance);
+    t.sup.mcpToolsListed(before);
+    await flush();
+    expect(t.sup.status().state).toBe("starting");
+    t.sup.mcpToolsListed(Date.now());
+    await flush();
+    expect(t.sup.status().state).toBe("ready");
+  });
+
+  it("does not taskkill a process that already exited (its PID may be reused)", async () => {
+    const t = setup();
+    t.sup.start();
+    await flush();
+    t.last().exit("code 1");
+    await vi.advanceTimersByTimeAsync(1000);
+    t.signalAll();
+    await flush();
+    t.last().exit("code 3");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(t.killed).toEqual([]);
+    t.sup.stop();
+    expect(t.killed).toEqual([102]);
+  });
+
+  it("redacts the token of any dsh web URL line, whatever its port", async () => {
+    const t = setup();
+    t.sup.start();
+    await flush();
+    t.last().line(`dsh web: ${URL_OF(9)}`);
+    expect(t.secrets).toContain("t9");
+    const logged = t.logs.findIndex((l) => l.includes("t9"));
+    expect(logged).toBeGreaterThanOrEqual(0);
   });
 
   it("reports each change through onChange", async () => {

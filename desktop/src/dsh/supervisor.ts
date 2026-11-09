@@ -1,4 +1,6 @@
 import { spawn as spawnChild, spawnSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
+import path from "node:path";
 import { createInterface } from "node:readline";
 import { backoffMs } from "../readiness";
 import { parseDshUrl, type DshLaunch } from "./launch";
@@ -23,8 +25,11 @@ export type DshOutput = {
 };
 
 export type SupervisorDeps = {
-  /** A fresh launch for one attempt: a new free port each time. */
-  prepare(): Promise<{ launch: DshLaunch; port: number }>;
+  /**
+   * A fresh launch for one attempt: a new free port each time, and `instance` passed to dsh as
+   * PLANNER_GATE_INSTANCE so the gate's hello names the process that sent it.
+   */
+  prepare(instance: string): Promise<{ launch: DshLaunch; port: number }>;
   spawn(launch: DshLaunch, on: DshOutput): { pid: number | undefined };
   /** Kills the process tree of a PID this supervisor spawned. */
   kill(pid: number): void;
@@ -43,6 +48,9 @@ export type SupervisorDeps = {
 type Attempt = {
   port: number;
   pid: number | undefined;
+  /** The process is gone: its PID may belong to another process now, never kill it. */
+  exited: boolean;
+  instance: string;
   spawnedAt: number;
   url: string | null;
   hello: number | null;
@@ -94,18 +102,21 @@ export class DshSupervisor {
     this.set({ state: "idle", settingsWritable: false });
   }
 
-  /** The planner-gate's hello reached the approval host. */
-  hello(): void {
+  /** The planner-gate's hello reached the approval host; only the current attempt's counts. */
+  hello(instance?: string): void {
     const a = this.attempt;
-    if (!a || a.hello !== null) return;
+    if (!a || a.hello !== null || instance !== a.instance) return;
     a.hello = Date.now();
     this.check();
   }
 
-  /** The planner MCP server answered a Bearer `tools/list`. */
-  mcpToolsListed(): void {
+  /**
+   * The planner MCP server answered a Bearer `tools/list` (received at `at`). One received
+   * before the current attempt spawned belongs to an earlier dsh.
+   */
+  mcpToolsListed(at: number = Date.now()): void {
     const a = this.attempt;
-    if (!a || a.mcp !== null) return;
+    if (!a || a.mcp !== null || at < a.spawnedAt) return;
     a.mcp = Date.now();
     this.check();
   }
@@ -133,14 +144,15 @@ export class DshSupervisor {
     const a = this.attempt;
     this.attempt = null;
     if (a?.timer) clearTimeout(a.timer);
-    if (a?.pid !== undefined) this.deps.kill(a.pid);
+    if (a?.pid !== undefined && !a.exited) this.deps.kill(a.pid);
   }
 
   private async launch(): Promise<void> {
     const gen = ++this.generation;
+    const instance = randomBytes(16).toString("base64url");
     let prepared: { launch: DshLaunch; port: number };
     try {
-      prepared = await this.deps.prepare();
+      prepared = await this.deps.prepare(instance);
     } catch (error) {
       if (gen === this.generation)
         this.fail(`prepare failed: ${String(error)}`);
@@ -150,6 +162,8 @@ export class DshSupervisor {
     const a: Attempt = {
       port: prepared.port,
       pid: undefined,
+      exited: false,
+      instance,
       spawnedAt: Date.now(),
       url: null,
       hello: null,
@@ -174,6 +188,7 @@ export class DshSupervisor {
           if (gen === this.generation) this.onLine(a, text);
         },
         exit: (reason) => {
+          a.exited = true;
           if (gen === this.generation) this.fail(`exited (${reason})`);
         },
       });
@@ -185,13 +200,13 @@ export class DshSupervisor {
   }
 
   private onLine(a: Attempt, text: string): void {
-    if (a.url === null) {
-      const url = parseDshUrl(text);
-      if (url !== null && new URL(url).port === String(a.port)) {
-        // dsh's URL carries its connection token: redact before the line is logged.
-        const token = new URL(url).searchParams.get("token");
-        if (token) this.deps.addSecret(token);
-        this.deps.addSecret(url);
+    const url = parseDshUrl(text);
+    if (url !== null) {
+      // A dsh URL carries its connection token: redact it before the line is logged, any port.
+      const token = new URL(url).searchParams.get("token");
+      if (token) this.deps.addSecret(token);
+      this.deps.addSecret(url);
+      if (a.url === null && new URL(url).port === String(a.port)) {
         a.url = url;
         a.urlAt = Date.now();
       }
@@ -344,7 +359,12 @@ export function spawnDsh(
 
 /** `taskkill /PID <pid> /T /F`: dsh with the shells and tools it started. */
 export function killTree(pid: number): void {
-  spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+  const taskkill = path.join(
+    process.env.SystemRoot ?? "C:\\Windows",
+    "System32",
+    "taskkill.exe",
+  );
+  spawnSync(taskkill, ["/PID", String(pid), "/T", "/F"], {
     windowsHide: true,
   });
 }

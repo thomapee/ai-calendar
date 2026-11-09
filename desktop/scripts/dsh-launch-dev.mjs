@@ -31,7 +31,8 @@ const native = (p) => {
  * Starts `dsh --profile web` and resolves when it prints its URL.
  * @param {{ overlay: string, home: string, agentsHome: string, cwd: string, port: number,
  *   llmBase: string, proxyToken: string, mcpUrl: string, mcpToken: string, hostUrl: string,
- *   hostToken: string, workspace: string, protectedDirs: string[], logFile: string,
+ *   hostToken: string, workspace: string, protectedDirs: string[], gateInstance: string,
+ *   logFile: string,
  *   bootTimeoutMs?: number, onSpawn?: (pid: number) => void }} opts
  *   `onSpawn` gets the PID at once, so the caller can kill it even when boot fails.
  * @returns {Promise<{ pid: number, child: import("node:child_process").ChildProcess,
@@ -58,6 +59,7 @@ export async function launchDsh(opts) {
     hostToken: opts.hostToken,
     workspace: opts.workspace,
     protectedDirs: opts.protectedDirs,
+    gateInstance: opts.gateInstance,
     baseEnv: process.env,
   });
   const out = fs.openSync(opts.logFile, "w");

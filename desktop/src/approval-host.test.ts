@@ -116,11 +116,17 @@ describe("approval host", () => {
     const res = await post(h, "/hello", { type: "hello", version: "1" });
     expect(res.status).toBe(200);
     expect(onHello).toHaveBeenCalledTimes(1);
+    expect(onHello).toHaveBeenLastCalledWith({ instance: undefined });
+    await post(h, "/hello", { type: "hello", version: "1", instance: "abc" });
+    expect(onHello).toHaveBeenLastCalledWith({ instance: "abc" });
+    await post(h, "/hello", { type: "hello", version: "1", instance: 7 });
+    expect(onHello).toHaveBeenLastCalledWith({ instance: undefined });
+    onHello.mockClear();
     expect((await post(h, "/hello", { type: "x" })).status).toBe(400);
     expect((await post(h, "/hello", { type: "hello" }, "bad")).status).toBe(
       401,
     );
-    expect(onHello).toHaveBeenCalledTimes(1);
+    expect(onHello).toHaveBeenCalledTimes(0);
   });
 
   it("serialises concurrent asks", async () => {

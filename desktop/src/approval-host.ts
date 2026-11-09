@@ -74,7 +74,8 @@ function readBody(
 }
 
 export async function startApprovalHost(opts: {
-  onHello(): void;
+  /** `instance`: the hello's per-launch nonce (PLANNER_GATE_INSTANCE) when it is a short string. */
+  onHello(hello: { instance: string | undefined }): void;
   ask(req: ApprovalRequest, signal?: AbortSignal): Promise<ApprovalOutcome>;
   /** Asks allowed to wait or be open at once; more get 503. */
   maxPending?: number;
@@ -126,8 +127,14 @@ export async function startApprovalHost(opts: {
         send(res, 400);
         return;
       }
+      const instance = (body as { instance?: unknown }).instance;
       try {
-        opts.onHello();
+        opts.onHello({
+          instance:
+            typeof instance === "string" && instance.length <= 128
+              ? instance
+              : undefined,
+        });
       } catch {
         send(res, 500);
         return;

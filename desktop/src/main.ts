@@ -196,8 +196,9 @@ async function resolveAppUrl(
       handle = await startServer({
         log,
         onMcpToolsListed: () => {
+          const at = Date.now();
           void agentStart
-            ?.then((runtime) => runtime.supervisor.mcpToolsListed())
+            ?.then((runtime) => runtime.supervisor.mcpToolsListed(at))
             .catch(() => {});
         },
         onGaveUp: () => {

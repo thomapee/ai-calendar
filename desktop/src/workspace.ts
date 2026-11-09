@@ -9,6 +9,8 @@ export const WORKSPACE_MARKER = ".planner-workspace";
 /** Creates `<documentsDir>\學習排程工作區` and its marker if missing; returns its native real path. */
 export function ensureWorkspace(documentsDir: string): string {
   const dir = path.join(documentsDir, WORKSPACE_NAME);
+  if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory())
+    throw new Error(`The workspace ${dir} is not a folder.`);
   fs.mkdirSync(dir, { recursive: true });
   try {
     fs.writeFileSync(path.join(dir, WORKSPACE_MARKER), "", { flag: "wx" });
@@ -28,4 +30,23 @@ export function isInside(child: string, parent: string): boolean {
     rel === "" ||
     (rel !== ".." && !rel.startsWith("..\\") && !path.win32.isAbsolute(rel))
   );
+}
+
+/**
+ * Why the workspace cannot be used with these protected folders (userData, the dsh home), or
+ * null. Both directions are refused: a workspace inside one, and one that contains one (e.g. a
+ * junction to the user folder), because the gate runs workspace writes without asking. Pass
+ * native real paths.
+ */
+export function workspaceLayoutError(
+  workspace: string,
+  protectedDirs: string[],
+): string | null {
+  for (const dir of protectedDirs) {
+    if (isInside(workspace, dir))
+      return `The workspace ${workspace} is inside ${dir}.`;
+    if (isInside(dir, workspace))
+      return `The workspace ${workspace} contains ${dir}.`;
+  }
+  return null;
 }

@@ -10,7 +10,7 @@ import type { Log } from "./log";
 export async function startAgentApprovalHost(opts: {
   log: Log;
   getWindow: () => BrowserWindow | null;
-  onHello: () => void;
+  onHello: (hello: { instance: string | undefined }) => void;
 }): Promise<ApprovalHost> {
   const host = await startApprovalHost({
     onHello: opts.onHello,

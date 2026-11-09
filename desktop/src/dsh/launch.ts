@@ -37,6 +37,8 @@ export type DshLaunchOptions = {
   workspace: string;
   protectedDirs: string[];
   baseEnv: NodeJS.ProcessEnv;
+  /** Per-attempt nonce the gate echoes in its hello (not a secret). */
+  gateInstance: string;
   /** Defaults to `fs.realpathSync.native`; every path it gets must exist. */
   realpath?: (p: string) => string;
 };
@@ -75,6 +77,7 @@ export function buildDshLaunch(o: DshLaunchOptions): DshLaunch {
     PLANNER_HOST_TOKEN: o.hostToken,
     PLANNER_WORKSPACE: o.workspace,
     PLANNER_PROTECTED_DIRS: JSON.stringify(o.protectedDirs),
+    PLANNER_GATE_INSTANCE: o.gateInstance,
   });
   return {
     command: real(o.nodeExe),

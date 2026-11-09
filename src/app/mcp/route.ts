@@ -53,6 +53,8 @@ async function handle(request: Request): Promise<Response> {
   if (response === null) return new Response(null, { status: 202 });
   // The desktop shell's agent supervisor counts this as "the planner tools loaded".
   if (
+    typeof body === "object" &&
+    body !== null &&
     (body as { method?: unknown }).method === "tools/list" &&
     "result" in response
   )

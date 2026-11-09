@@ -90,6 +90,7 @@ describe("startup", () => {
     process.env.PLANNER_HOST_TOKEN = TOKEN;
     process.env.DEEPSEEK_API_KEY = "proxy-token";
     process.env.PLANNER_MCP_TOKEN = "mcp-token";
+    process.env.PLANNER_GATE_INSTANCE = "attempt-7";
     gated();
     expect(process.env.PLANNER_HOST_TOKEN).toBeUndefined();
     expect(process.env.DEEPSEEK_API_KEY).toBeUndefined();
@@ -98,7 +99,7 @@ describe("startup", () => {
     expect(requests[0]).toMatchObject({
       path: "/hello",
       auth: `Bearer ${TOKEN}`,
-      body: { type: "hello", version: "0.1.0" },
+      body: { type: "hello", version: "0.1.0", instance: "attempt-7" },
     });
   });
 

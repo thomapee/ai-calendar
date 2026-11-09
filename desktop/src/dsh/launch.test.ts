@@ -25,6 +25,7 @@ const options = (over: Partial<DshLaunchOptions> = {}): DshLaunchOptions => ({
   workspace: `${USER}\\Documents\\學習排程工作區`,
   protectedDirs: [`${USER}\\AppData\\Roaming\\學習排程`, `${DATA}\\dsh-home`],
   baseEnv: {},
+  gateInstance: "nonce-1",
   realpath,
   ...over,
 });
@@ -77,6 +78,7 @@ describe("buildDshLaunch", () => {
       PLANNER_HOST_URL: "http://127.0.0.1:40001",
       PLANNER_HOST_TOKEN: "host-token",
       PLANNER_WORKSPACE: `${USER}\\Documents\\學習排程工作區`,
+      PLANNER_GATE_INSTANCE: "nonce-1",
     });
     expect(JSON.parse(String(env.PLANNER_PROTECTED_DIRS))).toEqual([
       `${USER}\\AppData\\Roaming\\學習排程`,

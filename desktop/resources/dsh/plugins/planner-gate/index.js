@@ -163,7 +163,11 @@ export function apply(ctx, config = {}) {
   if (host)
     post(
       "/hello",
-      { type: "hello", version: VERSION },
+      {
+        type: "hello",
+        version: VERSION,
+        instance: process.env.PLANNER_GATE_INSTANCE,
+      },
       AbortSignal.timeout(HELLO_TIMEOUT_MS),
     )
       .then((res) => res.body?.cancel())

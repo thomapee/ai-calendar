@@ -94,6 +94,13 @@ describe("/mcp", () => {
         expect(posted).toEqual([]);
       });
 
+      it("answers a null body as an invalid request, posting nothing", async () => {
+        const res = await post(auth, "null");
+        expect(res.status).toBe(200);
+        expect(await res.json()).toMatchObject({ error: { code: -32600 } });
+        expect(posted).toEqual([]);
+      });
+
       it("works without a parent port (next dev)", async () => {
         delete proc.parentPort;
         expect((await post(auth, list)).status).toBe(200);
