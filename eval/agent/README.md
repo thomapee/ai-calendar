@@ -1,8 +1,9 @@
 # Frozen G0 agent set
 
 Copied on 2026-11-08 from `.superpowers/spike/dsh-gate/` (git-ignored spike output; gate G0,
-ADR 0005). The agent scored 30/30 against `reference-stub.mjs` with these inputs. **Do not edit
-any file here**; a changed file would no longer be the set the gate validated.
+ADR 0005). The agent passed 30/30 runs against `reference-stub.mjs` with these inputs when scored
+with the r01 correction (27/30 as frozen). **Do not edit any file in the table below**; a changed
+file would no longer be the set the gate validated.
 
 | file                 | sha256                                                           | source                       |
 | -------------------- | ---------------------------------------------------------------- | ---------------------------- |
