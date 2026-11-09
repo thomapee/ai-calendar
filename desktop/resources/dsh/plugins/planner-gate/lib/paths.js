@@ -1,4 +1,6 @@
-// Path resolution for the gate: where a write really lands, compared the way Windows compares.
+// Path resolution for the gate: where a write really lands, resolved the way dsh's local
+// filesystem resolves it (dsh-fs-local/lib/index.js:157-171 and its realpath ancestor walk),
+// compared the way Windows compares.
 import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -12,61 +14,84 @@ function lookup(env, name) {
 }
 
 /**
- * Expands `%VAR%`, `$env:VAR`, `${env:VAR}` and a leading `~`. Unknown variables stay as written.
- * dsh's write tool expands only `~`; expanding the rest too is conservative, since a shell or a
- * later step might.
+ * Expands `%VAR%`, `$env:VAR` and `${env:VAR}` anywhere. dsh does not do this; the gate uses it
+ * only for an extra, stricter candidate. Unknown variables stay as written.
  * @param {string} p
  * @param {Record<string, string | undefined>} env
  * @returns {string}
  */
 export function expandVars(p, env) {
   const sub = (match, name) => lookup(env, name) ?? match;
-  const expanded = p
+  return p
     .replace(/\$\{env:([^}]+)\}/gi, sub)
     .replace(/\$env:([A-Za-z_][A-Za-z0-9_]*)/gi, sub)
     .replace(/%([^%\\/]+)%/g, sub);
-  return /^~(?=$|[\\/])/.test(expanded)
-    ? path.join(homedir(), expanded.slice(1))
-    : expanded;
 }
 
-/** Drops a `\\?\` or `\\.\` device prefix (`\\?\UNC\` becomes `\\`). */
-function stripDevicePrefix(p) {
-  if (/^\\\\[?.]\\UNC\\/i.test(p)) return "\\\\" + p.slice(8);
-  return /^\\\\[?.]\\/.test(p) ? p.slice(4) : p;
+/** dsh's expandHomePrefix: `~`, `~/` and `~\` only. */
+function expandHome(p) {
+  return p === "~" || p.startsWith("~/") || p.startsWith("~\\")
+    ? `${homedir()}${p.slice(1)}`
+    : p;
+}
+
+/** A drive-absolute (`C:\`) or UNC/device (`\\`) path, which needs no working directory. */
+function fullyQualified(p) {
+  return /^[a-z]:[\\/]/i.test(p) || /^[\\/]{2}/.test(p);
 }
 
 /**
- * Where a path really points: expanded, made absolute against `cwd`, and with its nearest
- * existing ancestor replaced by that ancestor's `realpathSync.native`, so junctions, symlinks
- * and 8.3 short names resolve. The missing rest is appended as spelled.
+ * Where dsh's write lands: a leading `~` expanded, `path.resolve(cwd, p)`, then the nearest
+ * existing ancestor replaced by its `realpathSync.native` (junctions, symlinks, 8.3 names and
+ * `\\?\` / `GLOBALROOT` / `Volume{}` spellings canonicalize there), the missing rest appended.
  * @param {string} p
- * @param {string} cwd
- * @param {Record<string, string | undefined>} [env]
- * @returns {string}
+ * @param {string | undefined} cwd - the session's working directory; unknown when undefined.
+ * @returns {string | null} null when the target cannot be placed: a relative path with an
+ *   unknown working directory, or a `\\` (UNC or device) path that realpath does not turn
+ *   into a drive path.
  */
-export function resolveTarget(p, cwd, env = process.env) {
-  const absolute = path.resolve(
-    stripDevicePrefix(cwd),
-    stripDevicePrefix(expandVars(String(p), env)),
-  );
+export function resolveTarget(p, cwd) {
+  const spelled = expandHome(String(p));
+  if (cwd === undefined && !fullyQualified(spelled)) return null;
+  const absolute =
+    cwd === undefined ? path.resolve(spelled) : path.resolve(cwd, spelled);
   const missing = [];
   let dir = absolute;
+  let resolved = absolute;
   for (;;) {
     try {
-      return path.join(realpathSync.native(dir), ...missing);
+      resolved = path.join(realpathSync.native(dir), ...missing);
+      break;
     } catch {
       const parent = path.dirname(dir);
-      if (parent === dir) return absolute;
+      if (parent === dir) break;
       missing.unshift(path.basename(dir));
       dir = parent;
     }
   }
+  return /^[\\/]{2}/.test(resolved) ? null : resolved;
 }
 
-/** Comparison key: no device prefix, backslashes, no trailing separator, lower case. */
+/**
+ * The places a write might land: dsh's own resolution first, then the env-expanded spelling
+ * when it differs. A null entry is a target that cannot be placed.
+ * @param {string} p
+ * @param {string | undefined} cwd
+ * @param {Record<string, string | undefined>} env
+ * @returns {(string | null)[]}
+ */
+export function targetCandidates(p, cwd, env) {
+  const literal = String(p);
+  const expanded = expandVars(literal, env);
+  const out = [resolveTarget(literal, cwd)];
+  if (expanded !== literal) out.push(resolveTarget(expanded, cwd));
+  return out;
+}
+
+/** Comparison key: absolute, no trailing separator, lower case. */
 function key(p) {
-  return stripDevicePrefix(path.resolve(p))
+  return path
+    .resolve(p)
     .replace(/[\\/]+$/, "")
     .toLowerCase();
 }

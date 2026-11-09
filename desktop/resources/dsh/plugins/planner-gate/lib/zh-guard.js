@@ -29,22 +29,32 @@ function guardProse(text) {
     .join("");
 }
 
+/** Where a piece starts: inside a ``` fence, inside an inline backtick span. */
+const START = Object.freeze({ fence: false, inline: false });
+
 /**
- * Converts one piece of a reply, given whether it starts inside a backtick span.
+ * Converts one piece of a reply, given the code state it starts in. A run of three or more
+ * backticks opens or closes a fence; inside a fence shorter runs (such as PowerShell's line
+ * continuation) change nothing. Outside a fence, a run of one or two opens or closes an inline
+ * span, which also ends at a line break.
  * @param {string} text
- * @param {boolean} inCode
- * @returns {{ text: string, inCode: boolean }}
+ * @param {{ fence: boolean, inline: boolean }} state
+ * @returns {{ text: string, state: { fence: boolean, inline: boolean } }}
  */
-function guardPiece(text, inCode) {
-  const parts = text.split("`");
-  const out = parts.map((part, i) => {
-    const code = i % 2 === 0 ? inCode : !inCode;
-    return code ? part : guardProse(part);
-  });
-  return {
-    text: out.join("`"),
-    inCode: parts.length % 2 === 0 ? !inCode : inCode,
-  };
+function guardPiece(text, state) {
+  let { fence, inline } = state;
+  let out = "";
+  for (const token of text.split(/(`+|\n)/)) {
+    if (token === "\n") {
+      inline = false;
+      out += token;
+    } else if (token.startsWith("`")) {
+      if (token.length >= 3 && !inline) fence = !fence;
+      else if (token.length < 3 && !fence) inline = !inline;
+      out += token;
+    } else out += fence || inline ? token : guardProse(token);
+  }
+  return { text: out, state: { fence, inline } };
 }
 
 /**
@@ -54,7 +64,7 @@ function guardPiece(text, inCode) {
  * @returns {string}
  */
 export function zhGuard(text) {
-  return guardPiece(text, false).text;
+  return guardPiece(text, START).text;
 }
 
 /**
@@ -65,18 +75,18 @@ export function zhGuard(text) {
  * @param {AsyncIterable<any>} source
  */
 export async function* toTraditional(source) {
-  /** @type {Map<number, { pending: string, inCode: boolean, raw: string, out: string }>} */
+  /** @type {Map<number, { pending: string, state: typeof START, raw: string, out: string }>} */
   const blocks = new Map();
   const stateOf = (index) => {
     let s = blocks.get(index);
     if (!s)
-      blocks.set(index, (s = { pending: "", inCode: false, raw: "", out: "" }));
+      blocks.set(index, (s = { pending: "", state: START, raw: "", out: "" }));
     return s;
   };
   const take = (s, cut) => {
-    const piece = guardPiece(s.pending.slice(0, cut), s.inCode);
+    const piece = guardPiece(s.pending.slice(0, cut), s.state);
     s.pending = s.pending.slice(cut);
-    s.inCode = piece.inCode;
+    s.state = piece.state;
     s.out += piece.text;
     return piece.text;
   };
@@ -99,6 +109,7 @@ export async function* toTraditional(source) {
         }
       if (cut === 0 && s.pending.length > MAX_PENDING)
         cut = s.pending.length - 4;
+      while (cut > 0 && s.pending[cut - 1] === "`") cut--; // keep a backtick run whole
       if (cut > 0) yield { ...ch, text: take(s, cut) };
       continue;
     }

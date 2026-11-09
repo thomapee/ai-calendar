@@ -27,10 +27,29 @@ protected.
 - `POST {hostUrl}/hello` with `{ type: "hello", version }` once at apply.
 - `POST {hostUrl}/approve` with `{ sessionId, toolName, callId, args, truncated, kind, protected }`,
   `kind` being `ask`, `ask-no-session` or `escalation`. Strings in `args` longer than 8 KB are
-  cut (`truncated: true`); if the body would still exceed 60 KB, `args` is `null`.
+  cut (`truncated: true`). The student never approves what they cannot see, so the plugin
+  rejects without asking when the body would still exceed 60 KB, when a command tool's
+  arguments were cut, or when its own ask has lost its record.
 - The host answers `{ outcome: "allowed-once" | "allow-session" | "rejected" }`. `allow-session`
   counts only for `kind: "ask"`; any other answer is a rejection. Errors and the 10-minute
   timeout refuse the call.
+
+## Write targets
+
+A write's target is resolved the way dsh's local filesystem resolves it: only a leading `~`
+expanded, `path.resolve(cwd, p)` against the session's working directory, then the
+`realpathSync.native` of the nearest existing ancestor (junctions, 8.3 names, `\\?\`,
+`GLOBALROOT` and `Volume{}` spellings canonicalize there). The `%VAR%` / `$env:VAR` expansion
+is an extra candidate: outside if any candidate is outside, protected if any is protected. A
+target that cannot be placed (a relative path with an unknown working directory, a UNC or
+device path realpath leaves as `\\…`, an `apply_patch` the gate cannot parse the way dsh does)
+asks without the session option and is marked protected.
+
+## web_fetch
+
+The plugin refuses private literals and names whose `dns.lookup` returns a private address.
+DNS lookup errors, redirects and DNS rebinding are left to the proxy
+(`src/server/proxy/llm-proxy.ts`), which is the first layer; this check is the second.
 
 ## Files
 

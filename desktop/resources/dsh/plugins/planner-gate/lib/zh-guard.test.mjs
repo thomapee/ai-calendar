@@ -32,6 +32,15 @@ describe("zhGuard", () => {
     );
   });
 
+  it("keeps a fence closed over a PowerShell continuation backtick", () => {
+    const code = "```powershell\nGet-ChildItem `\n  -Path 软件\n```";
+    expect(zhGuard(`${code}\n这周的软件`)).toBe(`${code}\n這週的軟體`);
+  });
+
+  it("ends an unclosed inline span at the line break", () => {
+    expect(zhGuard("用 `a 软件\n这周")).toBe("用 `a 软件\n這週");
+  });
+
   it("converts each clause on its own", () => {
     expect(zhGuard("服務對象是學生，这周交软件。")).toBe(
       "服務對象是學生，這週交軟體。",

@@ -1,5 +1,12 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -48,6 +55,16 @@ describe("decide", () => {
     ["job_output", { job_id: "1" }],
     ["job_kill", { job_id: "1" }],
     ["job_list", {}],
+    ["str_replace_editor", { command: "create", path: "notes\\a.md" }],
+    ["terminal_write", { input: "x" }],
+    ["plugin_manager", { action: "install" }],
+    ["schedule_create", {}],
+    ["run_code", { code: "1" }],
+    ["create_worktree", {}],
+    ["load_workspace_dependencies", {}],
+    ["spawn_teammate", {}],
+    ["subagent", { prompt: "x" }],
+    ["subagent_fork", { prompt: "x" }],
   ])("asks without a session option for %s", (name, args) => {
     expect(decide(name, args, ctx)).toBe("ask-no-session");
   });
@@ -210,5 +227,198 @@ describe("sessionKeys", () => {
     expect(keys).toEqual([
       `s1\0apply_patch\0${path.join(outside, "OUT.md").toLowerCase()}`,
     ]);
+  });
+});
+
+// The reviewer's probe layout: workspace under Documents, userData under AppData\Roaming.
+describe("writes resolved the way dsh writes them", () => {
+  const BS = "\\";
+  const home = path.join(root, "home");
+  const pws = path.join(home, "Documents", "ws");
+  const appdata = path.join(home, "AppData", "Roaming");
+  const prot = path.join(appdata, "學習排程");
+  const pctx = {
+    workspaceDir: pws,
+    protectedDirs: [prot],
+    cwd: pws,
+    env: { APPDATA: appdata },
+  };
+  beforeAll(() => {
+    mkdirSync(pws, { recursive: true });
+    mkdirSync(prot, { recursive: true });
+  });
+  const write = (file_path, c = pctx) => decide("write", { file_path }, c);
+
+  it("decides on dsh's literal path when a variable sits mid-path", () => {
+    const mid = [
+      "x",
+      "%APPDATA%",
+      "..",
+      "..",
+      "..",
+      "..",
+      "AppData",
+      "Roaming",
+      "學習排程",
+      "planner.db",
+    ].join(BS);
+    expect(path.win32.resolve(pws, mid)).toBe(path.join(prot, "planner.db"));
+    expect(write(mid)).toBe("ask-no-session");
+    expect(touchesProtected("write", { file_path: mid }, [prot], pctx)).toBe(
+      true,
+    );
+  });
+
+  it("decides on dsh's literal path for a leading variable followed by ..", () => {
+    const p = [
+      "%APPDATA%",
+      "..",
+      "..",
+      "..",
+      "AppData",
+      "Roaming",
+      "學習排程",
+      "planner.db",
+    ].join(BS);
+    expect(path.win32.resolve(pws, p)).toBe(path.join(prot, "planner.db"));
+    expect(write(p)).toBe("ask-no-session");
+  });
+
+  it("still asks when only the env-expanded spelling leaves the workspace", () => {
+    expect(write("%APPDATA%\\學習排程\\planner.db")).toBe("ask-no-session");
+    const temp = { ...pctx, env: { TEMP: outside } };
+    expect(write("%TEMP%\\x.txt", temp)).toBe("ask");
+  });
+
+  it("marks an escalation protected from the same candidates", () => {
+    const args = {
+      file_path: "%APPDATA%\\學習排程\\planner.db",
+      sandbox_permissions: "danger-full-access",
+      justification: "j",
+    };
+    expect(touchesProtected("write", args, [prot], pctx)).toBe(true);
+  });
+
+  it.runIf(process.platform === "win32")(
+    "asks without a session option for GLOBALROOT and Volume{guid} spellings",
+    (t) => {
+      const rest = prot.slice(3); // drop "C:\"
+      const globalRoot = Array.from({ length: 16 }, (_, n) =>
+        [
+          BS + BS + "?",
+          "GLOBALROOT",
+          "Device",
+          `HarddiskVolume${n + 1}`,
+          rest,
+        ].join(BS),
+      ).find((p) => existsSync(p));
+      const volume = execFileSync("mountvol", [prot.slice(0, 3), "/L"], {
+        encoding: "utf8",
+      })
+        .trim()
+        .replace(/\\$/, "");
+      if (!globalRoot || !volume.startsWith(BS + BS + "?" + BS + "Volume{"))
+        return t.skip();
+      expect(write(globalRoot + BS + "planner.db")).toBe("ask-no-session");
+      expect(write([volume, rest, "victim.txt"].join(BS))).toBe(
+        "ask-no-session",
+      );
+    },
+  );
+
+  it("asks without a session option for a path realpath cannot place", () => {
+    const dev = [
+      BS + BS + "?",
+      "GLOBALROOT",
+      "Device",
+      "NoSuchDevice",
+      "x",
+    ].join(BS);
+    expect(write(dev)).toBe("ask-no-session");
+    expect(touchesProtected("write", { file_path: dev }, [prot], pctx)).toBe(
+      true,
+    );
+    expect(write([BS + "", "localhost", "c$", "x"].join(BS))).toBe(
+      "ask-no-session",
+    );
+  });
+
+  it("asks without a session option for a relative path when the working directory is unknown", () => {
+    const noCwd = { ...pctx, cwd: undefined };
+    expect(write("notes\\a.md", noCwd)).toBe("ask-no-session");
+    expect(write(path.join(pws, "a.md"), noCwd)).toBe("run");
+  });
+
+  it("reads only file_path, the one path argument dsh's write and edit accept", () => {
+    const args = { file_path: "in.txt", path: path.join(prot, "z") };
+    expect(decide("write", args, pctx)).toBe("run");
+  });
+});
+
+describe("apply_patch headers parsed the way dsh parses them", () => {
+  const p = (...lines) =>
+    decide("apply_patch", { input: lines.join("\n") }, ctx);
+  const prot = path.join(protectedDir, "x");
+
+  it("finds an indented header", () => {
+    expect(
+      p(
+        "*** Begin Patch",
+        "*** Add File: notes/in.txt",
+        "+x",
+        "  *** Add File: " + prot,
+        "+y",
+        "*** End Patch",
+      ),
+    ).toBe("ask-no-session");
+    expect(
+      p(
+        "*** Begin Patch",
+        "\u3000*** Delete File: " + path.join(outside, "a"),
+        "*** End Patch",
+      ),
+    ).toBe("ask");
+  });
+
+  it("finds a Move to target in a CRLF patch", () => {
+    const input = [
+      "*** Begin Patch",
+      "*** Update File: notes/a.md",
+      "*** Move to: " + prot,
+      "@@",
+      "-a",
+      "+b",
+      "*** End Patch",
+    ].join("\r\n");
+    expect(decide("apply_patch", { input }, ctx)).toBe("ask-no-session");
+  });
+
+  it("accepts dsh's heredoc wrapper", () => {
+    expect(
+      p(
+        "<<'EOF'",
+        "*** Begin Patch",
+        "*** Add File: notes/x.md",
+        "+a",
+        "*** End Patch",
+        "EOF",
+      ),
+    ).toBe("run");
+  });
+
+  it("asks without a session option for any *** line it does not recognise", () => {
+    const update = ["*** Begin Patch", "*** Update File: notes/a.md", "@@"];
+    expect(p(...update, " *** Add File: " + prot, "+b", "*** End Patch")).toBe(
+      "ask-no-session",
+    );
+    expect(
+      p(...update, "-a", "+b", "*** Move to: " + prot, "*** End Patch"),
+    ).toBe("ask-no-session");
+    expect(
+      p("*** Begin Patch", "*** Copy File: notes/a.md", "*** End Patch"),
+    ).toBe("ask-no-session");
+    expect(p(...update, "-a", "+b", "*** End of File", "*** End Patch")).toBe(
+      "run",
+    );
   });
 });

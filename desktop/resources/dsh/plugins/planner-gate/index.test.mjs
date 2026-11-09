@@ -41,26 +41,33 @@ afterEach(() => {
   delete process.env.PLANNER_MCP_TOKEN;
 });
 
-function load(config) {
+/** dsh's working-directory service, answering the workspace for every session. */
+const workingDirectory = (name) =>
+  name === "workingDirectory" ? { get: () => ws } : undefined;
+
+function load(config, get = workingDirectory) {
   requests = [];
   answer = () => [200, "allowed-once"];
   const handlers = {};
   const ctx = {
     logger: { warn() {} },
-    get: () => undefined,
+    get,
     on: (event, fn) => void (handlers[event] = fn),
   };
   apply(ctx, config);
   return handlers;
 }
 
-const gated = () =>
-  load({
-    hostUrl,
-    hostToken: TOKEN,
-    workspaceDir: ws,
-    protectedDirs: JSON.stringify([userData]),
-  });
+const gated = (get) =>
+  load(
+    {
+      hostUrl,
+      hostToken: TOKEN,
+      workspaceDir: ws,
+      protectedDirs: JSON.stringify([userData]),
+    },
+    get,
+  );
 
 const allow = () => Promise.resolve({ kind: "allow" });
 const agent = (id) => ({ id, session: {} });
@@ -261,6 +268,27 @@ describe("asking", () => {
     expect(requests.at(-1).body.kind).toBe("escalation");
   });
 
+  it("does not reuse an escalation grant for another tool name", async () => {
+    const h = gated();
+    const e = exec("pwsh", {
+      command: "x",
+      sandbox_permissions: "danger-full-access",
+      justification: "j",
+    });
+    await h["tools/pre-execute"](e, allow);
+    expect(await askOf(h, e)).toBe("allowed-once");
+    const before = requests.length;
+    answer = () => [200, "rejected"];
+    const other = {
+      agent: e.agent,
+      toolName: "write",
+      callId: "c1",
+      reason: "escalate sandbox to danger-full-access: j",
+    };
+    expect(await h["approval/request"](other)).toBe("rejected");
+    expect(requests).toHaveLength(before + 1);
+  });
+
   it("keeps a downstream denial", async () => {
     const h = gated();
     const deny = { kind: "deny", reason: "no" };
@@ -283,6 +311,71 @@ describe("asking", () => {
     expect(body.truncated).toBe(true);
     expect(Buffer.byteLength(JSON.stringify(body))).toBeLessThan(64 * 1024);
     expect(body.args.file_path).toBe(path.join(outside, "big.md"));
+  });
+});
+
+describe("never asks about what the student cannot see", () => {
+  const settle = () => new Promise((r) => setTimeout(r, 50));
+
+  it("rejects our own ask when its record is gone", async () => {
+    const h = gated();
+    await settle();
+    const before = requests.length;
+    const e = exec("pwsh", { command: "dir" }, "never-recorded");
+    expect(await askOf(h, e)).toBe("rejected");
+    expect(requests).toHaveLength(before);
+  });
+
+  it("rejects arguments too large to show", async () => {
+    const h = gated();
+    await settle();
+    const big = "字".repeat(9000);
+    const e = exec("write", {
+      file_path: path.join(outside, "a.md"),
+      content: big,
+      a: big,
+      b: big,
+    });
+    await h["tools/pre-execute"](e, allow);
+    const before = requests.length;
+    expect(await askOf(h, e)).toBe("rejected");
+    expect(requests).toHaveLength(before);
+  });
+
+  it("rejects a truncated command", async () => {
+    const h = gated();
+    await settle();
+    for (const [name, args] of [
+      ["pwsh", { command: "x".repeat(9000) }],
+      ["workflow", { script: "x".repeat(9000) }],
+      ["job_kill", { job_id: "x".repeat(9000) }],
+    ]) {
+      const e = exec(name, args);
+      await h["tools/pre-execute"](e, allow);
+      const before = requests.length;
+      expect(await askOf(h, e)).toBe("rejected");
+      expect(requests).toHaveLength(before);
+    }
+  });
+});
+
+describe("working directory", () => {
+  it("never falls back to the workspace when the service is missing or throws", async () => {
+    for (const get of [
+      () => undefined,
+      () => {
+        throw new Error("boom");
+      },
+    ]) {
+      const h = gated(get);
+      const e = exec("write", { file_path: "a.md" });
+      expect((await h["tools/pre-execute"](e, allow)).kind).toBe("ask");
+      await askOf(h, e);
+      expect(requests.at(-1).body).toMatchObject({
+        kind: "ask-no-session",
+        protected: true,
+      });
+    }
   });
 });
 

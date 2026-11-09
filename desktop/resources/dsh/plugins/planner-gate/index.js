@@ -1,7 +1,7 @@
 // planner-gate: the dsh host plugin that makes the agent ask the student (plan G2, research §1).
 // It is the only approval enforcer, so every path that cannot reach the approval host refuses.
-//  - tools/pre-execute: asks for pwsh, workflow, job_* and writes outside the workspace; refuses
-//    web_fetch to private hosts.
+//  - tools/pre-execute: asks for pwsh, workflow, job_*, other tools that can write or run code,
+//    and writes outside the workspace; refuses web_fetch to private hosts.
 //  - approval/request: the terminal answerer. It asks Electron's approval host over HTTP.
 //  - llm/stream: Simplified replies become Traditional (plan G5).
 // No dsh imports: it uses only the injected services and the events they declare.
@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolveTarget } from "./lib/paths.js";
 import {
   decide,
+  isCommandTool,
   isEscalation,
   sessionKeys,
   touchesProtected,
@@ -74,13 +75,15 @@ function readConfig(config) {
   const workspace =
     typeof config.workspaceDir === "string" && config.workspaceDir !== ""
       ? resolveTarget(config.workspaceDir, process.cwd())
-      : undefined;
-  const dirs = parseDirs(config.protectedDirs);
+      : null;
+  const dirs = parseDirs(config.protectedDirs)?.map((d) =>
+    resolveTarget(d, process.cwd()),
+  );
   return {
     hostUrl,
     hostToken,
-    workspaceDir: workspace,
-    protectedDirs: dirs && dirs.map((d) => resolveTarget(d, process.cwd())),
+    workspaceDir: workspace ?? undefined, // none: every write asks
+    protectedDirs: dirs && !dirs.includes(null) ? dirs : null, // unknown: all protected
   };
 }
 
@@ -171,6 +174,8 @@ export function apply(ctx, config = {}) {
 
   const callKey = (sessionId, callId) => `${sessionId}\0${String(callId)}`;
   const policyContext = (agent) => {
+    // The directory dsh's fs tools resolve against. Unknown means unknown: relative targets
+    // then cannot be placed and ask, rather than being assumed to be in the workspace.
     let cwd;
     try {
       cwd = agent && ctx.get("workingDirectory")?.get(agent.session);
@@ -180,10 +185,7 @@ export function apply(ctx, config = {}) {
     return {
       workspaceDir: settings.workspaceDir,
       protectedDirs: settings.protectedDirs,
-      cwd:
-        typeof cwd === "string"
-          ? cwd
-          : (settings.workspaceDir ?? process.cwd()),
+      cwd: typeof cwd === "string" && cwd !== "" ? cwd : undefined,
       env: process.env,
     };
   };
@@ -262,15 +264,22 @@ export function apply(ctx, config = {}) {
       let kind = "ask-no-session"; // an ask this plugin did not raise
       if (reason.startsWith(ESCALATION_REASON)) {
         // dsh's own escalation step for a call the student already approved as an escalation.
-        if (call?.escalationGranted) {
+        if (call?.escalationGranted && req.toolName === call.name) {
           call.escalationGranted = false;
           return "allowed-once";
         }
         kind = "escalation";
-      } else if (reason.startsWith(GATE_REASON) && call?.kind) kind = call.kind;
+      } else if (reason.startsWith(GATE_REASON)) {
+        if (!call?.kind) return "rejected"; // our ask, but what it was about is gone
+        kind = call.kind;
+      }
+
+      // The student must never approve what they cannot see.
+      const { args, truncated } = boundedArgs(call?.args);
+      if (call && args === null) return "rejected";
+      if (truncated && isCommandTool(call?.name ?? "")) return "rejected";
 
       if (!host) return "unavailable";
-      const { args, truncated } = boundedArgs(call?.args);
       let outcome;
       try {
         const signals = [AbortSignal.timeout(APPROVAL_TIMEOUT_MS)];

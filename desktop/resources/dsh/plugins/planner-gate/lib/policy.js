@@ -1,20 +1,34 @@
 // The approval policy (plan G2): what runs, what asks, and what never gets a session option.
 import path from "node:path";
-import { isInside, resolveTarget } from "./paths.js";
+import { isInside, targetCandidates } from "./paths.js";
 
-/** Tools that always ask and never get the session option. `bash` is pwsh's POSIX twin. */
+/** Commands: always asked, never remembered. `bash` is pwsh's POSIX twin. */
 const COMMAND_TOOLS = new Set(["pwsh", "bash", "workflow"]);
+const COMMAND_PREFIXES = ["job_"];
+/**
+ * Defense in depth: tools that can write, run code or reach outside the gate's view, whether or
+ * not the current preset lists them. Always asked, never remembered.
+ */
+const OTHER_ASK_TOOLS = new Set([
+  "str_replace_editor",
+  "plugin_manager",
+  "run_code",
+  "create_worktree",
+  "load_workspace_dependencies",
+  "spawn_teammate",
+]);
+const OTHER_ASK_PREFIXES = ["terminal_", "schedule_", "subagent"];
+/** dsh's write and edit read only `file_path` (dsh-tool-fs/lib/index.js:518-521, 1428-1432). */
 const WRITE_TOOLS = new Set(["write", "edit", "apply_patch"]);
-const PATCH_TARGET =
-  /^\*\*\* (?:Add File|Update File|Delete File|Move to):\s*(.+?)\s*$/gm;
 
 /**
  * @typedef {object} PolicyContext
  * @property {string | undefined} workspaceDir - the student's workspace, already resolved.
  * @property {string[] | null} protectedDirs - resolved; null when the list is unknown, which makes
  *   every target outside the workspace protected.
- * @property {string} cwd - the session's working directory, for relative paths.
- * @property {Record<string, string | undefined>} [env] - for `%VAR%` and `$env:VAR`.
+ * @property {string | undefined} cwd - the session's working directory; undefined when unknown,
+ *   which makes every relative target unplaceable.
+ * @property {Record<string, string | undefined>} [env] - for the `%VAR%` / `$env:VAR` candidate.
  */
 
 /**
@@ -29,21 +43,108 @@ export function isEscalation(args) {
   );
 }
 
-/** The raw paths a write tool would touch; empty when it names none. */
-function writePaths(name, args) {
-  if (typeof args !== "object" || args === null) return [];
-  if (name === "apply_patch") {
-    if (typeof args.input !== "string") return [];
-    return [...args.input.matchAll(PATCH_TARGET)].map((m) => m[1]);
-  }
-  return typeof args.file_path === "string" && args.file_path.trim() !== ""
-    ? [args.file_path]
-    : [];
+/** Whether a tool runs a command: pwsh, bash, workflow, job_*. */
+export function isCommandTool(name) {
+  return (
+    COMMAND_TOOLS.has(name) || COMMAND_PREFIXES.some((p) => name.startsWith(p))
+  );
 }
 
-/** @param {PolicyContext} ctx */
-function resolvedTargets(name, args, ctx) {
-  return writePaths(name, args).map((p) => resolveTarget(p, ctx.cwd, ctx.env));
+// apply_patch, parsed the way dsh-fs-patch/lib/index.js:7-55 and 126-175 parse it.
+const WHITE_SPACE = /\p{White_Space}/u;
+const BEGIN = "*** Begin Patch";
+const END = "*** End Patch";
+const EOF = "*** End of File";
+const MOVE = "*** Move to: ";
+const HEADERS = ["*** Add File: ", "*** Delete File: ", "*** Update File: "];
+
+function trimEnd(value) {
+  let end = value.length;
+  while (end > 0 && WHITE_SPACE.test(value.charAt(end - 1))) end--;
+  return value.slice(0, end);
+}
+function trim(value) {
+  let start = 0;
+  while (start < value.length && WHITE_SPACE.test(value.charAt(start))) start++;
+  return trimEnd(value.slice(start));
+}
+
+/**
+ * The paths an apply_patch input touches, or null when the gate cannot be sure: input dsh would
+ * reject, or any `***` line it does not recognise.
+ * @param {unknown} patch
+ * @returns {string[] | null}
+ */
+function patchPaths(patch) {
+  if (typeof patch !== "string") return null;
+  let lines = trim(patch).split(/\r?\n/u);
+  if (
+    ["<<EOF", "<<'EOF'", '<<"EOF"'].includes(lines[0]) &&
+    lines.at(-1).endsWith("EOF") &&
+    lines.length >= 4
+  )
+    lines = lines.slice(1, -1);
+  if (trim(lines[0]) !== BEGIN || trim(lines.at(-1)) !== END) return null;
+  lines = lines.map((l, i) =>
+    i < lines.length - 1 ? l.replace(/\r$/u, "") : l,
+  );
+
+  const paths = [];
+  let op; // { kind, hunks: boolean, moved: boolean }
+  let ended = false;
+  for (let i = 1; i < lines.length; i++) {
+    const text = lines[i];
+    const last = i === lines.length - 1;
+    const header = op?.kind === "update" && !last ? trimEnd(text) : trim(text);
+    if (ended && !last) {
+      if (trim(text) !== "") return null;
+      continue;
+    }
+    if (header === END) {
+      ended = true;
+      continue;
+    }
+    const prefix = HEADERS.find((h) => header.startsWith(h));
+    if (prefix) {
+      paths.push(header.slice(prefix.length));
+      op = { kind: prefix === HEADERS[2] ? "update" : "other", hunks: false };
+      continue;
+    }
+    if (op?.kind === "update") {
+      const line = trimEnd(text);
+      if (!op.hunks && !op.moved && line.startsWith(MOVE)) {
+        paths.push(line.slice(MOVE.length));
+        op.moved = true;
+        continue;
+      }
+      if (trim(text).startsWith("***") && line !== EOF) return null;
+      op.hunks = true;
+      continue;
+    }
+    if (trim(text).startsWith("***")) return null;
+    if (op?.kind === "other" && text.startsWith("+")) continue;
+    return null; // dsh rejects the patch; the gate does not guess
+  }
+  return paths;
+}
+
+/**
+ * The places a write tool may land, as candidates; a null entry cannot be placed. A write that
+ * names no target yields `[null]`.
+ * @param {PolicyContext} ctx
+ * @returns {(string | null)[]}
+ */
+function writeTargets(name, args, ctx) {
+  if (typeof args !== "object" || args === null) return [null];
+  let raw;
+  if (name === "apply_patch") raw = patchPaths(args.input);
+  else
+    raw =
+      typeof args.file_path === "string" && args.file_path.trim() !== ""
+        ? [args.file_path]
+        : null;
+  if (!raw || raw.length === 0) return [null];
+  return raw.flatMap((p) => targetCandidates(p, ctx.cwd, ctx.env ?? {}));
 }
 
 /** The ways a shell command can name `dir`: its spellings and the variables that lead to it. */
@@ -61,7 +162,7 @@ function spellings(dir, env) {
 
 /**
  * Whether a call touches a protected folder (the app's userData, the dsh home).
- * - Writes: whether any resolved target is inside a protected dir.
+ * - Writes: whether any candidate target is inside a protected dir, or cannot be placed.
  * - Shell commands: a conservative text check against each dir and its env-var spellings.
  *   Commands ask anyway, so this only adds the warning.
  * @param {string} name
@@ -73,8 +174,8 @@ function spellings(dir, env) {
 export function touchesProtected(name, args, dirs, ctx) {
   if (WRITE_TOOLS.has(name)) {
     if (dirs === null) return true;
-    return resolvedTargets(name, args, ctx).some((t) =>
-      dirs.some((d) => isInside(t, d)),
+    return writeTargets(name, args, ctx).some(
+      (t) => t === null || dirs.some((d) => isInside(t, d)),
     );
   }
   if (COMMAND_TOOLS.has(name)) {
@@ -88,19 +189,23 @@ export function touchesProtected(name, args, dirs, ctx) {
 }
 
 /**
- * The approval decision for one tool call.
+ * The approval decision for one tool call. Writes are judged on every candidate target: outside
+ * if any candidate is outside, protected if any is protected or cannot be placed.
  * @param {string} name
  * @param {unknown} args
  * @param {PolicyContext} ctx
  * @returns {"run" | "ask" | "ask-no-session"}
  */
 export function decide(name, args, ctx) {
-  if (isEscalation(args)) return "ask-no-session";
-  if (COMMAND_TOOLS.has(name) || name.startsWith("job_"))
+  if (isEscalation(args) || isCommandTool(name)) return "ask-no-session";
+  if (
+    OTHER_ASK_TOOLS.has(name) ||
+    OTHER_ASK_PREFIXES.some((p) => name.startsWith(p))
+  )
     return "ask-no-session";
   if (!WRITE_TOOLS.has(name)) return "run";
-  const targets = resolvedTargets(name, args, ctx);
-  if (targets.length === 0) return "ask-no-session";
+  const targets = writeTargets(name, args, ctx);
+  if (targets.includes(null)) return "ask-no-session";
   if (targets.every((t) => isInside(t, ctx.workspaceDir))) return "run";
   return touchesProtected(name, args, ctx.protectedDirs, ctx)
     ? "ask-no-session"
@@ -108,8 +213,8 @@ export function decide(name, args, ctx) {
 }
 
 /**
- * Session allow-list keys for a write's targets outside the workspace: session, tool and
- * resolved path. Only `ask` decisions may be remembered for the session.
+ * Session allow-list keys for a write's candidate targets outside the workspace: session, tool
+ * and resolved path. Only `ask` decisions may be remembered for the session.
  * @param {string} sessionId
  * @param {string} name
  * @param {unknown} args
@@ -117,7 +222,8 @@ export function decide(name, args, ctx) {
  * @returns {string[]}
  */
 export function sessionKeys(sessionId, name, args, ctx) {
-  return resolvedTargets(name, args, ctx)
-    .filter((t) => !isInside(t, ctx.workspaceDir))
+  const keys = writeTargets(name, args, ctx)
+    .filter((t) => t !== null && !isInside(t, ctx.workspaceDir))
     .map((t) => `${sessionId}\0${name}\0${t.toLowerCase()}`);
+  return [...new Set(keys)];
 }
