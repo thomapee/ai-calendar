@@ -1,6 +1,6 @@
 # ADR 0005: dsh gate results and the desktop shell
 
-- Status: accepted
+- Status: accepted; decision 4 (approvals) amended by [ADR 0008](0008-embedded-agent.md)
 - Date: 2026-11-06
 - Confirms: [ADR 0002](0002-desktop-shell-local-data-and-ai-runtime.md) decisions 1 and 6
 - Follows: [ADR 0004](0004-ai-spike-findings.md) decision 4 (gates G0–G2) and decision 6 (plan order)
@@ -82,8 +82,11 @@ dsh `0.2.2-rc.1` (the newest on npm on 2026-11-06), spike scripts in `.superpowe
      injects any `AGENTS.md` or `CLAUDE.md` it finds.
    - **Language:** agent replies pass through our own s2twp conversion. The persona alone leaked
      once in 30 replies.
-   - **Approvals (G2):** use the `read-only` default preset plus a host plugin that forces "ask"
-     for `pwsh`, `write` and `edit`. Our host keeps the session allow list.
+   - **Approvals (G2), amended by [ADR 0008](0008-embedded-agent.md):** `workspace-write`
+     replaces `read-only` as the default preset. A host plugin forces "ask" for `pwsh`,
+     `workflow`, `job_*` and writes outside the workspace; writes inside the workspace run
+     without asking. Our host keeps the session allow list. (Was: the `read-only` default
+     preset plus a host plugin that forces "ask" for `pwsh`, `write` and `edit`.)
 5. **Upstream report:** `realModuleDirectory` should use the same realpath as Node's ESM loader,
    or the bootstrap registry should survive duplicate module instances.
 

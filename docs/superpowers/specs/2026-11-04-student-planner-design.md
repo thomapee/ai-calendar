@@ -240,10 +240,11 @@ show the conflicts again) and runs as one transaction.
   and the preview rule; plugin manager and account/branding rows disabled. Built-in file,
   shell, subagent, skill, todo and plan tools stay on.
 - **Sandbox and approvals (Claude Code-like defaults)**: `workspace-write` in the chosen
-  workspace folder (default `文件\學習排程工作區`, created on first run); shell commands and file
-  writes ask for approval before running; reads and web search/fetch run without asking.
-  Approvals are one-shot (dsh has no "always allow"); a session-scoped allow is a candidate
-  client plugin, evaluated in the spike.
+  workspace folder (default `文件\學習排程工作區`, created on first run); shell commands and
+  writes outside the workspace ask for approval before running; **writes inside the workspace
+  run without asking** (owner decision 2026-11-09, ADR 0008), as do reads and web
+  search/fetch. Approvals are one-shot (dsh has no "always allow"); a session-scoped allow is a
+  candidate client plugin, evaluated in the spike.
 - **Privacy notice on first open** (zh-Hant): dsh's Windows sandbox restricts writes only; the
   agent can read any file the user can read and can use the network, so content from the web
   could steer it. The API key is not exposed to it (see §5). The student acknowledges before the
@@ -254,10 +255,9 @@ show the conflicts again) and runs as one transaction.
 - **zh-TW language pack**: a dsh client plugin registering `zh-TW` with fallback to `zh`,
   translating every namespace visible in the trial screens; untranslated strings fall back to
   Simplified Chinese.
-- **Preview card**: a dsh client plugin renders `propose_changes` results with an
-  「在行事曆中查看」 button that switches to the main window's preview panel (bridge via the
-  app's preload). The main window also always shows a banner when a new pending preview appears,
-  so the hop works even without the card; the spike decides whether the card is feasible.
+- **Preview card: dropped** (owner decision 2026-11-09, ADR 0008). The main window always
+  shows a banner when a new pending preview appears, and that banner is the path to the preview
+  panel; dsh folds its tool rows after each turn anyway.
 - **Version pinning**: dsh runtime built from a lockfile at a fixed version and shipped
   pre-installed; upgrades only after a smoke suite (boot, tool list contains the planner tools,
   a mock-model turn calling `get_today`, preview round-trip).

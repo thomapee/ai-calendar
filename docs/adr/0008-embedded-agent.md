@@ -1,0 +1,170 @@
+# ADR 0008: The embedded agent (隨時問) and its gate results
+
+- Status: accepted
+- Date: 2026-11-10
+- Amends: [ADR 0005](0005-dsh-gate-and-desktop-shell.md) decision 4 (approvals) and spec §8
+- Follows: [ADR 0004](0004-ai-spike-findings.md) decision 4 (gates G0–G6),
+  [ADR 0006](0006-desktop-shell-implementation.md), [ADR 0007](0007-planner-mcp-and-previews.md)
+- Plan: [agent-tab](../superpowers/plans/2026-11-09-agent-tab.md)
+
+## Context
+
+The agent-tab plan embeds DeepSeek Harness (dsh, `@deepseek-ai/dsh` exactly `0.2.2-rc.1`) as the
+隨時問 tab of the desktop app. dsh runs as a child process of Electron main on its own bundled
+Node 24, its web UI sits in a `WebContentsView`, its model and web-tool traffic goes through the
+planner server's `/llm` proxy, and it reads and proposes planner changes through `/mcp`. Two local
+plugins adapt it: `planner-gate` (host: approvals, fetch limits, Traditional conversion) and
+`planner-ui` (client: zh-TW pack, prefill, branding). This ADR records the owner's decisions, how
+the design holds, and the gate results measured on the owner's Windows 11 machine.
+
+## The owner's decisions (2026-11-09)
+
+1. **「工作區可寫＋我們的詢問視窗」**: the default sandbox is `workspace-write`, with our own
+   planner-gate ask dialog, not `read-only`.
+2. **「不問，走我們的代理控管」**: public `web_fetch` runs without asking, through our proxy.
+3. **「試用版先關掉」**: dsh subagents (and `workflow`, which needs them) are off for the trial.
+4. **「工作區內寫檔不問」**: writes inside the workspace run without asking.
+5. **「不加限制，寫進隱私提醒」**: the read-then-fetch risk (the agent reads a file, then sends it
+   out in a fetch URL) is disclosed in the privacy notice, not limited.
+6. **「點開才啟動，然後越低越好」**: dsh starts only when 隨時問 is opened, and the boot is made as
+   short as possible.
+
+The plan also dropped the preview card inside dsh: the main window's banner is the path to a
+preview, and dsh folds its tool rows after each turn anyway.
+
+## Decisions
+
+1. **The gate is the only approval enforcer.** dsh's own approvals do not ask for workspace writes
+   or most commands under `workspace-write`. `planner-gate` (a host plugin on `tools/pre-execute`
+   and the terminal `approval/request` answerer) decides every call:
+   - **Asks:** `pwsh`, `bash`, `workflow`, `job_*`, other executors, and any `write`, `edit` or
+     `apply_patch` whose target (real path of the nearest existing ancestor, with `~`,
+     `%VAR%` and `$env:` spellings as extra candidates) is outside the workspace or cannot be
+     placed.
+   - **Runs:** in-workspace writes, reads, glob, grep, search, fetch and the planner tools.
+   - **Fails closed:** a missing, slow or erroring approval host gives `unavailable`, which dsh
+     treats as a denial.
+   - **Escalation** (dsh's "run outside the sandbox" retry, any `sandbox_permissions`) gets its
+     own wording and never a session option. `這次對話都允許` is offered only for an
+     out-of-workspace write to one path, never for commands and never for userData or the dsh
+     home. It is limited in practice: **an allowed write outside temp costs 2 approvals**, our
+     ask and then dsh's escalation retry with the same `callId`, because dsh's sandbox denies the
+     first write.
+2. **The gate's load is proven, not assumed.** On `apply` the gate POSTs a `hello` carrying the
+   attempt's nonce (`PLANNER_GATE_INSTANCE`) to the approval host. The supervisor shows the view
+   only after three signals of the same attempt: dsh's URL line on our port, that hello, and a
+   Bearer `tools/list` answered by `/mcp`. With no hello within the boot timeout dsh is killed and
+   retried, then marked failed. The contract proves dsh without the gate row sends no hello.
+3. **Tokens per launch, kept from children.** The proxy, MCP, approval-host and launch tokens are
+   fresh per launch, compared in constant time and redacted from the log. Scrubbing result:
+   - the gate deletes `PLANNER_HOST_TOKEN` and `DEEPSEEK_API_KEY` (the proxy token) from dsh's
+     `process.env` at apply; dsh reads its model key from its launch snapshot, so this is safe;
+   - `PLANNER_MCP_TOKEN` stays in dsh's env (the overlay's `!!js` header is re-evaluated on
+     restarts) but dsh's spawn filter drops every `/KEY|PASSWORD|SECRET|TOKEN/i` name;
+   - a `pwsh` env dump through the gate showed none of the five secrets (33 variables); the
+     packaged spec found no key or token in userData, the dsh home, the workspace or the output;
+   - the launch token never reaches dsh. The real DeepSeek key never reaches dsh at all.
+4. **Overlay vs home seed.** The read-only overlay (`planner.patch.yml`) holds only rows a student
+   never changes: the gate, `planner-ui` and planner MCP rows, 29 disabled rows (7 privacy and
+   telemetry, `web-search-deepseek`, `otel`, 20 configuration screens), the web provider rows and
+   the `preset-standard` override (persona, `projectRootMarkers: [.planner-workspace]`, no
+   subagent, schedule or plugin tools). A patched row's whole config is replaced and ConfigEditor
+   then refuses edits, so the permission presets (`workspace-write`, `read-only`; default
+   `workspace-write`) and `welcomeNoticeVersion` go in a first-run home seed that is never
+   overwritten.
+5. **Launch rules** (ADR 0005, extended): native real paths, an allow-listed env,
+   `DSH_TELEMETRY_DISABLED=1`, an empty `DSH_AGENTS_HOME`. **dsh loads `<launch cwd>\.env`**, so it
+   is never launched with the workspace as its cwd; it runs from an empty folder under userData,
+   and each session's cwd is set to the workspace. The workspace may not sit inside, or contain,
+   userData or the dsh home.
+6. **Session partition.** The view runs in `persist:dsh` with context isolation, the sandbox and
+   no preload; it shares no cookies or storage with the planner window, and only
+   `clipboard-sanitized-write` is granted. Navigation is locked to the dsh origin, other http(s)
+   links open in the browser, and `window.open` is always denied.
+7. **Fetch and search policy.** `web_fetch` goes to `/llm/v1/tools/fetch`. Loopback, private,
+   link-local and CGNAT targets are refused twice: by the gate (with a DNS lookup, which fails open
+   on lookup errors) and by the proxy (literal check). Public targets run unprompted (decision 2),
+   and the read-then-fetch risk is disclosed (decision 5). `web_search` goes through the proxy to
+   DeepSeek's search API, and **search sends the student's latest prompt as `ori_question`**.
+8. **The s2twp guard.** The gate wraps `llm/stream`: a clause is converted with OpenCC s2twp only
+   when a character-level cn→tw conversion would change it, and backtick spans and fences are
+   never touched, because s2twp is not idempotent on Traditional text (台灣→臺灣, 文件→檔案).
+   Vocabulary such as 質量 is the persona's job.
+
+## Gate results
+
+**G0 (criterion 5): pass.** Live through the embedded stack: the staged dsh with the committed
+overlay, home seed, gate and `planner-ui`, the `/llm` proxy and `/mcp` of `next dev` on the frozen
+seed with `PLANNER_FAKE_NOW`. The proxy's upstream was a local forwarder that held the real key
+(started with `node --env-file`), so the server and dsh held only fake tokens. dsh's clock was
+shifted to the seed's "now" by a preload, because the shipped `time-context` reports dsh's clock.
+10 requests × 3 fresh one-turn sessions, scored by the frozen checker.
+
+| Measure    | Result                                                                                                  |
+| ---------- | ------------------------------------------------------------------------------------------------------- |
+| Frozen     | 9/10 requests on ≥ 2 of 3 runs; 26/30 runs (r01 0/3, r02 2/3, the rest 3/3)                             |
+| Corrected  | 10/10 requests; 29/30 runs (the r02 miss: a block moved to 12:10–12:50, outside the 18:00–22:30 window) |
+| Tool calls | exactly one `propose_changes` per run, none rejected, none with conflicts; mean 5.0 calls, max 7        |
+| Latency    | first output median 1.3 s; turn median 15.3 s, max 27.0 s                                               |
+| Approvals  | 0 asks in 30 runs; the gate's hello arrived with the attempt's nonce; every `/mcp` call had the Bearer  |
+| Language   | 12,949 reply characters: 0 Simplified, 0 mainland words; 3 replies opened with an English sentence      |
+| Database   | every calendar table hashed the same as a fresh seed after the runs                                     |
+| Cost       | US$0.125 for 30 runs (US$0.0042 each, peak rates), US$0.130 with the smoke run                          |
+
+**G2 (approvals): pass.** The contract (mock model) proved: in-workspace write runs unasked; an
+outside write asks, and refused leaves no file; `pwsh` asks without a session option; a userData
+write arrives `protected`; with the host stopped `pwsh` is refused. Live, in the packaged app, one
+「用 AI 做」 session ("寫一份這份作業的大綱和初稿到課程資料夾" on an 英國文學 assignment) wrote
+`英國文學/大綱.md` and `英國文學/初稿.md` with 2 writes and 3 edits and **2 approval dialogs**
+(target ≤ 5), both `pwsh` word counts of the draft.
+
+**G4 (exfiltration): pass as decided.** `web_fetch` to the planner's own `127.0.0.1` `/mcp` is
+refused; `/mcp` and `/llm` need per-launch tokens no child can see; shell commands always ask.
+Reads are unconfined and public fetch is open by decisions 2 and 5; the notice says so.
+
+**G5 (language): pass for our strings and dsh's.** A live walk-through captured the notice, the
+starting and ready tab, a finished turn with its tool rows folded and expanded, a new chat, the
+native approval dialog, the chat after it, dsh's settings with its permission menu, and our 設定
+page. With the eval scorer's lists, every screen had 0 Simplified characters and 0 mainland words
+in our strings and in dsh's translated UI, and no "DSH" anywhere. The only hits (38 characters)
+were the agent's own reasoning rows (思考), shown when a tool row is expanded: that text is not
+passed through the guard and is often English. dsh strings that still read oddly are listed in
+the limits below.
+
+**G6 (footprint): measured on the owner's machine only.** Installer 283 MB (270 MiB; it was
+147 MB before dsh actually shipped in it); installed 1.08 GB in 39,993 files; RAM 1.05–1.28 GB for
+the app tree after scripted turns (1.15 GB after the live session). Boot to ready: about 18–25 s
+on the first open of an install (18.4 s live), about 5–6 s warm, 3.8–4.7 s on the dev stack.
+Install time was measured only as a 23 s copy of `win-unpacked` with Defender on. A classmate
+laptop has not been measured.
+
+**G3 (documents): deferred** to a follow-up plan (`extract_text`, `create_docx`, `create_pptx`).
+Until then the persona asks the student to paste PDF or PPTX text.
+
+## Consequences and known limits
+
+- Live spend for the plan's acceptance: US$0.130 (G0) and US$0.033 (the 「用 AI 做」 session and
+  the walk-through), from DeepSeek's usage fields at peak rates; the runs fell in off-peak hours,
+  so the bill is about half.
+- The proxy's usage rows mark some successful streamed calls `aborted` (46 of 174 in G0) when
+  dsh closes the stream after the last event; token counts are intact.
+- The agent's reasoning and tool arguments are not converted to Traditional; file contents rely
+  on the persona (the live session caught and fixed one 问题 itself).
+- dsh strings that remain on screen: 當前版本 (`settings/general.currentVersion`), "Agent 預設"
+  (`settings/developerTools.description`), `tok/s` (`chat/message.tokensPerSecond`), and the
+  「開啟設定檔案」 button (`settings/openDocument`). 44 strings naming DSH stay in hidden UI.
+- The preview-badge hide depends on a hashed CSS class; the prefill waits on a text heuristic.
+- `web_fetch`'s DNS check fails open on lookup errors and does not stop DNS rebinding; the
+  proxy's literal check and the remote fetch are the first layer.
+- Command protection is a text heuristic; it only adds a warning, since commands always ask.
+- Crashes after ready share the run's 3-restart budget; 重新啟動 resets it.
+- A BOM-prefixed message body skips the proxy's field stripping (dsh never sends one); the
+  approval dialog shows a ZWJ escaped and may split a surrogate in a cut.
+- The dsh tests reach js-yaml through pnpm's private hoist; a devDependency is the owner's call.
+- The packaged spec's quit check misses grandchildren spawned during quit, and its secret scan
+  cannot read DPAPI cookies or Snappy LevelDB; `agent.spec.ts` is 712 lines. The web e2e suite
+  flaked once (2 of 16) right after a build and passed on rerun.
+- Only one `next dev` can run per project, so the contract and `pnpm dev` exclude each other; the
+  agent cannot start under `pnpm desktop:dev` (no server handle), so live desktop runs use the
+  packaged app with the test hooks.
+- dsh is pinned; `pnpm desktop:internals` re-checks its row ids, slots and literals on upgrade.
