@@ -13,6 +13,7 @@ import {
   inputClass,
   useAction,
 } from "@/components/use-action";
+import { DoWithAiButton } from "@/components/agent/do-with-ai-button";
 import { formatDue, todayIn, utcMsToLocal } from "@/lib/time";
 import type { InboxItem } from "@/server/planner/items";
 import { ItemEdit } from "./item-edit";
@@ -171,6 +172,7 @@ function InboxRow({
         >
           不做了
         </button>
+        <DoWithAiButton itemId={item.id} />
       </div>
       <ErrorText error={error} />
       {editing && (

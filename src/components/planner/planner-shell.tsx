@@ -65,6 +65,7 @@ export function PlannerShell({
   hasTimetableDraft = false,
   splitDrafts,
   pendingPreview = null,
+  agentStamp = "",
   preview = null,
   previewError = null,
 }: {
@@ -80,6 +81,8 @@ export function PlannerShell({
   splitDrafts?: Record<string, SplitDraftData>;
   /** The pending agent preview, for the banner. */
   pendingPreview?: { id: string; count: number } | null;
+  /** What the banner's poll compares against (GET /api/agent/stamp). */
+  agentStamp?: string;
   /** The preview opened with `?preview=`, with the conflicts found now. */
   preview?: PreviewView | null;
   /** Why `?preview=` could not be opened. */
@@ -226,11 +229,20 @@ export function PlannerShell({
               : undefined
           }
         />
-        <Link href="/settings" className="text-sm underline">
-          設定
-        </Link>
+        <nav className="flex gap-4 text-sm">
+          <Link href="/agent" className="underline">
+            隨時問
+          </Link>
+          <Link href="/settings" className="underline">
+            設定
+          </Link>
+        </nav>
       </div>
-      {!preview && <PreviewBanner current={pendingPreview} />}
+      {/* Mounted with the panel open too, so the agent's changes still refresh the page. */}
+      <PreviewBanner
+        current={preview ? null : pendingPreview}
+        stamp={agentStamp}
+      />
       {previewError && (
         <p
           role="alert"

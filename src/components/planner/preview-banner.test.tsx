@@ -11,10 +11,10 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const fetchMock = vi.fn();
 
-function reply(id: string | null) {
+function reply(stamp: string, previewId: string | null = null) {
   fetchMock.mockResolvedValue({
     ok: true,
-    json: () => Promise.resolve({ id }),
+    json: () => Promise.resolve({ previewId, stamp }),
   });
 }
 
@@ -43,8 +43,8 @@ const tick = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
 describe("PreviewBanner", () => {
   it("shows the count and opens the preview", async () => {
-    reply("p1");
-    render(<PreviewBanner current={{ id: "p1", count: 3 }} />);
+    reply("s1", "p1");
+    render(<PreviewBanner current={{ id: "p1", count: 3 }} stamp="s1" />);
     expect(screen.getByText("隨時問提出了 3 項行事曆變更")).toBeInTheDocument();
     vi.useRealTimers();
     await userEvent.click(screen.getByRole("button", { name: "查看" }));
@@ -52,22 +52,23 @@ describe("PreviewBanner", () => {
   });
 
   it("renders nothing without a pending preview", () => {
-    reply(null);
-    const { container } = render(<PreviewBanner current={null} />);
+    reply("s0");
+    const { container } = render(<PreviewBanner current={null} stamp="s0" />);
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("polls every 5 s and refreshes only when the id changes", async () => {
-    reply("p1");
-    render(<PreviewBanner current={{ id: "p1", count: 3 }} />);
+  it("polls the agent stamp every 5 s and refreshes only when it changes", async () => {
+    reply("s1", "p1");
+    render(<PreviewBanner current={{ id: "p1", count: 3 }} stamp="s1" />);
     await tick(5000);
     expect(fetchMock).toHaveBeenCalledWith(
-      "/api/previews/current",
+      "/api/agent/stamp",
       expect.objectContaining({ cache: "no-store" }),
     );
     expect(refresh).not.toHaveBeenCalled();
 
-    reply("p2");
+    // A new draft or a completed step changes the stamp, not the preview id.
+    reply("s2", "p1");
     await tick(5000);
     expect(refresh).toHaveBeenCalledTimes(1);
 
@@ -75,21 +76,24 @@ describe("PreviewBanner", () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it("refreshes when a preview appears or disappears", async () => {
-    reply("p9");
-    const { rerender } = render(<PreviewBanner current={null} />);
+  it("takes the stamp of the re-rendered page as the one it has seen", async () => {
+    reply("s9", "p9");
+    const { rerender } = render(<PreviewBanner current={null} stamp="s0" />);
     await tick(5000);
     expect(refresh).toHaveBeenCalledTimes(1);
 
-    reply(null);
-    rerender(<PreviewBanner current={{ id: "p9", count: 1 }} />);
+    rerender(<PreviewBanner current={{ id: "p9", count: 1 }} stamp="s9" />);
+    await tick(5000);
+    expect(refresh).toHaveBeenCalledTimes(1);
+
+    reply("s10");
     await tick(5000);
     expect(refresh).toHaveBeenCalledTimes(2);
   });
 
   it("does not poll while the window is hidden, and resumes when visible", async () => {
-    reply("p1");
-    render(<PreviewBanner current={{ id: "p1", count: 3 }} />);
+    reply("s1", "p1");
+    render(<PreviewBanner current={{ id: "p1", count: 3 }} stamp="s1" />);
     setVisibility("hidden");
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
@@ -98,7 +102,7 @@ describe("PreviewBanner", () => {
     expect(fetchMock).not.toHaveBeenCalled();
 
     setVisibility("visible");
-    reply("p2");
+    reply("s2", "p2");
     act(() => {
       document.dispatchEvent(new Event("visibilitychange"));
     });
@@ -108,7 +112,7 @@ describe("PreviewBanner", () => {
 
   it("ignores a failed poll", async () => {
     fetchMock.mockRejectedValue(new Error("offline"));
-    render(<PreviewBanner current={{ id: "p1", count: 3 }} />);
+    render(<PreviewBanner current={{ id: "p1", count: 3 }} stamp="s1" />);
     await tick(5000);
     expect(refresh).not.toHaveBeenCalled();
   });

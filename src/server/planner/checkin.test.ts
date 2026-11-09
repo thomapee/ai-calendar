@@ -160,9 +160,9 @@ describe("resolveOverdue", () => {
     const { item, step, stepBlock } = seed(db);
     expect(resolveOverdue(db, stepBlock, "done", NOW).ok).toBe(true);
     expect(blockRow(db, stepBlock)?.status).toBe("done");
-    expect(
-      db.select().from(steps).where(eq(steps.id, step)).get()?.status,
-    ).toBe("done");
+    const row = db.select().from(steps).where(eq(steps.id, step)).get();
+    expect(row?.status).toBe("done");
+    expect(row?.updatedAt).toEqual(expect.any(String));
     expect(
       db.select().from(items).where(eq(items.id, item)).get()?.status,
     ).toBe("open");

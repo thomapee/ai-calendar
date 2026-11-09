@@ -25,6 +25,8 @@ export const settings = sqliteTable("settings", {
   semesterStart: text("semester_start"),
   semesterEnd: text("semester_end"),
   studyWindows: text("study_windows").notNull().default(DEFAULT_STUDY_WINDOWS),
+  /** When the student acknowledged the 隨時問 privacy notice; null until then. */
+  agentNoticeAckAt: text("agent_notice_ack_at"),
 });
 
 export const courses = sqliteTable("courses", {
@@ -134,6 +136,8 @@ export const steps = sqliteTable("steps", {
   status: text("status", { enum: ["todo", "done", "dropped"] })
     .notNull()
     .default("todo"),
+  /** The last status change; the agent tab's change stamp reads the newest one. */
+  updatedAt: text("updated_at"),
 });
 
 export const blocks = sqliteTable("blocks", {

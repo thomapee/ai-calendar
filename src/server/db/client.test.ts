@@ -1,7 +1,14 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import Database from "better-sqlite3";
-import { mkdirSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -11,12 +18,15 @@ import {
   pendingMigrations,
 } from "./client";
 import { eq } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { migrate } from "drizzle-orm/better-sqlite3/migrator";
 import {
   calendarSources,
   classSessions,
   importedEvents,
   items,
   settings,
+  steps,
   type StudyWindows,
 } from "./schema";
 
@@ -230,5 +240,53 @@ describe("migration backup", () => {
     const copy = new Database(e.backupPath!, { readonly: true });
     expect(tables(copy)).not.toContain("partial");
     copy.close();
+  });
+});
+
+describe("migration 0004 (agent tab)", () => {
+  const realMigrations = path.join(process.cwd(), "drizzle");
+  const columns = (sqlite: Database.Database, table: string) =>
+    sqlite
+      .prepare(`PRAGMA table_info(${table})`)
+      .all()
+      .map((r) => (r as { name: string }).name);
+
+  it("adds settings.agent_notice_ack_at and steps.updated_at, keeping existing rows", () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "planner-db-"));
+    // The migrations as they were before 0004.
+    const before = path.join(dir, "m");
+    cpSync(realMigrations, before, { recursive: true });
+    const journalPath = path.join(before, "meta", "_journal.json");
+    const journal = JSON.parse(readFileSync(journalPath, "utf8")) as {
+      entries: { tag: string }[];
+    };
+    const at0004 = journal.entries.findIndex((e) => e.tag.startsWith("0004_"));
+    expect(at0004).toBe(4);
+    journal.entries = journal.entries.slice(0, at0004);
+    writeFileSync(journalPath, JSON.stringify(journal));
+
+    // Built with drizzle's migrator directly: openDb's seed insert uses today's schema.
+    const file = path.join(dir, "planner.db");
+    const oldClient = new Database(file);
+    migrate(drizzle(oldClient), { migrationsFolder: before });
+    oldClient.exec(
+      "INSERT INTO settings (id) VALUES (1);" +
+        "INSERT INTO items (id, kind, title, created_at) VALUES ('i1', 'other', 'x', '2026-11-05T00:00:00Z');" +
+        "INSERT INTO steps (id, item_id, title, minutes, position, status) VALUES ('s1', 'i1', 'A', 30, 0, 'done');",
+    );
+    expect(columns(oldClient, "steps")).not.toContain("updated_at");
+    oldClient.close();
+
+    const db = openDb(file, realMigrations);
+    const client = (db as unknown as { $client: Database.Database }).$client;
+    expect(columns(client, "settings")).toContain("agent_notice_ack_at");
+    expect(columns(client, "steps")).toContain("updated_at");
+    expect(db.select().from(settings).get()?.agentNoticeAckAt).toBeNull();
+    expect(db.select().from(steps).get()).toMatchObject({
+      id: "s1",
+      status: "done",
+      updatedAt: null,
+    });
+    client.close();
   });
 });

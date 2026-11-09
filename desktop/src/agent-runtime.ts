@@ -61,6 +61,8 @@ export async function startAgentRuntime(opts: {
   server: ServerHandle;
   getWindow: () => BrowserWindow | null;
   push: (payload: AgentStatusPayload) => void;
+  /** Every status change, with dsh's URL when ready; for the agent view in main only. */
+  onStatus?: (status: DshStatus) => void;
 }): Promise<AgentRuntime> {
   const paths = dshPaths();
   const userData = nativeDir(app.getPath("userData"));
@@ -102,6 +104,7 @@ export async function startAgentRuntime(opts: {
       clearInterval(ticker);
       ticker = null;
     }
+    opts.onStatus?.(status);
     opts.push(payload());
   };
 

@@ -1,6 +1,7 @@
 // @vitest-environment node
 import type { ReactElement } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentStamp } from "@/server/agent/stamp";
 import { openDb, type Db } from "@/server/db/client";
 import { createItem } from "@/server/planner/items";
 import { updateSettings } from "@/server/planner/settings";
@@ -78,6 +79,7 @@ async function shellProps(search: Record<string, string>) {
   return main.props.children.props as {
     week: { weekStart: string };
     pendingPreview: { id: string; count: number } | null;
+    agentStamp: string;
     preview: { id: string; summary: string } | null;
     previewError: string | null;
   };
@@ -95,6 +97,7 @@ describe("PlannerData preview", () => {
     const id = propose();
     const props = await shellProps({});
     expect(props.pendingPreview).toEqual({ id, count: 1 });
+    expect(props.agentStamp).toBe(agentStamp(db).stamp);
     expect(props.preview).toBeNull();
     expect(props.week.weekStart).toBe("2026-11-02");
   });

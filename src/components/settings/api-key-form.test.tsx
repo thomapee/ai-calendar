@@ -17,7 +17,7 @@ function fakeBridge(initialSet: boolean) {
     ),
     clear: vi.fn(() => Promise.resolve()),
   };
-  win.planner = { isDesktop: true, apiKey };
+  win.planner = { isDesktop: true, apiKey } as unknown as PlannerBridge;
   return apiKey;
 }
 

@@ -1,0 +1,22 @@
+"use client";
+
+import Link from "next/link";
+import { buttonClass } from "@/components/use-action";
+import { usePlannerBridge } from "./use-bridge";
+
+/**
+ * 「用 AI 做」: opens the 隨時問 tab, which builds the prompt from the item on the server and
+ * hands it to dsh. Hidden in the web build, where there is no agent.
+ */
+export function DoWithAiButton({ itemId }: { itemId: string }) {
+  const bridge = usePlannerBridge();
+  if (!bridge) return null;
+  return (
+    <Link
+      href={`/agent?item=${encodeURIComponent(itemId)}`}
+      className={buttonClass}
+    >
+      用 AI 做
+    </Link>
+  );
+}

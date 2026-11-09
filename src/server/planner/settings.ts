@@ -32,3 +32,22 @@ export function updateSettings(db: Db, input: SettingsInput): void {
     bumpRevision(tx);
   });
 }
+
+/** When the student acknowledged the 隨時問 privacy notice, or null. */
+export function getAgentNoticeAckAt(db: Db): string | null {
+  const row = db
+    .select({ at: settings.agentNoticeAckAt })
+    .from(settings)
+    .where(eq(settings.id, 1))
+    .get();
+  if (!row) throw new Error("settings row missing");
+  return row.at;
+}
+
+/** Records the acknowledgement; not a calendar change, so the revision stays put. */
+export function ackAgentNotice(db: Db, now: number): void {
+  db.update(settings)
+    .set({ agentNoticeAckAt: new Date(now).toISOString() })
+    .where(eq(settings.id, 1))
+    .run();
+}

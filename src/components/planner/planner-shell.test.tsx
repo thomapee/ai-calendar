@@ -99,6 +99,7 @@ const items: InboxItem[] = [
         minutes: 30,
         status: "todo",
         position: 0,
+        updatedAt: null,
         scheduled: false,
       },
     ],

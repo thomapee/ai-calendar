@@ -7,35 +7,38 @@ import { buttonClass } from "@/components/use-action";
 const POLL_MS = 5000;
 
 /**
- * Tells the student the agent has proposed calendar changes. It polls for the
- * pending preview's id while the window is visible and re-renders the page when
- * that id changes; with no pending preview it renders nothing.
+ * Tells the student the agent has proposed calendar changes. While the window is
+ * visible it polls the agent stamp (pending preview, newest draft, newest step
+ * status change) and re-renders the page when it changes, so the agent's drafts,
+ * steps and previews show within one poll; with no pending preview it renders nothing.
  */
 export function PreviewBanner({
   current,
+  stamp,
 }: {
   current: { id: string; count: number } | null;
+  /** The agent stamp the page was rendered with. */
+  stamp: string;
 }) {
   const router = useRouter();
-  const seen = useRef(current?.id ?? null);
-  const shownId = current?.id ?? null;
-  // The page re-rendered with this id, so it is the one the server shows now.
+  const seen = useRef(stamp);
+  // The page re-rendered with this stamp, so it is what the server shows now.
   useEffect(() => {
-    seen.current = shownId;
-  }, [shownId]);
+    seen.current = stamp;
+  }, [stamp]);
 
   useEffect(() => {
     let timer: ReturnType<typeof setInterval> | undefined;
 
     async function poll() {
       try {
-        const response = await fetch("/api/previews/current", {
+        const response = await fetch("/api/agent/stamp", {
           cache: "no-store",
         });
         if (!response.ok) return;
-        const { id } = (await response.json()) as { id: string | null };
-        if (id !== seen.current) {
-          seen.current = id;
+        const { stamp: now } = (await response.json()) as { stamp: string };
+        if (now !== seen.current) {
+          seen.current = now;
           router.refresh();
         }
       } catch {

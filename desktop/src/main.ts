@@ -9,11 +9,13 @@ import {
 } from "electron";
 import inspector from "node:inspector";
 import path from "node:path";
+import { checkPrompt } from "./agent-prefill";
 import {
   startAgentRuntime,
   type AgentRuntime,
   type AgentStatusPayload,
 } from "./agent-runtime";
+import { createAgentView, type AgentView } from "./agent-view";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -55,6 +57,8 @@ let trustedOrigin: string | null = null;
 let keySet = false;
 /** The agent runtime, started on the first `planner:agent:open`. */
 let agentStart: Promise<AgentRuntime> | null = null;
+/** The dsh web UI in the planner window; created by `registerAgentIpc`. */
+let agentView: AgentView | null = null;
 let quitting = false;
 
 function trusted(event: Electron.IpcMainInvokeEvent): boolean {
@@ -114,6 +118,7 @@ function ensureAgent(log: Log): Promise<AgentRuntime> {
     server: handle,
     getWindow: () => mainWindow,
     push: pushAgentStatus,
+    onStatus: (status) => agentView?.statusChanged(status),
   }).then((runtime) => {
     if (quitting) void runtime.stop();
     return runtime;
@@ -127,8 +132,16 @@ function ensureAgent(log: Log): Promise<AgentRuntime> {
 }
 
 function registerAgentIpc(log: Log): void {
-  ipcMain.handle("planner:agent:open", async (event) => {
+  const view = createAgentView({
+    getWindow: () => mainWindow,
+    log: (line) => log.write(line),
+  });
+  agentView = view;
+  // `open` starts dsh (the tab calls it only after the privacy notice) and shows the view.
+  ipcMain.handle("planner:agent:open", async (event, rect: unknown) => {
     if (!trusted(event)) return AGENT_FAILED;
+    // Shown before the await: a hide() sent while dsh starts must win.
+    if (!view.show(rect)) console.warn("Agent view: refused rect.");
     try {
       return (await ensureAgent(log)).payload();
     } catch (err) {
@@ -146,6 +159,22 @@ function registerAgentIpc(log: Log): void {
       console.error("Failed to restart the agent:", err);
       return AGENT_FAILED;
     }
+  });
+  ipcMain.handle("planner:agent:bounds", (event, rect: unknown) => {
+    if (!trusted(event)) return false;
+    return view.setBounds(rect);
+  });
+  ipcMain.handle("planner:agent:hide", (event) => {
+    if (!trusted(event)) return;
+    view.hide();
+  });
+  // Queued in main until dsh is ready; never starts dsh itself (the notice gates that).
+  ipcMain.handle("planner:agent:prefill", (event, raw: unknown) => {
+    if (!trusted(event)) return { ok: false };
+    const prompt = checkPrompt(raw);
+    if (prompt === null) return { ok: false };
+    view.prefill(prompt);
+    return { ok: true };
   });
 }
 
@@ -175,6 +204,10 @@ function createWindow(appUrl: string): BrowserWindow {
   win.webContents.on("will-navigate", guard);
   win.webContents.on("will-redirect", guard);
   win.webContents.on("will-frame-navigate", guard);
+  // A full page load skips the agent tab's unmount, which would have hidden the view.
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) agentView?.hide();
+  });
 
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
