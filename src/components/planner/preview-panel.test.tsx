@@ -10,6 +10,8 @@ import type { PreviewRowView } from "@/server/previews/view";
 import { PreviewPanel } from "./preview-panel";
 
 vi.mock("@/app/actions/previews");
+const router = { refresh: vi.fn() };
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const rows: PreviewRowView[] = [
   {
@@ -80,6 +82,7 @@ beforeEach(() => {
   vi.mocked(applyPreviewAction).mockReset();
   vi.mocked(cancelPreviewAction).mockReset();
   onClose.mockClear();
+  router.refresh.mockClear();
   onConflicts.mockClear();
 });
 
@@ -213,6 +216,38 @@ describe("PreviewPanel", () => {
     await user.click(applyButton());
     expect(screen.getByRole("alert")).toHaveTextContent("這份變更已經處理過了");
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["apply", "這份變更已被新的提議取代"],
+    ["apply", "這份變更已經處理過了"],
+    ["cancel", "這份變更已被新的提議取代"],
+    ["cancel", "這份變更已經處理過了"],
+  ])("refreshes the page when %s finds %s", async (action, error) => {
+    const user = userEvent.setup();
+    vi.mocked(applyPreviewAction).mockResolvedValue({ ok: false, error });
+    vi.mocked(cancelPreviewAction).mockResolvedValue({ ok: false, error });
+    render(<Harness conflicts={[]} token="" />);
+    await user.click(
+      screen.getByRole("button", {
+        name: action === "apply" ? "套用" : "取消",
+      }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent(error);
+    expect(router.refresh).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("does not refresh on another failure", async () => {
+    const user = userEvent.setup();
+    vi.mocked(applyPreviewAction).mockResolvedValue({
+      ok: false,
+      error: "儲存失敗，請重新整理後再試",
+    });
+    render(<Harness conflicts={[]} token="" />);
+    await user.click(applyButton());
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+    expect(router.refresh).not.toHaveBeenCalled();
   });
 
   it("cancels the preview, then closes", async () => {

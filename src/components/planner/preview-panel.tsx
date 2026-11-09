@@ -1,12 +1,13 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import {
   applyPreviewAction,
   cancelPreviewAction,
 } from "@/app/actions/previews";
 import { buttonClass, ErrorText } from "@/components/use-action";
-import { SAVE_FAILED } from "@/lib/messages";
+import { ALREADY_DECIDED, REPLACED, SAVE_FAILED } from "@/lib/messages";
 import type { Conflict } from "@/server/previews/previews";
 import type { PreviewRowView } from "@/server/previews/view";
 
@@ -47,11 +48,18 @@ export function PreviewPanel({
   const acknowledged = ackedToken === token;
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const router = useRouter();
   const reasonsOf = new Map(conflicts.map((c) => [c.index, c.reasons]));
   const hasConflicts = conflicts.length > 0;
 
   function done() {
     onClose();
+  }
+
+  function fail(message: string) {
+    setError(message);
+    // The preview is no longer pending: re-render so the page shows why and any newer proposal.
+    if (message === REPLACED || message === ALREADY_DECIDED) router.refresh();
   }
 
   function apply() {
@@ -62,7 +70,7 @@ export function PreviewPanel({
           acknowledged: hasConflicts ? token : null,
         });
         if (result.ok) return done();
-        setError(result.error);
+        fail(result.error);
         if (
           "conflicts" in result &&
           result.conflicts &&
@@ -81,7 +89,7 @@ export function PreviewPanel({
       try {
         const result = await cancelPreviewAction(preview.id);
         if (result.ok) return done();
-        setError(result.error);
+        fail(result.error);
       } catch {
         setError(SAVE_FAILED);
       }

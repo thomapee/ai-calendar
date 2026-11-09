@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { ulid } from "ulid";
+import { ALREADY_DECIDED, REPLACED } from "@/lib/messages";
 import {
   checkCandidateAll,
   crossesMidnight,
@@ -33,8 +34,7 @@ export type ApplyResult =
   | { ok: true }
   | { ok: false; error: string; conflicts?: Conflict[]; needsAck?: string };
 
-export const ALREADY_DECIDED = "這份變更已經處理過了";
-export const REPLACED = "這份變更已被新的提議取代";
+export { ALREADY_DECIDED, REPLACED };
 export const CONFLICTS_CHANGED = "行事曆已經變動，請重新確認衝突";
 export const NEEDS_ACK = "這份變更有衝突，請確認後再套用";
 export const NOT_FOUND_PREVIEW = "找不到這份變更";
