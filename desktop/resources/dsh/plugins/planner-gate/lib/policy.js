@@ -50,6 +50,20 @@ export function isCommandTool(name) {
   );
 }
 
+/** Tools that execute their input, so a cut-off input must never be approved. */
+const EXECUTOR_TOOLS = new Set(["run_code", "spawn_teammate"]);
+const EXECUTOR_PREFIXES = ["terminal_", "schedule_", "subagent"];
+
+/** Whether a tool executes its input: the command tools plus run_code, terminal_*, schedule_*,
+ * spawn_teammate and subagent*. */
+export function isExecutorTool(name) {
+  return (
+    isCommandTool(name) ||
+    EXECUTOR_TOOLS.has(name) ||
+    EXECUTOR_PREFIXES.some((p) => name.startsWith(p))
+  );
+}
+
 // apply_patch, parsed the way dsh-fs-patch/lib/index.js:7-55 and 126-175 parse it.
 const WHITE_SPACE = /\p{White_Space}/u;
 const BEGIN = "*** Begin Patch";
@@ -117,7 +131,9 @@ function patchPaths(patch) {
         op.moved = true;
         continue;
       }
-      if (trim(text).startsWith("***") && line !== EOF) return null;
+      // Inside an update dsh only trimEnds (dsh-fs-patch/lib/index.js:126), so a line is a
+      // header candidate only when the raw line starts with ***; " ***" is Markdown context.
+      if (line.startsWith("***") && line !== EOF) return null;
       op.hunks = true;
       continue;
     }

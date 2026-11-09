@@ -342,13 +342,19 @@ describe("never asks about what the student cannot see", () => {
     expect(requests).toHaveLength(before);
   });
 
-  it("rejects a truncated command", async () => {
+  it("rejects a truncated command or executor input", async () => {
     const h = gated();
     await settle();
     for (const [name, args] of [
       ["pwsh", { command: "x".repeat(9000) }],
       ["workflow", { script: "x".repeat(9000) }],
       ["job_kill", { job_id: "x".repeat(9000) }],
+      ["run_code", { code: "x".repeat(9000) }],
+      ["terminal_write", { input: "x".repeat(9000) }],
+      ["schedule_create", { prompt: "x".repeat(9000) }],
+      ["spawn_teammate", { prompt: "x".repeat(9000) }],
+      ["subagent", { prompt: "x".repeat(9000) }],
+      ["subagent_fork", { prompt: "x".repeat(9000) }],
     ]) {
       const e = exec(name, args);
       await h["tools/pre-execute"](e, allow);

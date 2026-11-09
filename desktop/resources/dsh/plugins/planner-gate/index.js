@@ -9,7 +9,7 @@ import { readFileSync } from "node:fs";
 import { resolveTarget } from "./lib/paths.js";
 import {
   decide,
-  isCommandTool,
+  isExecutorTool,
   isEscalation,
   sessionKeys,
   touchesProtected,
@@ -277,7 +277,7 @@ export function apply(ctx, config = {}) {
       // The student must never approve what they cannot see.
       const { args, truncated } = boundedArgs(call?.args);
       if (call && args === null) return "rejected";
-      if (truncated && isCommandTool(call?.name ?? "")) return "rejected";
+      if (truncated && isExecutorTool(call?.name ?? "")) return "rejected";
 
       if (!host) return "unavailable";
       let outcome;

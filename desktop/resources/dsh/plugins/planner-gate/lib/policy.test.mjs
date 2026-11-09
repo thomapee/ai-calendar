@@ -406,9 +406,25 @@ describe("apply_patch headers parsed the way dsh parses them", () => {
     ).toBe("run");
   });
 
+  it("runs a Markdown edit whose context lines start with *** after a space", () => {
+    // dsh only trimEnds lines inside an update, so these are context lines, not headers.
+    const update = ["*** Begin Patch", "*** Update File: notes/a.md", "@@"];
+    expect(
+      p(
+        ...update,
+        " ***重點***",
+        " ***",
+        " *** Add File: " + prot,
+        "-old",
+        "+new",
+        "*** End Patch",
+      ),
+    ).toBe("run");
+  });
+
   it("asks without a session option for any *** line it does not recognise", () => {
     const update = ["*** Begin Patch", "*** Update File: notes/a.md", "@@"];
-    expect(p(...update, " *** Add File: " + prot, "+b", "*** End Patch")).toBe(
+    expect(p(...update, "***Copy: " + prot, "+b", "*** End Patch")).toBe(
       "ask-no-session",
     );
     expect(
