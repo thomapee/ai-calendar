@@ -2,6 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import {
+  offersSessionAllow,
   parseApprovalRequest,
   type ApprovalOutcome,
   type ApprovalRequest,
@@ -37,39 +38,53 @@ function send(res: http.ServerResponse, status: number, body?: unknown): void {
   res.end(payload);
 }
 
-/** Reads the body, counting bytes on the stream; null when it goes over the cap. */
-function readBody(req: http.IncomingMessage): Promise<Buffer | null> {
+export const MAX_PENDING_ASKS = 8;
+export const BODY_TIMEOUT_MS = 30_000;
+
+/** Reads the body, counting bytes on the stream; "too-large" over the cap, "timeout" if slow. */
+function readBody(
+  req: http.IncomingMessage,
+  timeoutMs: number,
+): Promise<Buffer | "too-large" | "timeout" | "aborted"> {
   return new Promise((resolve) => {
     const chunks: Buffer[] = [];
     let size = 0;
     let done = false;
-    const finish = (value: Buffer | null) => {
+    const timer = setTimeout(() => finish("timeout"), timeoutMs);
+    const finish = (value: Buffer | "too-large" | "timeout" | "aborted") => {
       if (done) return;
       done = true;
+      clearTimeout(timer);
       resolve(value);
     };
     req.on("data", (chunk: Buffer) => {
-      if (done) return; // over the cap: keep draining, keep nothing
+      if (done) return; // over the cap or timed out: keep draining, keep nothing
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
         chunks.length = 0;
-        finish(null);
+        finish("too-large");
         return;
       }
       chunks.push(chunk);
     });
     req.on("end", () => finish(Buffer.concat(chunks)));
-    req.on("error", () => finish(null));
-    req.on("close", () => finish(null));
+    req.on("error", () => finish("aborted"));
+    req.on("close", () => finish("aborted"));
   });
 }
 
 export async function startApprovalHost(opts: {
   onHello(): void;
-  ask(req: ApprovalRequest): Promise<ApprovalOutcome>;
+  ask(req: ApprovalRequest, signal?: AbortSignal): Promise<ApprovalOutcome>;
+  /** Asks allowed to wait or be open at once; more get 503. */
+  maxPending?: number;
+  bodyTimeoutMs?: number;
 }): Promise<ApprovalHost> {
   const token = randomBytes(32).toString("base64url");
+  const maxPending = opts.maxPending ?? MAX_PENDING_ASKS;
+  const bodyTimeoutMs = opts.bodyTimeoutMs ?? BODY_TIMEOUT_MS;
   let queue: Promise<unknown> = Promise.resolve();
+  let pending = 0;
 
   const handle = async (
     req: http.IncomingMessage,
@@ -89,9 +104,13 @@ export async function startApprovalHost(opts: {
       return;
     }
     const declared = Number(req.headers["content-length"]);
-    const raw = declared > MAX_BODY_BYTES ? null : await readBody(req);
-    if (raw === null) {
-      send(res, 413);
+    const raw =
+      declared > MAX_BODY_BYTES
+        ? "too-large"
+        : await readBody(req, bodyTimeoutMs);
+    if (raw === "aborted") return;
+    if (raw === "too-large" || raw === "timeout") {
+      send(res, raw === "timeout" ? 408 : 413);
       req.resume(); // drain unread bytes; the response already says connection: close
       return;
     }
@@ -107,7 +126,12 @@ export async function startApprovalHost(opts: {
         send(res, 400);
         return;
       }
-      opts.onHello();
+      try {
+        opts.onHello();
+      } catch {
+        send(res, 500);
+        return;
+      }
       send(res, 200, { ok: true });
       return;
     }
@@ -116,11 +140,23 @@ export async function startApprovalHost(opts: {
       send(res, 400);
       return;
     }
-    // Serialise: one dialog at a time. A caller that hung up while waiting is skipped.
+    if (pending >= maxPending) {
+      send(res, 503);
+      return;
+    }
+    // A caller that hangs up before the reply leaves nothing to answer: skip its turn, or
+    // close its open dialog through the signal.
+    const hangup = new AbortController();
+    res.on("close", () => {
+      if (!res.writableFinished) hangup.abort();
+    });
+    pending += 1;
+    // Serialise: one dialog at a time.
     const turn = queue.then(async (): Promise<ApprovalOutcome | null> => {
-      if (res.destroyed || res.socket?.destroyed) return null;
-      const outcome = await opts.ask(request);
-      return outcome === "allow-session" && request.kind !== "ask"
+      if (hangup.signal.aborted) return null;
+      const outcome = await opts.ask(request, hangup.signal);
+      if (hangup.signal.aborted) return null;
+      return outcome === "allow-session" && !offersSessionAllow(request)
         ? "rejected"
         : outcome;
     });
@@ -130,6 +166,8 @@ export async function startApprovalHost(opts: {
       if (outcome !== null) send(res, 200, { outcome });
     } catch {
       send(res, 500);
+    } finally {
+      pending -= 1;
     }
   };
 

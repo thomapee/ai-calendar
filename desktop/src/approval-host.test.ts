@@ -1,4 +1,5 @@
 // @vitest-environment node
+import net from "node:net";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { startApprovalHost, type ApprovalHost } from "./approval-host";
 import type { ApprovalOutcome, ApprovalRequest } from "./approval-request";
@@ -21,10 +22,11 @@ const good = (over: Record<string, unknown> = {}) => ({
 });
 
 async function start(
-  ask: (r: ApprovalRequest) => Promise<ApprovalOutcome>,
+  ask: (r: ApprovalRequest, signal?: AbortSignal) => Promise<ApprovalOutcome>,
   onHello = () => {},
+  limits: { maxPending?: number; bodyTimeoutMs?: number } = {},
 ) {
-  host = await startApprovalHost({ ask, onHello });
+  host = await startApprovalHost({ ask, onHello, ...limits });
   return host;
 }
 
@@ -152,5 +154,142 @@ describe("approval host", () => {
   it("answers 500 when ask throws", async () => {
     const h = await start(() => Promise.reject(new Error("boom")));
     expect((await post(h, "/approve", good())).status).toBe(500);
+  });
+
+  it("downgrades allow-session whenever the request does not offer it", async () => {
+    const h = await start(() => Promise.resolve("allow-session"));
+    for (const over of [{ protected: true }, { truncated: true }]) {
+      const res = await post(h, "/approve", good(over));
+      expect(await res.json()).toEqual({ outcome: "rejected" });
+    }
+    const pwsh = await post(h, "/approve", good({ toolName: "pwsh" }));
+    expect(await pwsh.json()).toEqual({ outcome: "rejected" });
+  });
+
+  it("still serves a request after an earlier ask threw", async () => {
+    let calls = 0;
+    const h = await start(() => {
+      calls += 1;
+      return calls === 1
+        ? Promise.reject(new Error("boom"))
+        : Promise.resolve("allowed-once");
+    });
+    expect((await post(h, "/approve", good())).status).toBe(500);
+    const res = await post(h, "/approve", good());
+    expect(await res.json()).toEqual({ outcome: "allowed-once" });
+  });
+
+  it("skips a queued ask whose caller hung up", async () => {
+    const seen: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const h = await start(async (r) => {
+      seen.push(r.callId);
+      if (r.callId === "a") await gate;
+      return "allowed-once";
+    });
+    const a = post(h, "/approve", good({ callId: "a" }));
+    await vi.waitFor(() => expect(seen).toEqual(["a"]));
+    const hangup = new AbortController();
+    const b = fetch(h.url + "/approve", {
+      method: "POST",
+      headers: { authorization: `Bearer ${h.token}` },
+      body: JSON.stringify(good({ callId: "b" })),
+      signal: hangup.signal,
+    }).catch(() => null);
+    await new Promise((r) => setTimeout(r, 100));
+    hangup.abort();
+    await b;
+    await new Promise((r) => setTimeout(r, 100));
+    const c = post(h, "/approve", good({ callId: "c" }));
+    release();
+    await Promise.all([a, c]);
+    expect(seen).toEqual(["a", "c"]);
+  });
+
+  it("aborts the signal of an open dialog when the caller hangs up", async () => {
+    let signal: AbortSignal | undefined;
+    const h = await start((_r, s) => {
+      signal = s;
+      return new Promise(() => {});
+    });
+    const hangup = new AbortController();
+    const p = fetch(h.url + "/approve", {
+      method: "POST",
+      headers: { authorization: `Bearer ${h.token}` },
+      body: JSON.stringify(good()),
+      signal: hangup.signal,
+    }).catch(() => null);
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    expect(signal!.aborted).toBe(false);
+    hangup.abort();
+    await p;
+    await vi.waitFor(() => expect(signal!.aborted).toBe(true));
+  });
+
+  it("answers 503 beyond the pending limit and recovers", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const h = await start(
+      async () => {
+        await gate;
+        return "allowed-once";
+      },
+      undefined,
+      { maxPending: 2 },
+    );
+    const first = [
+      post(h, "/approve", good({ callId: "1" })),
+      post(h, "/approve", good({ callId: "2" })),
+    ];
+    await new Promise((r) => setTimeout(r, 150));
+    expect((await post(h, "/approve", good({ callId: "3" }))).status).toBe(503);
+    release();
+    expect((await Promise.all(first)).map((r) => r.status)).toEqual([200, 200]);
+    expect((await post(h, "/approve", good({ callId: "4" }))).status).toBe(200);
+  });
+
+  it("defaults the pending limit to 8", async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const h = await start(async () => {
+      await gate;
+      return "allowed-once";
+    });
+    const held = Array.from({ length: 8 }, (_, i) =>
+      post(h, "/approve", good({ callId: `p${i}` })),
+    );
+    await new Promise((r) => setTimeout(r, 300));
+    expect((await post(h, "/approve", good({ callId: "x" }))).status).toBe(503);
+    release();
+    await Promise.all(held);
+  });
+
+  it("answers 408 when the body is not finished in time", async () => {
+    const h = await start(() => Promise.resolve("allowed-once"), undefined, {
+      bodyTimeoutMs: 150,
+    });
+    const status = await new Promise<string>((resolve, reject) => {
+      const sock = net.connect(Number(new URL(h.url).port), "127.0.0.1", () => {
+        sock.write(
+          `POST /approve HTTP/1.1\r\nHost: x\r\nAuthorization: Bearer ${h.token}\r\nContent-Length: 500\r\n\r\n{"a":`,
+        );
+      });
+      let data = "";
+      sock.on("data", (d) => (data += d.toString()));
+      sock.on("close", () => resolve(data.split("\r\n")[0] ?? ""));
+      sock.on("error", reject);
+    });
+    expect(status).toContain("408");
+  });
+
+  it("answers 500 when onHello throws", async () => {
+    const h = await start(
+      () => Promise.resolve("rejected"),
+      () => {
+        throw new Error("boom");
+      },
+    );
+    expect((await post(h, "/hello", { type: "hello" })).status).toBe(500);
   });
 });

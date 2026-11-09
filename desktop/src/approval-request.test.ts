@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildDialog,
   MAX_DISPLAY_CHARS,
+  offersSessionAllow,
   outcomeForButton,
   parseApprovalRequest,
   type ApprovalRequest,
@@ -18,6 +19,11 @@ const body = (over: Record<string, unknown> = {}) => ({
   protected: false,
   ...over,
 });
+const dlg = (r: ApprovalRequest) => {
+  const spec = buildDialog(r);
+  expect(spec).not.toBeNull();
+  return spec!;
+};
 const req = (over: Record<string, unknown> = {}) =>
   parseApprovalRequest(body(over))!;
 
@@ -53,7 +59,7 @@ describe("parseApprovalRequest", () => {
 
 describe("buildDialog", () => {
   it("shows a pwsh command and folder, without a session option", () => {
-    const spec = buildDialog(
+    const spec = dlg(
       req({
         toolName: "pwsh",
         kind: "ask-no-session",
@@ -68,14 +74,12 @@ describe("buildDialog", () => {
   });
 
   it("never offers a session allow for pwsh even if the kind says ask", () => {
-    const spec = buildDialog(
-      req({ toolName: "pwsh", args: { command: "dir" } }),
-    );
+    const spec = dlg(req({ toolName: "pwsh", args: { command: "dir" } }));
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
 
   it("offers the session allow for an out-of-workspace write", () => {
-    const spec = buildDialog(req());
+    const spec = dlg(req());
     expect(spec.message).toContain("寫入工作區以外的檔案");
     expect(spec.message).toContain("notes.txt");
     expect(spec.buttons).toEqual(["允許一次", "這次對話都允許", "拒絕"]);
@@ -84,7 +88,7 @@ describe("buildDialog", () => {
   });
 
   it("words an escalation and offers no session allow", () => {
-    const spec = buildDialog(
+    const spec = dlg(
       req({
         toolName: "pwsh",
         kind: "escalation",
@@ -96,31 +100,30 @@ describe("buildDialog", () => {
   });
 
   it("flags protected requests and drops the session option", () => {
-    const spec = buildDialog(req({ protected: true }));
+    const spec = dlg(req({ protected: true }));
     expect(spec.message).toContain("⚠ 這會動到學習排程自己的資料");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
 
   it("says when the content was cut and drops the session option", () => {
-    const spec = buildDialog(req({ truncated: true }));
+    const spec = dlg(req({ truncated: true }));
     expect(spec.message).toContain("（內容過長，已截斷顯示）");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
 
-  it("names any other tool", () => {
-    const spec = buildDialog(
-      req({ toolName: "workflow", kind: "ask-no-session", args: {} }),
+  it("names any other tool and shows its arguments, without a session option", () => {
+    const spec = dlg(
+      req({ toolName: "plugin_manager", args: { action: "install" } }),
     );
-    expect(buildDialog(req({ toolName: "plugin_manager" })).message).toContain(
-      "執行工具：plugin_manager",
-    );
+    expect(spec.message).toContain("執行工具：plugin_manager");
+    expect(spec.message).toContain("install");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
 });
 
 describe("outcomeForButton", () => {
   const ask: ApprovalRequest = req();
-  const spec = buildDialog(ask);
+  const spec = dlg(ask);
   it("maps buttons to outcomes", () => {
     expect(outcomeForButton(ask, spec, 0)).toBe("allowed-once");
     expect(outcomeForButton(ask, spec, 1)).toBe("allow-session");
@@ -129,5 +132,148 @@ describe("outcomeForButton", () => {
   it("treats an unknown index as a rejection", () => {
     expect(outcomeForButton(ask, spec, 9)).toBe("rejected");
     expect(outcomeForButton(ask, spec, -1)).toBe("rejected");
+  });
+});
+
+describe("display safety", () => {
+  const REAL = "工作資料夾：C:\\real";
+  const FAKE = "工作資料夾：C:\\safe";
+  const WARN = "⚠ 這會動到學習排程自己的資料";
+  const CUT = "（內容過長，已截斷顯示）";
+  const pwsh = (command: string, over: Record<string, unknown> = {}) =>
+    dlg(
+      req({
+        toolName: "pwsh",
+        kind: "ask-no-session",
+        args: { command, workdir: "C:\\real" },
+        ...over,
+      }),
+    ).message;
+
+  it("shows bidi, zero-width and control characters visibly", () => {
+    const m = pwsh("echo \u202Eevil\u200B\u0007\u2066x\uFEFF\u061C");
+    for (const code of ["202E", "200B", "0007", "2066", "FEFF", "061C"])
+      expect(m).toContain(`‹U+${code}›`);
+    expect(m).not.toMatch(/[\u202E\u200B\u0007\u2066\uFEFF\u061C]/);
+  });
+
+  it("keeps newline and tab in a command but escapes them in a path", () => {
+    expect(pwsh("a\n\tb")).toContain("│ a\n│ \tb");
+    const m = dlg(req({ args: { file_path: "C:\\a\nb\tc" } })).message;
+    expect(m).toContain("‹U+000A›");
+    expect(m).toContain("‹U+0009›");
+  });
+
+  it("shows leading and trailing whitespace", () => {
+    expect(pwsh("  rm x \n")).toContain("‹U+0020›‹U+0020›rm x‹U+0020›‹U+000A›");
+  });
+
+  it("puts warnings and the real folder before the command block", () => {
+    const m = pwsh("ls\n\n" + FAKE, { protected: true, truncated: true });
+    const warn = m.indexOf(WARN);
+    const cut = m.indexOf(CUT);
+    const real = m.indexOf(REAL);
+    expect(warn).toBeGreaterThanOrEqual(0);
+    expect(cut).toBeGreaterThanOrEqual(0);
+    expect(real).toBeGreaterThan(warn);
+    expect(real).toBeGreaterThan(cut);
+    expect(m.indexOf("│ " + FAKE)).toBeGreaterThan(real);
+    expect(m.indexOf(FAKE)).toBe(m.indexOf("│ " + FAKE) + 2);
+  });
+
+  it("puts the escalation line first, before the folder and command", () => {
+    const m = dlg(
+      req({
+        toolName: "pwsh",
+        kind: "escalation",
+        args: { command: "dir", workdir: "C:\\real" },
+      }),
+    ).message;
+    expect(m.indexOf("在沙箱外執行")).toBeLessThan(m.indexOf(REAL));
+    expect(m.indexOf(REAL)).toBeLessThan(m.indexOf("│ dir"));
+  });
+
+  it("cannot push the folder and warnings away with many newlines", () => {
+    const m = pwsh("\n".repeat(5000) + "x\n".repeat(5000), { protected: true });
+    expect(m.indexOf(WARN)).toBeLessThan(m.indexOf(REAL));
+    expect(m.indexOf(REAL)).toBeLessThan(m.indexOf("│ "));
+    expect(m.length).toBeLessThan(2000 * 8 + 500);
+  });
+
+  it("escapes newlines in the working folder so it cannot fake a line", () => {
+    const m = pwsh("ls", {
+      args: { command: "ls", workdir: "C:\\w\n" + WARN },
+    });
+    expect(m.split("\n").filter((l) => l.startsWith(WARN))).toEqual([]);
+  });
+
+  it("caps the block at 2000 characters, marks it cut, drops the session", () => {
+    const spec = dlg(req({ args: { file_path: "a".repeat(2500) } }));
+    expect(spec.message).toContain(CUT);
+    expect(spec.message).not.toContain("a".repeat(2001));
+    expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
+  });
+
+  it("does not mark a block that fits", () => {
+    const spec = dlg(req({ args: { file_path: "a".repeat(2000) } }));
+    expect(spec.message).not.toContain(CUT);
+    expect(spec.buttons).toContain("這次對話都允許");
+  });
+
+  it("shows apply_patch header lines only, sanitised", () => {
+    const input = [
+      "*** Begin Patch",
+      "*** Add File: C:\\out\\a.txt",
+      "+secret body",
+      "*** Update File: C:\\out\\\u202Eb.txt",
+      "*** Move to: C:\\out\\c.txt",
+      "*** Delete File: C:\\out\\d.txt",
+      "*** End Patch",
+    ].join("\n");
+    const spec = dlg(req({ toolName: "apply_patch", args: { input } }));
+    expect(spec.message).toContain("寫入工作區以外的檔案");
+    expect(spec.message).toContain("*** Add File: C:\\out\\a.txt");
+    expect(spec.message).toContain("*** Move to: C:\\out\\c.txt");
+    expect(spec.message).toContain("*** Delete File: C:\\out\\d.txt");
+    expect(spec.message).toContain("‹U+202E›b.txt");
+    expect(spec.message).not.toContain("secret body");
+  });
+
+  it.each([
+    ["pwsh without a command", "pwsh", { workdir: "C:\\w" }],
+    ["pwsh with an empty command", "pwsh", { command: "" }],
+    ["pwsh with a non-string command", "pwsh", { command: 7 }],
+    ["write without a path", "write", { input: "x" }],
+    ["edit with a blank path", "edit", { file_path: "  " }],
+    ["apply_patch without headers", "apply_patch", { input: "+x" }],
+  ])(
+    "falls back to sanitised JSON and no session for %s",
+    (_name, toolName, args) => {
+      const spec = dlg(req({ toolName, args: { ...args, note: "n\u202E" } }));
+      expect(spec.message).toContain('"note"');
+      expect(spec.message).toContain("‹U+202E›");
+      expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
+    },
+  );
+
+  it("returns null when nothing at all can be shown", () => {
+    for (const toolName of ["pwsh", "write", "edit", "apply_patch"])
+      expect(buildDialog(req({ toolName, args: {} }))).toBeNull();
+  });
+
+  it("keeps a __proto__ key as data instead of setting the prototype", () => {
+    const r = parseApprovalRequest(
+      JSON.parse(
+        '{"sessionId":"s","toolName":"write","callId":"c","truncated":false,"kind":"ask","protected":false,"args":{"__proto__":{"polluted":true},"file_path":"x"}}',
+      ),
+    )!;
+    expect(Object.getPrototypeOf(r.args)).toBe(Object.prototype);
+    expect((r.args as { polluted?: boolean }).polluted).toBeUndefined();
+    expect(Object.keys(r.args)).toContain("__proto__");
+  });
+
+  it("offers a session allow for a plain write only", () => {
+    expect(offersSessionAllow(req())).toBe(true);
+    expect(offersSessionAllow(req({ toolName: "plugin_manager" }))).toBe(false);
   });
 });

@@ -49,15 +49,16 @@ export function parseApprovalRequest(body: unknown): ApprovalRequest | null {
     return null;
 
   let truncated = b.truncated;
-  const safeArgs: Record<string, unknown> = {};
-  for (const [key, value] of Object.entries(args)) {
-    if (typeof value === "string" && value.length > MAX_DISPLAY_CHARS) {
-      safeArgs[key] = value.slice(0, MAX_DISPLAY_CHARS);
-      truncated = true;
-    } else {
-      safeArgs[key] = value;
-    }
-  }
+  // fromEntries defines own properties, so a "__proto__" key stays data.
+  const safeArgs: Record<string, unknown> = Object.fromEntries(
+    Object.entries(args).map(([key, value]) => {
+      if (typeof value === "string" && value.length > MAX_DISPLAY_CHARS) {
+        truncated = true;
+        return [key, value.slice(0, MAX_DISPLAY_CHARS)];
+      }
+      return [key, value];
+    }),
+  );
   return {
     sessionId,
     toolName,
@@ -89,12 +90,75 @@ export function offersSessionAllow(req: ApprovalRequest): boolean {
     req.kind === "ask" &&
     !req.protected &&
     !req.truncated &&
-    !isCommandName(req.toolName)
+    !isCommandName(req.toolName) &&
+    FILE_TOOLS.has(req.toolName)
   );
 }
 
-function text(value: unknown): string {
-  return typeof value === "string" ? value : "";
+/** Longest command, path or patch-header block the dialog shows. */
+export const BLOCK_CAP = 2000;
+const FOLDER_CAP = 300;
+
+/** Characters that hide or reorder text: bidi, zero-width, line separators, controls. */
+const INVISIBLE =
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180E\u200B-\u200F\u2028-\u202E\u2060-\u206F\u3164\uFEFF\uFFA0\u{E0000}-\u{E007F}]/u;
+
+function escape(ch: string): string {
+  const hex = (ch.codePointAt(0) ?? 0).toString(16).toUpperCase();
+  return `‹U+${hex.padStart(4, "0")}›`;
+}
+
+/**
+ * Makes text safe to show: invisible and control characters become `‹U+XXXX›`, leading and
+ * trailing whitespace is shown, and the result is cut at `cap` display characters.
+ * `\n` and `\t` inside the text survive only when `multiline` is set.
+ */
+export function showText(
+  value: string,
+  cap: number,
+  multiline: boolean,
+): { text: string; cut: boolean } {
+  const chars = Array.from(value);
+  let lead = 0;
+  while (lead < chars.length && /\s/u.test(chars[lead]!)) lead += 1;
+  let trail = chars.length;
+  while (trail > lead && /\s/u.test(chars[trail - 1]!)) trail -= 1;
+  let out = "";
+  for (const [i, ch] of chars.entries()) {
+    const keep = multiline && (ch === "\n" || ch === "\t");
+    const edge = i < lead || i >= trail;
+    const piece =
+      (edge && /\s/u.test(ch)) ||
+      (!keep && INVISIBLE.test(ch)) ||
+      (!multiline && (ch === "\n" || ch === "\t"))
+        ? escape(ch)
+        : ch;
+    if (out.length + piece.length > cap) return { text: out, cut: true };
+    out += piece;
+  }
+  return { text: out, cut: false };
+}
+
+function block(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => `│ ${line}`)
+    .join("\n");
+}
+
+function nonEmptyString(value: unknown): string | null {
+  return typeof value === "string" && value.trim() !== "" ? value : null;
+}
+
+const PATCH_HEADER = /^\*\*\* (?:Add File|Delete File|Update File|Move to): /;
+
+function patchHeaders(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const headers = input
+    .split("\n")
+    .map((line) => line.replace(/\r$/, ""))
+    .filter((line) => PATCH_HEADER.test(line));
+  return headers.length > 0 ? headers.join("\n") : null;
 }
 
 export type DialogSpec = {
@@ -105,28 +169,73 @@ export type DialogSpec = {
   cancelId: number;
 };
 
-export function buildDialog(req: ApprovalRequest): DialogSpec {
-  const lines: string[] = [];
-  if (req.kind === "escalation") {
-    lines.push("在沙箱外執行（可以動到工作區以外的地方）");
-    const command = text(req.args.command) || text(req.args.script);
-    if (command) lines.push("", command);
-  } else if (isCommandName(req.toolName)) {
-    lines.push("執行指令", "", text(req.args.command) || text(req.args.script));
-    const dir = text(req.args.workdir) || text(req.args.cwd);
-    if (dir) lines.push("", `工作資料夾：${dir}`);
+/**
+ * The dialog for a request, or null when nothing meaningful can be shown (the caller must
+ * then reject). Order: warnings, working folder, then the command or path alone in a quoted
+ * block, so nothing inside it can pass for text above it.
+ */
+export function buildDialog(req: ApprovalRequest): DialogSpec | null {
+  const header: string[] = [];
+  let content: string | null = null;
+  let folder: string | null = null;
+  let fallback = false; // the expected field is missing: show the raw arguments instead
+  let note = req.truncated; // show the "cut" line
+  const hasArgs = Object.keys(req.args).length > 0;
+
+  if (isCommandName(req.toolName)) {
+    header.push("執行指令");
+    content = nonEmptyString(req.args.command);
+    folder = nonEmptyString(req.args.workdir);
+    fallback = content === null;
+  } else if (req.toolName === "apply_patch") {
+    header.push("寫入工作區以外的檔案");
+    content = patchHeaders(req.args.input);
+    fallback = content === null;
   } else if (FILE_TOOLS.has(req.toolName)) {
-    lines.push("寫入工作區以外的檔案");
-    const target = text(req.args.file_path);
-    if (target) lines.push("", target);
+    header.push("寫入工作區以外的檔案");
+    content = nonEmptyString(req.args.file_path);
+    fallback = content === null;
   } else {
-    lines.push(`執行工具：${req.toolName}`);
+    header.push(`執行工具：${showText(req.toolName, FOLDER_CAP, false).text}`);
+    if (hasArgs) {
+      content = JSON.stringify(req.args, null, 2);
+    }
   }
-  if (req.protected) lines.push("", "⚠ 這會動到學習排程自己的資料");
-  if (req.truncated) lines.push("", "（內容過長，已截斷顯示）");
+  if (fallback) {
+    if (!hasArgs) return null;
+    content = JSON.stringify(req.args, null, 2);
+    header.push("（無法解析內容，以原始資料顯示）");
+  }
+
+  // Paths are one line, so a newline in one is shown, not honoured.
+  const singleLine =
+    !fallback && (req.toolName === "write" || req.toolName === "edit");
+  let body = "";
+  if (content !== null) {
+    const shown = showText(content, BLOCK_CAP, !singleLine);
+    if (shown.cut) note = true;
+    body = block(shown.text);
+  }
+  let folderLine = "";
+  if (folder !== null) {
+    const shown = showText(folder, FOLDER_CAP, false);
+    if (shown.cut) note = true;
+    folderLine = `工作資料夾：${shown.text}`;
+  }
+
+  const warnings: string[] = [];
+  if (req.kind === "escalation")
+    warnings.push("在沙箱外執行（可以動到工作區以外的地方）");
+  if (req.protected) warnings.push("⚠ 這會動到學習排程自己的資料");
+  if (note) warnings.push("（內容過長，已截斷顯示）");
+  const lines = warnings.flatMap((w) => [w, ""]);
+  lines.push(...header);
+  if (folderLine) lines.push(folderLine);
+  if (body) lines.push("", body);
 
   const buttons = [BUTTON_ONCE];
-  if (offersSessionAllow(req)) buttons.push(BUTTON_SESSION);
+  if (!fallback && offersSessionAllow({ ...req, truncated: note }))
+    buttons.push(BUTTON_SESSION);
   buttons.push(BUTTON_REJECT);
   const reject = buttons.length - 1;
   return {
