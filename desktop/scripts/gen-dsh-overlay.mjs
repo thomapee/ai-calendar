@@ -29,8 +29,12 @@ export const DISABLED_PRIVACY_ROWS = [
   "plugin-package-inventory-deepseek",
 ];
 
-/** Rows replaced by another provider: search runs through web-deepseek-api, not this plugin. */
-export const UNUSED_ROWS = ["web-search-deepseek"];
+/**
+ * Rows the planner does not use: search runs through web-deepseek-api, not web-search-deepseek;
+ * otel is the exporter service only the disabled telemetry rows use (about 300 fewer modules
+ * loaded at boot).
+ */
+export const UNUSED_ROWS = ["web-search-deepseek", "otel"];
 
 /** UI rows hidden from the student (research report section 8). */
 export const HIDDEN_UI_ROWS = [

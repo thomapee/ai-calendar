@@ -103,6 +103,8 @@ function expectPlannerOverlay(text) {
   }
   expect(HIDDEN_UI_ROWS).toHaveLength(20);
   expect(DISABLED_PRIVACY_ROWS).toHaveLength(7);
+  // otel: the exporter service only the disabled telemetry rows use (Task 7 boot lever).
+  expect(UNUSED_ROWS).toEqual(["web-search-deepseek", "otel"]);
 
   const inserted = rows.find((r) => r.insert).insert;
   expect(inserted.map((r) => r.id)).toEqual(["planner-gate", "mcp-planner"]);

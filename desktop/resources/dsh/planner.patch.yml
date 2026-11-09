@@ -33,6 +33,8 @@
   disabled: true
 - id: web-search-deepseek
   disabled: true
+- id: otel
+  disabled: true
 - id: ui-model-selection
   disabled: true
 - id: ui-settings-models

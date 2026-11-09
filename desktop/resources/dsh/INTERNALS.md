@@ -59,6 +59,7 @@ Home seed: `home-seed.patch.yml` (written once by `desktop/src/dsh/home-seed.ts`
 | dump-row | `ui-message-feedback`               | disabled (privacy)                              |
 | dump-row | `plugin-package-inventory-deepseek` | disabled (privacy)                              |
 | dump-row | `web-search-deepseek`               | disabled (search goes through web-deepseek-api) |
+| dump-row | `otel`                              | disabled (only telemetry rows use it)           |
 | dump-row | `ui-model-selection`                | disabled (hidden UI)                            |
 | dump-row | `ui-settings-models`                | disabled (hidden UI)                            |
 | dump-row | `ui-settings-subagent`              | disabled (hidden UI)                            |
