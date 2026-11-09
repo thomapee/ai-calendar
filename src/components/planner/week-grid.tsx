@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
   formatTimeRange,
@@ -530,22 +530,20 @@ export function WeekGrid({
                 />
               ))}
             {ghosts.map((g) => {
+              if (!g.to || !onDate(g.to.start, date)) return null;
               const first = g.reasons[0];
               return (
-                <Fragment key={g.index}>
-                  {g.to && onDate(g.to.start, date) && (
-                    <div
-                      data-testid="preview-ghost"
-                      data-op={g.op}
-                      title={first}
-                      className={`${GHOST_CLASS} ${first ? GHOST_CONFLICT : GHOST_OK}`}
-                      style={ghostStyle(`to-${g.index}`, g.to)}
-                    >
-                      <span className="block font-medium">{g.title}</span>
-                      {first && <span className="block">{first}</span>}
-                    </div>
-                  )}
-                </Fragment>
+                <div
+                  key={g.index}
+                  data-testid="preview-ghost"
+                  data-op={g.op}
+                  title={first}
+                  className={`${GHOST_CLASS} ${first ? GHOST_CONFLICT : GHOST_OK}`}
+                  style={ghostStyle(`to-${g.index}`, g.to)}
+                >
+                  <span className="block font-medium">{g.title}</span>
+                  {first && <span className="block">{first}</span>}
+                </div>
               );
             })}
             {drag && hover && ghostCheck && hover.date === date && (
