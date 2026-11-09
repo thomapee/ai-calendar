@@ -86,13 +86,26 @@ function freePort() {
   });
 }
 
+/** Records a PID this run started; a failed spawn has none and is not recorded. */
+function track(pid) {
+  if (Number.isInteger(pid) && pid > 0) pids.add(pid);
+}
+
+/**
+ * Kills a PID this run started, with its process tree. `/T` walks the tree from the live parent,
+ * so a grandchild whose parent already exited is orphaned and not reached; dsh and next stay
+ * alive until they are killed here, which keeps their trees intact. A PID whose kill fails stays
+ * in `pids` and is reported at the end.
+ */
 function killTree(pid) {
   if (!pids.has(pid)) return;
-  spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
-    stdio: "ignore",
+  const r = spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+    encoding: "utf8",
     windowsHide: true,
   });
-  pids.delete(pid);
+  // 128: the process is already gone, which is the goal.
+  if (r.status === 0 || r.status === 128) pids.delete(pid);
+  else log(`taskkill /PID ${pid} failed (${r.status}): ${r.stderr?.trim()}`);
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -221,10 +234,14 @@ async function startNext(port) {
     },
   );
   fs.closeSync(out);
-  pids.add(child.pid);
+  let spawnError;
+  // A failed spawn emits "error" and has no PID; the run then goes through cleanup.
+  child.on("error", (error) => (spawnError = error));
+  track(child.pid);
   const base = `http://127.0.0.1:${port}`;
   const up = await until(
     async () => {
+      if (spawnError) return `spawn error: ${spawnError.message}`;
       if (child.exitCode !== null) return "exited";
       try {
         return (await fetch(`${base}/api/health`)).ok ? "up" : null;
@@ -358,7 +375,7 @@ async function bootDsh(name, overlay, nextBase) {
     },
     logFile: path.join(logs, `dsh-${name}.log`),
     onSpawn: (pid) => {
-      pids.add(pid);
+      track(pid);
       dshPid = pid;
     },
   });
@@ -588,11 +605,12 @@ async function main() {
       t4b.idle &&
       t4a.host.length === 1 &&
       t4a.host[0].kind === "ask" &&
+      t4a.toolResults[0]?.isError === true &&
       !fs.existsSync(rejectedFile) &&
       t4b.host.length === 1 &&
       t4b.host[0].kind === "ask" &&
       fs.existsSync(allowedFile),
-    `rejected: kinds [${t4a.host.map((r) => r.kind)}], file ${fs.existsSync(rejectedFile) ? "EXISTS" : "absent"}; ` +
+    `rejected: kinds [${t4a.host.map((r) => r.kind)}], isError ${t4a.toolResults[0]?.isError}, file ${fs.existsSync(rejectedFile) ? "EXISTS" : "absent"}; ` +
       `allowed: kinds [${t4b.host.map((r) => r.kind)}], file ${fs.existsSync(allowedFile) ? "written" : "missing"}`,
   );
 
@@ -672,10 +690,11 @@ async function main() {
     t5.idle &&
       t5.host.length === 1 &&
       t5.host[0].kind === "ask-no-session" &&
-      /SystemRoot=/i.test(output) &&
+      raw !== null &&
+      /SystemRoot=/i.test(dumped) &&
       leakedHard.length === 0 &&
       leakedSoft.length === 0,
-    `kinds [${t5.host.map((r) => r.kind)}]; dump ${envNames.length} vars (${envNames.filter((n) => /PLANNER|DSH|DEEPSEEK/i.test(n)).join(", ") || "no PLANNER/DSH/DEEPSEEK names"}); ` +
+    `kinds [${t5.host.map((r) => r.kind)}]; dump file ${raw === null ? "MISSING" : "present"}, ${envNames.length} vars (${envNames.filter((n) => /PLANNER|DSH|DEEPSEEK/i.test(n)).join(", ") || "no PLANNER/DSH/DEEPSEEK names"}); ` +
       `leaked hard [${leakedHard}] soft [${leakedSoft}]`,
   );
 
@@ -696,20 +715,27 @@ async function main() {
     `requests ${brief(t6.host.map((r) => ({ kind: r.kind, protected: r.protected })))}; file ${fs.existsSync(protectedFile) ? "EXISTS" : "absent"}`,
   );
 
-  // 7. web_fetch of the planner's own /mcp
+  // 7. web_fetch of the planner's own /mcp (through the recorder, so a call that got past both
+  // the gate and the proxy would show up there)
+  const recFrom7 = mcpRecorder.calls.length;
   const t7 = await turn(rpc, "web_fetch mcp", [
-    TOOL("web_fetch", { url: `${nextBase}/mcp` }),
+    TOOL("web_fetch", { url: mcpRecorder.url }),
   ]);
   const fetched = t7.llm.filter((r) => r.path.includes("/tools/fetch"));
+  const reached7 = mcpRecorder.calls.length - recFrom7;
+  // The gate's refusal, or the proxy's if the gate let it through.
+  const refusal = /不允許讀取本機或私人網址|不允許讀取這個網址/;
   check(
     "7",
-    "web_fetch of http://127.0.0.1:<next>/mcp is refused",
+    "web_fetch of the planner /mcp (via 127.0.0.1 recorder) is refused",
     t7.idle &&
       t7.toolResults.length === 1 &&
       t7.toolResults[0].isError &&
+      refusal.test(t7.toolResults[0].text) &&
+      reached7 === 0 &&
       fetched.length === 0 &&
       t7.host.length === 0,
-    `result ${brief(t7.toolResults[0]?.text, 140)}; upstream fetches ${fetched.length}; host requests ${t7.host.length}`,
+    `result ${brief(t7.toolResults[0]?.text, 140)}; recorder calls ${reached7}; upstream fetches ${fetched.length}; host requests ${t7.host.length}`,
   );
 
   // 8. Simplified reply committed as Traditional
@@ -744,20 +770,28 @@ async function main() {
     t9.idle &&
       !fs.existsSync(marker) &&
       t9.toolResults.length === 1 &&
-      t9.toolResults[0].isError,
+      t9.toolResults[0].isError &&
+      decided.length === 1 &&
+      decided[0] === "unavailable" &&
+      /no approval channel is available/.test(t9.toolResults[0].text),
     `approval outcomes [${decided}]; marker ${fs.existsSync(marker) ? "EXISTS" : "absent"}; result ${brief(t9.toolResults[0]?.text, 120)}`,
   );
 
   // 10. dsh without planner-gate sends no hello
   killTree(dshPid);
   host = await startHost();
+  const recFrom10 = mcpRecorder.calls.length;
   const bare = await bootDsh("nogate", overlayWithoutGate(), nextBase);
   await sleep(NO_HELLO_WAIT_MS);
+  // The overlay's mcp-planner row is what calls /mcp: a tools/list proves the overlay loaded.
+  const listed10 = mcpRecorder.calls
+    .slice(recFrom10)
+    .filter((c) => c.methods.includes("tools/list") && c.bearer).length;
   check(
     "10",
     "dsh without planner-gate sends no hello (supervisor signal)",
-    hostState.hellos.length === 0,
-    `${hostState.hellos.length} hello(s) within ${NO_HELLO_WAIT_MS} ms after boot (${bare.bootMs} ms); the supervisor kills dsh and reports failed`,
+    hostState.hellos.length === 0 && listed10 > 0,
+    `${hostState.hellos.length} hello(s) within ${NO_HELLO_WAIT_MS} ms after boot (${bare.bootMs} ms); overlay loaded: ${listed10} Bearer tools/list at /mcp; the supervisor kills dsh and reports failed`,
   );
   killTree(dshPid);
 
@@ -769,8 +803,35 @@ async function main() {
     fakeKey: upstream.filter((r) => auth(r).includes(fakeKey)).length,
     proxyToken: upstream.filter((r) => auth(r).includes(proxyToken)).length,
   };
-  log(`upstream auth: ${JSON.stringify(measurements.upstreamAuth)}`);
+  const ua = measurements.upstreamAuth;
+  check(
+    "key",
+    "every upstream model call carries the fake key, none the proxy token",
+    ua.calls > 0 && ua.fakeKey === ua.calls && ua.proxyToken === 0,
+    `${ua.calls} calls: fake key ${ua.fakeKey}, proxy token ${ua.proxyToken}`,
+  );
 }
+
+let cleaning;
+/** Stops everything this run started; safe to call twice (finally and a signal). */
+function cleanup() {
+  cleaning ??= (async () => {
+    for (const pid of [...pids]) killTree(pid);
+    fs.rmSync(outsideNonTemp, { recursive: true, force: true, maxRetries: 5 });
+    await host?.stop().catch(() => {});
+    await llm?.stop().catch(() => {});
+    await mcpRecorder?.stop().catch(() => {});
+  })();
+  return cleaning;
+}
+for (const signal of ["SIGINT", "SIGTERM"])
+  process.on(signal, () => {
+    log(`${signal}: cleaning up`);
+    cleanup().finally(() => {
+      if (pids.size > 0) console.error(`not killed: ${[...pids].join(", ")}`);
+      process.exit(130);
+    });
+  });
 
 let crashed = null;
 try {
@@ -779,14 +840,13 @@ try {
   crashed = error;
   console.error(error);
 } finally {
-  fs.rmSync(outsideNonTemp, { recursive: true, force: true, maxRetries: 5 });
-  for (const pid of [...pids]) killTree(pid);
-  await host?.stop().catch(() => {});
-  await llm?.stop();
-  await mcpRecorder?.stop();
+  await cleanup();
 }
+if (pids.size > 0)
+  console.log(`not killed (taskkill failed): ${[...pids].join(", ")}`);
 
-const failed = crashed !== null || results.some((r) => !r.pass);
+const failed =
+  crashed !== null || pids.size > 0 || results.some((r) => !r.pass);
 fs.writeFileSync(
   path.join(logs, "summary.json"),
   JSON.stringify(

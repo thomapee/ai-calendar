@@ -91,13 +91,17 @@ export async function launchDsh(opts) {
     },
   );
   fs.closeSync(out);
-  opts.onSpawn?.(child.pid);
+  let spawnError;
+  // A failed spawn emits "error" and has no PID: reject instead of crashing the caller.
+  child.on("error", (error) => (spawnError = error));
+  if (child.pid !== undefined) opts.onSpawn?.(child.pid);
   const log = () => fs.readFileSync(opts.logFile, "utf8");
   const deadline = t0 + (opts.bootTimeoutMs ?? 180_000);
   while (Date.now() < deadline) {
     const m = /dsh web: (http\S+)/.exec(log());
     if (m)
       return { pid: child.pid, child, url: m[1], bootMs: Date.now() - t0, log };
+    if (spawnError) throw new Error(`dsh did not start: ${spawnError.message}`);
     if (child.exitCode !== null)
       throw new Error(`dsh exited (${child.exitCode}):\n${log()}`);
     await new Promise((r) => setTimeout(r, 250));

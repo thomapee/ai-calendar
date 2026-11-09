@@ -48,3 +48,5 @@ CLAUDE.local.md
 /desktop/dist
 /desktop/build
 /desktop/release
+# vitest cache written when a run takes desktop/src as its root
+/desktop/src/node_modules/
