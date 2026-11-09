@@ -31,6 +31,11 @@ extraResources:
     to: server
   - from: desktop/build/server/node_modules
     to: server/node_modules
+  # The pinned dsh runtime and the Node that runs it (agent tab).
+  - from: desktop/build/dsh
+    to: dsh
+  - from: desktop/build/node
+    to: node
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

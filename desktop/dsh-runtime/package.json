@@ -1,0 +1,9 @@
+{
+  "name": "dsh-runtime",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pinned DeepSeek Harness runtime staged into the desktop installer. Installed outside the repo; see desktop/scripts/stage-dsh.mjs.",
+  "dependencies": {
+    "@deepseek-ai/dsh": "0.2.2-rc.1"
+  }
+}
