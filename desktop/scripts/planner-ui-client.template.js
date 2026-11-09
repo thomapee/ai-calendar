@@ -77,9 +77,9 @@ window.__ModuleLoader__.load({
         return () => style.remove();
       }, "planner-ui: hide preview badge");
 
-      // Prefill: the Electron preload posts { type: "planner:prefill", prompt } into this
-      // window. Only our own window may post it; the prompt is plain text, never evaluated
-      // or injected as HTML.
+      // Prefill: Electron main posts { type: "planner:prefill", prompt } into this window with
+      // executeJavaScript (the view has no preload). Only our own window may post it; the
+      // prompt is plain text, never evaluated or injected as HTML.
       ctx.inject(["uiWorkspace"], (ctx2) => {
         const onMessage = (event) => {
           const data = event.source === window ? event.data : null;
