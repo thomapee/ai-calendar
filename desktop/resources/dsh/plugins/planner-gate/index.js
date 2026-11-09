@@ -163,22 +163,6 @@ export function apply(ctx, config = {}) {
     return res;
   };
 
-  if (host)
-    post(
-      "/hello",
-      {
-        type: "hello",
-        version: VERSION,
-        instance: process.env.PLANNER_GATE_INSTANCE,
-      },
-      AbortSignal.timeout(HELLO_TIMEOUT_MS),
-    )
-      .then((res) => res.body?.cancel())
-      .catch((error) =>
-        warn(`hello failed: ${String(error?.message ?? error)}`),
-      );
-  else warn("no approval host configured; every gated call is refused");
-
   const callKey = (sessionId, callId) => `${sessionId}\0${String(callId)}`;
   const policyContext = (agent) => {
     // The directory dsh's fs tools resolve against. Unknown means unknown: relative targets
@@ -332,4 +316,22 @@ export function apply(ctx, config = {}) {
   );
 
   ctx.on("llm/stream", (_options, next) => toTraditional(next()));
+
+  // Last, so a hello always means every handler above is registered: the supervisor declares
+  // ready on it.
+  if (host)
+    post(
+      "/hello",
+      {
+        type: "hello",
+        version: VERSION,
+        instance: process.env.PLANNER_GATE_INSTANCE,
+      },
+      AbortSignal.timeout(HELLO_TIMEOUT_MS),
+    )
+      .then((res) => res.body?.cancel())
+      .catch((error) =>
+        warn(`hello failed: ${String(error?.message ?? error)}`),
+      );
+  else warn("no approval host configured; every gated call is refused");
 }

@@ -103,6 +103,27 @@ describe("startup", () => {
     });
   });
 
+  it("says hello only once every handler is registered", async () => {
+    requests = [];
+    const events = [];
+    const ctx = {
+      logger: { warn() {} },
+      get: workingDirectory,
+      on: (event) => {
+        events.push(event);
+        if (event === "llm/stream") throw new Error("event API changed");
+      },
+    };
+    const config = { hostUrl, hostToken: TOKEN, workspaceDir: ws };
+    expect(() => apply(ctx, config)).toThrow("event API changed");
+    await new Promise((r) => setTimeout(r, 300));
+    expect(requests).toHaveLength(0);
+
+    apply({ ...ctx, on: () => {} }, config);
+    await expect.poll(() => requests.length).toBe(1);
+    expect(requests[0].path).toBe("/hello");
+  });
+
   it("keeps the launch token when dsh re-applies with the token gone from env", async () => {
     gated();
     await expect.poll(() => requests.length).toBe(1);

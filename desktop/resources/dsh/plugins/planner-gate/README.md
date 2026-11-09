@@ -32,7 +32,8 @@ protected.
 
 ## Host contract
 
-- `POST {hostUrl}/hello` with `{ type: "hello", version }` once at apply.
+- `POST {hostUrl}/hello` with `{ type: "hello", version, instance }` once, at the end of `apply`
+  after every handler is registered, so a hello means the gate is fully loaded.
 - `POST {hostUrl}/approve` with
   `{ sessionId, toolName, callId, args, truncated, kind, protected, instructions }`, `kind`
   being `ask`, `ask-no-session` or `escalation`; `instructions` marks a write to a file dsh
