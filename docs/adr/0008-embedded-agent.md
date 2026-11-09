@@ -79,8 +79,10 @@ preview, and dsh folds its tool rows after each turn anyway.
    userData or the dsh home.
 6. **Session partition.** The view runs in `persist:dsh` with context isolation, the sandbox and
    no preload; it shares no cookies or storage with the planner window, and only
-   `clipboard-sanitized-write` is granted. Navigation is locked to the dsh origin, other http(s)
-   links open in the browser, and `window.open` is always denied.
+   `clipboard-sanitized-write` is granted. Navigation is locked to the dsh origin and other
+   http(s) links open in the browser. `window.open` never opens a new window: a dsh-origin
+   target loads in the same view, an http(s) link opens in the browser, and anything else is
+   dropped.
 7. **Fetch and search policy.** `web_fetch` goes to `/llm/v1/tools/fetch`. Loopback, private,
    link-local and CGNAT targets are refused twice: by the gate (with a DNS lookup, which fails open
    on lookup errors) and by the proxy (literal check). Public targets run unprompted (decision 2),

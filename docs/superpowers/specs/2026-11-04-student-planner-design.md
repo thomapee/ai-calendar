@@ -57,7 +57,7 @@ change previews or a real agent.
 | **隨手記** capture | Capture box above the inbox in the main window                       | Paste text, type a line, or drop or paste a screenshot (PDF drop is deferred until it can share the agent's text extractor). One model call returns an item card with editable fields; confirming saves it to the inbox.                                                                                                                                                                                                |
 | **自己排** arrange | Main window, whenever the student wants                              | Inbox (待安排) on the left sorted by due date, week view in the centre. Drag an item or one of its steps onto the week; free time, class clashes and after-deadline time are shaded while dragging. Drop creates a study block. 「拆一下」 asks the model for 2–8 steps with minute estimates, shown as a draft to accept.                                                                                              |
 | **明天** check-in  | First time the main window is shown each day (no push notifications) | A compact panel: tomorrow's classes and blocks, items due within 3 days, and each block that ended unfinished since the last visit with three buttons: 重排 / 不做了 / 已完成, plus 「全部放回待安排」 for the whole list. Each overdue block is asked about exactly once. 重排 cancels the block and returns its step (or item) to the inbox unscheduled; 不做了 marks the step or item dropped; 已完成 marks it done. |
-| **隨時問** agent   | Agent tab, or 「用 AI 做」 on an item                                | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in a chosen folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                               |
+| **隨時問** agent   | Agent tab, or 「用 AI 做」 on an item                                | The embedded dsh agent. Answers from the student's data, does open-ended work (read course files, search the web, write notes or code in its workspace folder). Calendar changes appear as a 變更預覽 the student applies, adjusts or cancels.                                                                                                                                                                          |
 
 Interaction details (layouts, buttons, panels, shortcuts) are refined during implementation;
 these principles are fixed: the AI never places or moves a block by itself; nothing nags (no default
@@ -156,7 +156,8 @@ preview.
   127.0.0.1 on a random port; main injects a per-launch token header and `proxy.ts` rejects
   requests without it or with a foreign `Host`. It owns SQLite and is the only writer.
 - **dsh** runs as a separate child process using a bundled Node 24 runtime (so the Electron
-  RunAsNode fuse stays off), with `cwd` set to the student's chosen workspace folder,
+  RunAsNode fuse stays off), launched from an empty folder under user data with each session's
+  cwd set to the workspace folder `文件\學習排程工作區` (ADR 0008 decision 5),
   `DSH_HOME` under the app's user-data folder, `DSH_TELEMETRY_DISABLED=1` in an explicit
   environment, and our profile patch. **dsh never receives the real API key**: its
   `DEEPSEEK_BASE_URL` points at the Next server's local model proxy (`/llm`), and its
@@ -240,12 +241,17 @@ show the conflicts again) and runs as one transaction.
   and the preview rule; plugin manager and account/branding rows disabled. Built-in file,
   shell, skill, todo and plan tools stay on; subagents (and `workflow`, which needs them),
   schedule and the plugin manager are off for the trial (owner decision 2026-11-09, ADR 0008).
-- **Sandbox and approvals (Claude Code-like defaults)**: `workspace-write` in the chosen
-  workspace folder (default `文件\學習排程工作區`, created on first run); shell commands and
-  writes outside the workspace ask for approval before running; **writes inside the workspace
-  run without asking** (owner decision 2026-11-09, ADR 0008), as do reads and web
-  search/fetch. Approvals are one-shot (dsh has no "always allow"); a session-scoped allow is a
-  candidate client plugin, evaluated in the spike.
+- **Sandbox and approvals (Claude Code-like defaults)**: `workspace-write` in the workspace
+  folder `文件\學習排程工作區`, which the app creates on first open (the student does not choose
+  it); shell commands and writes outside the workspace ask for approval before running;
+  **writes inside the workspace run without asking** (owner decision 2026-11-09, ADR 0008), as
+  do reads and web search/fetch. The one exception: a write to a file dsh loads as
+  instructions or skills (`AGENTS.md`, `CLAUDE.md`, anything under `.dsh` or `.agents`) asks,
+  inside the workspace too. Approvals are one-shot (允許一次), except that an ordinary write
+  outside the workspace also offers 這次對話都允許 for that one path, in that session. The
+  session allow is gated twice: the planner-gate plugin offers it only for that kind of ask,
+  and the approval dialog shows the button only for it. It is never offered for commands,
+  escalations, the app's own data and code, or files dsh loads.
 - **Privacy notice on first open** (zh-Hant): dsh's Windows sandbox restricts writes only; the
   agent can read any file the user can read and can use the network, so content from the web
   could steer it. The API key is not exposed to it (see §5). The student acknowledges before the
