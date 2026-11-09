@@ -116,17 +116,46 @@ describe("paths", () => {
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("answers 404 for an encoded dot-dot in the raw URL", async () => {
+  it.each([
+    [["v1", "files", ".\t.", ".\t.", "user", "balance"]],
+    [["v1", "files", ".\n.", "x"]],
+    [["v1", "files", ".\n.", "x"]],
+    [["v1", "files", "a\tb"]],
+    [["v1", "files", "."]],
+    [["v1", "files", ".."]],
+    [["v1", "files", "a b"]],
+    [["v1", "files", "a?b"]],
+    [["v1", "files", "a#b"]],
+  ])("answers 404 for the tricky segments %j", async (path) => {
     const { deps, fetchImpl } = setup();
-    const r = new Request("http://127.0.0.1:3000/llm/anthropic/%2E%2E/mcp", {
-      method: "POST",
-      headers: good,
-      body: "{}",
-    });
-    expect((await forwardLlm(r, ["anthropic", "x", "mcp"], deps)).status).toBe(
-      404,
-    );
+    expect((await forwardLlm(req(good, "{}"), path, deps)).status).toBe(404);
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it.each(["%2e%2e", "%2E%2E", ".%09.", ".%0a.", ".%0d."])(
+    "answers 404 for %s in the raw URL",
+    async (seg) => {
+      const { deps, fetchImpl } = setup();
+      const r = new Request(
+        `http://127.0.0.1:3000/llm/v1/files/${seg}/user/balance`,
+        { method: "POST", headers: good, body: "{}" },
+      );
+      // Next hands the route the decoded segments.
+      const decoded = decodeURIComponent(seg);
+      const res = await forwardLlm(
+        r,
+        ["v1", "files", decoded, "user", "balance"],
+        deps,
+      );
+      expect(res.status).toBe(404);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    },
+  );
+
+  it("encodes each segment into the upstream path", async () => {
+    const { deps, first } = setup();
+    await forwardLlm(req(good, "{}"), ["v1", "files", "file_1.x-2"], deps);
+    expect(first().url).toBe("https://up.test/v1/files/file_1.x-2");
   });
 });
 
@@ -268,6 +297,18 @@ describe("fetch policy", () => {
     "http://[fe80::1]/",
     "http://[::ffff:127.0.0.1]/",
     "http://[::]/",
+    "http://224.0.0.1/",
+    "http://239.255.255.255/",
+    "http://240.0.0.1/",
+    "http://255.255.255.255/",
+    "http://198.18.0.1/",
+    "http://198.19.255.255/",
+    "http://[ff02::1]/",
+    "http://[fec0::1]/",
+    "http://[2002:7f00:1::]/",
+    "http://[2002:a9fe:a9fe::1]/",
+    "http://[::ffff:0:127.0.0.1]/",
+    "http://[::ffff:0:10.0.0.1]/",
     "file:///etc/passwd",
     "ftp://example.com/",
     "not a url",
@@ -278,6 +319,66 @@ describe("fetch policy", () => {
     expect(res.status).toBe(403);
     expect(await res.text()).toContain("不允許讀取這個網址");
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("forwards only the validated URL, not the original bytes", async () => {
+    const s = setup();
+    await forwardLlm(
+      req(good, '{"url":"https://example.com","extra":1,"x":"y"}'),
+      FETCH,
+      s.deps,
+    );
+    expect(await sentText(s.first().init)).toBe(
+      '{"url":"https://example.com/"}',
+    );
+  });
+
+  it("does not let duplicate keys show upstream a different URL", async () => {
+    const privateLast = setup();
+    const r1 = await forwardLlm(
+      req(
+        good,
+        '{"url":"https://example.com/","url":"http://169.254.169.254/"}',
+      ),
+      FETCH,
+      privateLast.deps,
+    );
+    expect(r1.status).toBe(403);
+    expect(privateLast.fetchImpl).not.toHaveBeenCalled();
+
+    const publicLast = setup();
+    await forwardLlm(
+      req(
+        good,
+        '{"url":"http://169.254.169.254/","url":"https://example.com/"}',
+      ),
+      FETCH,
+      publicLast.deps,
+    );
+    expect(await sentText(publicLast.first().init)).toBe(
+      '{"url":"https://example.com/"}',
+    );
+  });
+
+  it("refuses a body with a BOM that would hide the URL", async () => {
+    const s = setup();
+    const res = await forwardLlm(
+      req(good, '\uFEFF{"url":"http://127.0.0.1/"}'),
+      FETCH,
+      s.deps,
+    );
+    expect(res.status).toBe(403);
+    expect(s.fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it("passes a 204 from the fetch route as a null body", async () => {
+    const s = setup(() => new Response(null, { status: 204 }));
+    const res = await forwardLlm(
+      req(good, JSON.stringify({ url: "https://example.com/" })),
+      FETCH,
+      s.deps,
+    );
+    expect(res.status).toBe(204);
   });
 
   it("refuses an unparseable JSON body", async () => {
@@ -323,6 +424,9 @@ describe("isBlockedFetchHost", () => {
       "172.32.0.1",
       "100.128.0.1",
       "[2606:4700::1111]",
+      "198.20.0.1",
+      "223.255.255.255",
+      "[2002:0808:0808::1]",
     ])
       expect(isBlockedFetchHost(h)).toBe(false);
   });
@@ -429,11 +533,52 @@ describe("responses", () => {
     expect(await res.json()).toEqual({
       type: "error",
       error: {
-        type: "invalid_request_error",
+        type: "billing_error",
         message: "DeepSeek 帳戶餘額不足",
       },
     });
     expect(s.usage[0]).toMatchObject({ error: "no_credit" });
+  });
+
+  it("maps an upstream 401 to a fixed authentication error", async () => {
+    const s = setup(() => Response.json({ secret: "echo" }, { status: 401 }));
+    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({
+      type: "error",
+      error: {
+        type: "authentication_error",
+        message: "DeepSeek 拒絕了 API 金鑰",
+      },
+    });
+    expect(s.usage[0]).toMatchObject({ error: "bad_key" });
+  });
+
+  it("keeps each usage field's last reported value", async () => {
+    const s = setup(() =>
+      sse([
+        ev("message_start", {
+          type: "message_start",
+          message: { usage: { input_tokens: 10, cache_read_input_tokens: 90 } },
+        }),
+        ev("message_delta", {
+          type: "message_delta",
+          usage: { output_tokens: 7 },
+        }),
+        ev("message_delta", {
+          type: "message_delta",
+          usage: { input_tokens: 12 },
+        }),
+      ]),
+    );
+    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
+    await res.text();
+    await vi.waitFor(() => expect(s.usage).toHaveLength(1));
+    expect(s.usage[0]).toMatchObject({
+      promptTokens: 102,
+      cacheHitTokens: 90,
+      outputTokens: 7,
+    });
   });
 
   it("passes other upstream errors through and records the status", async () => {

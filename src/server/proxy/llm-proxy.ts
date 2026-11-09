@@ -19,6 +19,21 @@ export type LlmDeps = {
   logUsage(u: AgentUsage): void;
 };
 
+const MAPPED_ERRORS: Record<
+  number,
+  { code: string; type: string; message: string } | undefined
+> = {
+  401: {
+    code: "bad_key",
+    type: "authentication_error",
+    message: "DeepSeek 拒絕了 API 金鑰",
+  },
+  402: {
+    code: "no_credit",
+    type: "billing_error",
+    message: "DeepSeek 帳戶餘額不足",
+  },
+};
 const DEFAULT_UPSTREAM = "https://api.deepseek.com";
 const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
 const MAX_FETCH_RESPONSE_BYTES = 5 * 1024 * 1024;
@@ -75,7 +90,9 @@ function authorized(req: Request, proxyToken: string | undefined): boolean {
 function allowedPath(req: Request, path: string[]): boolean {
   const raw = new URL(req.url).pathname.toLowerCase();
   if (/%2e|%2f|%5c|\.\./.test(raw)) return false;
-  if (path.some((s) => s === "" || s === "." || /[/\\%]|\.\./.test(s)))
+  // Next hands the route decoded segments, so a tab or newline can hide in one (WHATWG URL
+  // strips them before resolving dot segments). Only plain id characters pass, never . or ..
+  if (path.some((s) => s === "." || s === ".." || !/^[A-Za-z0-9_.-]+$/.test(s)))
     return false;
   const p = path.join("/");
   return (
@@ -122,12 +139,14 @@ function parseIpv6(host: string): number[] | null {
 function blockedIpv4([a = 0, b = 0]: number[]): boolean {
   return (
     a === 0 ||
+    a >= 224 || // multicast, reserved and broadcast
     a === 10 ||
     a === 127 ||
     (a === 169 && b === 254) ||
     (a === 172 && b >= 16 && b <= 31) ||
     (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127)
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 198 && (b === 18 || b === 19))
   );
 }
 
@@ -159,27 +178,34 @@ export function isBlockedFetchHost(hostname: string): boolean {
     if (g.slice(0, 7).every((n) => n === 0) && g[7] === 1) return true; // ::1
     if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7
     if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
+    if ((g[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 (site-local)
+    if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
     const embedded = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];
     const mapped = g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff;
     const compat = g.slice(0, 6).every((n) => n === 0);
     const nat64 =
       g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((n) => n === 0);
-    return (mapped || compat || nat64) && blockedIpv4(embedded);
+    const siit =
+      g.slice(0, 4).every((n) => n === 0) && g[4] === 0xffff && g[5] === 0;
+    const sixToFour = g[0] === 0x2002;
+    if (sixToFour) return blockedIpv4([g[1] >> 8, g[1] & 255]);
+    return (mapped || compat || nat64 || siit) && blockedIpv4(embedded);
   }
   return false;
 }
 
-function fetchUrlAllowed(body: unknown): boolean {
+/** The normalised URL if the fetch tool may read it, else null. */
+function allowedFetchUrl(body: unknown): string | null {
   const url = (body as { url?: unknown } | null)?.url;
-  if (typeof url !== "string") return false;
+  if (typeof url !== "string") return null;
   let parsed: URL;
   try {
     parsed = new URL(url);
   } catch {
-    return false;
+    return null;
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return false;
-  return !isBlockedFetchHost(parsed.hostname);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+  return isBlockedFetchHost(parsed.hostname) ? null : parsed.href;
 }
 
 type TokenUsage = {
@@ -195,23 +221,21 @@ type SseEvent = {
   usage?: TokenUsage;
 };
 
+/** Each field's last reported value; an event that lacks a field leaves it as it was. */
 type Totals = {
-  prompt: number | null;
-  hit: number | null;
+  input: number | null;
+  cacheRead: number | null;
+  cacheCreate: number | null;
   out: number | null;
 };
 
 function absorb(totals: Totals, usage: TokenUsage | undefined): void {
   if (!usage || typeof usage !== "object") return;
-  const hit = usage.cache_read_input_tokens;
-  if (typeof usage.input_tokens === "number") {
-    // DeepSeek reports cache reads separately from input_tokens; the log wants the whole prompt.
-    totals.prompt =
-      usage.input_tokens +
-      (hit ?? 0) +
-      (usage.cache_creation_input_tokens ?? 0);
-  }
-  if (typeof hit === "number") totals.hit = hit;
+  if (typeof usage.input_tokens === "number") totals.input = usage.input_tokens;
+  if (typeof usage.cache_read_input_tokens === "number")
+    totals.cacheRead = usage.cache_read_input_tokens;
+  if (typeof usage.cache_creation_input_tokens === "number")
+    totals.cacheCreate = usage.cache_creation_input_tokens;
   if (typeof usage.output_tokens === "number") totals.out = usage.output_tokens;
 }
 
@@ -223,7 +247,12 @@ async function trackUsage(
   started: number,
   deps: LlmDeps,
 ): Promise<void> {
-  const totals: Totals = { prompt: null, hit: null, out: null };
+  const totals: Totals = {
+    input: null,
+    cacheRead: null,
+    cacheCreate: null,
+    out: null,
+  };
   let error: string | null = status >= 400 ? `http_${status}` : null;
   try {
     const reader = stream.getReader();
@@ -273,8 +302,12 @@ async function trackUsage(
   }
   try {
     deps.logUsage({
-      promptTokens: totals.prompt,
-      cacheHitTokens: totals.hit,
+      // DeepSeek reports cache reads separately from input_tokens; the log wants the whole prompt.
+      promptTokens:
+        totals.input === null
+          ? null
+          : totals.input + (totals.cacheRead ?? 0) + (totals.cacheCreate ?? 0),
+      cacheHitTokens: totals.cacheRead,
       outputTokens: totals.out,
       latencyMs: Math.round(performance.now() - started),
       error,
@@ -310,6 +343,7 @@ export async function forwardLlm(
     return errorResponse(401, "authentication_error", "尚未設定 API 金鑰");
 
   const route = path.join("/");
+  const upstreamPath = path.map(encodeURIComponent).join("/");
   const isAnthropic = route.startsWith("anthropic/");
 
   let body: Uint8Array | undefined;
@@ -322,7 +356,9 @@ export async function forwardLlm(
     body = read;
     if ((req.headers.get("content-type") ?? "").includes("json")) {
       try {
-        json = JSON.parse(new TextDecoder().decode(read));
+        json = JSON.parse(
+          new TextDecoder("utf-8", { ignoreBOM: true }).decode(read),
+        );
       } catch {
         json = undefined;
       }
@@ -336,8 +372,13 @@ export async function forwardLlm(
     }
   }
 
-  if (route === "v1/tools/fetch" && !fetchUrlAllowed(json))
-    return errorResponse(403, "permission_error", "不允許讀取這個網址");
+  if (route === "v1/tools/fetch") {
+    const href = allowedFetchUrl(json);
+    if (href === null)
+      return errorResponse(403, "permission_error", "不允許讀取這個網址");
+    // Upstream sees exactly what was validated, whatever duplicate keys or extras came in.
+    body = new TextEncoder().encode(JSON.stringify({ url: href }));
+  }
 
   const headers = new Headers();
   for (const name of FORWARDED_HEADERS) {
@@ -350,7 +391,7 @@ export async function forwardLlm(
   let upstream: Response;
   try {
     upstream = await deps.fetchImpl(
-      `${deps.upstream}/${route}${new URL(req.url).search}`,
+      `${deps.upstream}/${upstreamPath}${new URL(req.url).search}`,
       {
         method: req.method,
         headers,
@@ -369,16 +410,18 @@ export async function forwardLlm(
     return errorResponse(502, "api_error", "AI 暫時無法回應，請稍後再試");
   }
 
-  if (upstream.status === 402) {
+  // Fixed bodies: nothing from upstream's error is echoed to the agent.
+  const mapped = MAPPED_ERRORS[upstream.status];
+  if (mapped) {
     await upstream.body?.cancel();
     logSafely(deps, {
       promptTokens: null,
       cacheHitTokens: null,
       outputTokens: null,
       latencyMs: Math.round(performance.now() - started),
-      error: "no_credit",
+      error: mapped.code,
     });
-    return errorResponse(402, "invalid_request_error", "DeepSeek 帳戶餘額不足");
+    return errorResponse(upstream.status, mapped.type, mapped.message);
   }
 
   const contentType = upstream.headers.get("content-type") ?? "";
@@ -388,7 +431,8 @@ export async function forwardLlm(
   if (route === "v1/tools/fetch") {
     const bytes = await readCappedBytes(upstream, MAX_FETCH_RESPONSE_BYTES);
     if (bytes === null) return errorResponse(502, "api_error", "網頁內容過大");
-    return new Response(bytes as BodyInit, {
+    const nullBody = [101, 204, 205, 304].includes(upstream.status);
+    return new Response(nullBody ? null : (bytes as BodyInit), {
       status: upstream.status,
       headers: outHeaders,
     });
