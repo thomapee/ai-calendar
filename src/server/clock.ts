@@ -1,7 +1,9 @@
 /**
  * The server's "now". `PLANNER_FAKE_NOW` (ISO-8601 with offset) pins it for the G0 evaluation
  * (`eval/agent`), whose seed has a fixed date. It is honoured only outside production or with
- * `PLANNER_EVAL=1`; the packaged app sets `NODE_ENV=production` and passes neither variable.
+ * `PLANNER_EVAL=1`. The packaged app sets `NODE_ENV=production` and cannot pass either variable:
+ * the server's environment is built from the allow-list in `desktop/src/server-env.ts`.
+ * Only `/mcp` reads this clock; the UI and preview apply use `Date.now()`.
  */
 export function serverNow(
   env: NodeJS.ProcessEnv = process.env,
