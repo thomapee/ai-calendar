@@ -61,9 +61,11 @@ const ready: DshStatus = {
 const RECT = { x: 16, y: 56, width: 900, height: 600 };
 
 function setup() {
+  // [0, 0] while the window is minimized.
+  const size = { current: [1280, 800] };
   const win = Object.assign(new EventEmitter(), {
     isDestroyed: () => false,
-    getContentSize: () => [1280, 800],
+    getContentSize: () => size.current,
     contentView: { addChildView() {} },
   });
   const view = createAgentView({
@@ -74,7 +76,7 @@ function setup() {
     const contents = views.at(-1)!.webContents;
     contents.emit("did-finish-load");
   };
-  return { view, loadPage, current: () => views.at(-1)! };
+  return { view, loadPage, current: () => views.at(-1)!, win, size };
 }
 
 beforeEach(() => {
@@ -114,6 +116,33 @@ describe("createAgentView", () => {
     view.show(RECT);
     view.hide();
     view.setBounds(RECT);
+    expect(current().visible).toBe(false);
+  });
+
+  it.each(["restore", "resize", "maximize", "unmaximize"])(
+    "places the view again on the window's %s after a rect clipped while minimized",
+    (event) => {
+      const { view, loadPage, current, win, size } = setup();
+      view.statusChanged(ready);
+      loadPage();
+      view.show(RECT);
+      size.current = [0, 0];
+      view.setBounds(RECT);
+      expect(current().bounds).toEqual({ x: 0, y: 0, width: 0, height: 0 });
+      size.current = [1280, 800];
+      win.emit(event);
+      expect(current().bounds).toEqual(RECT);
+      expect(current().visible).toBe(true);
+    },
+  );
+
+  it("keeps a hidden view hidden when the window is restored", () => {
+    const { view, loadPage, current, win } = setup();
+    view.statusChanged(ready);
+    loadPage();
+    view.show(RECT);
+    view.hide();
+    win.emit("restore");
     expect(current().visible).toBe(false);
   });
 });

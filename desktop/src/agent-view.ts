@@ -44,6 +44,12 @@ export function createAgentView(opts: {
   let shown = false;
   /** The view has valid bounds for this visit. */
   let placed = false;
+  /**
+   * The last valid slot rect from the renderer, before clipping. While the window is minimized
+   * its content size is 0×0 and the clip gives a 0×0 view; the window events below place it
+   * again from this rect, since restoring does not change the slot and the renderer sends none.
+   */
+  let lastRect: unknown = null;
 
   const queue = new PrefillQueue((prompt) => {
     const contents = view?.webContents;
@@ -135,6 +141,15 @@ export function createAgentView(opts: {
 
     created.setVisible(false);
     win.contentView.addChildView(created);
+    const placeAgain = () => {
+      if (view !== created || lastRect === null) return;
+      place(lastRect);
+      update();
+    };
+    win.on("restore", placeAgain);
+    win.on("resize", placeAgain);
+    win.on("maximize", placeAgain);
+    win.on("unmaximize", placeAgain);
     win.on("closed", () => {
       if (view === created) {
         view = null;
@@ -155,6 +170,7 @@ export function createAgentView(opts: {
     if (!v || !win) return false;
     const bounds = checkRect(rect, contentSize(win));
     if (!bounds) return false;
+    lastRect = rect;
     v.setBounds(bounds);
     return true;
   }
