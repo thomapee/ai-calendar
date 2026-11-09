@@ -175,7 +175,7 @@ export const drafts = sqliteTable("drafts", {
 
 export const aiUsage = sqliteTable("ai_usage", {
   id: text("id").primaryKey(),
-  kind: text("kind", { enum: ["capture", "split"] }).notNull(),
+  kind: text("kind", { enum: ["capture", "split", "agent"] }).notNull(),
   promptTokens: integer("prompt_tokens"),
   cacheHitTokens: integer("cache_hit_tokens"),
   outputTokens: integer("output_tokens"),

@@ -89,3 +89,36 @@ describe("checkLaunch /mcp", () => {
     expect(checkLaunch({ ...mcp, pathname: "/mcp/x" }, env)).toBe("deny");
   });
 });
+
+describe("checkLaunch /llm/", () => {
+  const llm = { pathname: "/llm/anthropic/v1/messages", token: null };
+
+  it("needs no launch token on the loopback host", () => {
+    expect(checkLaunch({ ...ok, ...llm }, env)).toBe("allow");
+  });
+
+  it("still enforces the loopback host", () => {
+    expect(checkLaunch({ ...ok, ...llm, host: "localhost:5123" }, env)).toBe(
+      "deny",
+    );
+    expect(checkLaunch({ ...ok, ...llm, host: "evil.test:5123" }, env)).toBe(
+      "deny",
+    );
+    expect(checkLaunch({ ...ok, ...llm, host: null }, env)).toBe("deny");
+  });
+
+  it("does not exempt look-alike paths", () => {
+    expect(checkLaunch({ ...ok, pathname: "/llm", token: null }, env)).toBe(
+      "deny",
+    );
+    expect(checkLaunch({ ...ok, pathname: "/llmx/a", token: null }, env)).toBe(
+      "deny",
+    );
+  });
+
+  it("still denies everything with an empty launch token", () => {
+    expect(
+      checkLaunch({ ...ok, ...llm }, { ...env, PLANNER_LAUNCH_TOKEN: "" }),
+    ).toBe("deny");
+  });
+});

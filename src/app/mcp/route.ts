@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { appTimeZone } from "@/lib/time";
 import { serverNow } from "@/server/clock";
 import { getDb } from "@/server/db/client";
+import { readCapped } from "@/server/http/read-capped";
 import { handleMcp, PARSE_ERROR, rpcError } from "@/server/mcp/protocol";
 import { tools } from "@/server/mcp/tools";
 
@@ -12,25 +13,6 @@ function bearerMatches(header: string | null, expected: string): boolean {
   const given = Buffer.from(header?.match(/^bearer (.+)$/i)?.[1] ?? "");
   const want = Buffer.from(expected);
   return given.length === want.length && timingSafeEqual(given, want);
-}
-
-/** Reads the body, cancelling the stream as soon as it passes the cap; null if over. */
-async function readCapped(request: Request): Promise<string | null> {
-  if (!request.body) return "";
-  const reader = request.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > MAX_BODY_BYTES) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
 }
 
 // Stateless JSON-RPC over HTTP POST (no SSE stream, no session). The agent
@@ -52,7 +34,7 @@ async function handle(request: Request): Promise<Response> {
   // counted either way, because the header can be absent or understated.
   const declared = Number(request.headers.get("content-length"));
   if (declared > MAX_BODY_BYTES) return new Response(null, { status: 413 });
-  const text = await readCapped(request);
+  const text = await readCapped(request, MAX_BODY_BYTES);
   if (text === null) return new Response(null, { status: 413 });
 
   let body: unknown;

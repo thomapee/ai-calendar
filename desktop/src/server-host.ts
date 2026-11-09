@@ -23,6 +23,8 @@ export type ServerHandle = {
   token: string;
   /** Bearer token of the /mcp endpoint, for the agent. */
   mcpToken: string;
+  /** Token of the /llm proxy, for the agent: its API key and fetch key. */
+  proxyToken: string;
   port: number;
   /** PID of the current server process, if one is running. */
   readonly pid: number | undefined;
@@ -67,13 +69,16 @@ export async function startServer(opts: {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
   const mcpToken = randomBytes(32).toString("base64url");
+  const proxyToken = randomBytes(32).toString("base64url");
   opts.log.addSecret(token);
   opts.log.addSecret(mcpToken);
+  opts.log.addSecret(proxyToken);
   const dir = serverDir();
   const env = serverEnv({
     port,
     token,
     mcpToken,
+    proxyToken,
     dbPath: path.join(app.getPath("userData"), "planner.db"),
     baseEnv: process.env,
   });
@@ -147,6 +152,7 @@ export async function startServer(opts: {
     origin,
     token,
     mcpToken,
+    proxyToken,
     port,
     get pid() {
       return child?.pid;

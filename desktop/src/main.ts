@@ -158,6 +158,7 @@ async function resolveAppUrl(
           serverPid: handle.pid,
           token: handle.token,
           mcpToken: handle.mcpToken,
+          proxyToken: handle.proxyToken,
         },
       });
     }

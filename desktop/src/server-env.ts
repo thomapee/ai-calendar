@@ -11,6 +11,8 @@ export function serverEnv(o: {
   baseEnv: NodeJS.ProcessEnv;
   /** Bearer token of the /mcp endpoint; the endpoint stays off without it. */
   mcpToken?: string;
+  /** Token of the /llm proxy; without it every /llm call is refused. */
+  proxyToken?: string;
 }): Record<string, string> {
   const env: Record<string, string> = {
     PORT: String(o.port),
@@ -20,6 +22,7 @@ export function serverEnv(o: {
     PLANNER_DB_PATH: o.dbPath,
   };
   if (o.mcpToken !== undefined) env.PLANNER_MCP_TOKEN = o.mcpToken;
+  if (o.proxyToken !== undefined) env.PLANNER_PROXY_TOKEN = o.proxyToken;
   for (const key of INHERITED) {
     const value = o.baseEnv[key];
     if (value !== undefined) env[key] = value;

@@ -63,3 +63,22 @@ describe("serverEnv PLANNER_MCP_TOKEN", () => {
     expect(serverEnv({ ...base, mcpToken: "m" }).PLANNER_MCP_TOKEN).toBe("m");
   });
 });
+
+describe("serverEnv PLANNER_PROXY_TOKEN", () => {
+  const base = { port: 1, token: "t", dbPath: "d", baseEnv: {} };
+
+  it("is passed only when given", () => {
+    expect(serverEnv(base)).not.toHaveProperty("PLANNER_PROXY_TOKEN");
+    expect(serverEnv({ ...base, proxyToken: "p" }).PLANNER_PROXY_TOKEN).toBe(
+      "p",
+    );
+  });
+
+  it("never passes PLANNER_LLM_UPSTREAM from the base env", () => {
+    const env = serverEnv({
+      ...base,
+      baseEnv: { PLANNER_LLM_UPSTREAM: "http://evil.test" },
+    });
+    expect(env).not.toHaveProperty("PLANNER_LLM_UPSTREAM");
+  });
+});
