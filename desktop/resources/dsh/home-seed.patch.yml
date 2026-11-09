@@ -1,0 +1,16 @@
+# First-run seed for $DSH_HOME/profiles/web/cordis.patch.yml, written once by
+# desktop/src/dsh/home-seed.ts and never overwritten. These rows live here, not in the overlay,
+# so the student's own edits (default permission preset, welcome notice) stay possible.
+- id: permission
+  config:
+    presets:
+      workspace-write:
+        sandbox: workspace-write
+        approval: ask
+      read-only:
+        sandbox: read-only
+        approval: ask
+    defaultPreset: workspace-write
+- id: ui-settings-general
+  config:
+    welcomeNoticeVersion: "2026-09-28.1"
