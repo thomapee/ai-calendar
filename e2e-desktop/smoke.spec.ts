@@ -1,5 +1,4 @@
 import {
-  _electron as electron,
   expect,
   test,
   type ElectronApplication,
@@ -11,94 +10,40 @@ import {
   type ChildProcessWithoutNullStreams,
 } from "node:child_process";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
-  mkdtempSync,
-  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import http from "node:http";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import packageJson from "../package.json";
-
-const unpacked = path.resolve("desktop/release/win-unpacked");
-const shippedExe = path.join(unpacked, "student-planner.exe");
-
-// Electron fuse wire (see @electron/fuses): a sentinel, a version byte, a length byte, then one
-// byte per fuse, "0" off and "1" on.
-const SENTINEL = Buffer.from("dL7pKGdnNz796PbbjQWNKmHXBZaB9tsX");
-const FUSE = {
-  runAsNode: 0,
-  enableNodeOptionsEnvironmentVariable: 2,
-  enableNodeCliInspectArguments: 3,
-  onlyLoadAppFromAsar: 5,
-} as const;
-const ON = 0x31;
-const OFF = 0x30;
-
-function fuseOffset(exe: Buffer): number {
-  const at = exe.indexOf(SENTINEL);
-  if (at === -1) throw new Error("No Electron fuse wire in the executable.");
-  return at + SENTINEL.length + 2;
-}
-
-type TestHooks = {
-  port: number;
-  serverPid: number;
-  token: string;
-  mcpToken: string;
-};
+import {
+  findSecrets,
+  FUSE,
+  fuseOffset,
+  hooks,
+  launchApp,
+  launchEnv,
+  OFF,
+  ON,
+  prepareTestCopy,
+  shippedExe,
+  unpacked,
+  type TestHooks,
+} from "./packaged";
 
 const FAKE_KEY = "sk-smoke-test-0123456789abcdef";
 
-// Playwright drives the app through the main-process inspector, which the shipped exe's fuses
-// switch off. The specs run a copy that differs only in that one fuse.
 let root: string;
 let testExe: string;
 let userData: string;
 const output: string[] = [];
 
-function env(dataDir: string): Record<string, string> {
-  const base: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) {
-    if (v !== undefined) base[k] = v;
-  }
-  return { ...base, PLANNER_TEST: "1", PLANNER_USER_DATA: dataDir };
-}
-
-async function launch(dataDir: string): Promise<ElectronApplication> {
-  const app = await electron.launch({
-    executablePath: testExe,
-    env: env(dataDir),
-    timeout: 60_000,
-  });
-  // Capture starts only once launch() resolves: lines logged before that are not scanned.
-  const proc = app.process();
-  proc.stdout?.on("data", (d: Buffer) => output.push(d.toString("utf8")));
-  proc.stderr?.on("data", (d: Buffer) => output.push(d.toString("utf8")));
-  return app;
-}
-
-async function hooks(app: ElectronApplication): Promise<TestHooks> {
-  let found: TestHooks | null = null;
-  await expect
-    .poll(
-      async () => {
-        found = await app.evaluate(
-          () =>
-            (globalThis as { __plannerTest?: TestHooks }).__plannerTest ?? null,
-        );
-        return found;
-      },
-      { timeout: 60_000 },
-    )
-    .toBeTruthy();
-  return found!;
+function launch(dataDir: string): Promise<ElectronApplication> {
+  return launchApp(testExe, launchEnv({ PLANNER_USER_DATA: dataDir }), output);
 }
 
 function request(
@@ -145,12 +90,6 @@ function isRunning(pid: number): boolean {
   return out.includes(`"${pid}"`);
 }
 
-function filesUnder(dir: string): string[] {
-  return readdirSync(dir, { recursive: true, withFileTypes: true })
-    .filter((e) => e.isFile())
-    .map((e) => path.join(e.parentPath, e.name));
-}
-
 async function openSettings(page: Page, port: number): Promise<void> {
   await page.goto(`http://127.0.0.1:${port}/settings`);
   await expect(page.getByRole("heading", { name: "設定" })).toBeVisible();
@@ -162,16 +101,13 @@ test.beforeAll(() => {
       `${shippedExe} is missing. Run \`pnpm desktop:package\` first.`,
     );
   }
-  root = mkdtempSync(path.join(os.tmpdir(), "planner-smoke-"));
   // A CJK install path, like C:\Users\王小明\AppData\Local\Programs\…: resourcesPath, the server
   // cwd, the better-sqlite3 binary and the startup-error page's file URL all sit under it.
-  const appDir = path.join(root, "中文 安裝", "app");
-  testExe = path.join(appDir, "student-planner.exe");
+  ({ root, testExe } = prepareTestCopy(
+    "planner-smoke-",
+    path.join("中文 安裝", "app"),
+  ));
   userData = path.join(root, "中文 使用者", "userData");
-  cpSync(unpacked, appDir, { recursive: true });
-  const exe = readFileSync(testExe);
-  exe[fuseOffset(exe) + FUSE.enableNodeCliInspectArguments] = ON;
-  writeFileSync(testExe, exe);
   mkdirSync(userData, { recursive: true });
 });
 
@@ -341,30 +277,15 @@ test.describe.serial("packaged app", () => {
     const log = readFileSync(path.join(userData, "logs", "main.log"), "utf8");
     expect(log).toContain("[main] Starting version");
     expect(log).toContain("[server] ");
-    const secrets = [
-      FAKE_KEY,
-      first.token,
-      second.token,
-      first.mcpToken,
-      second.mcpToken,
-    ];
-    for (const file of filesUnder(userData)) {
-      const bytes = readFileSync(file);
-      for (const secret of secrets) {
-        for (const encoding of ["utf8", "utf16le"] as const) {
-          expect(
-            bytes.includes(Buffer.from(secret, encoding)),
-            `${file} contains a secret (${encoding})`,
-          ).toBe(false);
-        }
-      }
+    // The scan covers all of userData, the dsh home included when the agent has run (the
+    // agent spec checks that case with all four tokens); the smoke run never opens the agent.
+    const secrets: Record<string, string> = { key: FAKE_KEY };
+    for (const [n, h] of [first, second].entries()) {
+      secrets[`launch token ${n}`] = h.token;
+      secrets[`MCP token ${n}`] = h.mcpToken;
+      secrets[`proxy token ${n}`] = h.proxyToken;
     }
-    const captured = output.join("");
-    for (const secret of secrets) {
-      expect(captured.includes(secret), "stdout/stderr has a secret").toBe(
-        false,
-      );
-    }
+    expect(findSecrets(userData, secrets, output.join(""))).toEqual([]);
   });
 });
 
