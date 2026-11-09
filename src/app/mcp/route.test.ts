@@ -69,6 +69,37 @@ describe("/mcp", () => {
       expect(JSON.parse(json.result.content[0]!.text)).toHaveProperty("date");
     });
 
+    describe("telling the desktop shell that the agent loaded the tools", () => {
+      const proc = process as { parentPort?: unknown };
+      let posted: unknown[];
+      beforeEach(() => {
+        posted = [];
+        proc.parentPort = { postMessage: (m: unknown) => posted.push(m) };
+      });
+      afterEach(() => delete proc.parentPort);
+      const list = JSON.stringify({
+        jsonrpc: "2.0",
+        id: 3,
+        method: "tools/list",
+      });
+
+      it("posts mcp-tools-listed after a Bearer tools/list", async () => {
+        expect((await post(auth, list)).status).toBe(200);
+        expect(posted).toEqual([{ type: "mcp-tools-listed" }]);
+      });
+
+      it("posts nothing for other methods or a wrong bearer", async () => {
+        await post(auth);
+        await post({ authorization: "Bearer nope" }, list);
+        expect(posted).toEqual([]);
+      });
+
+      it("works without a parent port (next dev)", async () => {
+        delete proc.parentPort;
+        expect((await post(auth, list)).status).toBe(200);
+      });
+    });
+
     it("answers a notification with 202", async () => {
       const res = await post(
         auth,

@@ -4,7 +4,8 @@
 //   - `next dev` on a free port with per-run MCP and proxy tokens, a FAKE model key and a
 //     seeded temp DB (never the developer's real database or key),
 //   - Task 4's approval host (compiled desktop/dist) with a scripted `ask`,
-//   - the staged dsh with the committed overlay and home seed (dsh-launch-dev.mjs),
+//   - the staged dsh with the committed overlay and home seed, spawned by the app's own
+//     buildDshLaunch (dsh-launch-dev.mjs),
 // then drives one scripted turn per assertion over dsh's web RPC and checks what reached the
 // host, the files and the model. It stops every PID it started and exits non-zero on any
 // failed assertion.
@@ -23,6 +24,7 @@ import {
   DESKTOP,
   STAGED_DSH_BIN,
   STAGED_NODE,
+  LAUNCH_JS,
   launchDsh,
 } from "./dsh-launch-dev.mjs";
 import { startMockLlm } from "./mock-llm.mjs";
@@ -48,6 +50,7 @@ for (const [file, fix] of [
   [STAGED_DSH_BIN, "pnpm desktop:stage-dsh"],
   [HOST_JS, "pnpm desktop:build"],
   [SEED_JS, "pnpm desktop:build"],
+  [LAUNCH_JS, "pnpm desktop:build"],
 ]) {
   if (!fs.existsSync(file)) {
     console.error(`missing ${file}; run \`${fix}\` first`);
@@ -364,15 +367,12 @@ async function bootDsh(name, overlay, nextBase) {
     port,
     llmBase: `${nextBase}/llm`,
     proxyToken,
-    planner: {
-      PLANNER_LLM_BASE: `${nextBase}/llm`,
-      PLANNER_MCP_URL: mcpRecorder.url,
-      PLANNER_MCP_TOKEN: mcpToken,
-      PLANNER_HOST_URL: host.url,
-      PLANNER_HOST_TOKEN: host.token,
-      PLANNER_WORKSPACE: workspace,
-      PLANNER_PROTECTED_DIRS: JSON.stringify([userData, dshHome]),
-    },
+    mcpUrl: mcpRecorder.url,
+    mcpToken,
+    hostUrl: host.url,
+    hostToken: host.token,
+    workspace,
+    protectedDirs: [userData, dshHome],
     logFile: path.join(logs, `dsh-${name}.log`),
     onSpawn: (pid) => {
       track(pid);

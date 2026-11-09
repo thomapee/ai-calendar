@@ -2,7 +2,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { ensureHomeSeed, homeSeedPath } from "./home-seed";
+import {
+  WELCOME_NOTICE_VERSION,
+  ensureHomeSeed,
+  homeSeedPath,
+} from "./home-seed";
 
 describe("ensureHomeSeed", () => {
   let home: string;
@@ -33,5 +37,22 @@ describe("ensureHomeSeed", () => {
     fs.writeFileSync(homeSeedPath(home), "");
     expect(ensureHomeSeed(home, "a: 1\n")).toBe("kept");
     expect(fs.readFileSync(homeSeedPath(home), "utf8")).toBe("");
+  });
+});
+
+describe("WELCOME_NOTICE_VERSION", () => {
+  it("matches the version the home seed writes", () => {
+    const seed = fs.readFileSync(
+      path.join(
+        __dirname,
+        "..",
+        "..",
+        "resources",
+        "dsh",
+        "home-seed.patch.yml",
+      ),
+      "utf8",
+    );
+    expect(seed).toContain(`welcomeNoticeVersion: "${WELCOME_NOTICE_VERSION}"`);
   });
 });

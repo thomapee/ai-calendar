@@ -35,7 +35,7 @@ export type ServerHandle = {
 const MAX_RESTARTS = 3;
 const START_TIMEOUT_MS = 30_000;
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.once("error", reject);
@@ -65,6 +65,8 @@ export async function startServer(opts: {
   onGaveUp?: () => void;
   /** Receives the server's stdout and stderr; the launch token is redacted from it. */
   log: Log;
+  /** The /mcp endpoint answered a Bearer tools/list: the agent loaded the planner tools. */
+  onMcpToolsListed?: () => void;
 }): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
@@ -99,6 +101,10 @@ export async function startServer(opts: {
     });
     pipeLines(proc.stdout, opts.log);
     pipeLines(proc.stderr, opts.log);
+    proc.on("message", (msg: unknown) => {
+      if ((msg as { type?: unknown } | null)?.type === "mcp-tools-listed")
+        opts.onMcpToolsListed?.();
+    });
     child = proc;
     if (lastKey) proc.postMessage(lastKey);
     proc.once("exit", (code) => {

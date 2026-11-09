@@ -9,6 +9,11 @@ import {
 } from "electron";
 import inspector from "node:inspector";
 import path from "node:path";
+import {
+  startAgentRuntime,
+  type AgentRuntime,
+  type AgentStatusPayload,
+} from "./agent-runtime";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -48,6 +53,9 @@ let server: ServerHandle | null = null;
 let trustedOrigin: string | null = null;
 /** Whether a key is stored; the key itself never leaves keyStore and the server port. */
 let keySet = false;
+/** The agent runtime, started on the first `planner:agent:open`. */
+let agentStart: Promise<AgentRuntime> | null = null;
+let quitting = false;
 
 function trusted(event: Electron.IpcMainInvokeEvent): boolean {
   const url = event.senderFrame?.url;
@@ -82,6 +90,62 @@ function registerKeyIpc(log: Log): void {
     await keyStore.clear();
     keySet = false;
     server?.post({ type: "api-key", key: null });
+  });
+}
+
+const AGENT_FAILED: AgentStatusPayload = {
+  state: "failed",
+  settingsWritable: false,
+};
+
+function pushAgentStatus(payload: AgentStatusPayload): void {
+  if (mainWindow && !mainWindow.isDestroyed())
+    mainWindow.webContents.send("planner:agent:status", payload);
+}
+
+/** Starts the approval host, workspace and dsh supervisor once; later calls share it. */
+function ensureAgent(log: Log): Promise<AgentRuntime> {
+  if (agentStart) return agentStart;
+  const handle = server;
+  // The agent needs the server's /mcp and /llm: none under PLANNER_DEV_URL.
+  if (!handle) return Promise.reject(new Error("No planner server."));
+  const starting = startAgentRuntime({
+    log,
+    server: handle,
+    getWindow: () => mainWindow,
+    push: pushAgentStatus,
+  }).then((runtime) => {
+    if (quitting) void runtime.stop();
+    return runtime;
+  });
+  agentStart = starting;
+  // A failed start may be tried again by the next open.
+  starting.catch(() => {
+    if (agentStart === starting) agentStart = null;
+  });
+  return starting;
+}
+
+function registerAgentIpc(log: Log): void {
+  ipcMain.handle("planner:agent:open", async (event) => {
+    if (!trusted(event)) return AGENT_FAILED;
+    try {
+      return (await ensureAgent(log)).payload();
+    } catch (err) {
+      console.error("Failed to start the agent:", err);
+      return AGENT_FAILED;
+    }
+  });
+  ipcMain.handle("planner:agent:restart", async (event) => {
+    if (!trusted(event)) return AGENT_FAILED;
+    try {
+      const runtime = await ensureAgent(log);
+      runtime.supervisor.restart();
+      return runtime.payload();
+    } catch (err) {
+      console.error("Failed to restart the agent:", err);
+      return AGENT_FAILED;
+    }
   });
 }
 
@@ -131,6 +195,11 @@ async function resolveAppUrl(
     try {
       handle = await startServer({
         log,
+        onMcpToolsListed: () => {
+          void agentStart
+            ?.then((runtime) => runtime.supervisor.mcpToolsListed())
+            .catch(() => {});
+        },
         onGaveUp: () => {
           dialog.showErrorBox(
             "學習排程無法啟動",
@@ -214,6 +283,7 @@ if (refused) {
     // in text fields keep working without it on Windows.
     Menu.setApplicationMenu(null);
     registerKeyIpc(log);
+    registerAgentIpc(log);
     try {
       const url = await resolveAppUrl(log, logFolder);
       if (!url) {
@@ -232,6 +302,8 @@ if (refused) {
   });
 
   app.on("before-quit", () => {
+    quitting = true;
+    void agentStart?.then((runtime) => runtime.stop()).catch(() => {});
     const handle = server;
     server = null;
     void handle?.stop();

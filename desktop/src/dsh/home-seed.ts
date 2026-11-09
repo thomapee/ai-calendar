@@ -1,6 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
+/**
+ * dsh's current welcome-notice version (dsh-client-ui-settings-models WELCOME_NOTICE_VERSION),
+ * also written by the home seed. Check it on every dsh upgrade (INTERNALS.md).
+ */
+export const WELCOME_NOTICE_VERSION = "2026-09-28.1";
+
 /** Where dsh keeps the web profile's own patch; ConfigEditor writes the student's settings here. */
 export function homeSeedPath(dshHome: string): string {
   return path.join(dshHome, "profiles", "web", "cordis.patch.yml");

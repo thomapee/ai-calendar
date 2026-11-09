@@ -36,6 +36,15 @@ extraResources:
     to: dsh
   - from: desktop/build/node
     to: node
+  # The overlay, home seed and local plugins, kept together so the overlay's ./plugins/...
+  # paths still resolve next to it.
+  - from: desktop/resources/dsh
+    to: dsh-config
+    filter:
+      - "**/*"
+      - "!**/*.test.mjs"
+      - "!**/README.md"
+      - "!INTERNALS.md"
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
