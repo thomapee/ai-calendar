@@ -6,6 +6,7 @@ import type { ApprovalHost } from "./approval-host";
 import type { ApprovalTestHook } from "./approval-test-hook";
 import { WELCOME_NOTICE_VERSION, ensureHomeSeed } from "./dsh/home-seed";
 import { buildDshLaunch } from "./dsh/launch";
+import { dshPaths } from "./dsh/paths";
 import { connectDsh } from "./dsh/rpc";
 import {
   DshSupervisor,
@@ -30,27 +31,18 @@ export type AgentRuntime = {
   stop(): Promise<void>;
 };
 
-/** The staged dsh, its Node, and the overlay/seed/plugins folder (electron-builder.yml). */
-function dshPaths() {
-  if (app.isPackaged) {
-    const res = process.resourcesPath;
-    return {
-      nodeExe: path.join(res, "node", "node.exe"),
-      dshRoot: path.join(res, "dsh"),
-      configDir: path.join(res, "dsh-config"),
-    };
-  }
-  const desktop = path.join(__dirname, "..");
-  return {
-    nodeExe: path.join(desktop, "build", "node", "node.exe"),
-    dshRoot: path.join(desktop, "build", "dsh"),
-    configDir: path.join(desktop, "resources", "dsh"),
-  };
-}
-
 function nativeDir(dir: string): string {
   fs.mkdirSync(dir, { recursive: true });
   return fs.realpathSync.native(dir);
+}
+
+/** The native real path of a folder the app ships; as written when it is missing. */
+function realOrAsIs(dir: string): string {
+  try {
+    return fs.realpathSync.native(dir);
+  } catch {
+    return path.resolve(dir);
+  }
 }
 
 /**
@@ -67,9 +59,14 @@ export async function startAgentRuntime(opts: {
   /** Desktop test hooks only: answers approval dialogs (ruling R12). */
   approvalTestHook?: ApprovalTestHook;
 }): Promise<AgentRuntime> {
-  const paths = dshPaths();
+  const paths = dshPaths({
+    packaged: app.isPackaged,
+    resourcesPath: process.resourcesPath,
+    desktopDir: path.join(__dirname, ".."),
+  });
   const userData = nativeDir(app.getPath("userData"));
   const dshHome = nativeDir(path.join(userData, "dsh-home"));
+  const protectedDirs = [userData, dshHome, ...paths.codeDirs.map(realOrAsIs)];
   const agentsHome = nativeDir(path.join(userData, "dsh-agents"));
   const dshCwd = nativeDir(path.join(userData, "dsh-cwd"));
   const bootedMarker = path.join(dshHome, ".planner-booted");
@@ -78,7 +75,7 @@ export async function startAgentRuntime(opts: {
     fs.readFileSync(path.join(paths.configDir, "home-seed.patch.yml"), "utf8"),
   );
   const workspace = ensureWorkspace(app.getPath("documents"));
-  const layoutError = workspaceLayoutError(workspace, [userData, dshHome]);
+  const layoutError = workspaceLayoutError(workspace, protectedDirs);
   if (layoutError) throw new Error(layoutError);
 
   let supervisor: DshSupervisor | null = null;
@@ -137,7 +134,7 @@ export async function startAgentRuntime(opts: {
         hostUrl: host.url,
         hostToken: host.token,
         workspace,
-        protectedDirs: [userData, dshHome],
+        protectedDirs,
         baseEnv: process.env,
         gateInstance,
       });

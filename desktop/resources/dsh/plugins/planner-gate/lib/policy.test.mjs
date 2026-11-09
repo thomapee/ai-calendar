@@ -438,3 +438,35 @@ describe("apply_patch headers parsed the way dsh parses them", () => {
     );
   });
 });
+
+// The gate's own code and config (desktop/src/dsh/paths.ts `codeDirs`) are on the
+// protected list, so a write there carries the warning and is never remembered.
+describe("the gate's own code", () => {
+  const resources = path.join(root, "Programs", "student-planner", "resources");
+  const configDir = path.join(resources, "dsh-config");
+  const codeCtx = {
+    ...ctx,
+    protectedDirs: [
+      ...ctx.protectedDirs,
+      configDir,
+      path.join(resources, "dsh"),
+      path.join(resources, "node"),
+      resources,
+    ],
+  };
+
+  it.each([
+    path.join(configDir, "plugins", "planner-gate", "lib", "policy.js"),
+    path.join(configDir, "plugins", "planner-ui", "client.js"),
+    path.join(configDir, "planner.patch.yml"),
+    path.join(resources, "dsh", "node_modules", "@deepseek-ai", "x.js"),
+    path.join(resources, "node", "node.exe"),
+    path.join(resources, "app.asar"),
+  ])("asks without a session option and marks %s protected", (file_path) => {
+    expect(decide("write", { file_path }, codeCtx)).toBe("ask-no-session");
+    expect(
+      touchesProtected("write", { file_path }, codeCtx.protectedDirs, codeCtx),
+    ).toBe(true);
+    expect(sessionKeys("s1", "write", { file_path }, codeCtx)).toHaveLength(1);
+  });
+});

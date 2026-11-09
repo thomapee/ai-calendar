@@ -18,6 +18,13 @@ compatibility walk here.
 | `workspaceDir`  | `PLANNER_WORKSPACE`      | The student's workspace; writes inside it run without asking  |
 | `protectedDirs` | `PLANNER_PROTECTED_DIRS` | JSON array of absolute paths (array or JSON string)           |
 
+The desktop app protects its userData, the dsh home, and the gate's own code and config: the
+dsh-config folder (overlay, home seed, `plugins/planner-gate`, `plugins/planner-ui`), the staged
+dsh and its `node.exe` folder, and in packaged builds all of `process.resourcesPath`
+(`desktop/src/dsh/paths.ts`). A write there is marked protected (⚠) and never offers a session
+allow. The shell-command check also matches each folder's bare name, so a command that names
+`node` or `dsh` carries the warning too; commands ask anyway.
+
 Config is read once at `apply`; then `PLANNER_HOST_TOKEN` and `DEEPSEEK_API_KEY` are removed
 from `process.env`. An invalid `protectedDirs` treats every target outside the workspace as
 protected.

@@ -94,6 +94,47 @@ describe("workspaceLayoutError", () => {
     );
     expect(workspaceLayoutError(userData, [userData])).not.toBeNull();
   });
+
+  // The gate's own code (desktop/src/dsh/paths.ts `codeDirs`), packaged layout.
+  const resources =
+    "C:\\Users\\X\\AppData\\Local\\Programs\\student-planner\\resources";
+  const codeDirs = [
+    `${resources}\\dsh-config`,
+    `${resources}\\dsh`,
+    `${resources}\\node`,
+    resources,
+  ];
+  const all = [userData, dshHome, ...codeDirs];
+
+  it("accepts the Documents workspace next to the app's code folders", () => {
+    expect(
+      workspaceLayoutError("C:\\Users\\X\\Documents\\學習排程工作區", all),
+    ).toBeNull();
+  });
+
+  it("refuses a workspace inside the gate's code or config", () => {
+    for (const dir of codeDirs)
+      expect(workspaceLayoutError(`${dir}\\ws`, all)).toMatch(/inside/);
+    expect(
+      workspaceLayoutError(
+        `${resources}\\dsh-config\\plugins\\planner-gate`,
+        all,
+      ),
+    ).toMatch(/inside/);
+  });
+
+  it("refuses a workspace that contains the gate's code or config", () => {
+    expect(
+      workspaceLayoutError("c:\\users\\x\\appdata\\local\\programs", codeDirs),
+    ).toMatch(/contains/);
+    expect(
+      workspaceLayoutError("C:\\repo\\desktop", [
+        "C:\\repo\\desktop\\resources\\dsh",
+        "C:\\repo\\desktop\\build\\dsh",
+        "C:\\repo\\desktop\\build\\node",
+      ]),
+    ).toMatch(/contains/);
+  });
 });
 
 describe("isInside", () => {

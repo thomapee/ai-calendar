@@ -33,8 +33,8 @@ export function isInside(child: string, parent: string): boolean {
 }
 
 /**
- * Why the workspace cannot be used with these protected folders (userData, the dsh home), or
- * null. Both directions are refused: a workspace inside one, and one that contains one (e.g. a
+ * Why the workspace cannot be used with these protected folders (userData, the dsh home, the
+ * gate's own code and config from `dshPaths().codeDirs`), or null. Both directions are refused: a workspace inside one, and one that contains one (e.g. a
  * junction to the user folder), because the gate runs workspace writes without asking. Pass
  * native real paths.
  */
