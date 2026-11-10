@@ -1,8 +1,9 @@
-# AI spike eval set
+# AI eval sets
 
 Fixed inputs and hand-written labels for measuring the two direct AI calls (capture and split)
 in `docs/superpowers/specs/2026-11-04-student-planner-design.md` §4 criterion 1 and §9. The
-spike scripts read this directory; nothing here is product code.
+capture set is scored by `pnpm eval` (`src/server/ai/capture.eval.ts`); nothing here is product
+code.
 
 ```
 eval/
@@ -15,6 +16,7 @@ eval/
   split/
     split-01..20.json 20 assignment or exam descriptions, no labels
     rubric.md         how split outputs are judged
+  agent/              frozen G0 set for the embedded agent, see agent/README.md
 ```
 
 ## Provenance
@@ -44,6 +46,7 @@ screenshots a classmate's display name and avatar are covered with solid rectang
   "today": "2026-11-05",
   "timezone": "Asia/Taipei",
   "semesterStart": "2026-09-07",
+  "sessions": [...],
   "courses": [
     "體育(一)",
     "基礎寫作(一)B組",
@@ -100,7 +103,7 @@ Keys are input ids (`text-01`, `shot-09`, ...). Every entry is one of:
 ```
 
 - `items` is always an array. `[]` means the input has no actionable item (`text-06`,
-  `shot-06`). Two inputs with several items use several entries (`text-07` has two).
+  `shot-06`). An input with several items uses several entries (`text-07` has two).
 - `kind` is `assignment`, `exam` or `other`. Quizzes are `exam`. Cancellations, club and job
   schedules, dorm notices and school administrative deadlines are `other`.
 - `title` is a short canonical title; `titleAlt` and `titleContains` define what else matches
@@ -143,7 +146,7 @@ Thursday` = 2026-11-26). `Week N (m/d)` takes the printed date. A bare `Week N` 
 11. **Exams**: `due` is the exam start time (the scheduled instant), not 23:59, whenever a time
     is given. Every exam label has a stated time.
 
-## Scoring (for `capture.mjs`)
+## Scoring (`src/server/ai/eval-score.ts`)
 
 ### Items
 

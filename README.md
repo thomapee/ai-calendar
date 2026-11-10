@@ -1,7 +1,11 @@
-# webapp
+# Student Planner (學習排程)
 
-Full-stack web app built with Next.js 16, React 19, TypeScript and Tailwind CSS 4.
-Stack decisions: [docs/adr/0001-web-stack-and-tooling.md](docs/adr/0001-web-stack-and-tooling.md).
+Windows desktop planner for Taiwanese university students: a weekly timetable, AI capture and
+splitting of work, and an embedded agent. Next.js 16, React 19, TypeScript and Tailwind CSS 4
+in an Electron shell with SQLite. Product spec:
+[docs/superpowers/specs/2026-11-04-student-planner-design.md](docs/superpowers/specs/2026-11-04-student-planner-design.md);
+decisions: [docs/adr/](docs/adr/). Commands, including the desktop shell, are in
+[CLAUDE.md](CLAUDE.md).
 
 ## Requirements
 
@@ -30,9 +34,17 @@ The same gate runs in GitHub Actions (`.github/workflows/ci.yml`), in git hooks
 ## Project layout
 
 ```
-src/app/            routes, layouts, API route handlers (with co-located *.test.tsx)
-e2e/                Playwright specs
+src/app/            routes, layouts, server actions, API route handlers
+src/components/     UI components (with co-located *.test.tsx)
+src/lib/            pure shared logic
+src/server/         server-only domain code (db, planner, AI, calendar, MCP)
+desktop/            Electron shell, packaging scripts, dsh agent resources
+drizzle/            SQLite migrations
+e2e/                Playwright specs for the web app
+e2e-desktop/        Playwright specs for the packaged desktop app
+eval/               fixed inputs and labels for the live AI evals
 docs/adr/           architecture decision records
+docs/superpowers/   product specs and implementation plans
 .claude/            Claude Code settings, hooks, skills and agents
 ```
 
@@ -44,4 +56,5 @@ docs/adr/           architecture decision records
   pr-review-toolkit, claude-md-management).
 - `/verify` skill: runs the full gate including build and E2E.
 - `code-reviewer` agent: independent read-only review of a diff.
+- `product-critic` agent: challenges the product direction at design milestones.
 - The typescript-lsp plugin needs `npm install -g typescript-language-server typescript@5`.

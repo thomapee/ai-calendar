@@ -330,7 +330,7 @@ show the conflicts again) and runs as one transaction.
    Windows with the planner MCP row, the model proxy, workspace sandbox and approval defaults;
    which dsh config screens can be hidden; whether dsh can produce .docx/.pptx deliverables
    (built-in tools or a skill) and what to add if not; opening a session with prefilled context; feasibility of the preview card bridge (the card was later dropped, ADR 0008) and a
-   session-scoped allow. Findings → ADR 0003.
+   session-scoped allow. Findings → ADR 0004 (capture and split) and ADR 0005 (dsh).
 1. **Desktop shell**: Electron, Next standalone in a utility process, token gate, safeStorage,
    unsigned NSIS installer, desktop smoke test.
 2. **Data and calendar**: schema, courses/sessions/commitments, items/steps, week view and
