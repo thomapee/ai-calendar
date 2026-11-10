@@ -5,7 +5,7 @@ import { openDb, type Db } from "../db/client";
 import { blocks } from "../db/schema";
 import { deleteBlock, moveBlock, placeBlock, setBlockStatus } from "./blocks";
 import { addSession, createCommitment, createCourse } from "./courses";
-import { createItem } from "./items";
+import { addStep, createItem, setItemStatus, setStepStatus } from "./items";
 import { updateSettings } from "./settings";
 import { blockInput } from "./validation";
 
@@ -184,6 +184,50 @@ describe("placeBlock", () => {
     ).toEqual({ ok: false, error: "找不到這個步驟" });
     expect(blockCount(db)).toBe(0);
   });
+
+  it.each(["done", "dropped"] as const)(
+    "refuses a new block on a %s item, like the agent's preview",
+    (status) => {
+      const { db, free } = setup();
+      setItemStatus(db, free, status);
+      expect(
+        placeBlock(
+          db,
+          {
+            itemId: free,
+            start: at("14:00"),
+            end: at("15:00"),
+            confirmed: true,
+          },
+          TZ,
+        ),
+      ).toEqual({ ok: false, error: "這個項目已經完成或放棄" });
+      expect(blockCount(db)).toBe(0);
+    },
+  );
+
+  it.each(["done", "dropped"] as const)(
+    "refuses a new block on a %s step, like the agent's preview",
+    (status) => {
+      const { db, free } = setup();
+      const stepId = addStep(db, { itemId: free, title: "讀", minutes: 30 });
+      setStepStatus(db, stepId, status);
+      expect(
+        placeBlock(
+          db,
+          {
+            itemId: free,
+            stepId,
+            start: at("14:00"),
+            end: at("15:00"),
+            confirmed: true,
+          },
+          TZ,
+        ),
+      ).toEqual({ ok: false, error: "這個步驟已經完成或放棄" });
+      expect(blockCount(db)).toBe(0);
+    },
+  );
 });
 
 describe("moveBlock", () => {
@@ -256,6 +300,43 @@ describe("moveBlock", () => {
       ),
     ).toEqual({ ok: false, error: "找不到這個時段" });
   });
+
+  it.each(["done", "missed", "cancelled"] as const)(
+    "refuses to move a %s block and leaves it where it was",
+    (status) => {
+      const { db, free } = setup();
+      const placed = placeBlock(
+        db,
+        {
+          itemId: free,
+          start: at("14:00"),
+          end: at("15:00"),
+          confirmed: false,
+        },
+        TZ,
+      );
+      if (!placed.ok) throw new Error("setup failed");
+      setBlockStatus(db, placed.data.blockId, status);
+      const before = revision(db);
+      expect(
+        moveBlock(
+          db,
+          {
+            blockId: placed.data.blockId,
+            start: at("15:00"),
+            end: at("16:00"),
+            confirmed: true,
+          },
+          TZ,
+        ),
+      ).toEqual({ ok: false, error: "只能變更排定中的時段" });
+      expect(revision(db)).toBe(before);
+      expect(
+        db.select().from(blocks).where(eq(blocks.id, placed.data.blockId)).get()
+          ?.start,
+      ).toBe("2026-11-04T06:00:00.000Z");
+    },
+  );
 });
 
 describe("block status and delete", () => {
