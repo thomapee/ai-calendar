@@ -7,7 +7,7 @@ import {
   mondayOf,
   todayIn,
 } from "../src/lib/time";
-import { closeCheckinIfOpen, column, saveSettings } from "./helpers";
+import { closeCheckinIfOpen, column, dragOnto, saveSettings } from "./helpers";
 
 const WEDNESDAY = 2;
 const FRIDAY = 4;
@@ -124,8 +124,9 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
 
   // 5. Dropping onto the imported meeting asks for confirmation
   const handle = inbox.getByLabel("拖曳 統計學 作業三");
-  await handle.dragTo(column(page, WEDNESDAY), {
-    targetPosition: { x: 20, y: localMinutesToY(18 * 60) },
+  await dragOnto(page, handle, column(page, WEDNESDAY), {
+    x: 20,
+    y: localMinutesToY(18 * 60),
   });
   const bar = page.getByRole("alert").filter({ hasText: "會撞到" });
   await expect(bar).toContainText("會撞到 幹部會議（18:00–20:00）");
@@ -136,8 +137,9 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
   );
 
   // 6. An all-day event does not block a drop on its day
-  await handle.dragTo(column(page, FRIDAY), {
-    targetPosition: { x: 20, y: localMinutesToY(10 * 60) },
+  await dragOnto(page, handle, column(page, FRIDAY), {
+    x: 20,
+    y: localMinutesToY(10 * 60),
   });
   await expect(column(page, FRIDAY).getByText("統計學 作業三")).toBeVisible();
   await expect(

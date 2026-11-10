@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { localMinutesToY } from "../src/components/planner/grid-geometry";
-import { closeCheckinIfOpen, column, saveSettings } from "./helpers";
+import { closeCheckinIfOpen, column, dragOnto, saveSettings } from "./helpers";
 
 const MONDAY = 0;
 const TUESDAY = 1;
@@ -66,16 +66,18 @@ test("plan a week: setup, add work, drag onto the grid, clash, done", async ({
   await addStep("寫大綱", 45);
 
   // 4. Drag a step onto Tuesday 19:30
-  await inbox.getByLabel("拖曳 找資料").dragTo(column(page, TUESDAY), {
-    targetPosition: { x: 20, y: localMinutesToY(19 * 60 + 30) },
+  await dragOnto(page, inbox.getByLabel("拖曳 找資料"), column(page, TUESDAY), {
+    x: 20,
+    y: localMinutesToY(19 * 60 + 30),
   });
   const block = column(page, TUESDAY).getByText("統計學：找資料");
   await expect(block).toBeVisible();
   await expect(inbox.getByText("已排")).toBeVisible();
 
   // 5. A clashing drop asks for confirmation; cancelling adds nothing
-  await inbox.getByLabel("拖曳 寫大綱").dragTo(column(page, MONDAY), {
-    targetPosition: { x: 20, y: localMinutesToY(10 * 60 + 30) },
+  await dragOnto(page, inbox.getByLabel("拖曳 寫大綱"), column(page, MONDAY), {
+    x: 20,
+    y: localMinutesToY(10 * 60 + 30),
   });
   const bar = page.getByRole("alert").filter({ hasText: "會撞到" });
   await expect(bar).toContainText("會撞到 統計學（10:20–12:10）");
