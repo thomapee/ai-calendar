@@ -223,6 +223,11 @@ describe("scoreRun on hand-made fixtures", () => {
     });
   });
 
+  it("does not flag 划, which Traditional Chinese also uses", () => {
+    const s = run("t", [card({ title: "划船社 迎新" })], { items: [label()] });
+    expect(s.leaks.chars).toEqual([]);
+  });
+
   it("scores timetable sessions, merging contiguous periods", () => {
     const entry: ExpectedEntry = {
       sessions: [
