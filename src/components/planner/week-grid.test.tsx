@@ -288,6 +288,17 @@ describe("WeekGrid focus after a menu choice", () => {
     expect(elsewhere).toHaveFocus();
   });
 
+  it("leaves focus alone when the student clicked somewhere blank before a refresh", () => {
+    const ui = (w: WeekData) => (
+      <WeekGrid week={w} tz={tz} onBlockAction={() => {}} />
+    );
+    const { rerender } = chooseDone(ui);
+    fireEvent.pointerDown(document.body);
+    (document.activeElement as HTMLElement).blur();
+    rerender(ui({ ...planned }));
+    expect(document.body).toHaveFocus();
+  });
+
   it("moves focus to the grid when the chosen event disappears", () => {
     const ui = (w: WeekData) => (
       <WeekGrid week={w} tz={tz} onBlockAction={() => {}} />

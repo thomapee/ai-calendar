@@ -186,7 +186,8 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
     ? "寫入隨時問會自動讀取的檔案"
     : "寫入工作區以外的檔案";
 
-  if (isCommandName(req.toolName)) {
+  // job_* tools manage a running command (job id, reason); they carry no command text.
+  if (isCommandName(req.toolName) && !req.toolName.startsWith("job_")) {
     header.push("執行指令");
     content = nonEmptyString(req.args.command);
     folder = nonEmptyString(req.args.workdir);

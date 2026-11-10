@@ -183,6 +183,15 @@ export function WeekGrid({
     pendingFocus.current = null;
   }, [week]);
 
+  // A click anywhere means the student moved on: a later refresh must not take focus back.
+  useEffect(() => {
+    const clear = () => {
+      pendingFocus.current = null;
+    };
+    document.addEventListener("pointerdown", clear, true);
+    return () => document.removeEventListener("pointerdown", clear, true);
+  }, []);
+
   function onMenuClose(id: string, reason: "escape" | "outside" | "chosen") {
     setMenuId(null);
     if (reason === "outside") return;

@@ -156,6 +156,20 @@ describe("buildDialog", () => {
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
 
+  it("shows a job tool's arguments as they are, not as an unreadable command", () => {
+    const spec = dlg(
+      req({
+        toolName: "job_kill",
+        kind: "ask-no-session",
+        args: { job_id: "j1", reason: "stuck" },
+      }),
+    );
+    expect(spec.message).toContain("執行工具：job_kill");
+    expect(spec.message).toContain("j1");
+    expect(spec.message).not.toContain("無法解析內容");
+    expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
+  });
+
   it("heads str_replace_editor as a tool, not as a write outside the workspace", () => {
     const spec = dlg(
       req({
