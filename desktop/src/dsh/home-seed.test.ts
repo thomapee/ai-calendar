@@ -56,3 +56,13 @@ describe("WELCOME_NOTICE_VERSION", () => {
     expect(seed).toContain(`welcomeNoticeVersion: "${WELCOME_NOTICE_VERSION}"`);
   });
 });
+
+describe("home-seed.patch.yml", () => {
+  it("carries the same welcome-notice version as the constant", () => {
+    const seed = fs.readFileSync(
+      path.join(__dirname, "../../resources/dsh/home-seed.patch.yml"),
+      "utf8",
+    );
+    expect(seed).toContain(`welcomeNoticeVersion: "${WELCOME_NOTICE_VERSION}"`);
+  });
+});

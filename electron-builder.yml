@@ -46,6 +46,10 @@ extraResources:
       - "!**/*.test.mjs"
       - "!**/README.md"
       - "!INTERNALS.md"
+      # Read only by the generator scripts (gen-dsh-overlay.mjs, gen-zh-tw.mjs).
+      - "!persona.md"
+      - "!zh-tw.json"
+      - "!zh-tw-overrides.json"
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
