@@ -19,12 +19,7 @@ export type ApprovalRequest = {
 export const MAX_DISPLAY_CHARS = 10_000;
 const MAX_ID_CHARS = 200;
 const KINDS: readonly string[] = ["ask", "ask-no-session", "escalation"];
-const FILE_TOOLS = new Set([
-  "write",
-  "edit",
-  "apply_patch",
-  "str_replace_editor",
-]);
+const FILE_TOOLS = new Set(["write", "edit", "apply_patch"]);
 
 function shortString(value: unknown): string | null {
   return typeof value === "string" &&

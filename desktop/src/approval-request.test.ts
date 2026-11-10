@@ -155,6 +155,19 @@ describe("buildDialog", () => {
     expect(spec.message).toContain("install");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
+
+  it("heads str_replace_editor as a tool, not as a write outside the workspace", () => {
+    const spec = dlg(
+      req({
+        toolName: "str_replace_editor",
+        kind: "ask-no-session",
+        args: { command: "create", path: "notes.txt" },
+      }),
+    );
+    expect(spec.message).toContain("執行工具：str_replace_editor");
+    expect(spec.message).not.toContain("寫入工作區以外的檔案");
+    expect(spec.message).toContain("notes.txt");
+  });
 });
 
 describe("outcomeForButton", () => {
