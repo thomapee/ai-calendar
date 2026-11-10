@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { refreshStaleSourcesAction } from "@/app/actions/calendar";
 import { applyPreviewAction } from "@/app/actions/previews";
@@ -115,6 +115,28 @@ describe("PlannerShell preview", () => {
     renderShell();
     expect(screen.queryByRole("button", { name: "查看" })).toBeNull();
     expect(screen.queryByRole("button", { name: "套用" })).toBeNull();
+  });
+
+  it("links to the 隨時問 tab", () => {
+    renderShell();
+    expect(screen.getByRole("link", { name: "隨時問" })).toHaveAttribute(
+      "href",
+      "/agent",
+    );
+  });
+
+  it("keeps polling the agent stamp while the preview panel is open", async () => {
+    vi.useFakeTimers();
+    try {
+      renderShell({ pendingPreview: { id: "p1", count: 1 }, preview: view });
+      await act(() => vi.advanceTimersByTimeAsync(5000));
+      expect(vi.mocked(fetch)).toHaveBeenCalledWith(
+        "/api/agent/stamp",
+        expect.anything(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("shows the banner for a pending preview that is not open", () => {

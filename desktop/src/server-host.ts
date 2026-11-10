@@ -23,6 +23,8 @@ export type ServerHandle = {
   token: string;
   /** Bearer token of the /mcp endpoint, for the agent. */
   mcpToken: string;
+  /** Token of the /llm proxy, for the agent: its API key and fetch key. */
+  proxyToken: string;
   port: number;
   /** PID of the current server process, if one is running. */
   readonly pid: number | undefined;
@@ -33,7 +35,7 @@ export type ServerHandle = {
 const MAX_RESTARTS = 3;
 const START_TIMEOUT_MS = 30_000;
 
-function freePort(): Promise<number> {
+export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const srv = net.createServer();
     srv.once("error", reject);
@@ -63,19 +65,27 @@ export async function startServer(opts: {
   onGaveUp?: () => void;
   /** Receives the server's stdout and stderr; the launch token is redacted from it. */
   log: Log;
+  /** The /mcp endpoint answered a Bearer tools/list: the agent loaded the planner tools. */
+  onMcpToolsListed?: () => void;
+  /** The desktop test hooks are on: pass the test-only env names (`serverEnv`). */
+  testHooks?: boolean;
 }): Promise<ServerHandle> {
   const port = await freePort();
   const token = randomBytes(32).toString("base64url");
   const mcpToken = randomBytes(32).toString("base64url");
+  const proxyToken = randomBytes(32).toString("base64url");
   opts.log.addSecret(token);
   opts.log.addSecret(mcpToken);
+  opts.log.addSecret(proxyToken);
   const dir = serverDir();
   const env = serverEnv({
     port,
     token,
     mcpToken,
+    proxyToken,
     dbPath: path.join(app.getPath("userData"), "planner.db"),
     baseEnv: process.env,
+    testHooks: opts.testHooks,
   });
   const origin = `http://127.0.0.1:${port}`;
 
@@ -94,6 +104,10 @@ export async function startServer(opts: {
     });
     pipeLines(proc.stdout, opts.log);
     pipeLines(proc.stderr, opts.log);
+    proc.on("message", (msg: unknown) => {
+      if ((msg as { type?: unknown } | null)?.type === "mcp-tools-listed")
+        opts.onMcpToolsListed?.();
+    });
     child = proc;
     if (lastKey) proc.postMessage(lastKey);
     proc.once("exit", (code) => {
@@ -147,6 +161,7 @@ export async function startServer(opts: {
     origin,
     token,
     mcpToken,
+    proxyToken,
     port,
     get pid() {
       return child?.pid;

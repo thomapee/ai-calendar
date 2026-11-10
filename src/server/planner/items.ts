@@ -223,7 +223,7 @@ export function setStepStatus(
   return db.transaction((tx) => {
     const { changes } = tx
       .update(steps)
-      .set({ status })
+      .set({ status, updatedAt: new Date().toISOString() })
       .where(eq(steps.id, id))
       .run();
     if (changes === 0) return { ok: false, error: NOT_FOUND_STEP };

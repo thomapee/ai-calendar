@@ -9,6 +9,17 @@ import {
 } from "electron";
 import inspector from "node:inspector";
 import path from "node:path";
+import { checkPrompt } from "./agent-prefill";
+import {
+  startAgentRuntime,
+  type AgentRuntime,
+  type AgentStatusPayload,
+} from "./agent-runtime";
+import { createAgentView, type AgentView } from "./agent-view";
+import {
+  createApprovalTestHook,
+  type ApprovalTestHook,
+} from "./approval-test-hook";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -41,6 +52,14 @@ const testMode = testHooksEnabled(process.env, inspector.url());
 if (testMode && process.env.PLANNER_USER_DATA) {
   app.setPath("userData", process.env.PLANNER_USER_DATA);
 }
+// The agent workspace goes under Documents: the agent spec keeps it out of the real one.
+if (testMode && process.env.PLANNER_DOCUMENTS) {
+  app.setPath("documents", process.env.PLANNER_DOCUMENTS);
+}
+/** Answers approval dialogs for the agent spec (ruling R12); test hooks only. */
+const approvalTestHook: ApprovalTestHook | undefined = testMode
+  ? createApprovalTestHook()
+  : undefined;
 
 let mainWindow: BrowserWindow | null = null;
 let server: ServerHandle | null = null;
@@ -48,6 +67,11 @@ let server: ServerHandle | null = null;
 let trustedOrigin: string | null = null;
 /** Whether a key is stored; the key itself never leaves keyStore and the server port. */
 let keySet = false;
+/** The agent runtime, started on the first `planner:agent:open`. */
+let agentStart: Promise<AgentRuntime> | null = null;
+/** The dsh web UI in the planner window; created by `registerAgentIpc`. */
+let agentView: AgentView | null = null;
+let quitting = false;
 
 function trusted(event: Electron.IpcMainInvokeEvent): boolean {
   const url = event.senderFrame?.url;
@@ -85,6 +109,88 @@ function registerKeyIpc(log: Log): void {
   });
 }
 
+const AGENT_FAILED: AgentStatusPayload = {
+  state: "failed",
+  settingsWritable: false,
+};
+
+function pushAgentStatus(payload: AgentStatusPayload): void {
+  if (mainWindow && !mainWindow.isDestroyed())
+    mainWindow.webContents.send("planner:agent:status", payload);
+}
+
+/** Starts the approval host, workspace and dsh supervisor once; later calls share it. */
+function ensureAgent(log: Log): Promise<AgentRuntime> {
+  if (agentStart) return agentStart;
+  const handle = server;
+  // The agent needs the server's /mcp and /llm: none under PLANNER_DEV_URL.
+  if (!handle) return Promise.reject(new Error("No planner server."));
+  const starting = startAgentRuntime({
+    log,
+    server: handle,
+    getWindow: () => mainWindow,
+    push: pushAgentStatus,
+    onStatus: (status) => agentView?.statusChanged(status),
+    approvalTestHook,
+  }).then((runtime) => {
+    if (quitting) void runtime.stop();
+    return runtime;
+  });
+  agentStart = starting;
+  // A failed start may be tried again by the next open.
+  starting.catch(() => {
+    if (agentStart === starting) agentStart = null;
+  });
+  return starting;
+}
+
+function registerAgentIpc(log: Log): void {
+  const view = createAgentView({
+    getWindow: () => mainWindow,
+    log: (line) => log.write(line),
+  });
+  agentView = view;
+  // `open` starts dsh (the tab calls it only after the privacy notice) and shows the view.
+  ipcMain.handle("planner:agent:open", async (event, rect: unknown) => {
+    if (!trusted(event)) return AGENT_FAILED;
+    // Shown before the await: a hide() sent while dsh starts must win.
+    if (!view.show(rect)) console.warn("Agent view: refused rect.");
+    try {
+      return (await ensureAgent(log)).payload();
+    } catch (err) {
+      console.error("Failed to start the agent:", err);
+      return AGENT_FAILED;
+    }
+  });
+  ipcMain.handle("planner:agent:restart", async (event) => {
+    if (!trusted(event)) return AGENT_FAILED;
+    try {
+      const runtime = await ensureAgent(log);
+      runtime.supervisor.restart();
+      return runtime.payload();
+    } catch (err) {
+      console.error("Failed to restart the agent:", err);
+      return AGENT_FAILED;
+    }
+  });
+  ipcMain.handle("planner:agent:bounds", (event, rect: unknown) => {
+    if (!trusted(event)) return false;
+    return view.setBounds(rect);
+  });
+  ipcMain.handle("planner:agent:hide", (event) => {
+    if (!trusted(event)) return;
+    view.hide();
+  });
+  // Queued in main until dsh is ready; never starts dsh itself (the notice gates that).
+  ipcMain.handle("planner:agent:prefill", (event, raw: unknown) => {
+    if (!trusted(event)) return { ok: false };
+    const prompt = checkPrompt(raw);
+    if (prompt === null) return { ok: false };
+    view.prefill(prompt);
+    return { ok: true };
+  });
+}
+
 function createWindow(appUrl: string): BrowserWindow {
   const appOrigin = new URL(appUrl).origin;
   const win = new BrowserWindow({
@@ -111,6 +217,10 @@ function createWindow(appUrl: string): BrowserWindow {
   win.webContents.on("will-navigate", guard);
   win.webContents.on("will-redirect", guard);
   win.webContents.on("will-frame-navigate", guard);
+  // A full page load skips the agent tab's unmount, which would have hidden the view.
+  win.webContents.on("did-start-navigation", (details) => {
+    if (details.isMainFrame && !details.isSameDocument) agentView?.hide();
+  });
 
   win.on("closed", () => {
     if (mainWindow === win) mainWindow = null;
@@ -131,6 +241,13 @@ async function resolveAppUrl(
     try {
       handle = await startServer({
         log,
+        testHooks: testMode,
+        onMcpToolsListed: () => {
+          const at = Date.now();
+          void agentStart
+            ?.then((runtime) => runtime.supervisor.mcpToolsListed(at))
+            .catch(() => {});
+        },
         onGaveUp: () => {
           dialog.showErrorBox(
             "學習排程無法啟動",
@@ -158,6 +275,20 @@ async function resolveAppUrl(
           serverPid: handle.pid,
           token: handle.token,
           mcpToken: handle.mcpToken,
+          proxyToken: handle.proxyToken,
+        },
+        // The agent spec's handles: approval answers, and the agent's status with dsh's URL.
+        __plannerAgentTest: {
+          approvals: approvalTestHook,
+          status: async () => {
+            const runtime = await agentStart?.catch(() => null);
+            if (!runtime) return null;
+            const s = runtime.supervisor.status();
+            return {
+              ...runtime.payload(),
+              url: s.state === "ready" ? s.url : null,
+            };
+          },
         },
       });
     }
@@ -213,6 +344,7 @@ if (refused) {
     // in text fields keep working without it on Windows.
     Menu.setApplicationMenu(null);
     registerKeyIpc(log);
+    registerAgentIpc(log);
     try {
       const url = await resolveAppUrl(log, logFolder);
       if (!url) {
@@ -231,6 +363,8 @@ if (refused) {
   });
 
   app.on("before-quit", () => {
+    quitting = true;
+    void agentStart?.then((runtime) => runtime.stop()).catch(() => {});
     const handle = server;
     server = null;
     void handle?.stop();

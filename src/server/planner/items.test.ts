@@ -71,7 +71,10 @@ describe("listInbox", () => {
     const db = openDb(":memory:");
     const { early } = seed(db);
     const a = addStep(db, { itemId: early, title: "A", minutes: 30 });
+    expect(listInbox(db)[0]?.steps[0]?.updatedAt).toBeNull();
     setStepStatus(db, a, "done");
+    // The agent tab's change stamp reads the newest step status change.
+    expect(listInbox(db)[0]?.steps[0]?.updatedAt).toEqual(expect.any(String));
     expect(listInbox(db).map((i) => i.id)).toContain(early);
     deleteStep(db, a);
     expect(listInbox(db)[0]?.steps).toEqual([]);

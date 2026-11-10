@@ -1,6 +1,6 @@
 # ADR 0005: dsh gate results and the desktop shell
 
-- Status: accepted
+- Status: accepted; decision 4 (approvals) amended by [ADR 0008](0008-embedded-agent.md)
 - Date: 2026-11-06
 - Confirms: [ADR 0002](0002-desktop-shell-local-data-and-ai-runtime.md) decisions 1 and 6
 - Follows: [ADR 0004](0004-ai-spike-findings.md) decision 4 (gates G0–G2) and decision 6 (plan order)
@@ -55,7 +55,7 @@ dsh `0.2.2-rc.1` (the newest on npm on 2026-11-06), spike scripts in `.superpowe
 | ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **G0** criterion 5     | **Pass.** As frozen: 9/10 requests passed on ≥ 2 of 3 runs (27/30 runs). Corrected: 10/10 requests (30/30 runs). Every r01 run moved the block to Friday, before its due time. Every run made exactly one `propose_changes` call, with no rejections and no conflicts. US$0.0044 per turn; median turn 15.6 s (p90 27.5 s). Language: one Simplified opener in 30 replies; no mainland vocabulary.                                                                           |
 | **G1** settings, modal | **Pass, with a launch rule.** The ADR 0004 "settings never persist" defect is a path mismatch. The CLI entry and dsh's plugin resolver canonicalise paths differently (`realpathSync` vs `realpathSync.native`), so `dsh-app-boot` loads twice and its root-Include `WeakMap` is empty in the copy that handles `settings/mutate`. The spike ran inside an MSIX-virtualised app, which triggers it. Launched by its native real path, settings persist and survive restarts. |
-| **G2** approvals       | **Not yet met; buildable.** Under `workspace-write`, writes and shell commands run without asking. Under `read-only`, writes and writing shell commands ask (one-shot), but read-only shell commands do not. A profile plugin on `tools/pre-execute` can force "ask", and approval `callId`s join the full tool arguments, so an argument-aware session allow can be built.                                                                                                  |
+| **G2** approvals       | **Not yet met; buildable** (superseded: met by the planner-gate plugin, see ADR 0008). Under `workspace-write`, writes and shell commands run without asking. Under `read-only`, writes and writing shell commands ask (one-shot), but read-only shell commands do not. A profile plugin on `tools/pre-execute` can force "ask", and approval `callId`s join the full tool arguments, so an argument-aware session allow can be built.                                       |
 | dsh on Electron's Node | **No.** dsh's `node-addon-require-builtin` accepts a compiled-in list of Electron versions (43.0.0, 44.0.0, 44.7.0, 45.0.0-alpha.6). Stable 45.2.3 fails at boot. Plain Node 24: boot 7.7 s, about 270 MB RAM after one turn.                                                                                                                                                                                                                                                |
 
 ## Decision
@@ -82,15 +82,19 @@ dsh `0.2.2-rc.1` (the newest on npm on 2026-11-06), spike scripts in `.superpowe
      injects any `AGENTS.md` or `CLAUDE.md` it finds.
    - **Language:** agent replies pass through our own s2twp conversion. The persona alone leaked
      once in 30 replies.
-   - **Approvals (G2):** use the `read-only` default preset plus a host plugin that forces "ask"
-     for `pwsh`, `write` and `edit`. Our host keeps the session allow list.
+   - **Approvals (G2), amended by [ADR 0008](0008-embedded-agent.md):** `workspace-write`
+     replaces `read-only` as the default preset. A host plugin forces "ask" for `pwsh`,
+     `workflow`, `job_*` and writes outside the workspace; writes inside the workspace run
+     without asking. Our host keeps the session allow list. (Was: the `read-only` default
+     preset plus a host plugin that forces "ask" for `pwsh`, `write` and `edit`.)
 5. **Upstream report:** `realModuleDirectory` should use the same realpath as Node's ESM loader,
    or the bootstrap registry should survive duplicate module instances.
 
 ## Consequences
 
 - The installer stays large. Unpacked, dsh is about 885 MB, Electron about 370 MB and Node
-  about 89 MB. G6 measures the packed installer, RAM and boot time on a classmate's laptop.
+  about 89 MB. G6 measures the packed installer, RAM and boot time on a classmate's laptop (superseded:
+  ADR 0008 records them on the owner's machine; a classmate laptop is still unmeasured).
 - The path bug may also hit students with 8.3 short names, `subst` drives or junctions (not
   tested). The native-path rule and the boot smoke test cover it.
 - G0 limits:

@@ -31,6 +31,21 @@ extraResources:
     to: server
   - from: desktop/build/server/node_modules
     to: server/node_modules
+  # The pinned dsh runtime and the Node that runs it (agent tab). The staged dsh folder holds
+  # only node_modules, which a plain copy of the folder would drop (see above).
+  - from: desktop/build/dsh/node_modules
+    to: dsh/node_modules
+  - from: desktop/build/node
+    to: node
+  # The overlay, home seed and local plugins, kept together so the overlay's ./plugins/...
+  # paths still resolve next to it.
+  - from: desktop/resources/dsh
+    to: dsh-config
+    filter:
+      - "**/*"
+      - "!**/*.test.mjs"
+      - "!**/README.md"
+      - "!INTERNALS.md"
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

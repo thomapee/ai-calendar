@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { agentStamp } from "@/server/agent/stamp";
 import type { DraftItemCard } from "@/server/ai/capture-drafts";
 import { getDb } from "@/server/db/client";
 import { getWeek } from "@/server/calendar/week";
@@ -89,6 +90,7 @@ export async function PlannerData({
         pendingPreview={
           pending ? { id: pending.id, count: pending.changes.length } : null
         }
+        agentStamp={agentStamp(db).stamp}
         preview={preview}
         previewError={opened && !opened.ok ? opened.error : null}
         itemForm={<ItemForm courses={courses} tz={tz} />}
