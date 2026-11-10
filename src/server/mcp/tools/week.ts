@@ -8,12 +8,11 @@ import { blockView, titleLookup } from "./item-view";
 import {
   MAX_RANGE_DAYS,
   RANGE_TOO_LONG,
+  WEEKDAYS,
   daysBetween,
   loadRange,
   parseDate,
 } from "./range";
-
-const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const input = z.object({
   from: z.string({ error: "from 需為 YYYY-MM-DD" }),
@@ -49,6 +48,8 @@ export const getWeek: Tool<z.infer<typeof input>> = {
         date >= semesterStart &&
         date <= semesterEnd;
       const onDate = (ms: number) => utcMsToLocal(ms, tz).date === date;
+      const dayStart = localToUtcMs(date, "00:00", tz);
+      const dayEnd = localToUtcMs(addDays(date, 1), "00:00", tz);
       return {
         date,
         weekday: WEEKDAYS[weekday],
@@ -80,7 +81,11 @@ export const getWeek: Tool<z.infer<typeof input>> = {
             end: toIso(localToUtcMs(date, m.endTime, tz), tz),
           })),
         importedEvents: events
-          .filter((e) => e.kind === "imported" && onDate(e.start))
+          // On every day it occupies: an imported event may span several.
+          .filter(
+            (e) =>
+              e.kind === "imported" && e.start < dayEnd && e.end > dayStart,
+          )
           .map((e) => ({
             id: e.id,
             title: e.title,

@@ -3,8 +3,7 @@ import { semesterWeek, utcMsToLocal } from "@/lib/time";
 import { getSettings } from "../../planner/settings";
 import { toIso } from "../iso";
 import type { Tool } from "../protocol";
-
-const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+import { WEEKDAYS } from "./range";
 
 const input = z.object({});
 

@@ -1,5 +1,7 @@
 // @vitest-environment node
+import { eq } from "drizzle-orm";
 import { openDb } from "../../db/client";
+import { calendarSources, importedEvents } from "../../db/schema";
 import { seedFromG0 } from "../g0-seed";
 import { ToolError } from "../protocol";
 import { getWeek } from "./week";
@@ -140,5 +142,42 @@ describe("get_week", () => {
       days: unknown[];
     };
     expect(out.days).toHaveLength(14);
+  });
+
+  it("lists a multi-day imported event on every day it occupies", () => {
+    const own = openDb(":memory:");
+    seedFromG0(own, smallWeek);
+    const source = own
+      .select()
+      .from(calendarSources)
+      .where(eq(calendarSources.role, "busy"))
+      .get();
+    if (!source) throw new Error("setup failed");
+    own
+      .insert(importedEvents)
+      .values({
+        id: "ev_trip",
+        sourceId: source.id,
+        eventKey: "trip",
+        title: "畢業旅行",
+        // All day 11/25 through 11/27, Taipei.
+        start: "2026-11-24T16:00:00.000Z",
+        end: "2026-11-27T16:00:00.000Z",
+        allDay: true,
+      })
+      .run();
+    // The range starts after the event began.
+    const out = getWeek.run(
+      own,
+      getWeek.input.parse({ from: "2026-11-26", to: "2026-11-28" }),
+      { tz: SMALL_TZ, now: SMALL_NOW },
+    ) as { days: { date: string; importedEvents: { id: string }[] }[] };
+    expect(
+      out.days.map((d) => [d.date, d.importedEvents.map((e) => e.id)]),
+    ).toEqual([
+      ["2026-11-26", ["ev_trip"]],
+      ["2026-11-27", ["ev_trip"]],
+      ["2026-11-28", []],
+    ]);
   });
 });
