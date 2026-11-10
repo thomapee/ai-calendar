@@ -88,7 +88,7 @@ tool endpoint, the contract the tools keep, and how a proposal becomes a reviewe
    now (`data-preview-removed` and `data-preview-from`). The conflict reasons are the block's
    title tooltip. The panel lists the same rows with their reasons from the same data. The grid
    opens on the week of the first change.
-9. **Polling, not push.** The banner polls `/api/previews/current` every 5 s while the window is
+9. **Polling, not push.** The banner polls `/api/agent/stamp` (originally `/api/previews/current`, removed 2026-11-10) every 5 s while the window is
    visible and calls `router.refresh()` only when the pending id changes. The agent and the
    window already share one server and one database, a proposal is rare, and a few seconds'
    delay is invisible to a student reading a conversation. Push (SSE or a WebSocket) would add a

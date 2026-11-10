@@ -1,5 +1,8 @@
 # Planner Core Implementation Plan
 
+> **Status:** executed and merged to `main`; kept as a record. The unticked boxes below are not
+> open work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A browser-usable weekly planner: courses with weekly class sessions, fixed commitments, an inbox of assignments/exams with steps, and drag-to-arrange study blocks with live clash/deadline shading — all stored in local SQLite.

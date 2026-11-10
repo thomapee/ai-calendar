@@ -129,5 +129,6 @@ The installer also leaves a copy of itself in `%LOCALAPPDATA%\student-planner-up
 
 - Classmates see SmartScreen's unknown-publisher warning, and a PC with Smart App Control on
   blocks the app outright; the install guide covers both.
-- The installer is about 118 MB; Electron itself is most of it.
+- The installer is about 118 MB; Electron itself is most of it. (Before dsh shipped in it: with
+  dsh it is 283 MB and 1.08 GB installed, see ADR 0008 G6.)
 - Code signing and auto-update are not planned yet.

@@ -43,8 +43,8 @@ change previews or a real agent.
 ## 2. Users and phase-1 constraints
 
 - The owner plus a few classmates (closed trial).
-- Windows 10/11 desktop app; capture happens in the desktop app. No phone app: the plan reaches the phone by a
-  one-way push into a dedicated Google Calendar (see §4).
+- Windows 10/11 desktop app; capture happens in the desktop app. No phone app: the plan reaches the
+  phone through the .ics export; a one-way push into Google Calendar comes later (see §4).
 - Single user per install, local-first: SQLite file in the app's user-data folder. No accounts.
 - Each user supplies their own DeepSeek API key (`deepseek-flash` = DeepSeek-V4.1-Flash-1017).
 - All UI copy we write is Traditional Chinese (zh-Hant-TW); times display in the system time zone
@@ -84,8 +84,8 @@ preview.
   vague (no due date) and be completed later. Steps (子任務) with minute estimates.
 - Capture box, split (拆一下), week view with drag-to-arrange and live slot shading,
   study blocks (move, resize, delete, mark done), 明天 check-in with overdue handling.
-- Agent tab: embedded dsh web UI with the planner tools, zh-TW language pack, workspace folder
-  picker, first-run privacy notice.
+- Agent tab: embedded dsh web UI with the planner tools, zh-TW language pack, first-run
+  privacy notice. The app creates the workspace folder itself (§8).
 - 「用 AI 做」 on an item: opens a new dsh session whose first message carries the item (title,
   brief/notes, due, steps, course) and points at the course's folder in the workspace
   (`工作區/<課程名稱>/`, created on demand); the agent can tick steps done through the planner
@@ -93,14 +93,17 @@ preview.
   files in that folder; the target is the formats students hand in (.docx, .pptx, .pdf, .md).
 - Change previews from the agent: diff list (add / move / remove), conflicts flagged,
   apply / adjust / cancel.
-- Phone reach: one-way push of classes, commitments, deadlines and study blocks into a
-  dedicated Google Calendar the app creates (「學習排程」), via Google OAuth in testing mode
-  (trial users added as test users). Pushes after every change; events carry our ids so updates
-  and deletions follow. Nothing is read back from Google in the MVP.
-- Export: one .ics file (same content) as an offline alternative.
+- Export: one .ics file with classes, commitments, deadlines and study blocks. Until phone reach
+  ships (see Later) this is how the plan gets onto a phone.
 
 ### Later
 
+- Phone reach (moved out of the MVP: Google testing-mode refresh tokens expire after 7 days,
+  see the AI spike plan; confirmed by the owner 2026-11-10): one-way push of classes,
+  commitments, deadlines and study blocks into a dedicated Google Calendar the app creates
+  (「學習排程」), via Google OAuth. Pushes after every change; events carry our ids so updates
+  and deletions follow. Nothing is read back from Google. The `gcal` module, `gcal_links`
+  table and the "Google push fails" row below describe this later work.
 - Phase 2: Google Calendar two-way sync, month view, optional reminders/notifications,
   estimates that learn from planned vs actual, group-project milestones.
 - Phase 3: phone companion (capture + today view), LMS sync beyond .ics.
@@ -173,25 +176,25 @@ preview.
 
 ### Server modules (`src/server/`, no Next.js imports, unit-testable)
 
-| Module     | Responsibility                                                                                                                                                              |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db`       | Drizzle schema, migrations (with file backup), repositories.                                                                                                                |
-| `calendar` | Expand class sessions and fixed commitments into occurrences; merge with imported events and blocks; .ics import/export.                                                    |
-| `slots`    | Pure functions: free intervals for a range; validate a candidate block (clash, outside study window, after deadline). Used by drag shading, agent tools and preview checks. |
-| `ai`       | `AiRuntime` for single calls (`extract`, `split`): thin DeepSeek fetch client: prompts, zod schemas, retries, zh-Hant enforcement (OpenCC s2twp), usage logging.            |
-| `capture`  | Turn text / image (PDF deferred) into an item or timetable draft via `ai`; resolve relative dates.                                                                          |
-| `previews` | Store agent change sets with the calendar revision; validate with `slots`; apply in one transaction.                                                                        |
-| `mcp`      | Planner MCP server (Streamable HTTP at `/mcp`, Bearer token) exposing the tools in §7.                                                                                      |
-| `proxy`    | Local model proxy for dsh: checks the proxy token, swaps in the real key, forwards to DeepSeek (chat, search, fetch), logs usage.                                           |
-| `gcal`     | Google OAuth (tokens in safeStorage via main), dedicated calendar creation, one-way push of changed records.                                                                |
+| Module     | Responsibility                                                                                                                                                                                                                     |
+| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`       | Drizzle schema, migrations (with file backup), repositories.                                                                                                                                                                       |
+| `calendar` | Expand class sessions and fixed commitments into occurrences; merge with imported events and blocks; .ics import/export.                                                                                                           |
+| `slots`    | (Lives in `src/lib/slots.ts`, shared with the client.) Pure functions: free intervals for a range; validate a candidate block (clash, outside study window, after deadline). Used by drag shading, agent tools and preview checks. |
+| `ai`       | `AiRuntime` for single calls (`extract`, `split`): thin DeepSeek fetch client: prompts, zod schemas, retries, zh-Hant enforcement (OpenCC s2twp), usage logging.                                                                   |
+| `capture`  | (Part of `ai`: `src/server/ai/capture*.ts`.) Turn text / image (PDF deferred) into an item or timetable draft via `ai`; resolve relative dates.                                                                                    |
+| `previews` | Store agent change sets with the calendar revision; validate with `slots`; apply in one transaction.                                                                                                                               |
+| `mcp`      | Planner MCP server (JSON-RPC over HTTP POST at `/mcp`, hand-rolled, no SSE stream, ADR 0007; Bearer token) exposing the tools in §7.                                                                                               |
+| `proxy`    | Local model proxy for dsh: checks the proxy token, swaps in the real key, forwards to DeepSeek (chat, search, fetch), logs usage.                                                                                                  |
+| `gcal`     | (Later, not in the MVP.) Google OAuth (tokens in safeStorage via main), dedicated calendar creation, one-way push of changed records.                                                                                              |
 
 ## 6. Data model (SQLite via Drizzle)
 
 Ids are ULIDs; instants are UTC ISO-8601; durations are minutes.
 
 - `settings` (singleton): semester start/end, study window per weekday, deadline warning
-  margin (default 12 h), workspace folder for the agent, model id. The API key is never in the
-  DB.
+  margin (default 12 h), when the agent privacy notice was acknowledged. The API key is never
+  in the DB.
 - `courses` (name, code?, color); `class_sessions` (course, weekday, local start/end, location);
   `class_skips` (session, date).
 - `commitments`: title, weekday, local start/end, kind (`job` | `club` | `other`).
@@ -202,7 +205,7 @@ Ids are ULIDs; instants are UTC ISO-8601; durations are minutes.
   source + external uid (for `ics`), `edited_fields` (fields the student changed, which
   refreshes leave alone), `source_removed` flag.
 - `steps`: item, title, minutes, order, status (`todo` | `done` | `dropped`).
-- `gcal_links`: our record id ↔ Google event id, last pushed hash.
+- `gcal_links` (later, with phone reach): our record id ↔ Google event id, last pushed hash.
 - `blocks`: item or step, start, end, status (`planned` | `done` | `missed` | `cancelled`),
   `reviewed_at` (set once the 明天 panel has asked about it).
 - `drafts`: kind (`item` | `timetable` | `split`), payload JSON, source, status — capture and
@@ -298,16 +301,16 @@ show the conflicts again) and runs as one transaction.
 
 ## 10. Error handling (messages in zh-Hant)
 
-| Situation                                | Behaviour                                                                                                                   |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| No / invalid API key                     | Capture and agent show a link to settings; everything else works.                                                           |
-| Network, timeout, 429, 5xx (direct call) | Up to 2 retries with backoff, then a retry button; the student's input is kept.                                             |
-| Invalid model JSON after retry           | 「AI 回應格式有誤」 with retry; input kept.                                                                                 |
-| dsh exits or does not print its URL      | Agent tab shows status and 「重新啟動」; automatic restart with backoff (max 3). Capture, split and arranging keep working. |
-| Google push fails / token revoked        | Keep local data; mark records unsynced; banner with 「重新連結 Google」; retry later.                                       |
-| Stale preview                            | Re-validate against the current calendar; show new conflicts; never apply silently.                                         |
-| .ics invalid or URL unreachable          | Keep previous imported events; show the error with the source label.                                                        |
-| Migration failure                        | Do not open the main UI; show the error and the DB/backup paths.                                                            |
+| Situation                                 | Behaviour                                                                                                                   |
+| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| No / invalid API key                      | Capture and agent show a link to settings; everything else works.                                                           |
+| Network, timeout, 429, 5xx (direct call)  | Up to 2 retries with backoff, then a retry button; the student's input is kept.                                             |
+| Invalid model JSON after retry            | 「AI 回應格式有誤」 with retry; input kept.                                                                                 |
+| dsh exits or does not print its URL       | Agent tab shows status and 「重新啟動」; automatic restart with backoff (max 3). Capture, split and arranging keep working. |
+| Google push fails / token revoked (later) | Keep local data; mark records unsynced; banner with 「重新連結 Google」; retry later.                                       |
+| Stale preview                             | Re-validate against the current calendar; show new conflicts; never apply silently.                                         |
+| .ics invalid or URL unreachable           | Keep previous imported events; show the error with the source label.                                                        |
+| Migration failure                         | Do not open the main UI; show the error and the DB/backup paths.                                                            |
 
 ## 11. Testing
 
@@ -320,7 +323,7 @@ show the conflicts again) and runs as one transaction.
 | UI                  | Inbox, drag shading messages, 明天 panel, preview panel.                                                | Vitest + Testing Library       |
 | Web E2E             | capture → inbox → drag → done; preview apply/cancel (mock model, seeded preview).                       | Playwright (existing setup)    |
 | Desktop smoke       | Packaged app starts; Next answers only with token; dsh UI loads; planner tools listed.                  | Playwright `_electron`         |
-| dsh contract        | Mock Messages server records dsh's tool list and drives a turn that calls planner tools.                | Node script in CI              |
+| dsh contract        | Mock Messages server records dsh's tool list and drives a turn that calls planner tools.                | `pnpm desktop:contract`, local |
 | Model eval (manual) | Live key: 30 capture inputs, 20 split inputs, 10 agent requests; accuracy, zh-Hant rate, latency, cost. | `pnpm eval`, not in CI         |
 
 ## 12. Delivery milestones
@@ -341,17 +344,14 @@ show the conflicts again) and runs as one transaction.
 6. **Agent tab**: dsh runtime packaging, model proxy, profile patch, embedding, privacy notice,
    zh-TW language pack, contract test (the preview card was dropped, ADR 0008; the main-window
    banner leads to previews).
-7. **Phone reach**: Google OAuth (testing mode), dedicated calendar, one-way push.
+7. **Phone reach**: moved out of the MVP (see §4 Later).
 8. **Trial**: installer to 3+ classmates, feedback round, product-critic review.
 
-Milestones 1–3 need no API key. 2 and 3's `slots` module can proceed in parallel with 1; 7 is
-independent of 4–6.
+Milestones 1–3 need no API key. 2 and 3's `slots` module can proceed in parallel with 1.
 
 ## 13. Open questions (owner)
 
 - Final product name and icon (before the trial).
-- Whether each classmate gets their own DeepSeek key or the owner shares one during the trial.
-- A Google Cloud project for the OAuth client (owner's Google account; testing mode, trial
-  users added as test users).
-- Trademark: whether the embedded dsh UI may keep DeepSeek branding elements (MIT covers the
-  code, not the marks); default is to disable the branding row.
+- Resolved: each classmate uses their own DeepSeek key (ADR 0006); the embedded dsh UI's
+  branding row is disabled (ADR 0008). The Google Cloud project question returns with phone
+  reach.

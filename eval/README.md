@@ -15,7 +15,7 @@ eval/
     real/             real phone screenshots (masked), own context.json and expected.json
   split/
     split-01..20.json 20 assignment or exam descriptions, no labels
-    rubric.md         how split outputs are judged
+    rubric.md         how split outputs are judged (by hand: no tracked script reads split/)
   agent/              frozen G0 set for the embedded agent, see agent/README.md
 ```
 
@@ -262,7 +262,7 @@ which implements the rules above. It needs `DEEPSEEK_API_KEY` in `.env.local`.
 
 ```
 RUNS=3 pnpm eval capture                  # synthetic, real, and real-01 with no courses entered
-EVAL_HOLDOUT=1 RUNS=3 pnpm eval capture   # also eval/capture/holdout, if present
+EVAL_HOLDOUT=1 RUNS=3 pnpm eval capture   # also eval/capture/holdout (not collected yet: fails without it)
 EVAL_DUMP=<dir> RUNS=3 pnpm eval capture  # keep every call's cards as JSON for inspecting misses
 ```
 

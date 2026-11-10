@@ -1,5 +1,8 @@
 # Planner Intake Implementation Plan
 
+> **Status:** executed and merged to `main`; kept as a record. The unticked boxes below are not
+> open work.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Obligations arrive without typing and the plan stays honest: import existing calendars (.ics file or subscription URL, e.g. the NTU COOL feed) as busy time or as deadlines, export the plan as .ics, a 明天 check-in that resolves overdue blocks once, block resize, single-class skips, item editing, and the carry-overs from the planner-core review.
