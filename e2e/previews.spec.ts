@@ -170,6 +170,7 @@ test("a proposal without conflicts shows ghosts and applies as a real block", as
     type: "flash",
     description: `already-handled error flashed after apply: ${flashed}`,
   });
+  expect(flashed).toBe(false);
 });
 
 test("a proposal with conflicts needs the box ticked before it applies", async ({

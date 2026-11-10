@@ -53,10 +53,13 @@ test("plan a week: setup, add work, drag onto the grid, clash, done", async ({
   const inbox = page.getByRole("region", { name: "待安排" });
   await expect(inbox.getByText("統計學 期中報告")).toBeVisible();
 
+  const row = inbox
+    .getByRole("listitem")
+    .filter({ has: page.getByText("統計學 期中報告") });
   const addStep = async (title: string, minutes: number) => {
-    await inbox.getByLabel("步驟名稱").fill(title);
-    await inbox.getByLabel("步驟分鐘").fill(String(minutes));
-    await inbox.getByRole("button", { name: "新增步驟" }).click();
+    await row.getByLabel("步驟名稱").fill(title);
+    await row.getByLabel("步驟分鐘").fill(String(minutes));
+    await row.getByRole("button", { name: "新增步驟" }).click();
     await expect(inbox.getByLabel(`拖曳 ${title}`)).toBeVisible();
   };
   await addStep("找資料", 60);
