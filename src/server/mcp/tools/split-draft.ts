@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createSplitDraft } from "../../ai/split";
 import { discardDraft, pendingSplitDraft } from "../../planner/drafts";
-import { listInbox, NOT_FOUND_ITEM } from "../../planner/items";
+import { getOpenItem, NOT_FOUND_ITEM } from "../../planner/items";
 import { ToolError, type Tool } from "../protocol";
 
 const BAD_STEPS = "需要 2–8 個步驟";
@@ -29,8 +29,7 @@ export const splitItemDraft: Tool<z.infer<typeof input>> = {
     "Propose a split of an open item into 2 to 8 steps (title, 5 to 600 minutes each) for the student to confirm. Nothing changes until the student confirms the draft. A pending split draft for the same item is replaced; the result says so with replaced: true.",
   input,
   run(db, { itemId, steps }, { now }) {
-    if (!listInbox(db).some((i) => i.id === itemId))
-      throw new ToolError(NOT_FOUND_ITEM);
+    if (!getOpenItem(db, itemId)) throw new ToolError(NOT_FOUND_ITEM);
     return db.transaction((tx) => {
       const older = pendingSplitDraft(tx, itemId);
       if (older) discardDraft(tx, older.id);

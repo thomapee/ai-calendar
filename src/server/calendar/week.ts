@@ -122,6 +122,7 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
       color: b.color,
       itemId: b.itemId,
       ...(b.stepId ? { stepId: b.stepId } : {}),
+      // The query excludes cancelled; this only narrows the type.
       blockStatus: b.status === "cancelled" ? "planned" : b.status,
     });
   }
@@ -139,12 +140,17 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
       s.calendarSources,
       eq(s.importedEvents.sourceId, s.calendarSources.id),
     )
-    .where(eq(s.calendarSources.role, "busy"))
+    .where(
+      and(
+        eq(s.calendarSources.role, "busy"),
+        lt(s.importedEvents.start, new Date(weekEndMs).toISOString()),
+        gt(s.importedEvents.end, new Date(weekStartMs).toISOString()),
+      ),
+    )
     .all();
   for (const row of importedRows) {
     const start = Date.parse(row.start);
     const end = Date.parse(row.end);
-    if (!(start < weekEndMs && end > weekStartMs)) continue;
     events.push({
       id: row.id,
       kind: "imported",

@@ -6,6 +6,7 @@ import {
   type DuePhrase,
 } from "@/lib/capture-dates";
 import { utcMsToLocal, weekdayOf, WEEKDAY_CHARS } from "@/lib/time";
+import { HHMM } from "../planner/validation";
 import type { AiFailure, ChatContent } from "./deepseek";
 import { normalizeName } from "./zh";
 
@@ -208,8 +209,6 @@ function toCard(
     skipSessionId,
   };
 }
-
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 function toSessionCard(m: ModelSession): SessionCard | null {
   const { weekday, start, end } = m;
