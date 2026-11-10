@@ -27,7 +27,7 @@ import { PreviewBanner } from "./preview-banner";
 import { ghostsOf } from "./preview-ghosts";
 import { PreviewPanel } from "./preview-panel";
 import type { SplitDraftData } from "./split-draft";
-import { startMs } from "./use-drag-shading";
+import { startMs } from "./drag-shading";
 import { WeekNav } from "./week-nav";
 import { WeekGrid, type BlockMenuAction, type DragState } from "./week-grid";
 

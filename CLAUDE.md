@@ -30,7 +30,7 @@ Next.js 16 (App Router, Cache Components) + React 19 + TypeScript strict + Tailw
 - Install: `pnpm install` (also installs git hooks via lefthook)
 - Dev server: `pnpm dev` (http://localhost:3000)
 - Full gate: `pnpm check` (lint + format check + typecheck + unit tests)
-- Unit tests: `pnpm test` (single file: `pnpm exec vitest run src/app/page.test.tsx`)
+- Unit tests: `pnpm test` (single file: `pnpm exec vitest run src/lib/time.test.ts`)
 - E2E: `pnpm test:e2e` (Playwright, starts its own server on port 3100)
 - Build: `pnpm build`
 - Desktop shell (Windows only):

@@ -10,7 +10,7 @@ import { mondayOf, utcMsToLocal } from "@/lib/time";
 import { getWeek } from "../calendar/week";
 import { bumpRevision, type Db } from "../db/client";
 import { blocks, items, steps } from "../db/schema";
-import { NOT_FOUND_ITEM } from "./items";
+import { NOT_FOUND_ITEM, NOT_FOUND_STEP } from "./items";
 import type { ActionResult, BlockInput, MoveBlockInput } from "./validation";
 
 export type PlaceResult =
@@ -18,6 +18,10 @@ export type PlaceResult =
   | { ok: false; error: string; needsConfirm?: boolean };
 
 export const NOT_FOUND_BLOCK = "找不到這個時段";
+// Shared with the agent's preview path, which refuses the same things.
+export const BLOCK_NOT_PLANNED = "只能變更排定中的時段";
+export const ITEM_CLOSED = "這個項目已經完成或放棄";
+export const STEP_CLOSED = "這個步驟已經完成或放棄";
 
 type Block = typeof blocks.$inferSelect;
 
@@ -31,9 +35,9 @@ type Slot = {
 };
 
 /**
- * Applies the placement rules: end after start, no midnight crossing, and
- * clash / deadline / study window unless `confirmed`. Returns a refusal, or
- * the instants (epoch ms) to save.
+ * Applies the placement rules: end after start, no midnight crossing, an open
+ * item for a new block, and clash / deadline / study window unless
+ * `confirmed`. Returns a refusal, or the instants (epoch ms) to save.
  */
 function validateSlot(
   db: Db,
@@ -50,6 +54,10 @@ function validateSlot(
 
   const item = db.select().from(items).where(eq(items.id, slot.itemId)).get();
   if (!item) return { ok: false, error: NOT_FOUND_ITEM };
+  // Only a new block needs an open item; a move (`ignoreId`) does not.
+  if (slot.ignoreId === undefined && item.status !== "open") {
+    return { ok: false, error: ITEM_CLOSED };
+  }
   const deadline = item.due === null ? null : Date.parse(item.due);
 
   const week = getWeek(db, mondayOf(utcMsToLocal(start, tz).date), tz);
@@ -83,8 +91,9 @@ export function placeBlock(db: Db, input: BlockInput, tz: string): PlaceResult {
       .where(eq(steps.id, input.stepId))
       .get();
     if (step?.itemId !== input.itemId) {
-      return { ok: false, error: "找不到這個步驟" };
+      return { ok: false, error: NOT_FOUND_STEP };
     }
+    if (step.status !== "todo") return { ok: false, error: STEP_CLOSED };
   }
 
   const blockId = ulid();
@@ -114,6 +123,9 @@ export function moveBlock(
     .where(eq(blocks.id, input.blockId))
     .get();
   if (!block) return { ok: false, error: NOT_FOUND_BLOCK };
+  if (block.status !== "planned") {
+    return { ok: false, error: BLOCK_NOT_PLANNED };
+  }
 
   const slot = validateSlot(
     db,

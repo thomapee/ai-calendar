@@ -248,3 +248,63 @@ describe("WeekGrid", () => {
     });
   });
 });
+
+describe("WeekGrid focus after a menu choice", () => {
+  const planned: WeekData = {
+    ...week,
+    events: [
+      {
+        id: "p1",
+        kind: "block",
+        title: "複習",
+        start: localToUtcMs("2026-11-18", "14:00", tz),
+        end: localToUtcMs("2026-11-18", "15:00", tz),
+        color: null,
+        blockStatus: "planned",
+        itemId: "i1",
+      },
+    ],
+  };
+
+  function chooseDone(ui: (w: WeekData) => React.ReactElement) {
+    const view = render(ui(planned));
+    fireEvent.click(screen.getByRole("button", { name: /複習/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "完成" }));
+    return view;
+  }
+
+  it("leaves focus alone when the action changed nothing and the student moved on", () => {
+    const ui = (w: WeekData) => (
+      <>
+        <input aria-label="elsewhere" />
+        <WeekGrid week={w} tz={tz} onBlockAction={() => {}} />
+      </>
+    );
+    const { rerender } = chooseDone(ui);
+    const elsewhere = screen.getByLabelText("elsewhere");
+    elsewhere.focus();
+    // A later, unrelated refresh brings a new week object.
+    rerender(ui({ ...planned }));
+    expect(elsewhere).toHaveFocus();
+  });
+
+  it("leaves focus alone when the student clicked somewhere blank before a refresh", () => {
+    const ui = (w: WeekData) => (
+      <WeekGrid week={w} tz={tz} onBlockAction={() => {}} />
+    );
+    const { rerender } = chooseDone(ui);
+    fireEvent.pointerDown(document.body);
+    (document.activeElement as HTMLElement).blur();
+    rerender(ui({ ...planned }));
+    expect(document.body).toHaveFocus();
+  });
+
+  it("moves focus to the grid when the chosen event disappears", () => {
+    const ui = (w: WeekData) => (
+      <WeekGrid week={w} tz={tz} onBlockAction={() => {}} />
+    );
+    const { rerender, container } = chooseDone(ui);
+    rerender(ui({ ...planned, events: [] }));
+    expect(container.querySelector("[tabindex='-1']")).toHaveFocus();
+  });
+});

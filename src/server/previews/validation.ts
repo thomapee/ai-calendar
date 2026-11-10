@@ -6,7 +6,7 @@ const BAD_ID = "編號需為 1–40 個字";
 
 const id = z.string({ error: BAD_ID }).min(1, BAD_ID).max(40, BAD_ID);
 
-export const changeInput = z.discriminatedUnion(
+const changeInput = z.discriminatedUnion(
   "op",
   [
     z.object({
@@ -44,4 +44,3 @@ export const changeSetInput = z.object(
 );
 
 export type Change = z.infer<typeof changeInput>;
-export type ChangeSetInput = z.infer<typeof changeSetInput>;

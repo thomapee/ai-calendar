@@ -32,8 +32,8 @@ const INSTRUCTIONS =
   "Reads and proposes changes to the student's weekly planner. Changes are only ever proposed; the student confirms them.";
 
 export const PARSE_ERROR = -32700;
-export const INVALID_REQUEST = -32600;
-export const METHOD_NOT_FOUND = -32601;
+const INVALID_REQUEST = -32600;
+const METHOD_NOT_FOUND = -32601;
 
 export function rpcError(
   id: unknown,

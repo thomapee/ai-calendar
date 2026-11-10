@@ -151,7 +151,7 @@ describe("Inbox", () => {
   });
 
   it("shows the empty state", () => {
-    render(<Inbox courses={[]} tz={TZ} items={[]} />);
+    render(<Inbox courses={[]} tz={TZ} now={NOW} items={[]} />);
     expect(
       screen.getByText("待安排是空的。新增一項作業或考試開始吧。"),
     ).toBeInTheDocument();

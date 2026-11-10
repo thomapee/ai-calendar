@@ -1,8 +1,7 @@
 import { TZDate } from "@date-fns/tz";
+import { ISO_INSTANT } from "../planner/validation";
 import { ToolError } from "./protocol";
 
-const ISO_RE =
-  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 const NO_OFFSET = "時間需包含時區，例如 +08:00";
 const BAD_TIME = "時間格式不正確，例如 2026-11-12T14:00:00+08:00";
 
@@ -23,7 +22,7 @@ export function toIso(ms: number, tz: string): string {
 
 /** Epoch ms of an ISO-8601 time. Throws a ToolError when the offset is missing or the time invalid. */
 export function parseIso(s: string): number {
-  if (!ISO_RE.test(s)) {
+  if (!ISO_INSTANT.test(s)) {
     if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(s))
       throw new ToolError(NO_OFFSET);
     throw new ToolError(BAD_TIME);

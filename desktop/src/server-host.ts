@@ -125,7 +125,16 @@ export async function startServer(opts: {
       );
       setTimeout(() => {
         if (stopping) return;
-        spawn();
+        const next = spawn();
+        // A restart that answers health clears the count, so only crashes in a row give up.
+        void waitForHealth({
+          url: origin,
+          token,
+          timeoutMs: START_TIMEOUT_MS,
+          fetchImpl: fetch,
+        }).then((health) => {
+          if (health.ready && child === next) restarts = 0;
+        });
       }, delay);
     });
     return proc;

@@ -241,6 +241,20 @@ export function deleteStep(db: Db, id: string): ActionResult {
   });
 }
 
+/** One open item with its course name, or undefined. */
+export function getOpenItem(
+  db: Db,
+  id: string,
+): (Item & { courseName: string | null }) | undefined {
+  const row = db
+    .select({ item: items, courseName: courses.name })
+    .from(items)
+    .leftJoin(courses, eq(items.courseId, courses.id))
+    .where(and(eq(items.id, id), eq(items.status, "open")))
+    .get();
+  return row && { ...row.item, courseName: row.courseName };
+}
+
 /** Open items by due date (undated last), then creation time. */
 export function listInbox(db: Db): InboxItem[] {
   const rows = db
@@ -261,16 +275,22 @@ export function listInbox(db: Db): InboxItem[] {
       .filter((b) => b.status === "planned" || b.status === "done")
       .map((b) => b.stepId),
   );
-  const allSteps = db.select().from(steps).orderBy(asc(steps.position)).all();
+  const stepsByItem = new Map<string, Step[]>();
+  for (const s of db.select().from(steps).orderBy(asc(steps.position)).all()) {
+    const list = stepsByItem.get(s.itemId);
+    if (list) list.push(s);
+    else stepsByItem.set(s.itemId, [s]);
+  }
 
   return rows
     .map(({ item, courseName, courseColor }) => ({
       ...item,
       courseName,
       courseColor,
-      steps: allSteps
-        .filter((s) => s.itemId === item.id)
-        .map((s) => ({ ...s, scheduled: scheduledStepIds.has(s.id) })),
+      steps: (stepsByItem.get(item.id) ?? []).map((s) => ({
+        ...s,
+        scheduled: scheduledStepIds.has(s.id),
+      })),
     }))
     .sort((a, b) => {
       if (a.due !== b.due) {

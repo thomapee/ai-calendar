@@ -161,7 +161,7 @@ describe("create_item_draft", () => {
     ["long title", { kind: "other", title: "x".repeat(121) }],
     ["long notes", { kind: "other", title: "x", notes: "x".repeat(2001) }],
     ["small estimate", { kind: "other", title: "x", estimateMin: 4 }],
-    ["big estimate", { kind: "other", title: "x", estimateMin: 1441 }],
+    ["big estimate", { kind: "other", title: "x", estimateMin: 6001 }],
     ["bad kind", { kind: "quiz", title: "x" }],
     [
       "due without offset",
@@ -172,6 +172,12 @@ describe("create_item_draft", () => {
     const before = counts(db);
     expect(call(deps, "create_item_draft", args).isError).toBe(true);
     expect(counts(db)).toEqual(before);
+  });
+
+  it("accepts the largest estimate the item form accepts", () => {
+    const { deps } = setup();
+    const args = { kind: "other", title: "x", estimateMin: 6000 };
+    expect(call(deps, "create_item_draft", args).isError).toBe(false);
   });
 });
 

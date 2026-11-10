@@ -7,7 +7,7 @@ import {
 } from "@playwright/test";
 import { localMinutesToY } from "../src/components/planner/grid-geometry";
 import { addDays, appTimeZone, mondayOf, todayIn } from "../src/lib/time";
-import { closeCheckinIfOpen, column } from "./helpers";
+import { closeCheckinIfOpen, column, dragOnto } from "./helpers";
 
 const TOKEN = "e2e-mcp-token";
 const THURSDAY = 3;
@@ -170,6 +170,7 @@ test("a proposal without conflicts shows ghosts and applies as a real block", as
     type: "flash",
     description: `already-handled error flashed after apply: ${flashed}`,
   });
+  expect(flashed).toBe(false);
 });
 
 test("a proposal with conflicts needs the box ticked before it applies", async ({
@@ -244,8 +245,9 @@ test("a calendar change after the panel opened asks for a new acknowledgement", 
   await closeCheckinIfOpen(other);
   const blocks = column(other, FRIDAY).getByText("預覽 過期");
   await expect(blocks).toHaveCount(2);
-  await blocks.last().dragTo(column(other, FRIDAY), {
-    targetPosition: { x: 20, y: localMinutesToY(16 * 60) },
+  await dragOnto(other, blocks.last(), column(other, FRIDAY), {
+    x: 20,
+    y: localMinutesToY(16 * 60),
   });
   // The 16:00 slot is free (the preview is not a block), so the drop needs no confirmation;
   // the stored block is the signal that it landed.

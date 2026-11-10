@@ -8,6 +8,8 @@ import { ToolError } from "../protocol";
 export const MAX_RANGE_DAYS = 14;
 export const RANGE_TOO_LONG = "查詢範圍最多 14 天";
 export const MS_PER_DAY = 86_400_000;
+/** Indexed by ISO weekday, 1 = Monday. */
+export const WEEKDAYS = ["", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 

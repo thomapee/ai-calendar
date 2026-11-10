@@ -1,13 +1,12 @@
 "use server";
 
 import { z } from "zod";
+import { BAD_INPUT } from "@/lib/messages";
 import { appTimeZone } from "@/lib/time";
 import { getDb } from "@/server/db/client";
 import { idInput } from "@/server/planner/validation";
 import { applyPreview, cancelPreview } from "@/server/previews/previews";
 import { runAction } from "./run";
-
-const BAD_INPUT = "輸入無效";
 
 const applyInput = z.object(
   {

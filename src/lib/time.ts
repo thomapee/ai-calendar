@@ -63,7 +63,7 @@ export function todayIn(tz: string, now: number = Date.now()): string {
   return utcMsToLocal(now, tz).date;
 }
 
-/** Appends the app's time zone: the one the runtime reports (expected Asia/Taipei). */
+/** The app's time zone: the one the runtime reports (expected Asia/Taipei). */
 export function appTimeZone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone;
 }

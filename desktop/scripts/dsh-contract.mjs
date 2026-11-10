@@ -75,8 +75,6 @@ const measurements = {};
 const token = () => randomBytes(32).toString("base64url");
 const proxyToken = token();
 const mcpToken = token();
-/** Never given to dsh; the pwsh check asserts it is absent anyway (ruling R7). */
-const launchToken = token();
 const fakeKey = `PLANNER_CONTRACT_FAKE_KEY_${randomBytes(16).toString("hex")}`;
 
 function freePort() {
@@ -448,7 +446,7 @@ async function checkBranding(dshUrl, rpc) {
         !/DSH/i.test(seen.sidebar) &&
         !seen.body.includes("預覽版") &&
         /zh-TW$/i.test(seen.lang),
-      `隨時問 wait ${brandWait}; lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/s+/g, " ").slice(0, 120))}`,
+      `隨時問 wait ${brandWait}; lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/\s+/g, " ").slice(0, 120))}`,
     );
     await checkPrefill(page, rpc);
   } finally {
@@ -792,7 +790,7 @@ async function main() {
         ? raw.toString("utf16le")
         : raw.toString("utf8");
   const output = `${t5.toolResults.map((r) => r.text).join("\n")}\n${dumped}`;
-  const hard = { hostToken: host.token, fakeModelKey: fakeKey, launchToken };
+  const hard = { hostToken: host.token, fakeModelKey: fakeKey };
   const soft = { mcpToken, proxyToken };
   const leakedHard = Object.keys(hard).filter((k) => output.includes(hard[k]));
   const leakedSoft = Object.keys(soft).filter((k) => output.includes(soft[k]));

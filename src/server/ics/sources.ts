@@ -52,7 +52,7 @@ function replaceBusy(
   tx: Db,
   sourceId: string,
   events: ParsedEvent[],
-): RefreshSummary {
+): { summary: RefreshSummary; changed: boolean } {
   const existing = new Map(
     tx
       .select()
@@ -81,6 +81,10 @@ function replaceBusy(
     }
   }
   summary.removed = [...existing.keys()].filter((k) => !incoming.has(k)).length;
+  // The comparison above covers every stored field, so nothing to rewrite.
+  if (summary.added + summary.updated + summary.removed === 0) {
+    return { summary, changed: false };
+  }
 
   tx.delete(importedEvents).where(eq(importedEvents.sourceId, sourceId)).run();
   for (const e of events) {
@@ -96,7 +100,7 @@ function replaceBusy(
       })
       .run();
   }
-  return summary;
+  return { summary, changed: true };
 }
 
 /** Local 23:59 of the start date for all-day events, otherwise the end. */
@@ -200,8 +204,8 @@ function syncDeadlines(
 
 /**
  * Writes parsed events for `source` and stamps it fresh. `changed` tells the
- * caller whether planner data changed and the revision must be bumped: busy
- * rows are always rewritten; a deadlines refresh may change nothing.
+ * caller whether planner data changed and the revision must be bumped; a
+ * refresh may change nothing.
  */
 function writeImport(
   tx: Db,
@@ -213,7 +217,7 @@ function writeImport(
   const unique = dedupe(events);
   const result =
     source.role === "busy"
-      ? { summary: replaceBusy(tx, source.id, unique), changed: true }
+      ? replaceBusy(tx, source.id, unique)
       : syncDeadlines(tx, source.id, unique, importRange(tz, now), tz, now);
   tx.update(calendarSources)
     .set({ lastRefreshed: iso(now), lastError: null })
@@ -328,7 +332,12 @@ export async function refreshSource(
   try {
     const text = await fetchIcs(source.url, fetchImpl);
     const events = parseIcs(text, importRange(tz, now), tz);
-    return { ok: true, data: commit(db, source, events, tz, now) };
+    // The source may have been deleted while the download was in flight.
+    const summary = db.transaction((tx) =>
+      getSource(tx, id) ? commit(tx, source, events, tz, now) : null,
+    );
+    if (!summary) return { ok: false, error: NOT_FOUND };
+    return { ok: true, data: summary };
   } catch (error) {
     if (!(error instanceof IcsError)) throw error;
     recordError(db, id, error.message);

@@ -1,8 +1,8 @@
-import { TZDate } from "@date-fns/tz";
 import { eq } from "drizzle-orm";
 import { formatDue, utcMsToLocal } from "@/lib/time";
 import type { Db } from "../db/client";
 import { blocks } from "../db/schema";
+import { toIso } from "../mcp/iso";
 import { titleOf, type ConflictReason, type Preview } from "./previews";
 
 type IsoSpan = { start: string; end: string };
@@ -27,8 +27,8 @@ function span(start: number, end: number, tz: string) {
   return {
     text: `${formatDue(start, tz)}–${utcMsToLocal(end, tz).time}`,
     iso: {
-      start: new TZDate(start, tz).toISOString(),
-      end: new TZDate(end, tz).toISOString(),
+      start: toIso(start, tz),
+      end: toIso(end, tz),
     },
   };
 }

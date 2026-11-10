@@ -7,8 +7,11 @@ type Block = typeof s.blocks.$inferSelect;
 
 const MS_PER_MINUTE = 60_000;
 
-/** "<item title>：<step title>", or just the item title for a block without a step. */
-export function blockTitle(itemTitle: string, stepTitle: string | null) {
+/**
+ * "<item title>：<step title>", or just the item title for a block without a step.
+ * Not the calendar's `blockTitle` (course first): this is the G0 reference stub's format.
+ */
+export function agentBlockTitle(itemTitle: string, stepTitle: string | null) {
   return stepTitle === null ? itemTitle : `${itemTitle}：${stepTitle}`;
 }
 
@@ -29,7 +32,7 @@ export function titleLookup(db: Db) {
       .map((r) => [r.id, r.title]),
   );
   return (itemId: string, stepId: string | null): string =>
-    blockTitle(
+    agentBlockTitle(
       itemTitles.get(itemId) ?? itemId,
       stepId === null ? null : (stepTitles.get(stepId) ?? null),
     );

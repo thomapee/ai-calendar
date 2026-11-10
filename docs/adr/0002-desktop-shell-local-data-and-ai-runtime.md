@@ -1,6 +1,7 @@
 # ADR 0002: Desktop shell, local data and AI runtime
 
-- Status: accepted
+- Status: accepted; packaging consequences amended by
+  [ADR 0006](0006-desktop-shell-implementation.md)
 - Date: 2026-11-04
 - Amends: [ADR 0001](0001-web-stack-and-tooling.md) (its "Deferred: Database" note)
 - Context document: [Student Planner MVP design](../superpowers/specs/2026-11-04-student-planner-design.md)
@@ -47,10 +48,12 @@ Next.js 16, DeepSeek Harness (dsh) and DeepSeek-V4.1-Flash-1017.
 
 - Installer is large (~100 MB+) and shows a SmartScreen "unknown publisher" warning until code
   signing is affordable; acceptable for a closed trial.
-- Windows build needs Developer Mode (standalone output uses symlinks) and a clean-location
+- (Superseded by ADR 0006: no Developer Mode is needed, staging copies real files.) Windows
+  build needs Developer Mode (standalone output uses symlinks) and a clean-location
   install test; `electron` must be added to pnpm `allowBuilds`.
 - better-sqlite3's N-API binary under Electron 45 is unverified; smoke-tested in the first
-  desktop milestone with `@electron/rebuild` as fallback.
+  desktop milestone with `@electron/rebuild` as fallback. (ADR 0006: the prebuilt binary loads
+  unchanged; no rebuild.)
 - dsh is a developer preview (every release rc/alpha, public issue tracker disabled, ~686
   packages with native addons). It is pinned, shipped pre-installed and upgraded only behind a
   contract test. Its Windows sandbox restricts writes only; reads and network are open, which

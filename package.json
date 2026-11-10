@@ -17,7 +17,7 @@
     "test:coverage": "vitest run --coverage",
     "test:e2e": "playwright test",
     "eval": "node --env-file=.env.local ./node_modules/vitest/vitest.mjs run --config vitest.eval.config.mts",
-    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
     "prepare": "lefthook install",
     "desktop:stage-server": "node desktop/scripts/stage-server.mjs",
     "desktop:stage-dsh": "node desktop/scripts/stage-dsh.mjs",
@@ -33,7 +33,6 @@
   "dependencies": {
     "@date-fns/tz": "^1.5.0",
     "better-sqlite3": "^13.0.3",
-    "date-fns": "^4.4.0",
     "drizzle-orm": "^0.45.4",
     "ical.js": "^2.2.1",
     "next": "16.4.5",

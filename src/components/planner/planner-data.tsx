@@ -93,7 +93,7 @@ export async function PlannerData({
         agentStamp={agentStamp(db).stamp}
         preview={preview}
         previewError={opened && !opened.ok ? opened.error : null}
-        itemForm={<ItemForm courses={courses} tz={tz} />}
+        itemForm={<ItemForm key="item-form" courses={courses} tz={tz} />}
       />
     </main>
   );

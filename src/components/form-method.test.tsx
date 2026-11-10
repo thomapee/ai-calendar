@@ -93,7 +93,7 @@ describe("forms submit natively with POST", () => {
 
   it("inbox steps and item edit", async () => {
     const found = await methods(
-      <Inbox items={[item]} courses={[]} tz={TZ} />,
+      <Inbox items={[item]} courses={[]} tz={TZ} now={Date.now()} />,
       () => userEvent.click(screen.getByRole("button", { name: "編輯" })),
     );
     expect(found).toHaveLength(2);

@@ -19,12 +19,7 @@ export type ApprovalRequest = {
 export const MAX_DISPLAY_CHARS = 10_000;
 const MAX_ID_CHARS = 200;
 const KINDS: readonly string[] = ["ask", "ask-no-session", "escalation"];
-const FILE_TOOLS = new Set([
-  "write",
-  "edit",
-  "apply_patch",
-  "str_replace_editor",
-]);
+const FILE_TOOLS = new Set(["write", "edit", "apply_patch"]);
 
 function shortString(value: unknown): string | null {
   return typeof value === "string" &&
@@ -191,7 +186,8 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
     ? "寫入隨時問會自動讀取的檔案"
     : "寫入工作區以外的檔案";
 
-  if (isCommandName(req.toolName)) {
+  // job_* tools manage a running command (job id, reason); they carry no command text.
+  if (isCommandName(req.toolName) && !req.toolName.startsWith("job_")) {
     header.push("執行指令");
     content = nonEmptyString(req.args.command);
     folder = nonEmptyString(req.args.workdir);

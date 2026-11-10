@@ -4,7 +4,7 @@ import { ICS_MAX_BYTES, ICS_TOO_BIG } from "@/lib/calendar";
 export type ActionResult<T = void> =
   { ok: true; data: T } | { ok: false; error: string };
 
-const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+export const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const END_BEFORE_START = "結束時間必須晚於開始時間";
 const BAD_INPUT = "輸入無效";
@@ -29,7 +29,7 @@ const weekday = z
 const nameField = (error: string) =>
   z.string({ error }).min(1, error).max(40, error);
 
-export const timeRange = z
+const timeRange = z
   .object({ startTime: time, endTime: time }, { error: BAD_INPUT })
   .refine((v) => v.endTime > v.startTime, {
     message: END_BEFORE_START,
@@ -116,7 +116,7 @@ export const classSkipInput = z.object(
 
 export const idInput = z.string({ error: BAD_INPUT }).min(1, BAD_INPUT);
 
-const ISO_INSTANT =
+export const ISO_INSTANT =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
 /** ISO-8601 instant with an explicit `Z` or `±hh:mm` offset. */
 export const isoInstant = z
@@ -128,11 +128,13 @@ const itemCourseId = z.string({ error: "請選擇課程" }).min(1, "請選擇課
 const itemNotes = z
   .string({ error: "備註不正確" })
   .max(2000, "備註最多 2000 字");
+/** Largest estimate of an item, for the form and the agent alike. */
+export const ESTIMATE_MAX_MINUTES = 6000;
 const itemEstimate = z
   .number({ error: "預估時間需為 5–6000 分鐘" })
   .int("預估時間需為 5–6000 分鐘")
   .min(5, "預估時間需為 5–6000 分鐘")
-  .max(6000, "預估時間需為 5–6000 分鐘");
+  .max(ESTIMATE_MAX_MINUTES, "預估時間需為 5–6000 分鐘");
 
 export const itemInput = z.object(
   {

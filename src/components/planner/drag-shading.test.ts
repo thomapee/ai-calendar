@@ -2,7 +2,7 @@ import { localToUtcMs } from "@/lib/time";
 import type { WeekData } from "@/lib/week-types";
 import type { DragPayload } from "./inbox";
 import { describeCheck } from "@/lib/slots";
-import { checkAt, shadeDay } from "./use-drag-shading";
+import { checkAt, shadeDay } from "./drag-shading";
 
 const tz = "Asia/Taipei";
 const days = [

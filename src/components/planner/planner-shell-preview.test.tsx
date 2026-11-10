@@ -104,7 +104,7 @@ beforeEach(() => {
     "fetch",
     vi.fn().mockResolvedValue({
       ok: true,
-      json: () => Promise.resolve({ id: null }),
+      json: () => Promise.resolve({ previewId: null, stamp: "" }),
     }),
   );
 });

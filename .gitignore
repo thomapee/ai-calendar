@@ -50,3 +50,6 @@ CLAUDE.local.md
 /desktop/release
 # vitest cache written when a run takes desktop/src as its root
 /desktop/src/node_modules/
+
+# scratch artifacts: spikes, brainstorms, SDD reports (see CLAUDE.md)
+/.superpowers/

@@ -52,10 +52,6 @@ export function PreviewPanel({
   const reasonsOf = new Map(conflicts.map((c) => [c.index, c.reasons]));
   const hasConflicts = conflicts.length > 0;
 
-  function done() {
-    onClose();
-  }
-
   function fail(message: string) {
     setError(message);
     // The preview is no longer pending: re-render so the page shows why and any newer proposal.
@@ -69,7 +65,7 @@ export function PreviewPanel({
           previewId: preview.id,
           acknowledged: hasConflicts ? token : null,
         });
-        if (result.ok) return done();
+        if (result.ok) return onClose();
         fail(result.error);
         if (
           "conflicts" in result &&
@@ -88,7 +84,7 @@ export function PreviewPanel({
     startTransition(async () => {
       try {
         const result = await cancelPreviewAction(preview.id);
-        if (result.ok) return done();
+        if (result.ok) return onClose();
         fail(result.error);
       } catch {
         setError(SAVE_FAILED);
@@ -114,9 +110,10 @@ export function PreviewPanel({
                 {rowText(row)}
                 {skipped && ` ${SKIP_LABEL}`}
               </span>
-              {reasons.map((r) => (
+              {reasons.map((r, i) => (
                 <span
-                  key={r.message}
+                  // Two clashes can produce the same message; the list never reorders.
+                  key={i}
                   className="text-red-600 dark:text-red-400"
                 >
                   {r.message}

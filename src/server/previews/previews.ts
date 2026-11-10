@@ -14,7 +14,12 @@ import type { WeekData } from "@/lib/week-types";
 import { blockTitle, getWeek } from "../calendar/week";
 import { bumpRevision, getRevision, type Db } from "../db/client";
 import { blocks, courses, items, previews, steps } from "../db/schema";
-import { NOT_FOUND_BLOCK } from "../planner/blocks";
+import {
+  BLOCK_NOT_PLANNED,
+  ITEM_CLOSED,
+  NOT_FOUND_BLOCK,
+  STEP_CLOSED,
+} from "../planner/blocks";
 import { NOT_FOUND_ITEM, NOT_FOUND_STEP } from "../planner/items";
 import type { ActionResult } from "../planner/validation";
 import type { Change } from "./validation";
@@ -42,9 +47,6 @@ export const NOT_FOUND_PREVIEW = "找不到這份變更";
 const BLOCK_GONE = "這個時段已經不存在";
 const ITEM_GONE = "這個項目已經不存在";
 const STEP_GONE = "這個步驟已經不存在";
-const BLOCK_NOT_PLANNED = "只能變更排定中的時段";
-const ITEM_CLOSED = "這個項目已經完成或放棄";
-const STEP_CLOSED = "這個步驟已經完成或放棄";
 const STEP_OF_OTHER_ITEM = "這個步驟不屬於這個項目";
 const DUPLICATE_BLOCK = "同一個時段不能出現在兩項變更中";
 const END_BEFORE_START = "結束時間必須晚於開始時間";

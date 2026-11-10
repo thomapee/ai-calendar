@@ -7,7 +7,7 @@ import { itemPrompt } from "@/server/agent/item-prompt";
 import { getDb } from "@/server/db/client";
 import { getAgentNoticeAckAt } from "@/server/planner/settings";
 
-/** A ULID is 26 characters; anything else names no item. */
+/** 1 to 40 letters or digits (a ULID is 26); anything else names no item. */
 const ITEM_ID = /^[0-9A-Za-z]{1,40}$/;
 
 async function AgentData({

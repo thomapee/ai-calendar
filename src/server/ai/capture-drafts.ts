@@ -43,11 +43,7 @@ export type DraftItemCard = ItemCard & {
   estimateMinutes?: number | null;
 };
 
-export function captureContext(
-  db: Db,
-  now: number,
-  tz: string,
-): CaptureContext {
+function captureContext(db: Db, now: number, tz: string): CaptureContext {
   return {
     today: todayIn(tz, now),
     semesterStart: getSettings(db).semesterStart,
