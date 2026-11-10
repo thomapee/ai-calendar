@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "學習排程",
-  description: "全端網頁應用程式",
+  description: "大學生的每週課表與作業排程，AI 幫你記下並拆解要做的事。",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -81,7 +81,7 @@ export function resolveDue(
 /** UTC instant of the earliest session on `date`'s weekday, or null. */
 export function classStartOn(
   date: string,
-  sessions: Array<{ id?: string; weekday: number; startTime: string }>,
+  sessions: Array<{ weekday: number; startTime: string }>,
   tz: string,
 ): string | null {
   const weekday = weekdayOf(date);

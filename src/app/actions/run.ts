@@ -1,6 +1,6 @@
 import { revalidatePath } from "next/cache";
 import type { z } from "zod";
-import { SAVE_FAILED } from "@/lib/messages";
+import { BAD_INPUT, SAVE_FAILED } from "@/lib/messages";
 import type { ActionResult } from "@/server/planner/validation";
 
 type Failure = { ok: false; error: string };
@@ -11,7 +11,7 @@ function parseInput<S extends z.ZodType>(
 ): { ok: true; data: z.infer<S> } | Failure {
   const parsed = schema.safeParse(raw);
   if (parsed.success) return { ok: true, data: parsed.data };
-  return { ok: false, error: parsed.error.issues[0]?.message ?? "輸入無效" };
+  return { ok: false, error: parsed.error.issues[0]?.message ?? BAD_INPUT };
 }
 
 function unexpected(error: unknown): Failure {

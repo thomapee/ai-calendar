@@ -24,7 +24,7 @@ import {
 import { EventMenu, type MenuItem } from "./event-menu";
 import type { DragPayload } from "./inbox";
 import type { PreviewGhost } from "./preview-ghosts";
-import { checkAt, shadeDay } from "./use-drag-shading";
+import { checkAt, shadeDay } from "./drag-shading";
 
 /** What is being dragged; `blockId` is set when an existing block is moved. */
 export type DragState = { payload: DragPayload; blockId?: string };
@@ -164,7 +164,7 @@ export function WeekGrid({
   const [menuId, setMenuId] = useState<string | null>(null);
   const [resize, setResize] = useState<Resize | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  // Set when a menu item ran: focus returns to the event once the week updates.
+  // Set when a menu item ran: if the week update drops focus, it returns to the event.
   const pendingFocus = useRef<string | null>(null);
 
   function focusEvent(id: string) {
@@ -176,7 +176,10 @@ export function WeekGrid({
 
   useEffect(() => {
     if (pendingFocus.current === null) return;
-    focusEvent(pendingFocus.current);
+    // Restore focus only when the update dropped it (the event was removed or redrawn);
+    // if the action changed nothing, a later refresh must not pull focus back here.
+    const active = document.activeElement;
+    if (!active || active === document.body) focusEvent(pendingFocus.current);
     pendingFocus.current = null;
   }, [week]);
 
@@ -525,7 +528,7 @@ export function WeekGrid({
                   key={`menu-${e.id}`}
                   eventId={e.id}
                   items={menuItems(e)}
-                  top={eventStyle(e, tz).top as number}
+                  top={eventStyle(e, tz).top}
                   onClose={(reason) => onMenuClose(e.id, reason)}
                 />
               ))}

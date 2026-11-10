@@ -10,11 +10,10 @@ import {
   optionalText,
   useAction,
 } from "@/components/use-action";
+import { DUE_INVALID } from "@/lib/messages";
 import { localToUtcMs, utcMsToLocal } from "@/lib/time";
 import type { InboxItem } from "@/server/planner/items";
 import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
-
-const DUE_INVALID = "截止時間格式不正確";
 
 export function ItemEdit({
   item,

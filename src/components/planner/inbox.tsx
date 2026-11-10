@@ -241,12 +241,11 @@ export function Inbox({
   items: InboxItem[];
   courses: CourseOption[];
   tz: string;
-  now?: number;
+  now: number;
   /** Pending split drafts by item id. */
   splitDrafts?: Record<string, SplitDraftData>;
   onDragStart?: (p: DragPayload) => void;
 }) {
-  const [mountedAt] = useState(() => Date.now());
   return (
     <section className="flex flex-col gap-3" aria-labelledby="inbox-heading">
       <h2 id="inbox-heading" className="text-lg font-semibold">
@@ -261,7 +260,7 @@ export function Inbox({
               key={item.id}
               item={item}
               courses={courses}
-              now={now ?? mountedAt}
+              now={now}
               tz={tz}
               splitDraft={splitDrafts[item.id]}
               onDragStart={onDragStart}

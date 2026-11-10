@@ -7,7 +7,7 @@ export type MenuItem = { label: string; run: () => void; disabled?: boolean };
 /**
  * The popup menu of one grid event. It takes focus on open, closes on Escape
  * or a press outside it and outside the event `eventId`, and reports every
- * close through `onClose` (`chosen` is true after an item ran).
+ * close through `onClose` (the reason is `chosen` after an item ran).
  */
 export function EventMenu({
   eventId,
@@ -17,7 +17,7 @@ export function EventMenu({
 }: {
   eventId: string;
   items: MenuItem[];
-  top: number;
+  top: React.CSSProperties["top"];
   onClose: (reason: "escape" | "outside" | "chosen") => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);

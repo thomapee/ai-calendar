@@ -1,7 +1,6 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
   output: "standalone",
   // The db client resolves "drizzle" from process.cwd(), which makes the tracer
   // sweep the whole project; keep desktop outputs and tooling out of the bundle.

@@ -9,10 +9,9 @@ import {
   optionalText,
   useAction,
 } from "@/components/use-action";
+import { DUE_INVALID } from "@/lib/messages";
 import { localToUtcMs } from "@/lib/time";
 import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
-
-const DUE_INVALID = "截止時間格式不正確";
 
 /**
  * Local due date + time in `tz` to an ISO instant. No date means no deadline

@@ -87,8 +87,8 @@ describe("classStartOn", () => {
       classStartOn(
         "2026-10-26",
         [
-          { id: "b", weekday: 1, startTime: "13:10" },
-          { id: "a", weekday: 1, startTime: "08:10" },
+          { weekday: 1, startTime: "13:10" },
+          { weekday: 1, startTime: "08:10" },
         ],
         tz,
       ),

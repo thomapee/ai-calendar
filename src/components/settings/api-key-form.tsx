@@ -1,24 +1,14 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
+import { usePlannerBridge } from "@/components/agent/use-bridge";
 import { buttonClass, ErrorText, inputClass } from "@/components/use-action";
-import type { PlannerBridge } from "@/lib/desktop-bridge";
 import { SAVE_FAILED } from "@/lib/messages";
-
-const noopSubscribe = () => () => {};
-const readBridge = () =>
-  (window as unknown as { planner?: PlannerBridge }).planner ?? null;
-// `undefined` on the server and during hydration, then the bridge or null.
-const readBridgeOnServer = () => undefined;
 
 export function ApiKeyForm() {
   const router = useRouter();
-  const bridge = useSyncExternalStore(
-    noopSubscribe,
-    readBridge,
-    readBridgeOnServer,
-  );
+  const bridge = usePlannerBridge();
   const [isSet, setIsSet] = useState<boolean | null>(null);
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(null);

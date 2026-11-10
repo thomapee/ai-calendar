@@ -12,6 +12,7 @@ import {
   inputClass,
   useAction,
 } from "@/components/use-action";
+import { DUE_INVALID } from "@/lib/messages";
 import { localToUtcMs, utcMsToLocal } from "@/lib/time";
 import type { DraftItemCard } from "@/server/ai/capture-drafts";
 import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
@@ -41,7 +42,6 @@ type Edit = {
 };
 
 const TITLE_INVALID = "標題需為 1–120 個字";
-const DUE_INVALID = "截止時間格式不正確";
 const SKIP_DATE_MISSING = "請填寫停課日期";
 
 const canSkip = (card: DraftItemCard) =>

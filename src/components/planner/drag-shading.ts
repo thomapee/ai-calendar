@@ -1,6 +1,7 @@
 import {
   checkCandidate,
   toBusy,
+  type Busy,
   type Check,
   type CheckStatus,
 } from "@/lib/slots";
@@ -23,7 +24,10 @@ export function startMs(day: string, startMin: number, tz: string): number {
   return localToUtcMs(day, minutesToTime(startMin), tz);
 }
 
-/** Checks one candidate start; `ignoreId` is the block being moved. */
+/**
+ * Checks one candidate start; `ignoreId` is the block being moved. `busy` lets a
+ * caller that checks many starts build the busy list once.
+ */
 export function checkAt(
   day: string,
   startMin: number,
@@ -31,6 +35,7 @@ export function checkAt(
   week: WeekData,
   tz: string,
   ignoreId?: string,
+  busy: Busy[] = toBusy(week.events),
 ): Check {
   if (startMin + payload.minutes > MINUTES_PER_DAY) {
     return { status: "crosses_midnight", clashes: [] };
@@ -39,7 +44,7 @@ export function checkAt(
   return checkCandidate(
     { start, end: start + payload.minutes * MS_PER_MINUTE },
     {
-      busy: toBusy(week.events),
+      busy,
       windows: week.windows,
       deadline: payload.deadline,
       ignoreId,
@@ -57,10 +62,11 @@ export function shadeDay(
 ): Array<{ startMin: number; status: CheckStatus }> {
   const entries: Array<{ startMin: number; status: CheckStatus }> = [];
   const last = GRID_END_HOUR * 60 - payload.minutes;
+  const busy = toBusy(week.events);
   for (let m = GRID_START_HOUR * 60; m <= last; m += SNAP_MINUTES) {
     entries.push({
       startMin: m,
-      status: checkAt(day, m, payload, week, tz, ignoreId).status,
+      status: checkAt(day, m, payload, week, tz, ignoreId, busy).status,
     });
   }
   return entries;
