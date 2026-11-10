@@ -140,6 +140,50 @@ describe("busy sources", () => {
     await urlSource(db, "busy", calendar(exam));
     expect(db.select().from(items).all()).toHaveLength(0);
   });
+
+  it("keeps the rows and the revision when a refresh changes nothing", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "busy", calendar(exam, hw));
+    const ids = () =>
+      db
+        .select()
+        .from(importedEvents)
+        .all()
+        .map((r) => r.id)
+        .sort();
+    const beforeIds = ids();
+    const before = revision(db);
+    const later = NOW + HOUR;
+    const r = await refreshSource(
+      db,
+      id,
+      TZ,
+      later,
+      respond(calendar(exam, hw)),
+    );
+    expect(r).toEqual({
+      ok: true,
+      data: { added: 0, updated: 0, removed: 0, warnings: [] },
+    });
+    expect(ids()).toEqual(beforeIds);
+    expect(revision(db)).toBe(before);
+    expect(listSources(db)[0]?.lastRefreshed).toBe(
+      new Date(later).toISOString(),
+    );
+  });
+
+  it("bumps the revision when a refresh changes an event", async () => {
+    const db = openDb(":memory:");
+    const id = await urlSource(db, "busy", calendar(exam));
+    const before = revision(db);
+    const moved = event("e1", "期中考", "20261110T020000Z", "20261110T040000Z");
+    const r = await refreshSource(db, id, TZ, NOW, respond(calendar(moved)));
+    expect(r).toMatchObject({ ok: true, data: { updated: 1 } });
+    expect(revision(db)).toBe(before + 1);
+    expect(db.select().from(importedEvents).all()[0]?.start).toBe(
+      "2026-11-10T02:00:00.000Z",
+    );
+  });
 });
 
 describe("deadline sources", () => {
@@ -525,6 +569,26 @@ describe("file sources", () => {
     });
     expect(reuploadSource(db, "nope", calendar(), TZ, NOW).ok).toBe(false);
   });
+
+  it.each(["busy", "deadlines"] as const)(
+    "reports not found when a %s source is deleted while its refresh is fetching",
+    async (role) => {
+      const db = openDb(":memory:");
+      const id = await urlSource(db, role, calendar(exam));
+      const before = revision(db);
+      const deletedMeanwhile = vi.fn<typeof fetch>(() => {
+        deleteSource(db, id);
+        return Promise.resolve(new Response(calendar(exam, hw)));
+      });
+      expect(await refreshSource(db, id, TZ, NOW, deletedMeanwhile)).toEqual({
+        ok: false,
+        error: "找不到這個行事曆",
+      });
+      // Only the delete bumped it.
+      expect(revision(db)).toBe(before + 1);
+      expect(db.select().from(importedEvents).all()).toHaveLength(0);
+    },
+  );
 });
 
 describe("applyIcs", () => {

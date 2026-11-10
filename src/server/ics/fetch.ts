@@ -1,4 +1,5 @@
 import { ICS_MAX_BYTES, ICS_TOO_BIG } from "@/lib/calendar";
+import { readCapped } from "../http/read-capped";
 import { IcsError } from "./parse";
 
 const TIMEOUT_MS = 15_000;
@@ -14,32 +15,6 @@ function failure(error: unknown): IcsError {
       ? `${FAILED}連線逾時`
       : `${FAILED}無法連線`,
   );
-}
-
-/** Reads the body as UTF-8 text, giving up as soon as it exceeds the cap. */
-async function readCapped(res: Response): Promise<string> {
-  const declared = Number(res.headers.get("content-length"));
-  if (declared > ICS_MAX_BYTES) throw tooBig();
-  if (!res.body) {
-    const text = await res.text();
-    if (new TextEncoder().encode(text).length > ICS_MAX_BYTES) throw tooBig();
-    return text;
-  }
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-  let total = 0;
-  let text = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > ICS_MAX_BYTES) {
-      await reader.cancel();
-      throw tooBig();
-    }
-    text += decoder.decode(value, { stream: true });
-  }
-  return text + decoder.decode();
 }
 
 /** Downloads a subscribed calendar. Every failure is an `IcsError` with a Chinese message. */
@@ -58,7 +33,12 @@ export async function fetchIcs(
       await res.body?.cancel().catch(() => {});
       throw new IcsError(`${FAILED}伺服器回應 ${res.status}`);
     }
-    return await readCapped(res);
+    if (Number(res.headers.get("content-length")) > ICS_MAX_BYTES) {
+      throw tooBig();
+    }
+    const text = await readCapped(res, ICS_MAX_BYTES);
+    if (text === null) throw tooBig();
+    return text;
   } catch (error) {
     throw failure(error);
   }
