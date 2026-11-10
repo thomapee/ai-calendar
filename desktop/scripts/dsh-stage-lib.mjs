@@ -5,14 +5,14 @@ import path from "node:path";
 /** Windows MAX_PATH minus the terminating NUL. */
 export const MAX_PATH_LENGTH = 259;
 
-/** Worst-case install root: a 20-character user name and the Chinese product folder. */
+/** Worst-case install root: a 20-character user name and the install folder (ADR 0006). */
 export const PATH_BUDGET_INSTALL_ROOT = path.win32.join(
   "C:\\Users",
   "u".repeat(20),
   "AppData",
   "Local",
   "Programs",
-  "學習排程",
+  "student-planner",
   "resources",
   "dsh",
 );

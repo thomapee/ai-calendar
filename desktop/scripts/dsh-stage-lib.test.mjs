@@ -79,8 +79,8 @@ describe("checkPathBudget", () => {
 
   it("uses a worst-case install root with a 20-character user name", () => {
     expect(PATH_BUDGET_INSTALL_ROOT).toBe(
-      String.raw`C:\Users\uuuuuuuuuuuuuuuuuuuu\AppData\Local\Programs\學習排程\resources\dsh`,
+      String.raw`C:\Users\uuuuuuuuuuuuuuuuuuuu\AppData\Local\Programs\student-planner\resources\dsh`,
     );
-    expect(PATH_BUDGET_INSTALL_ROOT).toHaveLength(71);
+    expect(PATH_BUDGET_INSTALL_ROOT).toHaveLength(82);
   });
 });
