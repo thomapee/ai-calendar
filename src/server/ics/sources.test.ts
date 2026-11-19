@@ -488,7 +488,7 @@ describe("addSource", () => {
       NOW,
       respond("nope"),
     );
-    expect(r).toEqual({ ok: false, error: "不是有效的行事曆檔案" });
+    expect(r).toEqual({ ok: false, error: "不是有效的外部行事曆檔案" });
     expect(listSources(db)).toHaveLength(0);
     expect(revision(db)).toBe(before);
   });
@@ -545,9 +545,9 @@ describe("file sources", () => {
     expect(up).toMatchObject({ ok: true, data: { added: 1, removed: 1 } });
     expect(reuploadSource(db, id, "garbage", TZ, NOW)).toEqual({
       ok: false,
-      error: "不是有效的行事曆檔案",
+      error: "不是有效的外部行事曆檔案",
     });
-    expect(listSources(db)[0]?.lastError).toBe("不是有效的行事曆檔案");
+    expect(listSources(db)[0]?.lastError).toBe("不是有效的外部行事曆檔案");
     expect(db.select().from(importedEvents).all()).toHaveLength(1);
   });
 

@@ -11,7 +11,8 @@ remote).
 - `docs/product.md`: what the product does (binding). `docs/architecture.md`: how it is built
   and the decisions in force. `docs/glossary.md`: the only allowed terms (binding for UI copy).
   `docs/desktop.md`: desktop shell commands.
-- `docs/adr/`: one file per new significant decision. `docs/plans/`: active plans only.
+- `docs/adr/`: one file per new significant decision. `docs/plans/`: active plans only. Both
+  are created with their first file.
 - Code: pure shared logic in `src/lib/`; server-only domain code in `src/server/`; UI in
   `src/app/`, `src/components/`; Electron in `desktop/`.
 

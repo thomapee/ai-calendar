@@ -317,7 +317,7 @@ describe("parseIcs", () => {
   it("rejects text that is not a calendar", () => {
     expect(() => parseIcs("hello world", range, TZ)).toThrow(IcsError);
     expect(() => parseIcs("hello world", range, TZ)).toThrow(
-      "不是有效的行事曆檔案",
+      "不是有效的外部行事曆檔案",
     );
     expect(() =>
       parseIcs("BEGIN:VCALENDAR\nEND:VCALENDAR", range, TZ),
