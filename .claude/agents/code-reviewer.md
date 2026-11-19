@@ -18,7 +18,8 @@ Look for, in priority order:
 3. Server/client boundary mistakes: server-only code or secrets imported into a
    `"use client"` module, client hooks in server components.
 4. Missing or weak tests: behavior changed without a test that would fail on the old code.
-5. Violations of CLAUDE.md rules (e.g. hard-coded English UI copy, edits to generated files).
+5. Violations of CLAUDE.md rules (e.g. hard-coded English UI copy, UI copy that breaks
+   `docs/glossary.md`, edits to generated files).
 
 Skip style and formatting: Prettier and ESLint already enforce it. Do not invent work.
 

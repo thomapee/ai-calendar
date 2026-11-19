@@ -28,6 +28,17 @@ remote).
    technical matters yourself and record significant ones as an ADR.
 5. Scratch files go in `.superpowers/` (ignored); delete them when the work merges.
 
+Skill overrides (these rules win over the superpowers defaults):
+
+- `brainstorming`: the design is an edit to `docs/product.md` (and `docs/architecture.md`) on
+  the feature branch, not a file in `docs/superpowers/specs/`.
+- `writing-plans`: save to `docs/plans/<name>.md`, not `docs/superpowers/plans/`.
+- Execute with `executing-plans` (one final review). Large independent tasks may go to
+  subagents, but without a reviewer per task; skip `subagent-driven-development`'s task reviews.
+- No worktrees: work on a branch in this checkout. Use one only for parallel sessions, and
+  remove it when its branch merges.
+- Reviews use the project's `code-reviewer` agent.
+
 @AGENTS.md
 
 ## Commands
