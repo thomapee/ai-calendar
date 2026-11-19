@@ -1,5 +1,5 @@
 # Windows installer for the desktop shell. Run through `pnpm desktop:package`, which builds and
-# stages the server first. See ADR 0006.
+# stages the server first. See docs/desktop.md.
 appId: tw.aicalendar.app
 productName: AI日曆
 # An ASCII file name keeps the exe easy to find in tasklist and scripts; the Start menu and

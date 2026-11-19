@@ -3,7 +3,7 @@
 The dsh host plugin that makes the embedded agent ask the student before it runs a shell
 command, writes outside the workspace, or writes a file dsh loads as instructions or skills. It
 is the only approval enforcer: when the approval host is missing, slow or erroring, the call is
-refused. Plan: `docs/superpowers/plans/2026-11-09-agent-tab.md`
+refused. Design: `docs/architecture.md` (Agent runtime).
 (Task 3, Global Constraints G2 and G5); dsh contracts: `.superpowers/spike/dsh-integration/report.md`
 §1, §3 and §6.
 
