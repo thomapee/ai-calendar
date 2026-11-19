@@ -88,11 +88,7 @@
   "enabledPlugins": {
     "superpowers@anthropic-plugin-directory": true,
     "frontend-design@anthropic-plugin-directory": true,
-    "context7@anthropic-plugin-directory": true,
-    "typescript-lsp@anthropic-plugin-directory": true,
-    "andrej-karpathy-skills@karpathy-skills": true,
-    "pr-review-toolkit@anthropic-plugin-directory": true,
-    "claude-md-management@anthropic-plugin-directory": true
+    "andrej-karpathy-skills@karpathy-skills": true
   },
   "extraKnownMarketplaces": {
     "karpathy-skills": {
