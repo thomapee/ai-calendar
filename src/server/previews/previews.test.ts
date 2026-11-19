@@ -190,7 +190,7 @@ describe("createPreview rejects bad input", () => {
     [
       "an unknown item",
       () => [{ op: "add", itemId: "nope", ...slot }],
-      "第 1 項變更：找不到這個項目",
+      "第 1 項變更：找不到這個事項",
     ],
     [
       "an unknown step",
@@ -208,7 +208,7 @@ describe("createPreview rejects bad input", () => {
     [
       "a step of another item",
       (c) => [{ op: "add", itemId: c.free, stepId: c.step, ...slot }],
-      "第 1 項變更：這個步驟不屬於這個項目",
+      "第 1 項變更：這個步驟不屬於這個事項",
     ],
     [
       "end not after start",
@@ -268,7 +268,7 @@ describe("createPreview rejects bad input", () => {
         setItemStatus(c.db, c.free, "done", NOW);
         return [{ op: "add", itemId: c.free, ...slot }];
       },
-      "第 1 項變更：這個項目已經完成或放棄",
+      "第 1 項變更：這個事項已經完成或不做了",
     ],
     [
       "adding to a step that is not todo",
@@ -276,7 +276,7 @@ describe("createPreview rejects bad input", () => {
         setStepStatus(c.db, c.step, "done");
         return [{ op: "add", itemId: c.hw, stepId: c.step, ...slot }];
       },
-      "第 1 項變更：這個步驟已經完成或放棄",
+      "第 1 項變更：這個步驟已經完成或不做了",
     ],
   ];
 
@@ -717,7 +717,10 @@ describe("applyPreview", () => {
 describe("ackToken", () => {
   it("is empty for no conflicts and stable across key order", () => {
     expect(ackToken([])).toBe("");
-    const r = { status: "outside_window" as const, message: "不在可讀書時段" };
+    const r = {
+      status: "outside_window" as const,
+      message: "不在可安排時間內",
+    };
     expect(ackToken([{ index: 2, reasons: [r] }])).toBe(
       ackToken([
         { reasons: [{ message: r.message, status: r.status }], index: 2 },

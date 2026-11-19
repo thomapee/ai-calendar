@@ -72,7 +72,7 @@ export function PreviewBanner({
   if (!current) return null;
   return (
     <div className="flex flex-wrap items-center gap-3 rounded border border-sky-400 bg-sky-50 px-3 py-2 text-sm text-sky-900 dark:bg-sky-950 dark:text-sky-100">
-      <span>AI 代理提出了 {current.count} 項行事曆變更</span>
+      <span>AI 代理提出了 {current.count} 項日曆變更</span>
       <button
         type="button"
         className={buttonClass}

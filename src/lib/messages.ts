@@ -9,4 +9,4 @@ export const REPLACED = "這份變更已被新的提議取代";
 export const BAD_INPUT = "輸入無效";
 
 /** A due date and time the form could not turn into an instant. */
-export const DUE_INVALID = "截止時間格式不正確";
+export const DUE_INVALID = "截止格式不正確";

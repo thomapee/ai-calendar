@@ -46,7 +46,7 @@ const SEED = JSON.parse(
 /** A seeded item the scripted propose_changes plans a block for. */
 const ITEM = SEED.items.find((i) => i.id === "itm_jp_quiz")!;
 /**
- * The item 用 AI 做 is pressed on. Seed ids (itm_…) are not ULIDs, which /agent?item= refuses,
+ * The item 交給 AI 代理 is pressed on. Seed ids (itm_…) are not ULIDs, which /agent?item= refuses,
  * so this one is created the way the agent creates items: a draft the student confirms.
  */
 const PREFILL_TITLE = "代理測試：期末報告大綱";
@@ -369,7 +369,7 @@ test.describe.serial("embedded agent", () => {
 
   const inbox = () => page.getByRole("region", { name: "待安排" });
 
-  test("the notice gates the agent; after it the agent is ready in zh-TW, and 用 AI 做 pressed during startup leaves one unsent draft", async () => {
+  test("the notice gates the agent; after it the agent is ready in zh-TW, and 交給 AI 代理 pressed during startup leaves one unsent draft", async () => {
     app = await launch();
     first = await hooks(app);
     page = await app.firstWindow();
@@ -400,13 +400,13 @@ test.describe.serial("embedded agent", () => {
     expect(created.status).toBe(200);
     await page.goto(`http://127.0.0.1:${first.port}/`);
     await page
-      .getByRole("region", { name: "隨手記" })
+      .getByRole("region", { name: "丟給 AI" })
       .getByRole("button", { name: "加入待安排" })
       .click();
     await expect(inbox().getByText(PREFILL_TITLE)).toBeVisible();
 
     // 1. Notice: shown, and dsh does not start before it is acknowledged.
-    await page.getByRole("link", { name: "AI 代理" }).click();
+    await page.getByRole("link", { name: "AI 代理", exact: true }).click();
     await expect(page.getByText("開啟 AI 代理之前")).toBeVisible();
     expect(await agentStatus(app)).toBeNull();
     const ackAt = Date.now();
@@ -415,21 +415,25 @@ test.describe.serial("embedded agent", () => {
       .poll(async () => (await agentStatus(app!))?.state)
       .toBe("starting");
 
-    // 3. Prefill: back to the planner while dsh starts, and 用 AI 做 on the new item.
-    await page.getByRole("link", { name: "回到時程表" }).click();
+    // 3. Prefill: back to the planner while dsh starts, and 交給 AI 代理 on the new item.
+    await page.getByRole("link", { name: "回到日曆" }).click();
     const row = inbox()
       .getByRole("listitem")
       .filter({ hasText: PREFILL_TITLE })
       .first();
-    const doWithAi = row.getByRole("link", { name: "用 AI 做" });
+    const doWithAi = row.getByRole("link", { name: "交給 AI 代理" });
     await expect(doWithAi).toBeVisible();
     const atPress = await agentStatus(app);
-    expect(atPress?.state, "用 AI 做 pressed during startup").toBe("starting");
+    expect(atPress?.state, "交給 AI 代理 pressed during startup").toBe(
+      "starting",
+    );
     // Minimized while the tab opens, the window's content size is 0×0: the view must be
     // placed again from the slot's rect once the window is restored.
     await minimizeWindow(app);
     await doWithAi.click();
-    await expect(page.getByRole("heading", { name: "AI 代理" })).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "AI 代理", exact: true }),
+    ).toBeVisible();
 
     const ready = await waitReady(app, FIRST_BOOT_MS);
     await showWindow(app);
@@ -575,9 +579,9 @@ test.describe.serial("embedded agent", () => {
   });
 
   test("a scripted propose_changes shows the planner's banner within one poll", async () => {
-    await page.getByRole("link", { name: "回到時程表" }).click();
+    await page.getByRole("link", { name: "回到日曆" }).click();
     await expect(page.getByTestId("day-column")).toHaveCount(7);
-    const banner = page.getByText("AI 代理提出了 1 項行事曆變更");
+    const banner = page.getByText("AI 代理提出了 1 項日曆變更");
     await expect(banner).toHaveCount(0);
     const proposed = await turn(rpc, "propose", [
       TOOL("mcp__planner__propose_changes", {
@@ -680,7 +684,7 @@ test.describe.serial("embedded agent", () => {
     await closeCheckin(page);
     await expect(page.getByTestId("day-column")).toHaveCount(7);
     const openAt = Date.now();
-    await page.getByRole("link", { name: "AI 代理" }).click();
+    await page.getByRole("link", { name: "AI 代理", exact: true }).click();
     // Acknowledged before: no notice, dsh starts at once.
     await waitReady(app, 60_000);
     footprint.warmBootMs = Date.now() - openAt;

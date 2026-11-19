@@ -18,7 +18,7 @@ async function AgentData({
   await connection();
   const db = getDb();
   const { item } = await searchParams;
-  // 「用 AI 做」 links here with ?item=<id>; the prompt is built from the database.
+  // 「交給 AI 代理」 links here with ?item=<id>; the prompt is built from the database.
   const prefill =
     typeof item === "string" && ITEM_ID.test(item)
       ? itemPrompt(db, item, appTimeZone())
@@ -38,7 +38,7 @@ export default function AgentPage({ searchParams }: PageProps<"/agent">) {
         <h1 className="text-xl font-semibold">AI 代理</h1>
         <nav className="flex gap-4 text-sm">
           <Link href="/" className="underline">
-            回到時程表
+            回到日曆
           </Link>
           <Link href="/settings" className="underline">
             設定

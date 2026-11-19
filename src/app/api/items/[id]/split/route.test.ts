@@ -81,7 +81,7 @@ describe("POST /api/items/[id]/split", () => {
     expect(await (await post("missing")).json()).toEqual({
       ok: false,
       code: "invalid_input",
-      error: "找不到這個項目",
+      error: "找不到這個事項",
       retryable: false,
     });
     expect(fetchSpy).not.toHaveBeenCalled();

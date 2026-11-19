@@ -4,7 +4,7 @@ import { steps } from "../../db/schema";
 import { NOT_FOUND_STEP, setStepStatus } from "../../planner/items";
 import { ToolError, type Tool } from "../protocol";
 
-const STEP_CLOSED = "這個步驟已經完成或放棄";
+const STEP_CLOSED = "這個步驟已經完成或不做了";
 
 const input = z.object({ stepId: z.string({ error: "stepId 需為文字" }) });
 

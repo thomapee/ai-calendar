@@ -1,4 +1,4 @@
-// Electron-free: the 「用 AI 做」 prompt queue and the script that hands a prompt to dsh's page.
+// Electron-free: the 「交給 AI 代理」 prompt queue and the script that hands a prompt to dsh's page.
 
 /** The planner-ui plugin's limit (desktop/resources/dsh/plugins/planner-ui). */
 export const MAX_PROMPT_LENGTH = 8000;

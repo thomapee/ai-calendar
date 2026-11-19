@@ -184,7 +184,7 @@ describe("AgentPane", () => {
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 
-  it("hands a 用 AI 做 prompt to main once, even before the notice, and drops it from the URL", async () => {
+  it("hands a 交給 AI 代理 prompt to main once, even before the notice, and drops it from the URL", async () => {
     const { agent } = fakeBridge(STARTING);
     const { rerender } = render(
       <AgentPane acknowledged={false} prefill="請幫我處理這項作業：期末報告" />,

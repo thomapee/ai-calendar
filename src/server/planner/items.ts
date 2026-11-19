@@ -17,7 +17,7 @@ export type InboxItem = Item & {
   steps: Array<Step & { scheduled: boolean }>;
 };
 
-export const NOT_FOUND_ITEM = "找不到這個項目";
+export const NOT_FOUND_ITEM = "找不到這個事項";
 export const NOT_FOUND_STEP = "找不到這個步驟";
 const normalizeDue = (due: string) => new Date(due).toISOString();
 
@@ -133,7 +133,7 @@ export function updateItem(
       ok: true,
       data:
         stranded > 0
-          ? { warning: `有 ${stranded} 個已排時段在新的截止時間之後` }
+          ? { warning: `有 ${stranded} 個已排時段在新的截止之後` }
           : {},
     };
   });

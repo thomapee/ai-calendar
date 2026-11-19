@@ -25,7 +25,7 @@ const TOO_FEW = "至少需要 2 個步驟";
 
 type Failure = { message: string; noKey: boolean; retryable: boolean };
 
-/** `拆一下`: asks the model for steps; the draft then arrives with the refreshed page. */
+/** `拆成步驟`: asks the model for steps; the draft then arrives with the refreshed page. */
 export function SplitButton({ itemId }: { itemId: string }) {
   const [pending, startTransition] = useTransition();
   const [failure, setFailure] = useState<Failure | null>(null);
@@ -56,9 +56,9 @@ export function SplitButton({ itemId }: { itemId: string }) {
         disabled={pending}
         onClick={split}
       >
-        拆一下
+        拆成步驟
       </button>
-      <span role="status">{pending ? "AI 讀取中…" : ""}</span>
+      <span role="status">{pending ? "AI 處理中…" : ""}</span>
       {failure && (
         <span
           role="alert"

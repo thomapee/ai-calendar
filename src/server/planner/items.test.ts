@@ -94,11 +94,11 @@ describe("writes on a missing id", () => {
     const before = revision(db);
     expect(updateItem(db, "nope", { title: "x" })).toEqual({
       ok: false,
-      error: "找不到這個項目",
+      error: "找不到這個事項",
     });
     expect(setItemStatus(db, "nope", "done")).toEqual({
       ok: false,
-      error: "找不到這個項目",
+      error: "找不到這個事項",
     });
     expect(setStepStatus(db, "nope", "done")).toEqual({
       ok: false,
@@ -215,7 +215,7 @@ describe("updateItem clearing and provenance", () => {
     expect(r.ok).toBe(true);
     expect(updateItem(db, early, { due: at("14:30") })).toEqual({
       ok: true,
-      data: { warning: "有 1 個已排時段在新的截止時間之後" },
+      data: { warning: "有 1 個已排時段在新的截止之後" },
     });
     // Unchanged due: no warning even though a block is still after it.
     expect(updateItem(db, early, { due: at("14:30"), title: "x" })).toEqual({

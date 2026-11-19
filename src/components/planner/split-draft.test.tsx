@@ -73,13 +73,13 @@ describe("SplitDraft", () => {
   it("shows the server error", async () => {
     vi.mocked(confirmSplitDraftAction).mockResolvedValue({
       ok: false,
-      error: "這張卡片已經處理過了",
+      error: "這份草稿已經處理過了",
     });
     const user = userEvent.setup();
     render(<SplitDraft draft={DRAFT} />);
     await user.click(screen.getByRole("button", { name: "加入步驟" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "這張卡片已經處理過了",
+      "這份草稿已經處理過了",
     );
   });
 
@@ -104,17 +104,17 @@ const SPLIT = {
 describe("SplitButton", () => {
   beforeEach(() => router.refresh.mockClear());
 
-  it("shows AI 讀取中… while the call runs", async () => {
+  it("shows AI 處理中… while the call runs", async () => {
     let resolve: (v: Awaited<ReturnType<typeof postSplit>>) => void = () => {};
     vi.mocked(postSplit).mockReturnValue(new Promise((r) => (resolve = r)));
     const user = userEvent.setup();
     render(<SplitButton itemId="i1" />);
-    await user.click(screen.getByRole("button", { name: "拆一下" }));
-    expect(await screen.findByText("AI 讀取中…")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "拆一下" })).toBeDisabled();
+    await user.click(screen.getByRole("button", { name: "拆成步驟" }));
+    expect(await screen.findByText("AI 處理中…")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "拆成步驟" })).toBeDisabled();
     resolve({ ok: true, data: SPLIT });
     await vi.waitFor(() =>
-      expect(screen.queryByText("AI 讀取中…")).not.toBeInTheDocument(),
+      expect(screen.queryByText("AI 處理中…")).not.toBeInTheDocument(),
     );
     expect(postSplit).toHaveBeenCalledWith("i1");
     expect(router.refresh).toHaveBeenCalledTimes(1);
@@ -131,7 +131,7 @@ describe("SplitButton", () => {
       .mockResolvedValueOnce({ ok: true, data: SPLIT });
     const user = userEvent.setup();
     render(<SplitButton itemId="i1" />);
-    await user.click(screen.getByRole("button", { name: "拆一下" }));
+    await user.click(screen.getByRole("button", { name: "拆成步驟" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "AI 暫時無法回應",
     );
@@ -151,7 +151,7 @@ describe("SplitButton", () => {
     });
     const user = userEvent.setup();
     render(<SplitButton itemId="i1" />);
-    await user.click(screen.getByRole("button", { name: "拆一下" }));
+    await user.click(screen.getByRole("button", { name: "拆成步驟" }));
     expect(
       await screen.findByRole("link", { name: "前往設定" }),
     ).toHaveAttribute("href", "/settings");

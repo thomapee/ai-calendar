@@ -90,7 +90,7 @@ describe("Inbox", () => {
     expect(screen.getByText(/今天截止/)).toBeInTheDocument();
   });
 
-  it("shows 已過期 for a past due date", () => {
+  it("shows 已過截止 for a past due date", () => {
     render(
       <Inbox
         courses={[]}
@@ -99,10 +99,10 @@ describe("Inbox", () => {
         items={[item({ due: "2026-11-14T15:59:00.000Z" })]}
       />,
     );
-    expect(screen.getByText(/已過期/)).toBeInTheDocument();
+    expect(screen.getByText(/已過截止/)).toBeInTheDocument();
   });
 
-  describe("拆一下", () => {
+  describe("拆成步驟", () => {
     const step = {
       id: "s1",
       itemId: "i1",
@@ -117,7 +117,7 @@ describe("Inbox", () => {
     it("shows on an item with no steps and no pending draft", () => {
       render(<Inbox courses={[]} tz={TZ} now={NOW} items={[item({})]} />);
       expect(
-        screen.getByRole("button", { name: "拆一下" }),
+        screen.getByRole("button", { name: "拆成步驟" }),
       ).toBeInTheDocument();
     });
 
@@ -130,7 +130,7 @@ describe("Inbox", () => {
           items={[item({ steps: [step] })]}
         />,
       );
-      expect(screen.queryByRole("button", { name: "拆一下" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "拆成步驟" })).toBeNull();
     });
 
     it("shows the draft editor instead when a split draft is pending", () => {
@@ -145,7 +145,7 @@ describe("Inbox", () => {
           }}
         />,
       );
-      expect(screen.queryByRole("button", { name: "拆一下" })).toBeNull();
+      expect(screen.queryByRole("button", { name: "拆成步驟" })).toBeNull();
       expect(screen.getByLabelText("步驟 1 名稱")).toHaveValue("找資料");
     });
   });
@@ -246,7 +246,7 @@ describe("Inbox", () => {
     expect(dragMinutes("拖曳 查資料")).toBe(180);
   });
 
-  it("shows 來源已移除 only for items whose source is gone", () => {
+  it("shows 外部行事曆已移除 only for items whose source is gone", () => {
     render(
       <Inbox
         courses={[]}
@@ -258,9 +258,9 @@ describe("Inbox", () => {
         ]}
       />,
     );
-    expect(screen.getAllByText("來源已移除")).toHaveLength(1);
+    expect(screen.getAllByText("外部行事曆已移除")).toHaveLength(1);
     const [, gone] = screen.getAllByRole("listitem");
-    expect(within(gone!).getByText("來源已移除")).toBeInTheDocument();
+    expect(within(gone!).getByText("外部行事曆已移除")).toBeInTheDocument();
   });
 
   it("opens the edit form from 編輯 and closes it with 取消", async () => {

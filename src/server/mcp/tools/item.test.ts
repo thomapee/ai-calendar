@@ -60,7 +60,7 @@ describe("get_item", () => {
 
   it("fails for an unknown item", () => {
     expect(() => call({ itemId: "nope" })).toThrow(
-      new ToolError("找不到項目「nope」"),
+      new ToolError("找不到事項「nope」"),
     );
   });
 });

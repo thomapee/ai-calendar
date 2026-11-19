@@ -20,7 +20,7 @@ export type PreviewRow = {
 };
 
 const BLOCK_GONE_TITLE = "已不存在的時段";
-const ITEM_GONE_TITLE = "已不存在的項目";
+const ITEM_GONE_TITLE = "已不存在的事項";
 
 /** "11/14（六）09:30–10:30" plus the ISO-with-offset instants. */
 function span(start: number, end: number, tz: string) {

@@ -89,11 +89,11 @@ describe("CaptureBox", () => {
     it("sends the typed text and clears the box", async () => {
       const user = userEvent.setup();
       renderBox();
-      await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "週五交報告");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       expect(postCapture).toHaveBeenCalledWith({ text: "週五交報告" });
       await waitFor(() =>
-        expect(screen.getByLabelText("擷取內容")).toHaveValue(""),
+        expect(screen.getByLabelText("要丟給 AI 的內容")).toHaveValue(""),
       );
     });
 
@@ -112,35 +112,35 @@ describe("CaptureBox", () => {
         },
       });
       renderBox();
-      await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "週五交報告");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       await waitFor(() => expect(router.refresh).toHaveBeenCalledTimes(1));
     });
 
     it("says so when nothing was found", async () => {
       const user = userEvent.setup();
       renderBox();
-      await user.type(screen.getByLabelText("擷取內容"), "哈囉");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "哈囉");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       expect(
         await screen.findByText("沒有找到需要處理的事項"),
       ).toBeInTheDocument();
     });
 
-    it("shows AI 讀取中… and disables every control while pending", async () => {
+    it("shows AI 處理中… and disables every control while pending", async () => {
       const user = userEvent.setup();
       let finish!: (v: typeof NO_CAPTURE) => void;
       vi.mocked(postCapture).mockReturnValue(new Promise((r) => (finish = r)));
       renderBox();
-      await user.type(screen.getByLabelText("擷取內容"), "x");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
-      expect(await screen.findByText("AI 讀取中…")).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "擷取" })).toBeDisabled();
-      expect(screen.getByLabelText("擷取內容")).toBeDisabled();
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "x");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
+      expect(await screen.findByText("AI 處理中…")).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "丟給 AI" })).toBeDisabled();
+      expect(screen.getByLabelText("要丟給 AI 的內容")).toBeDisabled();
       expect(screen.getByLabelText("選擇圖片")).toBeDisabled();
       finish(NO_CAPTURE);
       await waitFor(() =>
-        expect(screen.queryByText("AI 讀取中…")).not.toBeInTheDocument(),
+        expect(screen.queryByText("AI 處理中…")).not.toBeInTheDocument(),
       );
     });
 
@@ -153,12 +153,14 @@ describe("CaptureBox", () => {
         retryable: true,
       });
       renderBox();
-      await user.type(screen.getByLabelText("擷取內容"), "週五交報告");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "週五交報告");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       expect(
         await screen.findByText("AI 暫時無法回應，請稍後再試"),
       ).toBeInTheDocument();
-      expect(screen.getByLabelText("擷取內容")).toHaveValue("週五交報告");
+      expect(screen.getByLabelText("要丟給 AI 的內容")).toHaveValue(
+        "週五交報告",
+      );
       await user.click(screen.getByRole("button", { name: "重試" }));
       expect(postCapture).toHaveBeenCalledTimes(2);
       expect(postCapture).toHaveBeenLastCalledWith({ text: "週五交報告" });
@@ -178,8 +180,8 @@ describe("CaptureBox", () => {
         retryable: false,
       });
       renderBox();
-      await user.type(screen.getByLabelText("擷取內容"), "x");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "x");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       expect(
         await screen.findByText("尚未設定 DeepSeek API 金鑰"),
       ).toBeInTheDocument();
@@ -206,14 +208,14 @@ describe("CaptureBox", () => {
 
     it("captures an image pasted into the capture textarea", async () => {
       renderBox();
-      paste(screen.getByLabelText("擷取內容"), [file()]);
+      paste(screen.getByLabelText("要丟給 AI 的內容"), [file()]);
       await waitFor(() => expect(postCapture).toHaveBeenCalledTimes(1));
     });
 
     it("leaves pasted text in the textarea alone", async () => {
       renderBox();
       const notPrevented = paste(
-        screen.getByLabelText("擷取內容"),
+        screen.getByLabelText("要丟給 AI 的內容"),
         [],
         "一些文字",
       );
@@ -225,7 +227,7 @@ describe("CaptureBox", () => {
     it("leaves an image that came with text alone in the textarea", async () => {
       renderBox();
       const notPrevented = paste(
-        screen.getByLabelText("擷取內容"),
+        screen.getByLabelText("要丟給 AI 的內容"),
         [file()],
         "A1	B1",
       );
@@ -247,14 +249,14 @@ describe("CaptureBox", () => {
       expect(postCapture).not.toHaveBeenCalled();
     });
 
-    it("keeps 擷取 disabled while the text is blank", async () => {
+    it("keeps 丟給 AI disabled while the text is blank", async () => {
       const user = userEvent.setup();
       renderBox();
-      expect(screen.getByRole("button", { name: "擷取" })).toBeDisabled();
-      await user.type(screen.getByLabelText("擷取內容"), "  ");
-      expect(screen.getByRole("button", { name: "擷取" })).toBeDisabled();
-      await user.type(screen.getByLabelText("擷取內容"), "x");
-      expect(screen.getByRole("button", { name: "擷取" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "丟給 AI" })).toBeDisabled();
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "  ");
+      expect(screen.getByRole("button", { name: "丟給 AI" })).toBeDisabled();
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "x");
+      expect(screen.getByRole("button", { name: "丟給 AI" })).toBeEnabled();
     });
 
     it("keeps one live region mounted and changes only its text", async () => {
@@ -262,8 +264,8 @@ describe("CaptureBox", () => {
       renderBox();
       const region = screen.getByRole("status");
       expect(region).toHaveTextContent("");
-      await user.type(screen.getByLabelText("擷取內容"), "x");
-      await user.click(screen.getByRole("button", { name: "擷取" }));
+      await user.type(screen.getByLabelText("要丟給 AI 的內容"), "x");
+      await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       await screen.findByText("沒有找到需要處理的事項");
       expect(screen.getByRole("status")).toBe(region);
     });
@@ -451,9 +453,9 @@ describe("CaptureBox", () => {
       renderBox();
       const over = { dataTransfer: { types: ["Files"] } };
       fireEvent.dragEnter(document.body, over);
-      expect(screen.getByText("放開以擷取圖片")).toBeInTheDocument();
+      expect(screen.getByText("放開以丟給 AI")).toBeInTheDocument();
       fireEvent.dragLeave(document.body, over);
-      expect(screen.queryByText("放開以擷取圖片")).not.toBeInTheDocument();
+      expect(screen.queryByText("放開以丟給 AI")).not.toBeInTheDocument();
     });
 
     it("does not react to a drag of planner text", () => {
@@ -461,7 +463,7 @@ describe("CaptureBox", () => {
       fireEvent.dragEnter(document.body, {
         dataTransfer: { types: ["text/plain"] },
       });
-      expect(screen.queryByText("放開以擷取圖片")).not.toBeInTheDocument();
+      expect(screen.queryByText("放開以丟給 AI")).not.toBeInTheDocument();
     });
 
     it("captures a file chosen with the picker", async () => {

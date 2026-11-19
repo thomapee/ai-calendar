@@ -28,7 +28,7 @@ describe("fetchIcs", () => {
   it("turns a non-2xx status into an IcsError", async () => {
     const impl = body("oops", { status: 500 });
     await expect(fetchIcs("https://x.test/a.ics", impl)).rejects.toThrow(
-      new IcsError("無法讀取行事曆：伺服器回應 500"),
+      new IcsError("無法讀取外部行事曆：伺服器回應 500"),
     );
   });
 
@@ -37,7 +37,7 @@ describe("fetchIcs", () => {
       Promise.reject(new DOMException("timed out", "TimeoutError")),
     );
     await expect(fetchIcs("https://x.test/a.ics", impl)).rejects.toThrow(
-      new IcsError("無法讀取行事曆：連線逾時"),
+      new IcsError("無法讀取外部行事曆：連線逾時"),
     );
   });
 

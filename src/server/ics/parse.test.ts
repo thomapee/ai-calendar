@@ -231,7 +231,7 @@ describe("parseIcs", () => {
       .mockReturnValue(stale);
     try {
       expect(() => parseIcs(calendar(...series), range, TZ)).toThrow(
-        new IcsError("行事曆太複雜，無法匯入"),
+        new IcsError("外部行事曆太複雜，無法匯入"),
       );
       // Deterministic bound: the shared budget, not 20 × a per-series cap.
       expect(next.mock.calls.length).toBeLessThanOrEqual(200_001);
@@ -277,7 +277,7 @@ describe("parseIcs", () => {
         { from: Date.UTC(2026, 0, 1), to: Date.UTC(2030, 0, 1) },
         TZ,
       ),
-    ).toThrow(new IcsError("行事曆太複雜，無法匯入"));
+    ).toThrow(new IcsError("外部行事曆太複雜，無法匯入"));
   });
 
   it("does not leak a VTIMEZONE into the next parse", () => {

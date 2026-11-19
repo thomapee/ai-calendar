@@ -141,9 +141,7 @@ describe("PlannerShell preview", () => {
 
   it("shows the banner for a pending preview that is not open", () => {
     renderShell({ pendingPreview: { id: "p1", count: 2 } });
-    expect(
-      screen.getByText("AI 代理提出了 2 項行事曆變更"),
-    ).toBeInTheDocument();
+    expect(screen.getByText("AI 代理提出了 2 項日曆變更")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "套用" })).toBeNull();
   });
 

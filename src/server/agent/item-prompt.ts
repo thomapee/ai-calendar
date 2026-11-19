@@ -41,7 +41,7 @@ export function courseFolderName(name: string): string | null {
 }
 
 /**
- * The 「用 AI 做」 prompt: title, course, due, the folder (relative to the session's workspace,
+ * The 「交給 AI 代理」 prompt: title, course, due, the folder (relative to the session's workspace,
  * AI日曆工作區), then the open and done steps and the notes, which are the parts a cut at
  * 8,000 characters may shorten.
  */

@@ -122,7 +122,7 @@ describe("CheckinPanel", () => {
     );
     expect(resolveOverdueAction).toHaveBeenCalledWith("b1", "drop");
     await userEvent.click(
-      within(second!).getByRole("button", { name: "已完成" }),
+      within(second!).getByRole("button", { name: "完成" }),
     );
     expect(resolveOverdueAction).toHaveBeenCalledWith("b2", "done");
   });
@@ -134,7 +134,7 @@ describe("CheckinPanel", () => {
     });
     renderPanel();
     const row = screen.getByText("統計學：找資料").closest("li")!;
-    await userEvent.click(within(row).getByRole("button", { name: "已完成" }));
+    await userEvent.click(within(row).getByRole("button", { name: "完成" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "這個時段已處理過",
     );
@@ -153,7 +153,7 @@ describe("CheckinPanel", () => {
   it("closes with 知道了, reporting the blocks shown at open", async () => {
     const onClose = renderPanel();
     const row = screen.getByText("統計學：找資料").closest("li")!;
-    await userEvent.click(within(row).getByRole("button", { name: "已完成" }));
+    await userEvent.click(within(row).getByRole("button", { name: "完成" }));
     await userEvent.click(screen.getByRole("button", { name: "知道了" }));
     expect(closeCheckinAction).toHaveBeenCalledWith({
       blockIds: ["b1", "b2"],
@@ -213,7 +213,7 @@ describe("CheckinPanel", () => {
     vi.mocked(resolveOverdueAction).mockReturnValue(new Promise(() => {}));
     renderPanel();
     const row = screen.getByText("統計學：找資料").closest("li")!;
-    await userEvent.click(within(row).getByRole("button", { name: "已完成" }));
+    await userEvent.click(within(row).getByRole("button", { name: "完成" }));
     expect(screen.getByRole("button", { name: "知道了" })).toBeDisabled();
     await userEvent.keyboard("{Escape}");
     expect(closeCheckinAction).not.toHaveBeenCalled();

@@ -62,7 +62,7 @@ export function SettingsForm({ settings }: { settings: Settings }) {
         </div>
       </section>
       <section className="flex flex-col gap-2">
-        <h2 className="text-lg font-semibold">可讀書時段</h2>
+        <h2 className="text-lg font-semibold">可安排時間</h2>
         {DAYS.map((d, i) => {
           const w = settings.studyWindows[d];
           const label = `週${WEEKDAY_CHARS[i]}`;

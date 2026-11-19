@@ -101,10 +101,10 @@ test("import calendars, plan around busy time, export, and review tomorrow", asy
     await sourceForm.getByRole("button", { name: "匯入", exact: true }).click();
     await expect(sourceForm.getByRole("status")).toContainText(expected);
   };
-  await addSource("社團", "佔用時間", busyIcs, "新增 2");
+  await addSource("社團", "當作佔用時間", busyIcs, "新增 2");
 
   // 3. A deadline file source lands in the inbox
-  await addSource("COOL", "截止日", deadlinesIcs, "新增 1");
+  await addSource("COOL", "當作截止", deadlinesIcs, "新增 1");
 
   // 4. The imported events are shown, read-only, on the week
   await page.goto(`/?week=${W}`);

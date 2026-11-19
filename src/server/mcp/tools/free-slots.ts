@@ -52,7 +52,7 @@ export const findFreeSlots: Tool<z.infer<typeof input>> = {
         ? undefined
         : db.select().from(s.items).where(eq(s.items.id, args.itemId)).get();
     if (args.itemId !== undefined && !item)
-      throw new ToolError(`找不到項目「${args.itemId}」`);
+      throw new ToolError(`找不到事項「${args.itemId}」`);
     const due = item?.due == null ? null : Date.parse(item.due);
 
     const start = Math.max(from, now);

@@ -149,7 +149,7 @@ export function PreviewPanel({
           disabled={pending}
           onClick={cancel}
         >
-          取消
+          不套用
         </button>
         <button
           type="button"

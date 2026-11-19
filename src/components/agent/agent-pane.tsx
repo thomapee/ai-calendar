@@ -23,7 +23,7 @@ export function AgentPane({
   prefill,
 }: {
   acknowledged: boolean;
-  /** A 「用 AI 做」 prompt built by the server from `?item=`, or null. */
+  /** A 「交給 AI 代理」 prompt built by the server from `?item=`, or null. */
   prefill: string | null;
 }) {
   const bridge = usePlannerBridge();

@@ -118,7 +118,7 @@ describe("previewRows", () => {
         reasons: [
           {
             status: "after_deadline",
-            message: "已超過截止（11/13（五）23:59）",
+            message: "已過截止（11/13（五）23:59）",
           },
         ],
       },

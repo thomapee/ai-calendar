@@ -269,7 +269,7 @@ describe("complete_step", () => {
       const r = call(deps, "complete_step", { stepId });
       expect(r).toMatchObject({
         isError: true,
-        text: "這個步驟已經完成或放棄",
+        text: "這個步驟已經完成或不做了",
       });
     }
     const status = (id: string) =>
