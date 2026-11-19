@@ -11,10 +11,14 @@ spikes on 2026-11-20 measured the switch (raw data in `.superpowers/spike/gemini
 
 ## Decision
 
-1. **Model: `gemini-3.8-flash`** (released 2026-09-02, the newest Flash) for 丟給 AI, 拆成步驟 and
-   AI 代理, pinned by full id, never a `-latest` alias. Thinking at its lowest level (`low`) for
-   丟給 AI and 拆成步驟. Gemini 4 models are not used: Argon, Carbon and Neon have no free or
-   general access, and Hydrogen took 101 s for a one-word reply.
+1. **Models: Gemini 4**, pinned by full id, never a `-latest` alias (Google's models page,
+   2026-11-20, calls `gemini-3.8-flash` "previous-generation" and says to start with
+   `gemini-4-hydrogen`):
+   - AI 代理: **`gemini-4-neon`** (GA 2026-11-18, the newest; "fast end-to-end task
+     completion"; US$3 / US$15 per 1M tokens; no free tier).
+   - 丟給 AI and 拆成步驟: **`gemini-4-hydrogen`** (GA 2026-11-12, Google's default fast model;
+     US$1.50 / US$7.50) at thinking level `low`. If its paid-tier latency misses the targets
+     (≤ 4 s text, ≤ 8 s screenshot), use `gemini-3.5-flash-lite` for these two calls.
 2. **Direct calls** keep the thin fetch client and switch it to Gemini's OpenAI-compatible
    endpoint (`/v1beta/openai/`). JSON mode and image parts work there; the native API is not
    needed. Errors are mapped by reading the body, because Gemini returns 400 for a bad key.
@@ -44,14 +48,15 @@ spikes on 2026-11-20 measured the switch (raw data in `.superpowers/spike/gemini
 - Gemini CLI 0.68.0: 96 MB bundle on our Node 24, ACP ready in ~1.2 s, ~190 MB RAM after a turn
   (dsh: 1.08 GB installed, 1.1–1.3 GB RAM, 18–25 s first boot). ACP, planner MCP over HTTP with
   a Bearer header, streaming, cancel, a Chinese workspace path and the proxy all worked.
-- Agent criterion 5 on flash-lite: 7/10 (gate ≥ 8). Not yet run on `gemini-3.8-flash`.
+- Agent criterion 5 on flash-lite: 7/10 (gate ≥ 8). Not yet run on a Gemini 4 model.
 
 ## Consequences
 
-- Before the trial: run criterion 5 on `gemini-3.8-flash` with a paid key (~US$1.6). If it fails,
-  the fallback is our own loop on `@google/genai`.
-- Cost per 丟給 AI about US$0.001–0.002 (3–6× DeepSeek); per agent turn about US$0.05. 3.8 Flash's
-  introductory price ends 2026-12-31.
+- Before the trial, with a paid key: run criterion 5 on `gemini-4-neon`, and capture and split
+  latency and accuracy on `gemini-4-hydrogen`. If the agent gate fails, the fallback is our own loop on
+  `@google/genai`.
+- Cost estimates from the spike's token counts: 丟給 AI on Hydrogen about US$0.003–0.006 per call;
+  an agent turn on Neon (median ~71 k prompt tokens, ~32 k cached) about US$0.15–0.25.
 - Known Gemini CLI issues to handle: no Windows sandbox without Docker; 5–12 s per shell command
   for PowerShell parsing; Chinese shell output decoded wrongly (set UTF-8 output); English tool
   titles (we label tool kinds ourselves); the child must be killed as a process tree; weekly
