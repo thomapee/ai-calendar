@@ -20,7 +20,7 @@ import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
 export type ItemDraftData = {
   id: string;
   hasSource: boolean;
-  /** The agent drafted this card (隨時問); there is no 原文 to show. */
+  /** The agent drafted this card (AI 代理); there is no 原文 to show. */
   fromAgent?: boolean;
   /** The source text; null for an image source, which loads only when 原文 opens. */
   sourceText: string | null;
@@ -252,7 +252,7 @@ function CardFields({
 
 function Source({ draft }: { draft: ItemDraftData }) {
   const [opened, setOpened] = useState(false);
-  if (draft.fromAgent) return <p className="text-sm">來源：隨時問</p>;
+  if (draft.fromAgent) return <p className="text-sm">來源：AI 代理</p>;
   if (!draft.hasSource) return null;
   return (
     <details

@@ -13,7 +13,7 @@ import type { PreviewRowView } from "@/server/previews/view";
 
 const OP_LABEL = { add: "新增", move: "移動", remove: "刪除" } as const;
 const SKIP_LABEL = "（將略過）";
-const HINT = "想調整？直接在隨時問告訴它，例如「週六那段不要」。";
+const HINT = "想調整？直接告訴 AI 代理，例如「週六那段不要」。";
 
 function rowText(row: PreviewRowView): string {
   const times =

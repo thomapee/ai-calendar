@@ -194,7 +194,7 @@ function registerAgentIpc(log: Log): void {
 function createWindow(appUrl: string): BrowserWindow {
   const appOrigin = new URL(appUrl).origin;
   const win = new BrowserWindow({
-    title: "學習排程",
+    title: "AI日曆",
     width: 1280,
     height: 800,
     webPreferences: {
@@ -250,8 +250,8 @@ async function resolveAppUrl(
         },
         onGaveUp: () => {
           dialog.showErrorBox(
-            "學習排程無法啟動",
-            `背景服務一再停止。按「確定」後學習排程會關閉，請再重新開啟。\n${logFolderHint(logFolder)}`,
+            "AI日曆無法啟動",
+            `背景服務一再停止。按「確定」後 AI日曆會關閉，請再重新開啟。\n${logFolderHint(logFolder)}`,
           );
           app.quit();
         },
@@ -355,7 +355,7 @@ if (refused) {
     } catch (err) {
       console.error("Failed to start the planner:", err);
       dialog.showErrorBox(
-        "學習排程",
+        "AI日曆",
         `無法啟動應用程式，請重新開啟。\n${logFolderHint(logFolder)}`,
       );
       app.quit();

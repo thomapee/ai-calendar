@@ -117,9 +117,9 @@ describe("PlannerShell preview", () => {
     expect(screen.queryByRole("button", { name: "套用" })).toBeNull();
   });
 
-  it("links to the 隨時問 tab", () => {
+  it("links to the AI 代理 tab", () => {
     renderShell();
-    expect(screen.getByRole("link", { name: "隨時問" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "AI 代理" })).toHaveAttribute(
       "href",
       "/agent",
     );
@@ -141,7 +141,9 @@ describe("PlannerShell preview", () => {
 
   it("shows the banner for a pending preview that is not open", () => {
     renderShell({ pendingPreview: { id: "p1", count: 2 } });
-    expect(screen.getByText("隨時問提出了 2 項行事曆變更")).toBeInTheDocument();
+    expect(
+      screen.getByText("AI 代理提出了 2 項行事曆變更"),
+    ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "套用" })).toBeNull();
   });
 

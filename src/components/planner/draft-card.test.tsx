@@ -236,13 +236,13 @@ describe("ItemDraft", () => {
 
   it("names the agent as the source, with no 原文", () => {
     setup([card()], { hasSource: false, sourceText: null, fromAgent: true });
-    expect(screen.getByText("來源：隨時問")).toBeInTheDocument();
+    expect(screen.getByText("來源：AI 代理")).toBeInTheDocument();
     expect(screen.queryByText("原文")).toBeNull();
   });
 
   it("shows no agent source for a captured draft", () => {
     setup([card()]);
-    expect(screen.queryByText("來源：隨時問")).toBeNull();
+    expect(screen.queryByText("來源：AI 代理")).toBeNull();
   });
 
   it("passes the agent's estimate on when confirming", async () => {

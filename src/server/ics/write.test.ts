@@ -14,7 +14,7 @@ describe("buildIcs", () => {
     expect(ics.endsWith("\r\n")).toBe(true);
     expect(ics.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
     expect(ics).toContain("PRODID:-//student-planner//zh-TW\r\n");
-    expect(ics).toContain("X-WR-CALNAME:學習排程");
+    expect(ics).toContain("X-WR-CALNAME:AI日曆");
     expect(ics).toContain("UID:a@x\r\n");
     expect(ics).toContain("DTSTAMP:20261105T010203Z\r\n");
     expect(ics).toContain("DTSTART:20261105T010203Z\r\n");

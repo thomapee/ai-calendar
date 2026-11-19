@@ -14,7 +14,7 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const PACK = /*PACK*/ {};
     const MAX_PROMPT_LENGTH = 8000;
-    const BRAND_NAME = "隨時問";
+    const BRAND_NAME = "AI 代理";
 
     // Sidebar mark (also the collapsed-rail button face): a plain glyph, not the whale.
     function BrandMark(props) {
@@ -33,7 +33,7 @@ window.__ModuleLoader__.load({
             fontWeight: 600,
           },
         },
-        "問",
+        "AI",
       );
     }
     function BrandName() {

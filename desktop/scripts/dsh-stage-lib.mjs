@@ -12,7 +12,7 @@ export const PATH_BUDGET_INSTALL_ROOT = path.win32.join(
   "AppData",
   "Local",
   "Programs",
-  "student-planner",
+  "ai-calendar",
   "resources",
   "dsh",
 );

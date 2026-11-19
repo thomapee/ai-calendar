@@ -3,15 +3,15 @@ import { buildDshLaunch, parseDshUrl, type DshLaunchOptions } from "./launch";
 
 const USER = "C:\\Users\\王小明";
 const SHORT = "C:\\Users\\5C0B~1";
-const DATA = `${SHORT}\\AppData\\Roaming\\學習排程`;
+const DATA = `${SHORT}\\AppData\\Roaming\\AI日曆`;
 
 /** Maps the 8.3 short user folder to its long name, as realpathSync.native does. */
 const realpath = (p: string) => p.replace(SHORT, USER);
 
 const options = (over: Partial<DshLaunchOptions> = {}): DshLaunchOptions => ({
-  nodeExe: `${SHORT}\\AppData\\Local\\Programs\\student-planner\\resources\\node\\node.exe`,
-  binJs: `${SHORT}\\AppData\\Local\\Programs\\student-planner\\resources\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js`,
-  overlay: `${SHORT}\\AppData\\Local\\Programs\\student-planner\\resources\\dsh-config\\planner.patch.yml`,
+  nodeExe: `${SHORT}\\AppData\\Local\\Programs\\ai-calendar\\resources\\node\\node.exe`,
+  binJs: `${SHORT}\\AppData\\Local\\Programs\\ai-calendar\\resources\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js`,
+  overlay: `${SHORT}\\AppData\\Local\\Programs\\ai-calendar\\resources\\dsh-config\\planner.patch.yml`,
   home: `${DATA}\\dsh-home`,
   agentsHome: `${DATA}\\dsh-agents`,
   cwd: `${DATA}\\dsh-cwd`,
@@ -22,8 +22,8 @@ const options = (over: Partial<DshLaunchOptions> = {}): DshLaunchOptions => ({
   mcpToken: "mcp-token",
   hostUrl: "http://127.0.0.1:40001",
   hostToken: "host-token",
-  workspace: `${USER}\\Documents\\學習排程工作區`,
-  protectedDirs: [`${USER}\\AppData\\Roaming\\學習排程`, `${DATA}\\dsh-home`],
+  workspace: `${USER}\\Documents\\AI日曆工作區`,
+  protectedDirs: [`${USER}\\AppData\\Roaming\\AI日曆`, `${DATA}\\dsh-home`],
   baseEnv: {},
   gateInstance: "nonce-1",
   realpath,
@@ -34,17 +34,17 @@ describe("buildDshLaunch", () => {
   it("resolves bin.js, the home and the cwd by their native real paths", () => {
     const launch = buildDshLaunch(options());
     expect(launch.args[0]).toBe(
-      `${USER}\\AppData\\Local\\Programs\\student-planner\\resources\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js`,
+      `${USER}\\AppData\\Local\\Programs\\ai-calendar\\resources\\dsh\\node_modules\\@deepseek-ai\\dsh\\lib\\bin.js`,
     );
     expect(launch.env.DSH_HOME).toBe(
-      `${USER}\\AppData\\Roaming\\學習排程\\dsh-home`,
+      `${USER}\\AppData\\Roaming\\AI日曆\\dsh-home`,
     );
-    expect(launch.cwd).toBe(`${USER}\\AppData\\Roaming\\學習排程\\dsh-cwd`);
+    expect(launch.cwd).toBe(`${USER}\\AppData\\Roaming\\AI日曆\\dsh-cwd`);
     expect(launch.env.DSH_AGENTS_HOME).toBe(
-      `${USER}\\AppData\\Roaming\\學習排程\\dsh-agents`,
+      `${USER}\\AppData\\Roaming\\AI日曆\\dsh-agents`,
     );
     expect(launch.command).toBe(
-      `${USER}\\AppData\\Local\\Programs\\student-planner\\resources\\node\\node.exe`,
+      `${USER}\\AppData\\Local\\Programs\\ai-calendar\\resources\\node\\node.exe`,
     );
   });
 
@@ -55,7 +55,7 @@ describe("buildDshLaunch", () => {
       "--profile",
       "web",
       "--patch",
-      `${USER}\\AppData\\Local\\Programs\\student-planner\\resources\\dsh-config\\planner.patch.yml`,
+      `${USER}\\AppData\\Local\\Programs\\ai-calendar\\resources\\dsh-config\\planner.patch.yml`,
       "--no-open",
       "--port",
       "41234",
@@ -77,11 +77,11 @@ describe("buildDshLaunch", () => {
       PLANNER_MCP_TOKEN: "mcp-token",
       PLANNER_HOST_URL: "http://127.0.0.1:40001",
       PLANNER_HOST_TOKEN: "host-token",
-      PLANNER_WORKSPACE: `${USER}\\Documents\\學習排程工作區`,
+      PLANNER_WORKSPACE: `${USER}\\Documents\\AI日曆工作區`,
       PLANNER_GATE_INSTANCE: "nonce-1",
     });
     expect(JSON.parse(String(env.PLANNER_PROTECTED_DIRS))).toEqual([
-      `${USER}\\AppData\\Roaming\\學習排程`,
+      `${USER}\\AppData\\Roaming\\AI日曆`,
       `${DATA}\\dsh-home`,
     ]);
   });
@@ -115,7 +115,7 @@ describe("buildDshLaunch", () => {
     const { env } = buildDshLaunch(
       options({ baseEnv: { DSH_HOME: "C:\\elsewhere", APPDATA: "C:\\a" } }),
     );
-    expect(env.DSH_HOME).toBe(`${USER}\\AppData\\Roaming\\學習排程\\dsh-home`);
+    expect(env.DSH_HOME).toBe(`${USER}\\AppData\\Roaming\\AI日曆\\dsh-home`);
     expect(env.APPDATA).toBe("C:\\a");
   });
 });

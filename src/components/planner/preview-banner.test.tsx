@@ -45,7 +45,9 @@ describe("PreviewBanner", () => {
   it("shows the count and opens the preview", async () => {
     reply("s1", "p1");
     render(<PreviewBanner current={{ id: "p1", count: 3 }} stamp="s1" />);
-    expect(screen.getByText("隨時問提出了 3 項行事曆變更")).toBeInTheDocument();
+    expect(
+      screen.getByText("AI 代理提出了 3 項行事曆變更"),
+    ).toBeInTheDocument();
     vi.useRealTimers();
     await userEvent.click(screen.getByRole("button", { name: "查看" }));
     expect(push).toHaveBeenCalledWith("/?preview=p1");

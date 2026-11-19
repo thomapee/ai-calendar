@@ -13,7 +13,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "學習排程",
+  title: "AI日曆",
   description: "大學生的每週課表與作業排程，AI 幫你記下並拆解要做的事。",
 };
 

@@ -406,11 +406,11 @@ test.describe.serial("embedded agent", () => {
     await expect(inbox().getByText(PREFILL_TITLE)).toBeVisible();
 
     // 1. Notice: shown, and dsh does not start before it is acknowledged.
-    await page.getByRole("link", { name: "隨時問" }).click();
-    await expect(page.getByText("開啟隨時問之前")).toBeVisible();
+    await page.getByRole("link", { name: "AI 代理" }).click();
+    await expect(page.getByText("開啟 AI 代理之前")).toBeVisible();
     expect(await agentStatus(app)).toBeNull();
     const ackAt = Date.now();
-    await page.getByRole("button", { name: "我了解，開啟隨時問" }).click();
+    await page.getByRole("button", { name: "我了解，開啟 AI 代理" }).click();
     await expect
       .poll(async () => (await agentStatus(app!))?.state)
       .toBe("starting");
@@ -429,7 +429,7 @@ test.describe.serial("embedded agent", () => {
     // placed again from the slot's rect once the window is restored.
     await minimizeWindow(app);
     await doWithAi.click();
-    await expect(page.getByRole("heading", { name: "隨時問" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "AI 代理" })).toBeVisible();
 
     const ready = await waitReady(app, FIRST_BOOT_MS);
     await showWindow(app);
@@ -510,7 +510,7 @@ test.describe.serial("embedded agent", () => {
       await app.evaluate(({ BrowserWindow }) =>
         BrowserWindow.getAllWindows()[0]?.getTitle(),
       ),
-    ).toBe("學習排程");
+    ).toBe("AI日曆");
 
     // The tab dropped ?item= once the prompt was queued: a reload does not send it again.
     expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
@@ -520,7 +520,7 @@ test.describe.serial("embedded agent", () => {
   });
 
   test("pwsh asks through our dialog: rejected refuses it, allowed-once runs it; a workspace write asks nothing", async () => {
-    workspace = realpathSync.native(path.join(documents, "學習排程工作區"));
+    workspace = realpathSync.native(path.join(documents, "AI日曆工作區"));
     // A spare "rejected" behind each answer: an unexpected extra ask is refused, never left to
     // a real dialog nobody clicks. The spare must still be there after the turn.
     await queueAnswers(app!, ["rejected", "rejected"]);
@@ -577,7 +577,7 @@ test.describe.serial("embedded agent", () => {
   test("a scripted propose_changes shows the planner's banner within one poll", async () => {
     await page.getByRole("link", { name: "回到時程表" }).click();
     await expect(page.getByTestId("day-column")).toHaveCount(7);
-    const banner = page.getByText("隨時問提出了 1 項行事曆變更");
+    const banner = page.getByText("AI 代理提出了 1 項行事曆變更");
     await expect(banner).toHaveCount(0);
     const proposed = await turn(rpc, "propose", [
       TOOL("mcp__planner__propose_changes", {
@@ -680,7 +680,7 @@ test.describe.serial("embedded agent", () => {
     await closeCheckin(page);
     await expect(page.getByTestId("day-column")).toHaveCount(7);
     const openAt = Date.now();
-    await page.getByRole("link", { name: "隨時問" }).click();
+    await page.getByRole("link", { name: "AI 代理" }).click();
     // Acknowledged before: no notice, dsh starts at once.
     await waitReady(app, 60_000);
     footprint.warmBootMs = Date.now() - openAt;

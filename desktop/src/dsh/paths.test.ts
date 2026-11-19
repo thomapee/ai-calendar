@@ -6,7 +6,7 @@ import { dshPaths } from "./paths";
 describe("dshPaths", () => {
   it("finds dsh, its Node and the config folder under resources when packaged", () => {
     const res =
-      "C:\\Users\\X\\AppData\\Local\\Programs\\student-planner\\resources";
+      "C:\\Users\\X\\AppData\\Local\\Programs\\ai-calendar\\resources";
     const p = dshPaths({
       packaged: true,
       resourcesPath: res,

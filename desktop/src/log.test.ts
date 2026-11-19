@@ -23,8 +23,8 @@ const NOW = new Date("2026-11-07T03:04:05.678Z");
 
 describe("logFile", () => {
   it("lives in a logs folder under userData", () => {
-    expect(logFile(path.join("C:", "u", "學習排程"))).toBe(
-      path.join("C:", "u", "學習排程", "logs", "main.log"),
+    expect(logFile(path.join("C:", "u", "AI日曆"))).toBe(
+      path.join("C:", "u", "AI日曆", "logs", "main.log"),
     );
   });
 });
@@ -64,9 +64,9 @@ describe("formatLine", () => {
 describe("logFolderHint", () => {
   it("names the folder and the file to send", () => {
     expect(
-      logFolderHint(String.raw`C:\Users\王小明\AppData\Roaming\學習排程\logs`),
+      logFolderHint(String.raw`C:\Users\王小明\AppData\Roaming\AI日曆\logs`),
     ).toBe(
-      String.raw`如果學習排程還是無法啟動，請把「C:\Users\王小明\AppData\Roaming\學習排程\logs」資料夾裡的 main.log 傳給我。`,
+      String.raw`如果 AI日曆還是無法啟動，請把「C:\Users\王小明\AppData\Roaming\AI日曆\logs」資料夾裡的 main.log 傳給我。`,
     );
   });
 });

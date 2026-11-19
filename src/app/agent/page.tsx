@@ -35,7 +35,7 @@ export default function AgentPage({ searchParams }: PageProps<"/agent">) {
   return (
     <main className="flex h-dvh w-full flex-col gap-3 px-4 py-4">
       <header className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">隨時問</h1>
+        <h1 className="text-xl font-semibold">AI 代理</h1>
         <nav className="flex gap-4 text-sm">
           <Link href="/" className="underline">
             回到時程表

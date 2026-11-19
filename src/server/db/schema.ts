@@ -25,7 +25,7 @@ export const settings = sqliteTable("settings", {
   semesterStart: text("semester_start"),
   semesterEnd: text("semester_end"),
   studyWindows: text("study_windows").notNull().default(DEFAULT_STUDY_WINDOWS),
-  /** When the student acknowledged the 隨時問 privacy notice; null until then. */
+  /** When the student acknowledged the AI 代理 privacy notice; null until then. */
   agentNoticeAckAt: text("agent_notice_ack_at"),
 });
 

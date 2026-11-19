@@ -72,7 +72,7 @@ describe("buildDialog", () => {
         args: { command: "Get-Date", workdir: "C:\\work" },
       }),
     );
-    expect(spec.title).toBe("隨時問想要執行動作");
+    expect(spec.title).toBe("AI 代理想要執行動作");
     expect(spec.message).toContain("執行指令");
     expect(spec.message).toContain("Get-Date");
     expect(spec.message).toContain("C:\\work");
@@ -107,7 +107,7 @@ describe("buildDialog", () => {
 
   it("flags protected requests and drops the session option", () => {
     const spec = dlg(req({ protected: true }));
-    expect(spec.message).toContain("⚠ 這會動到學習排程自己的資料");
+    expect(spec.message).toContain("⚠ 這會動到 AI日曆自己的資料");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
   });
 
@@ -120,9 +120,9 @@ describe("buildDialog", () => {
       }),
     );
     expect(spec.message).toContain(
-      "⚠ 隨時問之後的每次對話都會讀取這個檔案，當成指示或技能",
+      "⚠ AI 代理之後的每次對話都會讀取這個檔案，當成指示或技能",
     );
-    expect(spec.message).toContain("寫入隨時問會自動讀取的檔案");
+    expect(spec.message).toContain("寫入 AI 代理會自動讀取的檔案");
     expect(spec.message).not.toContain("寫入工作區以外的檔案");
     expect(spec.message).toContain("AGENTS.md");
     expect(spec.buttons).toEqual(["允許一次", "拒絕"]);
@@ -138,7 +138,7 @@ describe("buildDialog", () => {
         },
       }),
     );
-    expect(patch.message).toContain("寫入隨時問會自動讀取的檔案");
+    expect(patch.message).toContain("寫入 AI 代理會自動讀取的檔案");
   });
 
   it("says when the content was cut and drops the session option", () => {
@@ -201,7 +201,7 @@ describe("outcomeForButton", () => {
 describe("display safety", () => {
   const REAL = "工作資料夾：C:\\real";
   const FAKE = "工作資料夾：C:\\safe";
-  const WARN = "⚠ 這會動到學習排程自己的資料";
+  const WARN = "⚠ 這會動到 AI日曆自己的資料";
   const CUT = "（內容過長，已截斷顯示）";
   const pwsh = (command: string, over: Record<string, unknown> = {}) =>
     dlg(

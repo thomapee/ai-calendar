@@ -62,7 +62,7 @@ function setup(over: Partial<SupervisorDeps> = {}) {
           ? Promise.reject(new Error(`${method} refused`))
           : Promise.resolve({});
       }),
-    workspace: "C:\\Users\\王小明\\Documents\\學習排程工作區",
+    workspace: "C:\\Users\\王小明\\Documents\\AI日曆工作區",
     welcomeVersion: "2026-09-28.1",
     isFirstBoot: () => firstBoot,
     markBooted: () => {
@@ -203,7 +203,7 @@ describe("DshSupervisor", () => {
         method: "workspace/create",
         payload: {
           args: {
-            request: { path: "C:\\Users\\王小明\\Documents\\學習排程工作區" },
+            request: { path: "C:\\Users\\王小明\\Documents\\AI日曆工作區" },
           },
         },
       },

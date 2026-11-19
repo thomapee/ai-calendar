@@ -18,7 +18,7 @@ import path from "node:path";
 // hooks, the secret scan and the app's process tree.
 
 export const unpacked = path.resolve("desktop/release/win-unpacked");
-export const shippedExe = path.join(unpacked, "student-planner.exe");
+export const shippedExe = path.join(unpacked, "ai-calendar.exe");
 
 // Electron fuse wire (see @electron/fuses): a sentinel, a version byte, a length byte, then one
 // byte per fuse, "0" off and "1" on.
@@ -58,7 +58,7 @@ export function prepareTestCopy(
 ): { root: string; testExe: string } {
   const root = mkdtempSync(path.join(os.tmpdir(), prefix));
   const dir = path.join(root, appDir);
-  const testExe = path.join(dir, "student-planner.exe");
+  const testExe = path.join(dir, "ai-calendar.exe");
   cpSync(unpacked, dir, { recursive: true });
   const exe = readFileSync(testExe);
   exe[fuseOffset(exe) + FUSE.enableNodeCliInspectArguments] = ON;

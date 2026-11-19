@@ -166,7 +166,7 @@ test.describe.serial("packaged app", () => {
     await app?.close();
   });
 
-  test("opens the week view titled 學習排程 and shows the version", async () => {
+  test("opens the week view titled AI日曆 and shows the version", async () => {
     app = await launch(userData);
     first = await hooks(app);
     page = await app.firstWindow();
@@ -177,7 +177,7 @@ test.describe.serial("packaged app", () => {
           BrowserWindow.getAllWindows()[0]?.getTitle(),
         ),
       )
-      .toBe("學習排程");
+      .toBe("AI日曆");
     expect(
       await app.evaluate(({ Menu }) => Menu.getApplicationMenu() === null),
     ).toBe(true);

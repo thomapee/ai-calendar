@@ -96,7 +96,7 @@ async function blocksOf(request: APIRequestContext, itemId: string) {
 }
 
 const banner = (page: Page, count: number) =>
-  page.getByText(`隨時問提出了 ${count} 項行事曆變更`);
+  page.getByText(`AI 代理提出了 ${count} 項行事曆變更`);
 const ghosts = (scope: Page | Locator) => scope.getByTestId("preview-ghost");
 const applyButton = (page: Page) =>
   page.getByRole("button", { name: "套用", exact: true });

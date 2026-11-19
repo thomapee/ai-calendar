@@ -14,7 +14,7 @@ describe("DoWithAiButton", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it("opens the 隨時問 tab for the item in the desktop app", () => {
+  it("opens the AI 代理 tab for the item in the desktop app", () => {
     win.planner = { isDesktop: true } as PlannerBridge;
     render(<DoWithAiButton itemId="01ITEM" />);
     expect(screen.getByRole("link", { name: "用 AI 做" })).toHaveAttribute(

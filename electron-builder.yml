@@ -1,16 +1,15 @@
 # Windows installer for the desktop shell. Run through `pnpm desktop:package`, which builds and
 # stages the server first. See ADR 0006.
-appId: tw.studentplanner.app
-productName: 學習排程
+appId: tw.aicalendar.app
+productName: AI日曆
 # An ASCII file name keeps the exe easy to find in tasklist and scripts; the Start menu and
 # desktop shortcuts and the installed-apps list still show productName.
-executableName: student-planner
+executableName: ai-calendar
 extraMetadata:
-  # The per-user install folder (%LOCALAPPDATA%\Programs\student-planner) comes from `name`;
-  # the repo's package.json keeps its template name.
-  name: student-planner
-  # Electron derives the userData folder (%APPDATA%\學習排程) from this.
-  productName: 學習排程
+  # The per-user install folder (%LOCALAPPDATA%\Programs\ai-calendar) comes from `name`.
+  name: ai-calendar
+  # Electron derives the userData folder (%APPDATA%\AI日曆) from this.
+  productName: AI日曆
 directories:
   output: desktop/release
 # Use the Electron that pnpm installed instead of downloading it again.
@@ -70,4 +69,4 @@ nsis:
   deleteAppDataOnUninstall: false
   installerLanguages:
     - zh_TW
-  artifactName: student-planner-setup-${version}.exe
+  artifactName: ai-calendar-setup-${version}.exe

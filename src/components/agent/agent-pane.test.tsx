@@ -80,8 +80,8 @@ afterEach(() => {
 describe("AgentPane", () => {
   it("says it needs the desktop app outside Electron", () => {
     render(<AgentPane acknowledged={false} prefill={null} />);
-    expect(screen.getByText("隨時問只能在桌面版使用")).toBeInTheDocument();
-    expect(screen.queryByText("開啟隨時問之前")).toBeNull();
+    expect(screen.getByText("AI 代理只能在桌面版使用")).toBeInTheDocument();
+    expect(screen.queryByText("開啟 AI 代理之前")).toBeNull();
   });
 
   it("shows the privacy notice and does not open until it is acknowledged", async () => {
@@ -92,12 +92,12 @@ describe("AgentPane", () => {
     });
     render(<AgentPane acknowledged={false} prefill={null} />);
     expect(
-      screen.getByRole("heading", { name: "開啟隨時問之前" }),
+      screen.getByRole("heading", { name: "開啟 AI 代理之前" }),
     ).toBeInTheDocument();
     for (const line of [
-      "隨時問可以執行指令、讀取這台電腦上你能開啟的任何檔案，也能連上網路，所以網頁內容可能影響它的行為。",
+      "AI 代理可以執行指令、讀取這台電腦上你能開啟的任何檔案，也能連上網路，所以網頁內容可能影響它的行為。",
       "它讀到的內容，也可能被它透過網路送出去（例如放在網址裡）。",
-      "執行指令、寫入工作區以外的檔案，或寫入隨時問會當成指示讀取的檔案（例如 AGENTS.md）之前，都會先問你；在「學習排程工作區」裡寫一般檔案不會問。",
+      "執行指令、寫入工作區以外的檔案，或寫入 AI 代理會當成指示讀取的檔案（例如 AGENTS.md）之前，都會先問你；在「AI日曆工作區」裡寫一般檔案不會問。",
       "你的 API 金鑰不會直接交給它。",
       "你提供的圖片會傳送給 DeepSeek。",
     ])
@@ -105,7 +105,7 @@ describe("AgentPane", () => {
     expect(agent.open).not.toHaveBeenCalled();
 
     await userEvent.click(
-      screen.getByRole("button", { name: "我了解，開啟隨時問" }),
+      screen.getByRole("button", { name: "我了解，開啟 AI 代理" }),
     );
     expect(acknowledgeAgentNotice).toHaveBeenCalledWith(true);
     expect(agent.open).toHaveBeenCalledTimes(1);
@@ -117,7 +117,7 @@ describe("AgentPane", () => {
       "y",
     ]);
     expect(Object.values(rect ?? {}).every(Number.isFinite)).toBe(true);
-    expect(screen.queryByText("開啟隨時問之前")).toBeNull();
+    expect(screen.queryByText("開啟 AI 代理之前")).toBeNull();
   });
 
   it("keeps the notice when the acknowledgement fails", async () => {
@@ -128,7 +128,7 @@ describe("AgentPane", () => {
     });
     render(<AgentPane acknowledged={false} prefill={null} />);
     await userEvent.click(
-      screen.getByRole("button", { name: "我了解，開啟隨時問" }),
+      screen.getByRole("button", { name: "我了解，開啟 AI 代理" }),
     );
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "儲存失敗，請再試一次",
@@ -140,21 +140,21 @@ describe("AgentPane", () => {
     const { agent, push } = fakeBridge(STARTING);
     render(<AgentPane acknowledged prefill={null} />);
     expect(
-      await screen.findByText("隨時問啟動中…（12 秒）"),
+      await screen.findByText("AI 代理啟動中…（12 秒）"),
     ).toBeInTheDocument();
     expect(agent.open).toHaveBeenCalledTimes(1);
     push({ state: "starting", elapsedS: 13, settingsWritable: false });
-    expect(screen.getByText("隨時問啟動中…（13 秒）")).toBeInTheDocument();
+    expect(screen.getByText("AI 代理啟動中…（13 秒）")).toBeInTheDocument();
     push({ state: "ready", settingsWritable: true });
-    expect(screen.queryByText(/隨時問啟動中/)).toBeNull();
-    expect(screen.queryByText("隨時問的設定目前無法儲存")).toBeNull();
+    expect(screen.queryByText(/AI 代理啟動中/)).toBeNull();
+    expect(screen.queryByText("AI 代理的設定目前無法儲存")).toBeNull();
   });
 
   it("notes, without blocking, that dsh settings could not be saved", async () => {
     fakeBridge({ state: "ready", settingsWritable: false });
     render(<AgentPane acknowledged prefill={null} />);
     expect(
-      await screen.findByText("隨時問的設定目前無法儲存"),
+      await screen.findByText("AI 代理的設定目前無法儲存"),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "重新啟動" })).toBeNull();
   });
@@ -165,11 +165,11 @@ describe("AgentPane", () => {
       settingsWritable: false,
     });
     render(<AgentPane acknowledged prefill={null} />);
-    expect(await screen.findByText("隨時問無法啟動")).toBeInTheDocument();
+    expect(await screen.findByText("AI 代理無法啟動")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "重新啟動" }));
     expect(agent.restart).toHaveBeenCalledTimes(1);
     expect(
-      await screen.findByText("隨時問啟動中…（0 秒）"),
+      await screen.findByText("AI 代理啟動中…（0 秒）"),
     ).toBeInTheDocument();
     push({ state: "failed", settingsWritable: false });
     expect(screen.getByRole("button", { name: "重新啟動" })).toBeEnabled();
@@ -178,7 +178,7 @@ describe("AgentPane", () => {
   it("hides the view and unsubscribes when the tab is left", async () => {
     const { agent, unsubscribe } = fakeBridge(STARTING);
     const { unmount } = render(<AgentPane acknowledged prefill={null} />);
-    await screen.findByText("隨時問啟動中…（12 秒）");
+    await screen.findByText("AI 代理啟動中…（12 秒）");
     unmount();
     expect(agent.hide).toHaveBeenCalledTimes(1);
     expect(unsubscribe).toHaveBeenCalledTimes(1);

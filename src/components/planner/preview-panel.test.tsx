@@ -99,7 +99,7 @@ describe("PreviewPanel", () => {
     expect(move).toHaveTextContent("11/16（一）09:30–10:30");
     expect(screen.getByText(/刪除/)).toHaveTextContent("複習");
     expect(
-      screen.getByText("想調整？直接在隨時問告訴它，例如「週六那段不要」。"),
+      screen.getByText("想調整？直接告訴 AI 代理，例如「週六那段不要」。"),
     ).toBeInTheDocument();
   });
 
