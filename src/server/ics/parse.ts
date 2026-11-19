@@ -2,7 +2,7 @@ import ICAL from "ical.js";
 import { localToUtcMs, addDays } from "@/lib/time";
 
 export class IcsError extends Error {
-  constructor(message = "不是有效的行事曆檔案") {
+  constructor(message = "不是有效的外部行事曆檔案") {
     super(message);
     this.name = "IcsError";
   }
@@ -21,7 +21,7 @@ const MAX_OCCURRENCES = 500;
 /** Work budget for one whole parse, shared by every event in the file. */
 const MAX_TOTAL_ITERATIONS = 200_000;
 const MAX_TOTAL_OCCURRENCES = 20_000;
-const TOO_COMPLEX = "行事曆太複雜，無法匯入";
+const TOO_COMPLEX = "外部行事曆太複雜，無法匯入";
 const OVERRIDE_LOOKAHEAD_MS = 30 * 86_400_000;
 const UNTITLED = "（無標題）";
 /** Same cap as a hand-entered item title. */

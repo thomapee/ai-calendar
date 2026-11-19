@@ -213,13 +213,13 @@ export function CaptureBox({
   return (
     <section className="flex flex-col gap-3" aria-labelledby="capture-heading">
       <h2 id="capture-heading" className="text-lg font-semibold">
-        隨手記
+        丟給 AI
       </h2>
       <form method="post" onSubmit={onSubmit} className="flex flex-col gap-2">
         <textarea
           ref={textareaRef}
-          aria-label="擷取內容"
-          placeholder="貼上文字或截圖，或把圖片拖進來"
+          aria-label="要丟給 AI 的內容"
+          placeholder="貼上公告、LINE 訊息或截圖，或把圖片拖進來"
           value={text}
           disabled={busy}
           onChange={(e) => setText(e.target.value)}
@@ -231,7 +231,7 @@ export function CaptureBox({
             className={buttonClass}
             disabled={busy || text.trim() === ""}
           >
-            擷取
+            丟給 AI
           </button>
           <input
             type="file"
@@ -245,7 +245,7 @@ export function CaptureBox({
         </div>
       </form>
       <p role="status" className="text-sm">
-        {busy ? "AI 讀取中…" : (notice ?? "")}
+        {busy ? "AI 處理中…" : (notice ?? "")}
       </p>
       {fileErrors.length > 0 && (
         <ul
@@ -307,7 +307,7 @@ export function CaptureBox({
           aria-hidden="true"
           className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center bg-black/50 text-xl text-white"
         >
-          放開以擷取圖片
+          放開以丟給 AI
         </div>
       )}
     </section>

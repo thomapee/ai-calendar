@@ -133,26 +133,25 @@ export function ItemEdit({
           ))}
         </select>
       </label>
-      <label className="text-sm">
-        截止日期
+      <div role="group" aria-label="截止" className="text-sm">
+        <span aria-hidden="true">截止</span>
         <input
+          aria-label="日期"
           name="dueDate"
           type="date"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}
           className={`${inputClass} ml-1`}
         />
-      </label>
-      <label className="text-sm">
-        截止時間
         <input
+          aria-label="時間"
           name="dueTime"
           type="time"
           value={dueTime}
           onChange={(e) => setDueTime(e.target.value)}
           className={`${inputClass} ml-1`}
         />
-      </label>
+      </div>
       <button
         type="button"
         className={buttonClass}

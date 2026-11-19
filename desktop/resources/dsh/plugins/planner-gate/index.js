@@ -121,7 +121,7 @@ function displayReason(toolName, kind, instructions) {
       : toolName === "pwsh" || toolName === "bash"
         ? "執行指令"
         : instructions
-          ? "寫入隨時問會自動讀取的檔案"
+          ? "寫入 AI 代理會自動讀取的檔案"
           : ["write", "edit", "apply_patch"].includes(toolName)
             ? "寫入工作區以外的檔案"
             : `執行工具：${toolName}`;

@@ -186,7 +186,7 @@ describe("PlannerShell drag and drop", () => {
     dragAt("dragOver", screen.getAllByTestId("day-column")[0]!, DROP_Y);
     // The week has no study window, so the slot is outside it.
     expect(screen.getByTestId("drag-ghost")).toHaveTextContent(
-      "不在可讀書時段",
+      "不在可安排時間內",
     );
   });
 

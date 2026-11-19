@@ -70,7 +70,7 @@ export function parseApprovalRequest(body: unknown): ApprovalRequest | null {
   };
 }
 
-export const DIALOG_TITLE = "隨時問想要執行動作";
+export const DIALOG_TITLE = "AI 代理想要執行動作";
 export const BUTTON_ONCE = "允許一次";
 export const BUTTON_SESSION = "這次對話都允許";
 export const BUTTON_REJECT = "拒絕";
@@ -183,7 +183,7 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
   let note = req.truncated; // show the "cut" line
   const hasArgs = Object.keys(req.args).length > 0;
   const writeHeader = req.instructions
-    ? "寫入隨時問會自動讀取的檔案"
+    ? "寫入 AI 代理會自動讀取的檔案"
     : "寫入工作區以外的檔案";
 
   // job_* tools manage a running command (job id, reason); they carry no command text.
@@ -231,9 +231,9 @@ export function buildDialog(req: ApprovalRequest): DialogSpec | null {
   const warnings: string[] = [];
   if (req.kind === "escalation")
     warnings.push("在沙箱外執行（可以動到工作區以外的地方）");
-  if (req.protected) warnings.push("⚠ 這會動到學習排程自己的資料");
+  if (req.protected) warnings.push("⚠ 這會動到 AI日曆自己的資料");
   if (req.instructions)
-    warnings.push("⚠ 隨時問之後的每次對話都會讀取這個檔案，當成指示或技能");
+    warnings.push("⚠ AI 代理之後的每次對話都會讀取這個檔案，當成指示或技能");
   if (note) warnings.push("（內容過長，已截斷顯示）");
   const lines = warnings.flatMap((w) => [w, ""]);
   lines.push(...header);

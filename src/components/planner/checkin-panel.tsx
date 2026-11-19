@@ -165,7 +165,7 @@ export function CheckinPanel({
                       [
                         ["reschedule", "重排"],
                         ["drop", "不做了"],
-                        ["done", "已完成"],
+                        ["done", "完成"],
                       ] as const
                     ).map(([action, label]) => (
                       <button

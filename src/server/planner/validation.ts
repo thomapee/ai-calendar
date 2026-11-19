@@ -75,7 +75,7 @@ export const commitmentInput = z
   )
   .and(timeRange);
 
-const WINDOWS_BAD = "可讀書時段格式不正確";
+const WINDOWS_BAD = "可安排時間格式不正確";
 const studyWindow = z
   .object({ start: time, end: time }, { error: WINDOWS_BAD })
   .refine((w) => w.end > w.start, {

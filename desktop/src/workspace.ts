@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** The student's agent workspace, under Documents. */
-export const WORKSPACE_NAME = "學習排程工作區";
+export const WORKSPACE_NAME = "AI日曆工作區";
 /** dsh's project-root marker for the workspace (overlay `projectRootMarkers`). */
 export const WORKSPACE_MARKER = ".planner-workspace";
 
-/** Creates `<documentsDir>\學習排程工作區` and its marker if missing; returns its native real path. */
+/** Creates `<documentsDir>\AI日曆工作區` and its marker if missing; returns its native real path. */
 export function ensureWorkspace(documentsDir: string): string {
   const dir = path.join(documentsDir, WORKSPACE_NAME);
   if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory())

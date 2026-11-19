@@ -20,8 +20,8 @@ export type PlaceResult =
 export const NOT_FOUND_BLOCK = "找不到這個時段";
 // Shared with the agent's preview path, which refuses the same things.
 export const BLOCK_NOT_PLANNED = "只能變更排定中的時段";
-export const ITEM_CLOSED = "這個項目已經完成或放棄";
-export const STEP_CLOSED = "這個步驟已經完成或放棄";
+export const ITEM_CLOSED = "這個事項已經完成或不做了";
+export const STEP_CLOSED = "這個步驟已經完成或不做了";
 
 type Block = typeof blocks.$inferSelect;
 

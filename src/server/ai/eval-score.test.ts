@@ -303,7 +303,7 @@ function fromSpike(out: SpikeOut): CaptureResult {
   return items.length ? { kind: "item", items } : { kind: "empty" };
 }
 
-describe("regression against the spike scorer (ADR 0004 v3, real set)", () => {
+describe("regression against the spike scorer (v3, real set)", () => {
   it("reproduces 91.0% fields and 76.0% cards", () => {
     const read = (rel: string): unknown =>
       JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8"));

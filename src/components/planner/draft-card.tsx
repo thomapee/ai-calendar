@@ -20,7 +20,7 @@ import { DEFAULT_DUE_TIME, KIND_LABELS } from "./item-fields";
 export type ItemDraftData = {
   id: string;
   hasSource: boolean;
-  /** The agent drafted this card (隨時問); there is no 原文 to show. */
+  /** The agent drafted this card (AI 代理); there is no 原文 to show. */
   fromAgent?: boolean;
   /** The source text; null for an image source, which loads only when 原文 opens. */
   sourceText: string | null;
@@ -150,7 +150,7 @@ function CardFields({
     <li className="flex flex-col gap-2 rounded border border-zinc-300 p-3 dark:border-zinc-700">
       <div className="flex flex-wrap items-center gap-2">
         {card.needsConfirm && <Badge>請確認日期</Badge>}
-        {expired && <Badge>已過期</Badge>}
+        {expired && <Badge>已過截止</Badge>}
         {card.duplicate && (
           <Badge>{`可能重複：「${card.duplicate.title}」`}</Badge>
         )}
@@ -196,24 +196,23 @@ function CardFields({
             ))}
           </select>
         </label>
-        <label className="text-sm">
-          截止日期
+        <div role="group" aria-label="截止" className="text-sm">
+          <span aria-hidden="true">截止</span>
           <input
+            aria-label="日期"
             type="date"
             value={edit.dueDate}
             onChange={(e) => onChange({ dueDate: e.target.value })}
             className={`${inputClass} ml-1`}
           />
-        </label>
-        <label className="text-sm">
-          截止時間
           <input
+            aria-label="時間"
             type="time"
             value={edit.dueTime}
             onChange={(e) => onChange({ dueTime: e.target.value })}
             className={`${inputClass} ml-1`}
           />
-        </label>
+        </div>
       </div>
       <label className="text-sm">
         備註
@@ -252,7 +251,7 @@ function CardFields({
 
 function Source({ draft }: { draft: ItemDraftData }) {
   const [opened, setOpened] = useState(false);
-  if (draft.fromAgent) return <p className="text-sm">來源：隨時問</p>;
+  if (draft.fromAgent) return <p className="text-sm">來源：AI 代理</p>;
   if (!draft.hasSource) return null;
   return (
     <details

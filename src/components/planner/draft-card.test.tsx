@@ -9,6 +9,10 @@ import { ItemDraft, type ItemDraftData } from "./draft-card";
 
 vi.mock("@/app/actions/capture");
 
+/** One input of the 截止 field group. */
+const due = (part: "日期" | "時間") =>
+  within(screen.getByRole("group", { name: "截止" })).getByLabelText(part);
+
 const NOW = Date.parse("2026-11-16T04:00:00Z");
 const TZ = "Asia/Taipei";
 const COURSES = [
@@ -70,8 +74,8 @@ describe("ItemDraft", () => {
     setup([card({ notes: "附程式碼" })]);
     expect(screen.getByLabelText("標題")).toHaveValue("作業一");
     expect(screen.getByLabelText("課程")).toHaveValue("c1");
-    expect(screen.getByLabelText("截止日期")).toHaveValue("2026-11-20");
-    expect(screen.getByLabelText("截止時間")).toHaveValue("23:59");
+    expect(due("日期")).toHaveValue("2026-11-20");
+    expect(due("時間")).toHaveValue("23:59");
     expect(screen.getByLabelText("備註")).toHaveValue("附程式碼");
     expect(
       within(screen.getByLabelText("課程")).getByText("（不指定）"),
@@ -87,14 +91,14 @@ describe("ItemDraft", () => {
       }),
     ]);
     expect(screen.getByText("請確認日期")).toBeInTheDocument();
-    expect(screen.getByText("已過期")).toBeInTheDocument();
+    expect(screen.getByText("已過截止")).toBeInTheDocument();
     expect(screen.getByText("可能重複：「作業 1」")).toBeInTheDocument();
   });
 
   it("shows no badge for a clean future card", () => {
     setup([card({ due: "2999-01-01T00:00:00.000Z" })]);
     expect(screen.queryByText("請確認日期")).not.toBeInTheDocument();
-    expect(screen.queryByText("已過期")).not.toBeInTheDocument();
+    expect(screen.queryByText("已過截止")).not.toBeInTheDocument();
     expect(screen.queryByText(/可能重複/)).not.toBeInTheDocument();
   });
 
@@ -133,8 +137,8 @@ describe("ItemDraft", () => {
   it("sends an edited due as a UTC instant", async () => {
     const user = userEvent.setup();
     setup([card()]);
-    await user.clear(screen.getByLabelText("截止時間"));
-    await user.type(screen.getByLabelText("截止時間"), "08:30");
+    await user.clear(due("時間"));
+    await user.type(due("時間"), "08:30");
     await user.click(screen.getByRole("button", { name: "加入待安排" }));
     const arg = vi.mocked(confirmItemDraftAction).mock.calls[0]![0] as {
       items: Array<{ due: string }>;
@@ -205,12 +209,12 @@ describe("ItemDraft", () => {
     const user = userEvent.setup();
     vi.mocked(confirmItemDraftAction).mockResolvedValue({
       ok: false,
-      error: "這張卡片已經處理過了",
+      error: "這份草稿已經處理過了",
     });
     setup([card()]);
     await user.click(screen.getByRole("button", { name: "加入待安排" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "這張卡片已經處理過了",
+      "這份草稿已經處理過了",
     );
     expect(screen.getByLabelText("標題")).toBeInTheDocument();
   });
@@ -236,13 +240,13 @@ describe("ItemDraft", () => {
 
   it("names the agent as the source, with no 原文", () => {
     setup([card()], { hasSource: false, sourceText: null, fromAgent: true });
-    expect(screen.getByText("來源：隨時問")).toBeInTheDocument();
+    expect(screen.getByText("來源：AI 代理")).toBeInTheDocument();
     expect(screen.queryByText("原文")).toBeNull();
   });
 
   it("shows no agent source for a captured draft", () => {
     setup([card()]);
-    expect(screen.queryByText("來源：隨時問")).toBeNull();
+    expect(screen.queryByText("來源：AI 代理")).toBeNull();
   });
 
   it("passes the agent's estimate on when confirming", async () => {

@@ -99,7 +99,7 @@ describe("PreviewPanel", () => {
     expect(move).toHaveTextContent("11/16（一）09:30–10:30");
     expect(screen.getByText(/刪除/)).toHaveTextContent("複習");
     expect(
-      screen.getByText("想調整？直接在隨時問告訴它，例如「週六那段不要」。"),
+      screen.getByText("想調整？直接告訴 AI 代理，例如「週六那段不要」。"),
     ).toBeInTheDocument();
   });
 
@@ -151,7 +151,7 @@ describe("PreviewPanel", () => {
     const user = userEvent.setup();
     vi.mocked(applyPreviewAction).mockResolvedValueOnce({
       ok: false,
-      error: "行事曆已經變動，請重新確認衝突",
+      error: "日曆已經變動，請重新確認衝突",
       conflicts: [
         clash,
         {
@@ -166,7 +166,7 @@ describe("PreviewPanel", () => {
     await user.click(applyButton());
 
     expect(screen.getByRole("alert")).toHaveTextContent(
-      "行事曆已經變動，請重新確認衝突",
+      "日曆已經變動，請重新確認衝突",
     );
     expect(screen.getByText("和「微積分」撞時間")).toBeInTheDocument();
     expect(screen.getByRole("checkbox")).not.toBeChecked();
@@ -230,7 +230,7 @@ describe("PreviewPanel", () => {
     render(<Harness conflicts={[]} token="" />);
     await user.click(
       screen.getByRole("button", {
-        name: action === "apply" ? "套用" : "取消",
+        name: action === "apply" ? "套用" : "不套用",
       }),
     );
     expect(screen.getByRole("alert")).toHaveTextContent(error);
@@ -257,7 +257,7 @@ describe("PreviewPanel", () => {
       data: undefined,
     });
     render(<Harness conflicts={[clash]} token="tok-1" />);
-    await user.click(screen.getByRole("button", { name: "取消" }));
+    await user.click(screen.getByRole("button", { name: "不套用" }));
     expect(cancelPreviewAction).toHaveBeenCalledWith("p1");
     expect(applyPreviewAction).not.toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();

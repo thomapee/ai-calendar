@@ -157,7 +157,7 @@ describe("WeekGrid preview ghosts", () => {
         ghosts={[
           {
             ...add,
-            reasons: ["和「統計學」撞時間", "超過截止時間"],
+            reasons: ["和「統計學」撞時間", "已過截止"],
           },
         ]}
       />,

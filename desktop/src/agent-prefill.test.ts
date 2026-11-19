@@ -90,7 +90,7 @@ function fakePage(
     querySelectorAll: () => (hasComposer ? [composer] : []),
     get body() {
       return {
-        innerText: hasWorkspace ? "工作區\n學習排程工作區\n新對話" : "工作區",
+        innerText: hasWorkspace ? "工作區\nAI日曆工作區\n新對話" : "工作區",
       };
     },
   };
@@ -103,7 +103,7 @@ function fakePage(
   return { run, posted, composer };
 }
 
-const READY = { readyText: "學習排程工作區" };
+const READY = { readyText: "AI日曆工作區" };
 
 describe("prefillScript", () => {
   it("waits for the composer, posts to its own window once, and reports it filled", async () => {

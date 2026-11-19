@@ -406,7 +406,7 @@ async function checkBranding(dshUrl, rpc) {
     const logoRow = page.locator("[data-window-drag]").first();
     await logoRow.waitFor({ timeout: 30_000 });
     const brandWait = await page
-      .getByText("隨時問")
+      .getByText("AI 代理")
       .first()
       .waitFor({ timeout: 15_000 })
       .then(
@@ -441,12 +441,12 @@ async function checkBranding(dshUrl, rpc) {
     };
     check(
       "brand",
-      "sidebar shows 隨時問, no DSH; html lang is zh-TW",
-      seen.sidebar.includes("隨時問") &&
+      "sidebar shows AI 代理, no DSH; html lang is zh-TW",
+      seen.sidebar.includes("AI 代理") &&
         !/DSH/i.test(seen.sidebar) &&
         !seen.body.includes("預覽版") &&
         /zh-TW$/i.test(seen.lang),
-      `隨時問 wait ${brandWait}; lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/\s+/g, " ").slice(0, 120))}`,
+      `AI 代理 wait ${brandWait}; lang ${seen.lang}; hero 有什麼想做的？ ${seen.body.includes("有什麼想做的？")}; mascot/preview text gone ${!seen.body.includes("預覽版")}; sidebar ${JSON.stringify(seen.sidebar.replace(/\s+/g, " ").slice(0, 120))}`,
     );
     await checkPrefill(page, rpc);
   } finally {

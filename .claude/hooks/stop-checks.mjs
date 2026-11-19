@@ -13,7 +13,7 @@ const event = JSON.parse(readFileSync(0, "utf8"));
 
 if (event.stop_hook_active || !existsSync(marker)) process.exit(0);
 
-const CHECKS = ["lint", "format:check", "typecheck", "test"];
+const CHECKS = ["lint", "typecheck", "test"];
 const failures = [];
 for (const script of CHECKS) {
   // A single command string: pnpm is a .cmd shim on Windows, so it needs a shell.

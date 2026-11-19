@@ -5,7 +5,7 @@ import type { DshStatus } from "./dsh/supervisor";
 import { externalLinkTarget, isAllowedNavigation } from "./navigation";
 import { WORKSPACE_NAME } from "./workspace";
 
-/** dsh's own session: never the planner's, so no `x-planner-token` injection (ADR 0007). */
+/** dsh's own session: never the planner's, so no `x-planner-token` injection (docs/architecture.md, Agent runtime). */
 const PARTITION = "persist:dsh";
 /** Copy buttons in dsh's page need it; every other permission is refused. */
 const ALLOWED_PERMISSIONS = new Set(["clipboard-sanitized-write"]);

@@ -11,7 +11,7 @@ import { splitItem, splitSystemPrompt } from "./split";
 const TZ = "Asia/Taipei";
 // 2026-11-05 12:00 in Taipei, a Thursday.
 const NOW = Date.parse("2026-11-05T04:00:00.000Z");
-const MSG = "這張卡片已經處理過了";
+const MSG = "這份草稿已經處理過了";
 
 const revision = (db: Db) =>
   Number(

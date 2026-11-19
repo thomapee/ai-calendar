@@ -28,7 +28,7 @@ export function formatLine(
 
 /** The sentence the error dialogs add so a trial student knows what to send. */
 export function logFolderHint(folder: string): string {
-  return `如果學習排程還是無法啟動，請把「${folder}」資料夾裡的 main.log 傳給我。`;
+  return `如果 AI日曆還是無法啟動，請把「${folder}」資料夾裡的 main.log 傳給我。`;
 }
 
 export type Log = {

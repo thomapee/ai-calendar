@@ -3,7 +3,7 @@ import { readCapped } from "../http/read-capped";
 import { IcsError } from "./parse";
 
 const TIMEOUT_MS = 15_000;
-const FAILED = "無法讀取行事曆：";
+const FAILED = "無法讀取外部行事曆：";
 const tooBig = () => new IcsError(`${FAILED}${ICS_TOO_BIG}`);
 
 function failure(error: unknown): IcsError {

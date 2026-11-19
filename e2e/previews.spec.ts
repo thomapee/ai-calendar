@@ -76,8 +76,14 @@ async function createItem(
 ) {
   await home(page);
   await page.getByLabel("標題").fill(title);
-  await page.getByLabel("截止日期").fill(due);
-  await page.getByLabel("截止時間").fill("23:59");
+  await page
+    .getByRole("group", { name: "截止", exact: true })
+    .getByLabel("日期")
+    .fill(due);
+  await page
+    .getByRole("group", { name: "截止", exact: true })
+    .getByLabel("時間")
+    .fill("23:59");
   await page.getByRole("button", { name: "新增", exact: true }).click();
   await expect(
     page.getByRole("region", { name: "待安排" }).getByText(title),
@@ -96,12 +102,12 @@ async function blocksOf(request: APIRequestContext, itemId: string) {
 }
 
 const banner = (page: Page, count: number) =>
-  page.getByText(`隨時問提出了 ${count} 項行事曆變更`);
+  page.getByText(`AI 代理提出了 ${count} 項日曆變更`);
 const ghosts = (scope: Page | Locator) => scope.getByTestId("preview-ghost");
 const applyButton = (page: Page) =>
   page.getByRole("button", { name: "套用", exact: true });
 const cancelButton = (page: Page) =>
-  page.getByRole("button", { name: "取消", exact: true });
+  page.getByRole("button", { name: "不套用", exact: true });
 const ackBox = (page: Page) => page.getByLabel("我知道有衝突，仍要套用");
 
 // The 明天 panel opens on the first visit of a day and records that it was seen only when closed.

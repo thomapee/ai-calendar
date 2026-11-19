@@ -49,7 +49,7 @@ export function buildIcs(events: ExportEvent[], now: number): string {
     "VERSION:2.0",
     "PRODID:-//student-planner//zh-TW",
     "CALSCALE:GREGORIAN",
-    "X-WR-CALNAME:學習排程",
+    "X-WR-CALNAME:AI日曆",
   ];
   for (const e of events) {
     lines.push(

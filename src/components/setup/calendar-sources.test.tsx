@@ -49,8 +49,8 @@ describe("CalendarSources", () => {
   it("lists sources with role, last update and error, and the right button", () => {
     render(<CalendarSources sources={[urlSource, fileSource]} tz={tz} />);
     const [urlRow, fileRow] = screen.getAllByRole("listitem");
-    expect(within(urlRow!).getByText("截止日")).toBeInTheDocument();
-    expect(within(fileRow!).getByText("佔用時間")).toBeInTheDocument();
+    expect(within(urlRow!).getByText("當作截止")).toBeInTheDocument();
+    expect(within(fileRow!).getByText("當作佔用時間")).toBeInTheDocument();
     expect(screen.getByText("上次更新：11/5 14:30")).toBeInTheDocument();
     expect(screen.getByText("尚未更新")).toBeInTheDocument();
     expect(screen.getByText("無法連線")).toBeInTheDocument();
@@ -188,7 +188,7 @@ describe("CalendarSources", () => {
     render(<CalendarSources sources={[urlSource]} tz={tz} />);
     await userEvent.click(screen.getByRole("button", { name: "移除" }));
     expect(
-      screen.getByText("確定移除「NTU COOL」？匯入的截止日會保留。"),
+      screen.getByText("確定移除「NTU COOL」？匯入的截止會保留。"),
     ).toBeInTheDocument();
     expect(deleteSourceAction).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "取消" }));
@@ -238,7 +238,7 @@ describe("CalendarSources", () => {
     expect(screen.getByRole("button", { name: "取消" })).toHaveFocus();
     expect(
       screen.getByRole("group", {
-        name: "確定移除「NTU COOL」？匯入的截止日會保留。",
+        name: "確定移除「NTU COOL」？匯入的截止會保留。",
       }),
     ).toBeInTheDocument();
   });

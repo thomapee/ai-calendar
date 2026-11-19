@@ -13,7 +13,7 @@ export const getItem: Tool<z.infer<typeof input>> = {
   input,
   run(db, { itemId }, { tz }) {
     const item = db.select().from(s.items).where(eq(s.items.id, itemId)).get();
-    if (!item) throw new ToolError(`找不到項目「${itemId}」`);
+    if (!item) throw new ToolError(`找不到事項「${itemId}」`);
     const course =
       item.courseId === null
         ? undefined

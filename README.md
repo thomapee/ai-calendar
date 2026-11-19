@@ -1,16 +1,25 @@
-# Student Planner (學習排程)
+# AI日曆
 
-Windows desktop planner for Taiwanese university students: a weekly timetable, AI capture and
-splitting of work, and an embedded agent. Next.js 16, React 19, TypeScript and Tailwind CSS 4
-in an Electron shell with SQLite. Product spec:
-[docs/superpowers/specs/2026-11-04-student-planner-design.md](docs/superpowers/specs/2026-11-04-student-planner-design.md);
-decisions: [docs/adr/](docs/adr/). Commands, including the desktop shell, are in
-[CLAUDE.md](CLAUDE.md).
+A Windows desktop planner for Taiwanese university students: a weekly calendar the student
+arranges themself, AI that turns announcements, LINE messages and screenshots into 事項 and
+splits work into 步驟, and an embedded AI 代理 that does coursework and proposes calendar
+changes the student applies. Single user, local only.
+
+Next.js 16, React 19, TypeScript and Tailwind CSS 4 in an Electron shell with SQLite.
+
+## Docs
+
+- [docs/product.md](docs/product.md): what the product does and the rules it follows
+- [docs/architecture.md](docs/architecture.md): how it is built and the decisions in force
+- [docs/glossary.md](docs/glossary.md): the UI terms and their code names
+- [docs/desktop.md](docs/desktop.md): the desktop shell, packaging and the agent runtime
+- [CLAUDE.md](CLAUDE.md): working rules and every command
 
 ## Requirements
 
 - Node.js 24 (see `.nvmrc`)
 - pnpm 12 (`npm install -g pnpm@12`)
+- Windows 10/11 for the desktop shell
 
 ## Getting started
 
@@ -28,33 +37,20 @@ pnpm build      # production build
 pnpm test:e2e   # Playwright end-to-end tests
 ```
 
-The same gate runs in GitHub Actions (`.github/workflows/ci.yml`), in git hooks
-(`lefthook.yml`) and in the Claude Code Stop hook (`.claude/hooks/stop-checks.mjs`).
+The same checks run in the git hooks (`lefthook.yml`) and the Claude Code Stop hook.
 
 ## Project layout
 
 ```
-src/app/            routes, layouts, server actions, API route handlers
+src/app/            routes, layouts, server actions, route handlers (/mcp, /llm, /api)
 src/components/     UI components (with co-located *.test.tsx)
 src/lib/            pure shared logic
-src/server/         server-only domain code (db, planner, AI, calendar, MCP)
-desktop/            Electron shell, packaging scripts, dsh agent resources
+src/server/         server-only domain code (db, planner, AI, calendar, MCP, previews)
+desktop/            Electron shell, packaging scripts, agent runtime resources
 drizzle/            SQLite migrations
 e2e/                Playwright specs for the web app
 e2e-desktop/        Playwright specs for the packaged desktop app
 eval/               fixed inputs and labels for the live AI evals
-docs/adr/           architecture decision records
-docs/superpowers/   product specs and implementation plans
+docs/               product, architecture, glossary, desktop
 .claude/            Claude Code settings, hooks, skills and agents
 ```
-
-## Claude Code setup
-
-- `CLAUDE.md`: project rules Claude reads every session.
-- `.claude/settings.json`: shared permissions, hooks and enabled plugins
-  (superpowers, frontend-design, context7, typescript-lsp, andrej-karpathy-skills,
-  pr-review-toolkit, claude-md-management).
-- `/verify` skill: runs the full gate including build and E2E.
-- `code-reviewer` agent: independent read-only review of a diff.
-- `product-critic` agent: challenges the product direction at design milestones.
-- The typescript-lsp plugin needs `npm install -g typescript-language-server typescript@5`.

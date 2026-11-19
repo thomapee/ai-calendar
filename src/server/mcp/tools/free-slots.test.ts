@@ -131,7 +131,7 @@ describe("find_free_slots", () => {
     ).toThrow(new ToolError("時間需包含時區，例如 +08:00"));
     expect(() =>
       call({ from: "2026-11-12", to: "2026-11-13", itemId: "nope" }),
-    ).toThrow(new ToolError("找不到項目「nope」"));
+    ).toThrow(new ToolError("找不到事項「nope」"));
     expect(() => call({ from: "2026-11-13", to: "2026-11-12" })).toThrow(
       ToolError,
     );

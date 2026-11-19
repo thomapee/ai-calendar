@@ -1,10 +1,14 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { updateItemAction } from "@/app/actions/items";
 import type { InboxItem } from "@/server/planner/items";
 import { ItemEdit } from "./item-edit";
 
 vi.mock("@/app/actions/items");
+
+/** One input of the 截止 field group. */
+const due = (part: "日期" | "時間") =>
+  within(screen.getByRole("group", { name: "截止" })).getByLabelText(part);
 
 const TZ = "Asia/Taipei";
 const COURSES = [{ id: "c1", name: "統計學" }];
@@ -52,8 +56,8 @@ describe("ItemEdit", () => {
     expect(
       screen.getByRole("option", { name: "（不指定）" }),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText("截止日期")).toHaveValue("2026-11-20");
-    expect(screen.getByLabelText("截止時間")).toHaveValue("23:59");
+    expect(due("日期")).toHaveValue("2026-11-20");
+    expect(due("時間")).toHaveValue("23:59");
     expect(screen.getByLabelText("預估分鐘")).toHaveValue(90);
     expect(screen.getByLabelText("備註")).toHaveValue("要附程式碼");
   });
@@ -81,7 +85,7 @@ describe("ItemEdit", () => {
 
   it("sends the due as an instant when the date or time changed", async () => {
     setup();
-    const time = screen.getByLabelText("截止時間");
+    const time = due("時間");
     await userEvent.clear(time);
     await userEvent.type(time, "12:00");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
@@ -128,14 +132,14 @@ describe("ItemEdit", () => {
   it("shows the warning and stays open", async () => {
     vi.mocked(updateItemAction).mockResolvedValue({
       ok: true,
-      data: { warning: "有 2 個已排時段在新的截止時間之後" },
+      data: { warning: "有 2 個已排時段在新的截止之後" },
     });
     const onClose = setup();
-    await userEvent.clear(screen.getByLabelText("截止日期"));
-    await userEvent.type(screen.getByLabelText("截止日期"), "2026-11-18");
+    await userEvent.clear(due("日期"));
+    await userEvent.type(due("日期"), "2026-11-18");
     await userEvent.click(screen.getByRole("button", { name: "儲存" }));
     expect(
-      await screen.findByText("有 2 個已排時段在新的截止時間之後"),
+      await screen.findByText("有 2 個已排時段在新的截止之後"),
     ).toBeInTheDocument();
     expect(onClose).not.toHaveBeenCalled();
   });

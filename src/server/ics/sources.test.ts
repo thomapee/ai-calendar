@@ -240,7 +240,7 @@ describe("deadline sources", () => {
       data: {
         updated: 1,
         warnings: [
-          "「我的作業」的截止時間提前到 11/18（三）12:00，有已排時段在截止之後",
+          "「我的作業」的截止提前到 11/18（三）12:00，有已排時段在截止之後",
         ],
       },
     });
@@ -488,7 +488,7 @@ describe("addSource", () => {
       NOW,
       respond("nope"),
     );
-    expect(r).toEqual({ ok: false, error: "不是有效的行事曆檔案" });
+    expect(r).toEqual({ ok: false, error: "不是有效的外部行事曆檔案" });
     expect(listSources(db)).toHaveLength(0);
     expect(revision(db)).toBe(before);
   });
@@ -539,15 +539,15 @@ describe("file sources", () => {
     const id = r.data.id;
     expect(await refreshSource(db, id, TZ, NOW)).toEqual({
       ok: false,
-      error: "檔案匯入的行事曆請重新上傳",
+      error: "檔案匯入的外部行事曆請重新上傳",
     });
     const up = reuploadSource(db, id, calendar(hw), TZ, NOW);
     expect(up).toMatchObject({ ok: true, data: { added: 1, removed: 1 } });
     expect(reuploadSource(db, id, "garbage", TZ, NOW)).toEqual({
       ok: false,
-      error: "不是有效的行事曆檔案",
+      error: "不是有效的外部行事曆檔案",
     });
-    expect(listSources(db)[0]?.lastError).toBe("不是有效的行事曆檔案");
+    expect(listSources(db)[0]?.lastError).toBe("不是有效的外部行事曆檔案");
     expect(db.select().from(importedEvents).all()).toHaveLength(1);
   });
 
@@ -556,7 +556,7 @@ describe("file sources", () => {
     const id = await urlSource(db, "busy", calendar(exam));
     expect(reuploadSource(db, id, calendar(hw), TZ, NOW)).toEqual({
       ok: false,
-      error: "網址訂閱的行事曆請使用「立即更新」",
+      error: "網址匯入的外部行事曆請使用「立即更新」",
     });
     expect(db.select().from(importedEvents).all()).toHaveLength(1);
   });
@@ -565,7 +565,7 @@ describe("file sources", () => {
     const db = openDb(":memory:");
     expect(await refreshSource(db, "nope", TZ, NOW)).toEqual({
       ok: false,
-      error: "找不到這個行事曆",
+      error: "找不到這個外部行事曆",
     });
     expect(reuploadSource(db, "nope", calendar(), TZ, NOW).ok).toBe(false);
   });
@@ -582,7 +582,7 @@ describe("file sources", () => {
       });
       expect(await refreshSource(db, id, TZ, NOW, deletedMeanwhile)).toEqual({
         ok: false,
-        error: "找不到這個行事曆",
+        error: "找不到這個外部行事曆",
       });
       // Only the delete bumped it.
       expect(revision(db)).toBe(before + 1);
@@ -672,7 +672,7 @@ describe("deleteSource", () => {
     });
     expect(deleteSource(db, id)).toEqual({
       ok: false,
-      error: "找不到這個行事曆",
+      error: "找不到這個外部行事曆",
     });
   });
 });

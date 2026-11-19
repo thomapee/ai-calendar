@@ -28,7 +28,7 @@ beforeAll(() => {
   );
   ws = path.join(root, "ws");
   userData = path.join(root, "Roaming");
-  protectedDir = path.join(userData, "學習排程");
+  protectedDir = path.join(userData, "AI日曆");
   mkdirSync(path.join(ws, "notes"), { recursive: true });
   mkdirSync(protectedDir, { recursive: true });
   env = { APPDATA: userData, Path: "x" };
@@ -38,8 +38,8 @@ afterAll(() => rmSync(root, { recursive: true, force: true }));
 describe("expandVars", () => {
   it("expands %VAR%, $env:VAR and ${env:VAR} case-insensitively", () => {
     const e = { APPDATA: "C:\\Users\\a\\AppData\\Roaming" };
-    expect(expandVars("%APPDATA%\\學習排程\\planner.db", e)).toBe(
-      "C:\\Users\\a\\AppData\\Roaming\\學習排程\\planner.db",
+    expect(expandVars("%APPDATA%\\AI日曆\\planner.db", e)).toBe(
+      "C:\\Users\\a\\AppData\\Roaming\\AI日曆\\planner.db",
     );
     expect(expandVars("$env:appdata\\x", e)).toBe(
       "C:\\Users\\a\\AppData\\Roaming\\x",
@@ -67,7 +67,7 @@ describe("resolveTarget (the way dsh's write resolves)", () => {
   });
 
   it("follows ..\\..\\ out of the workspace", () => {
-    const t = resolveTarget("notes\\..\\..\\Roaming\\學習排程\\planner.db", ws);
+    const t = resolveTarget("notes\\..\\..\\Roaming\\AI日曆\\planner.db", ws);
     expect(isInside(t, ws)).toBe(false);
     expect(isInside(t, protectedDir)).toBe(true);
   });
@@ -194,9 +194,9 @@ describe("resolveTarget (the way dsh's write resolves)", () => {
 
 describe("targetCandidates", () => {
   it("adds the env-expanded spelling as a second candidate", () => {
-    const c = targetCandidates("%APPDATA%\\學習排程\\planner.db", ws, env);
+    const c = targetCandidates("%APPDATA%\\AI日曆\\planner.db", ws, env);
     expect(c).toEqual([
-      path.join(ws, "%APPDATA%", "學習排程", "planner.db"),
+      path.join(ws, "%APPDATA%", "AI日曆", "planner.db"),
       path.join(protectedDir, "planner.db"),
     ]);
     expect(targetCandidates("notes\\a.md", ws, env)).toEqual([

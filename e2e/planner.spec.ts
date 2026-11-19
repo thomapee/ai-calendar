@@ -47,8 +47,14 @@ test("plan a week: setup, add work, drag onto the grid, clash, done", async ({
   // 3. Item with two steps
   await page.getByLabel("標題").fill("統計學 期中報告");
   await page.getByLabel("課程").selectOption({ label: "統計學" });
-  await page.getByLabel("截止日期").fill("2026-11-20");
-  await page.getByLabel("截止時間").fill("23:59");
+  await page
+    .getByRole("group", { name: "截止", exact: true })
+    .getByLabel("日期")
+    .fill("2026-11-20");
+  await page
+    .getByRole("group", { name: "截止", exact: true })
+    .getByLabel("時間")
+    .fill("23:59");
   await page.getByRole("button", { name: "新增", exact: true }).click();
   const inbox = page.getByRole("region", { name: "待安排" });
   await expect(inbox.getByText("統計學 期中報告")).toBeVisible();

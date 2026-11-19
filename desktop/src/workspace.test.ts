@@ -19,10 +19,10 @@ describe("ensureWorkspace", () => {
     fs.rmSync(docs, { recursive: true, force: true });
   });
 
-  it("creates 學習排程工作區 with its marker and returns the native real path", () => {
+  it("creates AI日曆工作區 with its marker and returns the native real path", () => {
     const ws = ensureWorkspace(docs);
-    expect(WORKSPACE_NAME).toBe("學習排程工作區");
-    expect(ws).toBe(fs.realpathSync.native(path.join(docs, "學習排程工作區")));
+    expect(WORKSPACE_NAME).toBe("AI日曆工作區");
+    expect(ws).toBe(fs.realpathSync.native(path.join(docs, "AI日曆工作區")));
     expect(fs.existsSync(path.join(ws, ".planner-workspace"))).toBe(true);
     expect(WORKSPACE_MARKER).toBe(".planner-workspace");
   });
@@ -54,7 +54,7 @@ describe("ensureWorkspace on odd paths", () => {
   });
 
   it("returns the junction's target, so the layout check sees where it really is", () => {
-    const userData = path.join(docs, "AppData", "學習排程");
+    const userData = path.join(docs, "AppData", "AI日曆");
     fs.mkdirSync(userData, { recursive: true });
     fs.symlinkSync(userData, path.join(docs, WORKSPACE_NAME), "junction");
     const ws = ensureWorkspace(docs);
@@ -66,12 +66,12 @@ describe("ensureWorkspace on odd paths", () => {
 });
 
 describe("workspaceLayoutError", () => {
-  const userData = "C:\\Users\\X\\AppData\\Roaming\\學習排程";
+  const userData = "C:\\Users\\X\\AppData\\Roaming\\AI日曆";
   const dshHome = `${userData}\\dsh-home`;
 
   it("accepts a workspace apart from userData and the dsh home", () => {
     expect(
-      workspaceLayoutError("C:\\Users\\X\\Documents\\學習排程工作區", [
+      workspaceLayoutError("C:\\Users\\X\\Documents\\AI日曆工作區", [
         userData,
         dshHome,
       ]),
@@ -97,7 +97,7 @@ describe("workspaceLayoutError", () => {
 
   // The gate's own code (desktop/src/dsh/paths.ts `codeDirs`), packaged layout.
   const resources =
-    "C:\\Users\\X\\AppData\\Local\\Programs\\student-planner\\resources";
+    "C:\\Users\\X\\AppData\\Local\\Programs\\ai-calendar\\resources";
   const codeDirs = [
     `${resources}\\dsh-config`,
     `${resources}\\dsh`,
@@ -108,7 +108,7 @@ describe("workspaceLayoutError", () => {
 
   it("accepts the Documents workspace next to the app's code folders", () => {
     expect(
-      workspaceLayoutError("C:\\Users\\X\\Documents\\學習排程工作區", all),
+      workspaceLayoutError("C:\\Users\\X\\Documents\\AI日曆工作區", all),
     ).toBeNull();
   });
 

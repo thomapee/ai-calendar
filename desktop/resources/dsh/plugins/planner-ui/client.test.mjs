@@ -123,7 +123,7 @@ describe("planner-ui client", () => {
   it("brands the sidebar and empties the hero mark", () => {
     const { calls } = load();
     const name = calls.slots["sidebar.brand.name"]();
-    expect(JSON.stringify(name)).toContain("隨時問");
+    expect(JSON.stringify(name)).toContain("AI 代理");
     expect(calls.slots["sidebar.brand.mark"]({ size: 24 })).toBeTruthy();
     expect(calls.slots["conversation.hero.brand.mark"]()).toBeNull();
   });

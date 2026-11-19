@@ -51,7 +51,7 @@ export type DshLaunch = {
 };
 
 /**
- * The complete spawn of `dsh --profile web` (ADR 0005 launch rules): native real paths, so
+ * The complete spawn of `dsh --profile web` (launch rules in docs/architecture.md, Agent runtime): native real paths, so
  * dsh-app-boot loads once, and an explicit env built from an allow-list.
  */
 export function buildDshLaunch(o: DshLaunchOptions): DshLaunch {

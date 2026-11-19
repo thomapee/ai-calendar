@@ -12,7 +12,7 @@ const root = realpathSync.native(
 );
 const ws = path.join(root, "ws");
 const outside = path.join(root, "elsewhere");
-const userData = path.join(root, "Roaming", "學習排程");
+const userData = path.join(root, "Roaming", "AI日曆");
 const TOKEN = "host-token-for-tests";
 
 let server, hostUrl, requests, answer;
@@ -236,7 +236,7 @@ describe("asking", () => {
     const e = exec("write", { file_path: "AGENTS.md", content: "x" });
     expect(await h["tools/pre-execute"](e, allow)).toMatchObject({
       kind: "ask",
-      displayReason: { "zh-TW": "寫入隨時問會自動讀取的檔案" },
+      displayReason: { "zh-TW": "寫入 AI 代理會自動讀取的檔案" },
     });
     answer = () => [200, "allow-session"];
     expect(await askOf(h, e)).toBe("rejected");

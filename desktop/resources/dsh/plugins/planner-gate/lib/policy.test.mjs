@@ -26,8 +26,8 @@ const root = realpathSync.native(
 const ws = path.join(root, "ws");
 const outside = path.join(root, "elsewhere");
 const userData = path.join(root, "Roaming");
-const protectedDir = path.join(userData, "學習排程");
-const dshHome = path.join(root, "Local", "學習排程", "dsh-home");
+const protectedDir = path.join(userData, "AI日曆");
+const dshHome = path.join(root, "Local", "AI日曆", "dsh-home");
 const ctx = {
   workspaceDir: ws,
   protectedDirs: [protectedDir, dshHome],
@@ -109,10 +109,10 @@ describe("decide", () => {
 
   it("never offers the session option for a protected target", () => {
     for (const file_path of [
-      "%APPDATA%\\學習排程\\planner.db",
-      "$env:APPDATA\\學習排程\\planner.db",
+      "%APPDATA%\\AI日曆\\planner.db",
+      "$env:APPDATA\\AI日曆\\planner.db",
       path.join(dshHome, "profiles", "web", "cordis.patch.yml"),
-      "..\\Roaming\\學習排程\\planner.db",
+      "..\\Roaming\\AI日曆\\planner.db",
     ])
       expect(decide("write", { file_path }, ctx)).toBe("ask-no-session");
   });
@@ -164,7 +164,7 @@ describe("decide", () => {
   });
 
   it.each([
-    ["read", { file_path: "%APPDATA%\\學習排程\\planner.db" }],
+    ["read", { file_path: "%APPDATA%\\AI日曆\\planner.db" }],
     ["glob", { pattern: "**/*" }],
     ["grep", { pattern: "x" }],
     ["web_fetch", { url: "https://example.com" }],
@@ -181,7 +181,7 @@ describe("touchesProtected", () => {
     expect(
       touchesProtected(
         "write",
-        { file_path: "%APPDATA%\\學習排程\\x" },
+        { file_path: "%APPDATA%\\AI日曆\\x" },
         dirs(),
         ctx,
       ),
@@ -197,13 +197,13 @@ describe("touchesProtected", () => {
   });
 
   it.each([
-    "Remove-Item $env:APPDATA\\學習排程\\planner.db",
+    "Remove-Item $env:APPDATA\\AI日曆\\planner.db",
     "type %LOCALAPPDATA%\\x",
     "Get-Content ${env:DSH_HOME}/profiles",
     `Set-Content '${protectedDir.toUpperCase()}\\a' x`,
     `cat ${protectedDir.replaceAll("\\", "/")}/planner.db`,
     "[Environment]::GetFolderPath('ApplicationData')",
-    "Remove-Item ~\\..\\Roaming\\學習排程\\planner.db",
+    "Remove-Item ~\\..\\Roaming\\AI日曆\\planner.db",
   ])("flags a shell command that names a protected place: %s", (command) => {
     expect(touchesProtected("pwsh", { command }, dirs(), ctx)).toBe(true);
   });
@@ -238,7 +238,7 @@ describe("writes resolved the way dsh writes them", () => {
   const home = path.join(root, "home");
   const pws = path.join(home, "Documents", "ws");
   const appdata = path.join(home, "AppData", "Roaming");
-  const prot = path.join(appdata, "學習排程");
+  const prot = path.join(appdata, "AI日曆");
   const pctx = {
     workspaceDir: pws,
     protectedDirs: [prot],
@@ -261,7 +261,7 @@ describe("writes resolved the way dsh writes them", () => {
       "..",
       "AppData",
       "Roaming",
-      "學習排程",
+      "AI日曆",
       "planner.db",
     ].join(BS);
     expect(path.win32.resolve(pws, mid)).toBe(path.join(prot, "planner.db"));
@@ -279,7 +279,7 @@ describe("writes resolved the way dsh writes them", () => {
       "..",
       "AppData",
       "Roaming",
-      "學習排程",
+      "AI日曆",
       "planner.db",
     ].join(BS);
     expect(path.win32.resolve(pws, p)).toBe(path.join(prot, "planner.db"));
@@ -287,14 +287,14 @@ describe("writes resolved the way dsh writes them", () => {
   });
 
   it("still asks when only the env-expanded spelling leaves the workspace", () => {
-    expect(write("%APPDATA%\\學習排程\\planner.db")).toBe("ask-no-session");
+    expect(write("%APPDATA%\\AI日曆\\planner.db")).toBe("ask-no-session");
     const temp = { ...pctx, env: { TEMP: outside } };
     expect(write("%TEMP%\\x.txt", temp)).toBe("ask");
   });
 
   it("marks an escalation protected from the same candidates", () => {
     const args = {
-      file_path: "%APPDATA%\\學習排程\\planner.db",
+      file_path: "%APPDATA%\\AI日曆\\planner.db",
       sandbox_permissions: "danger-full-access",
       justification: "j",
     };
@@ -444,7 +444,7 @@ describe("apply_patch headers parsed the way dsh parses them", () => {
 // The gate's own code and config (desktop/src/dsh/paths.ts `codeDirs`) are on the
 // protected list, so a write there carries the warning and is never remembered.
 describe("the gate's own code", () => {
-  const resources = path.join(root, "Programs", "student-planner", "resources");
+  const resources = path.join(root, "Programs", "ai-calendar", "resources");
   const configDir = path.join(resources, "dsh-config");
   const codeCtx = {
     ...ctx,

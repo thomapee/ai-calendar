@@ -64,7 +64,7 @@ describe("drafts", () => {
     );
     expect(discardDraft(db, d.id)).toEqual({
       ok: false,
-      error: "這張卡片已經處理過了",
+      error: "這份草稿已經處理過了",
     });
     const e = createDraft(db, { kind: "item", payload: {}, source: null }, NOW);
     expect(discardDraft(db, e.id)).toEqual({ ok: true, data: undefined });

@@ -83,7 +83,7 @@ describe("placeBlock", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) {
       expect(r.needsConfirm).toBe(true);
-      expect(r.error.startsWith("已超過截止（")).toBe(true);
+      expect(r.error.startsWith("已過截止（")).toBe(true);
     }
     expect(blockCount(db)).toBe(0);
   });
@@ -98,7 +98,7 @@ describe("placeBlock", () => {
     expect(r).toEqual({
       ok: false,
       needsConfirm: true,
-      error: "不在可讀書時段",
+      error: "不在可安排時間內",
     });
   });
 
@@ -168,7 +168,7 @@ describe("placeBlock", () => {
         },
         TZ,
       ),
-    ).toEqual({ ok: false, error: "找不到這個項目" });
+    ).toEqual({ ok: false, error: "找不到這個事項" });
     expect(
       placeBlock(
         db,
@@ -201,7 +201,7 @@ describe("placeBlock", () => {
           },
           TZ,
         ),
-      ).toEqual({ ok: false, error: "這個項目已經完成或放棄" });
+      ).toEqual({ ok: false, error: "這個事項已經完成或不做了" });
       expect(blockCount(db)).toBe(0);
     },
   );
@@ -224,7 +224,7 @@ describe("placeBlock", () => {
           },
           TZ,
         ),
-      ).toEqual({ ok: false, error: "這個步驟已經完成或放棄" });
+      ).toEqual({ ok: false, error: "這個步驟已經完成或不做了" });
       expect(blockCount(db)).toBe(0);
     },
   );

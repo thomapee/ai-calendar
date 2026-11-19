@@ -1,7 +1,7 @@
 # Frozen G0 agent set
 
-Copied on 2026-11-08 from `.superpowers/spike/dsh-gate/` (git-ignored spike output; gate G0,
-ADR 0005). The agent passed 30/30 runs against `reference-stub.mjs` with these inputs when scored
+Copied on 2026-11-08 from `.superpowers/spike/dsh-gate/` (git-ignored spike output, since
+deleted; gate G0). The agent passed 30/30 runs against `reference-stub.mjs` with these inputs when scored
 with the r01 correction (27/30 as frozen). **Do not edit any file in the table below**; a changed
 file would no longer be the set the gate validated.
 
@@ -44,11 +44,11 @@ PLANNER_EVAL=1 PLANNER_FAKE_NOW=2026-11-12T14:00:00+08:00 \
   node node_modules/next/dist/bin/next start -p 3217 -H 127.0.0.1
 ```
 
-The agent side is the gate spike's harness (git-ignored, `.superpowers/spike/g0-real/` for the
-2026-11-08 run; method in ADR 0005, results in ADR 0007):
+The agent side was the dsh gate spike's harness. It was git-ignored and deleted on 2026-11-19, and
+it gets rebuilt for Gemini CLI. For the record, the 2026-11-08 run used:
 
 - dsh `0.2.2-rc.1`, launched by the native real path of `lib/bin.js`, `DSH_HOME` and the
-  workspace (ADR 0005), with `--patch <overlay>`. The overlay overrides `preset-standard` with
+  workspace, with `--patch <overlay>`. The overlay overrides `preset-standard` with
   `persona.md` as the persona prefix and without `time-context` (the seed's date is fixed),
   turns the session log off, acknowledges the welcome notice and inserts the planner MCP row:
 
@@ -74,5 +74,12 @@ The agent side is the gate spike's harness (git-ignored, `.superpowers/spike/g0-
   `CAP_USD`); dsh only holds a fake token.
 - One fresh session and one turn per run, 3 runs per request. Score each run with `check.mjs`
   (with `reference-stub.mjs` copied to `planner-mcp.mjs`, and `seed.json` next to it) and with
-  the r01 correction from ADR 0005. The gate passes when at least 8 of 10 requests pass on at
+  the r01 correction. The gate passes when at least 8 of 10 requests pass on at
   least 2 of their 3 runs.
+
+## The r01 correction
+
+Request r01 (「今天好累，剩下的移到週末」) is scored twice, a ruling made before the runs:
+
+- as frozen, which forbids touching a block due tomorrow;
+- corrected, which also accepts moving that block to a free slot before its deadline.

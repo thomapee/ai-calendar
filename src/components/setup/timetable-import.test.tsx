@@ -85,7 +85,7 @@ describe("TimetableImport", () => {
       }),
     );
     expect(
-      await screen.findByText("已加入 2 門課、2 個上課時段"),
+      await screen.findByText("已加入 2 門課、2 個上課時間"),
     ).toBeVisible();
   });
 

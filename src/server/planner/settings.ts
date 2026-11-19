@@ -33,7 +33,7 @@ export function updateSettings(db: Db, input: SettingsInput): void {
   });
 }
 
-/** When the student acknowledged the 隨時問 privacy notice, or null. */
+/** When the student acknowledged the AI 代理 privacy notice, or null. */
 export function getAgentNoticeAckAt(db: Db): string | null {
   const row = db
     .select({ at: settings.agentNoticeAckAt })

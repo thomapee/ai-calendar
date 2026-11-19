@@ -14,7 +14,7 @@ function rectOf(el: HTMLElement): AgentRect {
 }
 
 /**
- * The 隨時問 tab. The only client component that drives `window.planner.agent`: after the
+ * The AI 代理 tab. The only client component that drives `window.planner.agent`: after the
  * privacy notice it opens dsh, whose view the main process lays over the slot below; while
  * dsh is not ready the slot shows the status (and 重新啟動 when it failed).
  */
@@ -23,7 +23,7 @@ export function AgentPane({
   prefill,
 }: {
   acknowledged: boolean;
-  /** A 「用 AI 做」 prompt built by the server from `?item=`, or null. */
+  /** A 「交給 AI 代理」 prompt built by the server from `?item=`, or null. */
   prefill: string | null;
 }) {
   const bridge = usePlannerBridge();
@@ -74,7 +74,8 @@ export function AgentPane({
   }, [bridge, ack]);
 
   if (bridge === undefined) return null;
-  if (bridge === null) return <p className="text-sm">隨時問只能在桌面版使用</p>;
+  if (bridge === null)
+    return <p className="text-sm">AI 代理只能在桌面版使用</p>;
   if (!ack) return <PrivacyNotice onAcknowledged={() => setAck(true)} />;
 
   async function restart() {
@@ -96,7 +97,7 @@ export function AgentPane({
           role="status"
           className="rounded border border-amber-400 bg-amber-50 px-3 py-1 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100"
         >
-          隨時問的設定目前無法儲存
+          AI 代理的設定目前無法儲存
         </p>
       )}
       <div
@@ -105,7 +106,7 @@ export function AgentPane({
       >
         {state === "failed" ? (
           <div role="alert" className="flex flex-col items-center gap-3">
-            <p className="text-lg font-semibold">隨時問無法啟動</p>
+            <p className="text-lg font-semibold">AI 代理無法啟動</p>
             <button
               type="button"
               className="rounded bg-sky-700 px-4 py-2 text-white hover:bg-sky-800 disabled:opacity-50"
@@ -117,7 +118,7 @@ export function AgentPane({
           </div>
         ) : state !== "ready" ? (
           <p role="status" className="text-sm">
-            隨時問啟動中…（{status?.elapsedS ?? 0} 秒）
+            AI 代理啟動中…（{status?.elapsedS ?? 0} 秒）
           </p>
         ) : null}
       </div>

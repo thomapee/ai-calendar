@@ -231,7 +231,7 @@ export function PlannerShell({
         />
         <nav className="flex gap-4 text-sm">
           <Link href="/agent" className="underline">
-            隨時問
+            AI 代理
           </Link>
           <Link href="/settings" className="underline">
             設定

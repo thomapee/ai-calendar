@@ -196,7 +196,7 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
         // A Route Handler's revalidation reaches the page only on the next request.
         router.refresh();
         if (result.data.kind !== "timetable") {
-          setMessage("這張圖不像課表，已放到時程表的隨手記");
+          setMessage("這張圖不像課表，已改放到日曆的「丟給 AI」");
         }
       }
     } catch {
@@ -251,7 +251,7 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
         role={failed ? "alert" : "status"}
         className={`text-sm ${failed ? "text-red-600 dark:text-red-400" : ""}`}
       >
-        {busy ? "AI 讀取中…" : (message ?? "")}
+        {busy ? "AI 處理中…" : (message ?? "")}
       </p>
       {retry && !busy && (
         <button
@@ -268,7 +268,7 @@ export function TimetableImport({ drafts }: { drafts: TimetableDraftData[] }) {
           draft={d}
           onDone={(s) => {
             setFailed(false);
-            setMessage(`已加入 ${s.courses} 門課、${s.sessions} 個上課時段`);
+            setMessage(`已加入 ${s.courses} 門課、${s.sessions} 個上課時間`);
           }}
         />
       ))}

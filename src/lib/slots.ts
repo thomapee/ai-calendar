@@ -148,8 +148,8 @@ export function describeCheck(
       return "可以放";
     case "after_deadline":
       return opts.deadline == null
-        ? "已超過截止"
-        : `已超過截止（${formatDue(opts.deadline, opts.tz)}）`;
+        ? "已過截止"
+        : `已過截止（${formatDue(opts.deadline, opts.tz)}）`;
     case "clash": {
       const first = check.clashes[0];
       if (!first) return "會撞到其他行程";
@@ -158,7 +158,7 @@ export function describeCheck(
       return `會撞到 ${first.title}（${from}–${to}）`;
     }
     case "outside_window":
-      return "不在可讀書時段";
+      return "不在可安排時間內";
     case "crosses_midnight":
       return "時段不能跨過午夜";
   }

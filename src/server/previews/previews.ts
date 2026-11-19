@@ -40,14 +40,14 @@ export type ApplyResult =
   | { ok: false; error: string; conflicts?: Conflict[]; needsAck?: string };
 
 export { ALREADY_DECIDED, REPLACED };
-export const CONFLICTS_CHANGED = "行事曆已經變動，請重新確認衝突";
+export const CONFLICTS_CHANGED = "日曆已經變動，請重新確認衝突";
 export const NEEDS_ACK = "這份變更有衝突，請確認後再套用";
 export const NOT_FOUND_PREVIEW = "找不到這份變更";
 
 const BLOCK_GONE = "這個時段已經不存在";
-const ITEM_GONE = "這個項目已經不存在";
+const ITEM_GONE = "這個事項已經不存在";
 const STEP_GONE = "這個步驟已經不存在";
-const STEP_OF_OTHER_ITEM = "這個步驟不屬於這個項目";
+const STEP_OF_OTHER_ITEM = "這個步驟不屬於這個事項";
 const DUPLICATE_BLOCK = "同一個時段不能出現在兩項變更中";
 const END_BEFORE_START = "結束時間必須晚於開始時間";
 const CROSSES_MIDNIGHT = "時段不能跨過午夜";

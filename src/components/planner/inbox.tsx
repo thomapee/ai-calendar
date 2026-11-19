@@ -37,7 +37,7 @@ const dayNumber = (date: string) => Date.parse(`${date}T00:00:00Z`);
 /** Whole local calendar days from `now` to `due`, as display text. */
 function dueText(due: number, now: number, tz: string): string {
   const label = formatDue(due, tz);
-  if (due < now) return `${label}　已過期`;
+  if (due < now) return `${label}　已過截止`;
   const days = Math.round(
     (dayNumber(utcMsToLocal(due, tz).date) - dayNumber(todayIn(tz, now))) /
       MS_PER_DAY,
@@ -110,7 +110,7 @@ function InboxRow({
       <span
         draggable
         aria-label={`拖曳 ${payload.title}`}
-        title="拖曳到週曆"
+        title="拖到日曆"
         className="cursor-grab px-1 select-none"
         onDragStart={(e) => {
           e.dataTransfer.setData("text/plain", payload.title);
@@ -146,7 +146,7 @@ function InboxRow({
         )}
         {item.sourceRemoved && (
           <span className="rounded bg-zinc-200 px-2 text-xs dark:bg-zinc-700">
-            來源已移除
+            外部行事曆已移除
           </span>
         )}
         <button

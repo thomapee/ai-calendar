@@ -20,8 +20,8 @@ import type { ActionResult } from "@/server/planner/validation";
 import type { RefreshSummary, Source } from "@/server/ics/sources";
 
 const ROLE_LABELS: Record<Source["role"], string> = {
-  busy: "佔用時間",
-  deadlines: "截止日",
+  busy: "當作佔用時間",
+  deadlines: "當作截止",
 };
 
 function formatUpdated(iso: string | null, tz: string): string {
@@ -136,7 +136,7 @@ function SourceRow({ source, tz }: { source: Source; tz: string }) {
           >
             <span id={`confirm-${source.id}`}>
               {source.role === "deadlines"
-                ? `確定移除「${source.label}」？匯入的截止日會保留。`
+                ? `確定移除「${source.label}」？匯入的截止會保留。`
                 : `確定移除「${source.label}」？`}
             </span>
             <button
@@ -218,8 +218,8 @@ function AddSourceForm() {
         <label className="text-sm">
           類型
           <select name="role" className={`${inputClass} ml-1`}>
-            <option value="busy">佔用時間</option>
-            <option value="deadlines">截止日</option>
+            <option value="busy">當作佔用時間</option>
+            <option value="deadlines">當作截止</option>
           </select>
         </label>
         <label className="text-sm">

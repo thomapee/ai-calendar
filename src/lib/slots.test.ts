@@ -118,7 +118,7 @@ describe("checkCandidateAll", () => {
         deadline: h(20),
       }),
     ).toEqual([
-      { status: "after_deadline", message: "已超過截止（11/09（一）20:00）" },
+      { status: "after_deadline", message: "已過截止（11/09（一）20:00）" },
       {
         status: "clash",
         message: "會撞到 Lab（20:00–22:00）",
@@ -152,7 +152,7 @@ describe("checkCandidateAll", () => {
 
   it("flags outside the window and crossing midnight", () =>
     expect(checkCandidateAll(iv(23.5, 24.5), { ...ctx, busy: [] })).toEqual([
-      { status: "outside_window", message: "不在可讀書時段" },
+      { status: "outside_window", message: "不在可安排時間內" },
       { status: "crosses_midnight", message: "時段不能跨過午夜" },
     ]));
 
@@ -225,7 +225,7 @@ describe("describeCheck", () => {
         { status: "after_deadline", clashes: [] },
         { tz: TZ, deadline: h(23) + 59 * MIN },
       ),
-    ).toBe("已超過截止（11/09（一）23:59）"));
+    ).toBe("已過截止（11/09（一）23:59）"));
   it("clash", () =>
     expect(
       describeCheck(
@@ -236,7 +236,7 @@ describe("describeCheck", () => {
   it("outside_window", () =>
     expect(
       describeCheck({ status: "outside_window", clashes: [] }, { tz: TZ }),
-    ).toBe("不在可讀書時段"));
+    ).toBe("不在可安排時間內"));
 });
 
 describe("toBusy", () => {

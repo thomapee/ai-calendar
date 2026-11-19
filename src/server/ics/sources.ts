@@ -27,9 +27,9 @@ export type RefreshSummary = {
   warnings: string[];
 };
 
-const NOT_FOUND = "找不到這個行事曆";
-const FILE_CANNOT_REFRESH = "檔案匯入的行事曆請重新上傳";
-const URL_CANNOT_REUPLOAD = "網址訂閱的行事曆請使用「立即更新」";
+const NOT_FOUND = "找不到這個外部行事曆";
+const FILE_CANNOT_REFRESH = "檔案匯入的外部行事曆請重新上傳";
+const URL_CANNOT_REUPLOAD = "網址匯入的外部行事曆請使用「立即更新」";
 
 type Range = { from: number; to: number };
 
@@ -171,7 +171,7 @@ function syncDeadlines(
       countBlocksAfter(tx, old.id, newDue) > 0
     ) {
       summary.warnings.push(
-        `「${title}」的截止時間提前到 ${formatDue(Date.parse(newDue), tz)}，有已排時段在截止之後`,
+        `「${title}」的截止提前到 ${formatDue(Date.parse(newDue), tz)}，有已排時段在截止之後`,
       );
     }
   }
