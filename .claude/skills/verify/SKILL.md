@@ -17,7 +17,10 @@ Changed files right now:
    - `pnpm build`
    - `pnpm test:e2e` (starts its own dev server on port 3100)
 2. If the change touches UI, also look at it: start the dev server with the `run` skill or
-   the browser pane and check the affected page renders, including at phone width.
-3. Report a short table: gate, pass/fail, and the key line of output. Quote failures
+   the browser pane and check the affected page renders at a desktop window size, and that
+   the copy uses `docs/glossary.md` terms.
+3. If the change touches `desktop/` or packaging, also run `pnpm desktop:package` and
+   `pnpm test:desktop` (see `docs/desktop.md`); if you cannot, say so.
+4. Report a short table: gate, pass/fail, and the key line of output. Quote failures
    verbatim. If a gate fails, say so plainly and propose the fix; do not call the change
    verified.
