@@ -40,7 +40,7 @@ describe("ai-client", () => {
     const failure = {
       ok: false,
       code: "no_key",
-      error: "尚未設定 DeepSeek API 金鑰",
+      error: "尚未設定 Gemini API 金鑰",
       retryable: false,
     };
     vi.stubGlobal("fetch", () => Promise.resolve(Response.json(failure)));

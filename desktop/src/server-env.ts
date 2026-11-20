@@ -12,7 +12,7 @@ const TEST_ONLY = [
 
 /**
  * The complete environment of the server process. Built from an allow-list so
- * no secret (DEEPSEEK_*) or Electron flag (ELECTRON_RUN_AS_NODE) leaks in.
+ * no secret (GEMINI_*) or Electron flag (ELECTRON_RUN_AS_NODE) leaks in.
  */
 export function serverEnv(o: {
   port: number;

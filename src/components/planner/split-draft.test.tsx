@@ -146,7 +146,7 @@ describe("SplitButton", () => {
     vi.mocked(postSplit).mockResolvedValue({
       ok: false,
       code: "no_key",
-      error: "尚未設定 DeepSeek API 金鑰",
+      error: "尚未設定 Gemini API 金鑰",
       retryable: false,
     });
     const user = userEvent.setup();

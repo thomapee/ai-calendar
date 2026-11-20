@@ -14,7 +14,10 @@ export type PlannerBridge = {
   isDesktop: true;
   apiKey: {
     status(): Promise<{ set: boolean }>;
-    save(key: string): Promise<{ ok: true } | { ok: false; error: string }>;
+    /** Checks the key with Google first; a key without paid credit is kept with a warning. */
+    save(
+      key: string,
+    ): Promise<{ ok: true; warning?: string } | { ok: false; error: string }>;
     clear(): Promise<void>;
   };
   agent: {

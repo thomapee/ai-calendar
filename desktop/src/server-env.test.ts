@@ -104,6 +104,22 @@ describe("serverEnv test-only names (ruling R1)", () => {
     }
   });
 
+  it("drops GEMINI_API_KEY and GEMINI_BASE_URL from the base env", () => {
+    for (const testHooks of [undefined, true]) {
+      const env = serverEnv({
+        ...base,
+        baseEnv: {
+          ...testEnv,
+          GEMINI_API_KEY: "real",
+          GEMINI_BASE_URL: "https://x.test",
+        },
+        testHooks,
+      });
+      expect(env).not.toHaveProperty("GEMINI_API_KEY");
+      expect(env).not.toHaveProperty("GEMINI_BASE_URL");
+    }
+  });
+
   it("still drops secrets with the test hooks on", () => {
     const env = serverEnv({
       ...base,

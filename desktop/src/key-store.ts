@@ -4,10 +4,23 @@ import path from "node:path";
 
 export const KEY_UNAVAILABLE = "這台電腦無法安全儲存金鑰";
 
-const keyFile = () => path.join(app.getPath("userData"), "deepseek-key.bin");
+const keyFile = () => path.join(app.getPath("userData"), "gemini-key.bin");
+/** Where the DeepSeek key lived before the switch to Gemini (ADR 0001). */
+const oldKeyFile = () => path.join(app.getPath("userData"), "deepseek-key.bin");
 
-/** Reads the stored key; null when none is stored or it can no longer be decrypted. */
+/** Best effort: a DeepSeek key is useless now, so the student sees 尚未設定 and sets a Gemini key. */
+async function removeOldKey(): Promise<void> {
+  try {
+    await rm(oldKeyFile());
+    console.error("Removed the old DeepSeek key file.");
+  } catch {
+    // Usually ENOENT: nothing to remove.
+  }
+}
+
+/** Reads the stored Gemini key; null when none is stored or it can no longer be decrypted. */
 export async function load(): Promise<string | null> {
+  await removeOldKey();
   let blob: Buffer;
   try {
     blob = await readFile(keyFile());

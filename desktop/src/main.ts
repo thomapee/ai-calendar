@@ -20,6 +20,7 @@ import {
   createApprovalTestHook,
   type ApprovalTestHook,
 } from "./approval-test-hook";
+import { checkGeminiKey } from "./key-check";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -88,6 +89,8 @@ function registerKeyIpc(log: Log): void {
     const checked = checkKeyFormat(typeof raw === "string" ? raw : "");
     if (!checked.ok) return checked;
     log.addSecret(checked.key);
+    const verdict = await checkGeminiKey(checked.key);
+    if (!verdict.ok) return verdict;
     try {
       await keyStore.save(checked.key);
     } catch (err) {
@@ -99,7 +102,7 @@ function registerKeyIpc(log: Log): void {
     }
     keySet = true;
     server?.post({ type: "api-key", key: checked.key });
-    return { ok: true };
+    return verdict;
   });
   ipcMain.handle("planner:api-key:clear", async (event) => {
     if (!trusted(event)) return;
