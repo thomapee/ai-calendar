@@ -14,7 +14,7 @@ pnpm desktop:fetch-node && PLANNER_DESKTOP_PROD=1 pnpm desktop:dev`.
   `desktop/release/`.
 - `pnpm desktop:stage-gemini`: installs the pinned `@google/gemini-cli` from
   `desktop/gemini-runtime/` (its own manifest and lockfile, frozen) under
-  `%LOCALAPPDATA%\student-planner-build\gemini-runtime`, without optional or native deps and
+  `%LOCALAPPDATA%\ai-calendar-build\gemini-runtime`, without optional or native deps and
   without install scripts, and copies only its `package.json` and `bundle/` to
   `desktop/build/gemini`. It refuses any version but 0.68.0 and a stage that carries
   `node_modules`.

@@ -16,7 +16,7 @@ const localAppData =
   process.env.LOCALAPPDATA ??
   path.join(process.env.USERPROFILE ?? "", "AppData", "Local");
 // Outside the repo and the root pnpm workspace, so the root lockfile is never touched.
-const work = path.join(localAppData, "student-planner-build", "gemini-runtime");
+const work = path.join(localAppData, "ai-calendar-build", "gemini-runtime");
 
 const fail = (message) => {
   console.error(message);
