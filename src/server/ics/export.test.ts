@@ -125,10 +125,25 @@ describe("collectExport", () => {
     expect(byUid.get("block-b2@student-planner")?.title).toBe("統計學：作業一");
   });
 
-  it("omits classes when the semester is not set", () => {
-    const events = collectExport(seed(false), TZ, NOW);
-    expect(events.some((e) => e.uid.startsWith("class-"))).toBe(false);
-    expect(events.some((e) => e.uid.startsWith("commit-"))).toBe(true);
+  it("exports classes over the import window when the semester is not set", () => {
+    const uids = collectExport(seed(false), TZ, NOW).map((e) => e.uid);
+    expect(uids).not.toContain("class-s1-2026-10-27@student-planner");
+    expect(uids).toContain("class-s1-2026-11-03@student-planner");
+    expect(uids).not.toContain("class-s1-2026-11-10@student-planner");
+    expect(uids).toContain("class-s1-2027-05-04@student-planner");
+    expect(uids).not.toContain("class-s1-2027-05-11@student-planner");
+  });
+
+  it("applies only the semester bound that is set", () => {
+    const db = seed(false);
+    db.update(s.settings)
+      .set({ semesterStart: "2026-11-09" })
+      .where(eq(s.settings.id, 1))
+      .run();
+    const uids = collectExport(db, TZ, NOW).map((e) => e.uid);
+    expect(uids).not.toContain("class-s1-2026-11-03@student-planner");
+    expect(uids).toContain("class-s1-2026-11-17@student-planner");
+    expect(uids).toContain("class-s1-2027-05-04@student-planner");
   });
 
   it("round-trips through parseIcs with the same titles and instants", () => {

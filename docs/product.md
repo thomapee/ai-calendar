@@ -91,7 +91,8 @@ These are binding and apply to every feature.
   conflicts. There is at most one pending 日曆變更; a newer one replaces it. To adjust one, the
   student tells the agent, and its next proposal replaces this one.
 - **Export.** One `AI日曆.ics` file with 上課時間, 固定行程, open 截止 and 已排 or 完成 時段.
-  Re-importing it elsewhere updates instead of duplicating.
+  Re-importing it elsewhere updates instead of duplicating. 上課時間 run from the semester start
+  to its end; a bound that is not set becomes 7 days ago or 180 days ahead.
 
 ### 設定
 
