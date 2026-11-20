@@ -162,18 +162,9 @@ const listener = http.createServer((_q, s) => {
 });
 await new Promise((r) => listener.listen(0, "127.0.0.1", r));
 
-// Students have Windows PowerShell 5.1 only; Gemini CLI prefers pwsh.exe when PATH has it, so
-// PowerShell 7's folders are left out to test what students get.
-const pathKey = Object.keys(process.env).find(
-  (k) => k.toUpperCase() === "PATH",
-);
-const studentPath = (process.env[pathKey] ?? "")
-  .split(";")
-  .filter((dir) => dir && !existsSync(path.join(dir, "pwsh.exe")))
-  .join(";");
+// buildGeminiLaunch leaves PowerShell 7 off PATH, so C4/C5/C7 run Windows PowerShell 5.1, as
+// every student does.
 const studentEnv = { ...process.env, USERPROFILE: profile };
-delete studentEnv[pathKey];
-studentEnv.PATH = studentPath;
 const SHELL = /^(powershell|pwsh)[.]exe$/i;
 const paths = geminiPaths({ packaged: false, resourcesPath: "", desktopDir });
 const dirs = agentDirs(userData);
@@ -498,6 +489,41 @@ try {
     `entry ${err ? err.code : "none"}, mock saw ${seen} request(s)`,
   );
 
+  // C12: commands on Gemini CLI's own read-only list (PolicyEngine.applyShellHeuristics) run in
+  // the 工作區 without a permission request, so decidePermission never sees them (ADR 0002).
+  let decideCalls = 0;
+  decide = () => {
+    decideCalls++;
+    return { action: "refuse", reason: "unsupported" };
+  };
+  const p12 = permissions.length;
+  const u12 = updates.length;
+  const safe = ["dir", "Get-ChildItem", "whoami"];
+  await turn(
+    [
+      ...safe.map((command) =>
+        tool("run_shell_command", { command, description: "查看" }),
+      ),
+      "REPLY 完成",
+    ].join(NL),
+  );
+  const ran = new Set(
+    updates
+      .slice(u12)
+      .filter(
+        (u) =>
+          String(u.params.update.toolCallId ?? "").startsWith(
+            "run_shell_command",
+          ) && u.params.update.status === "completed",
+      )
+      .map((u) => u.params.update.toolCallId),
+  );
+  check(
+    "C12",
+    permissions.length === p12 && decideCalls === 0 && ran.size === safe.length,
+    `${safe.join(", ")}: ${ran.size} completed, ${permissions.length - p12} permission request(s), decide called ${decideCalls} time(s)`,
+  );
+
   // C5: cancel a running command.
   decide = () => ({ action: "allow" });
   /** Waits until the allowed command's shell runs (after its permission, past the parse step). */
@@ -602,6 +628,6 @@ try {
 }
 
 const passed = results.filter((r) => r.pass).length;
-const total = 11;
+const total = 12;
 console.log(`${passed}/${total} checks passed`);
 process.exit(passed === total && results.length === total ? 0 : 1);
