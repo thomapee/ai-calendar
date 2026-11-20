@@ -166,6 +166,29 @@ describe("buildGeminiLaunch", () => {
     );
   });
 
+  it("skips and logs an included folder with a comma, which Gemini CLI would split in two", () => {
+    const logs: string[] = [];
+    const launch = buildGeminiLaunch(
+      options({
+        includeDirs: [
+          `${SHORT}\\Desktop`,
+          "C:\\Users\\Lee, Wang\\Documents",
+          `${SHORT}\\Downloads`,
+        ],
+        log: (line) => logs.push(line),
+      }),
+    );
+    const at = launch.args.indexOf("--include-directories");
+    expect(launch.args.slice(at)).toEqual([
+      "--include-directories",
+      [`${USER}\\Desktop`, `${USER}\\Downloads`].join(","),
+    ]);
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toMatch(/comma/);
+    // The folder name may hold the student's name; it stays out of the log.
+    expect(logs[0]).not.toContain("Lee");
+  });
+
   it("drops --include-directories when no included folder exists", () => {
     const launch = buildGeminiLaunch(options({ includeDirs: [] }));
     expect(launch.args).not.toContain("--include-directories");

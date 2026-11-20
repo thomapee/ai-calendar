@@ -169,6 +169,7 @@ export function createAgentRuntime(opts: {
         workspace,
         includeDirs,
         baseEnv: process.env,
+        log,
       });
       ctx.env = launch.env;
       return Promise.resolve(launch);

@@ -46,6 +46,7 @@ export type GeminiLaunchOptions = {
   realpath?: (p: string) => string;
   /** Defaults to `fs.existsSync`; finds PowerShell 7 folders on PATH. */
   fileExists?: (p: string) => boolean;
+  log?: (line: string) => void;
 };
 
 export type GeminiLaunch = {
@@ -99,11 +100,20 @@ export function buildGeminiLaunch(o: GeminiLaunchOptions): GeminiLaunch {
   });
   const included: string[] = [];
   for (const dir of o.includeDirs) {
+    let resolved: string;
     try {
-      included.push(real(dir));
+      resolved = real(dir);
     } catch {
       // A missing 下載 folder only means writes there are refused as outside.
+      continue;
     }
+    // 0.68.0 splits every --include-directories value at commas, repeated flags too, so such a
+    // folder cannot be passed; writes there are refused as outside. The path stays out of the log.
+    if (resolved.includes(",")) {
+      o.log?.("agent: an included folder has a comma in its path; skipped");
+      continue;
+    }
+    included.push(resolved);
   }
   return {
     command: real(o.paths.nodeExe),
