@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import type { z } from "zod";
-import type { AiFailure, ChatContent } from "./deepseek";
+import type { AiFailure, ChatContent } from "./client";
 import {
   captureSystemPrompt,
   extractCapture,

@@ -39,7 +39,7 @@ const steps = (n: number) =>
 let db: Db;
 let itemId: string;
 beforeEach(() => {
-  vi.stubEnv("DEEPSEEK_API_KEY", "sk-test-key");
+  vi.stubEnv("GEMINI_API_KEY", "sk-test-key");
   db = openDb(":memory:");
   itemId = createItem(db, {
     kind: "assignment",

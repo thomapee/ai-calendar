@@ -1,7 +1,7 @@
 /**
- * The DeepSeek key for this process. The desktop shell hands it to the server
+ * The Gemini API key for this process. The desktop shell hands it to the server
  * over the utility-process port (see desktop/server-entry.cjs), which stores it
- * on `globalThis`; `DEEPSEEK_API_KEY` stays the fallback for web dev, tests and eval.
+ * on `globalThis`; `GEMINI_API_KEY` stays the fallback for web dev, tests and eval.
  */
 export function getApiKey(env: NodeJS.ProcessEnv = process.env): string {
   const runtime = (globalThis as Record<symbol, unknown>)[
@@ -10,5 +10,5 @@ export function getApiKey(env: NodeJS.ProcessEnv = process.env): string {
   if (typeof runtime === "string" && runtime.trim() !== "") {
     return runtime.trim();
   }
-  return (env.DEEPSEEK_API_KEY ?? "").trim();
+  return (env.GEMINI_API_KEY ?? "").trim();
 }

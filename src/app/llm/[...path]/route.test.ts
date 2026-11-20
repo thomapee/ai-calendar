@@ -35,7 +35,7 @@ describe("/llm", () => {
 
   it("forwards with the real key and logs an agent usage row", async () => {
     vi.stubEnv("PLANNER_PROXY_TOKEN", "tok");
-    vi.stubEnv("DEEPSEEK_API_KEY", "sk-real");
+    vi.stubEnv("GEMINI_API_KEY", "sk-real");
     vi.stubEnv("PLANNER_LLM_UPSTREAM", "http://127.0.0.1:9");
     const fetchMock = vi.fn(() =>
       Promise.resolve(

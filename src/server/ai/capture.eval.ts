@@ -15,7 +15,7 @@ import {
   type CaptureInput,
   type CaptureResult,
 } from "./capture";
-import { callJson, hasApiKey } from "./deepseek";
+import { callJson, hasApiKey } from "./client";
 import {
   scoreRun,
   scoreSessions,

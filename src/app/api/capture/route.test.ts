@@ -35,7 +35,7 @@ beforeEach(() => {
   fetchSpy.mockReset();
   revalidatePath.mockClear();
   vi.stubGlobal("fetch", fetchSpy);
-  vi.stubEnv("DEEPSEEK_API_KEY", "sk-test-key");
+  vi.stubEnv("GEMINI_API_KEY", "sk-test-key");
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -74,12 +74,12 @@ describe("POST /api/capture", () => {
   });
 
   it("returns an AI failure as its outcome", async () => {
-    vi.stubEnv("DEEPSEEK_API_KEY", "");
+    vi.stubEnv("GEMINI_API_KEY", "");
     const response = await post(JSON.stringify({ text: "週五交報告" }));
     expect(await response.json()).toEqual({
       ok: false,
       code: "no_key",
-      error: "尚未設定 DeepSeek API 金鑰",
+      error: "尚未設定 Gemini API 金鑰",
       retryable: false,
     });
     expect(revalidatePath).not.toHaveBeenCalled();

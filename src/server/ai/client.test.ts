@@ -3,11 +3,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { openDb, type Db } from "../db/client";
 import { aiUsage } from "../db/schema";
-import { callJson, hasApiKey } from "./deepseek";
+import {
+  AI_MODEL,
+  callJson,
+  GEMINI_BASE,
+  hasApiKey,
+  REASONING_EFFORT,
+} from "./client";
 
 const KEY = "sk-test-secret-key-123";
 const asEnv = (o: Record<string, string>) => o as unknown as NodeJS.ProcessEnv;
-const env = asEnv({ DEEPSEEK_API_KEY: KEY });
+const env = asEnv({ GEMINI_API_KEY: KEY });
 const schema = z.object({ ok: z.boolean() });
 
 function reply(content: string | null) {
@@ -16,10 +22,8 @@ function reply(content: string | null) {
       choices: [{ message: { content } }],
       usage: {
         prompt_tokens: 100,
-        prompt_cache_hit_tokens: 40,
-        prompt_cache_miss_tokens: 60,
         completion_tokens: 10,
-        completion_tokens_details: { reasoning_tokens: 0 },
+        prompt_tokens_details: { cached_tokens: 40 },
       },
     }),
     { status: 200 },
@@ -47,7 +51,7 @@ function setup(responses: Array<Response | (() => Promise<Response>)>) {
 }
 type Sent = {
   model: string;
-  thinking: unknown;
+  reasoning_effort: unknown;
   response_format: unknown;
   messages: Array<{
     role: string;
@@ -64,12 +68,12 @@ describe("hasApiKey", () => {
   it("is true only for a non-blank key", () => {
     expect(hasApiKey(env)).toBe(true);
     expect(hasApiKey(asEnv({}))).toBe(false);
-    expect(hasApiKey(asEnv({ DEEPSEEK_API_KEY: "  " }))).toBe(false);
+    expect(hasApiKey(asEnv({ GEMINI_API_KEY: "  " }))).toBe(false);
   });
 });
 
 describe("callJson wire shape", () => {
-  it("sends the measured request and records usage without secrets", async () => {
+  it("posts to Gemini's OpenAI-compatible endpoint", async () => {
     const { fetchImpl, sleep } = setup([reply('{"ok":true}')]);
     const dataUrl = "data:image/png;base64,AAAA";
     const r = await callJson({
@@ -90,13 +94,18 @@ describe("callJson wire shape", () => {
     const init = fetchImpl.mock.calls[0]?.[1] as unknown as {
       headers: Record<string, string>;
     };
-    expect(url).toBe("https://api.deepseek.com/chat/completions");
+    expect(url).toBe(`${GEMINI_BASE}/chat/completions`);
+    expect(GEMINI_BASE).toBe(
+      "https://generativelanguage.googleapis.com/v1beta/openai",
+    );
     const headers = init.headers;
     expect(headers.Authorization).toBe(`Bearer ${KEY}`);
     expect(headers["Content-Type"]).toBe("application/json");
     const body = bodyOf(fetchImpl, 0);
-    expect(body.model).toBe("deepseek-flash");
-    expect(body.thinking).toEqual({ type: "disabled" });
+    expect(AI_MODEL).toBe("gemini-4-hydrogen");
+    expect(body.model).toBe("gemini-4-hydrogen");
+    expect(body.reasoning_effort).toBe(REASONING_EFFORT);
+    expect("thinking" in body).toBe(false);
     expect(body.response_format).toEqual({ type: "json_object" });
     expect(body.messages[0]).toEqual({
       role: "system",
@@ -118,7 +127,7 @@ describe("callJson wire shape", () => {
     expect(JSON.stringify(rows())).not.toContain(KEY);
   });
 
-  it("honours DEEPSEEK_BASE_URL", async () => {
+  it("honours GEMINI_BASE_URL", async () => {
     const { fetchImpl, sleep } = setup([reply('{"ok":true}')]);
     await callJson({
       db,
@@ -128,11 +137,42 @@ describe("callJson wire shape", () => {
       schema,
       fetchImpl,
       sleep,
-      env: asEnv({ ...env, DEEPSEEK_BASE_URL: "http://localhost:9" }),
+      env: asEnv({ ...env, GEMINI_BASE_URL: "http://localhost:9" }),
     });
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(
       "http://localhost:9/chat/completions",
     );
+  });
+
+  it("records cached prompt tokens from prompt_tokens_details", async () => {
+    const { fetchImpl, sleep } = setup([
+      new Response(
+        JSON.stringify({
+          choices: [{ message: { content: '{"ok":true}' } }],
+          usage: {
+            prompt_tokens: 100,
+            completion_tokens: 20,
+            prompt_tokens_details: { cached_tokens: 40 },
+          },
+        }),
+        { status: 200 },
+      ),
+    ]);
+    await callJson({
+      db,
+      kind: "split",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl,
+      sleep,
+    });
+    expect(rows()[0]).toMatchObject({
+      promptTokens: 100,
+      cacheHitTokens: 40,
+      outputTokens: 20,
+    });
   });
 
   it("converts Simplified output before the schema parse", async () => {
@@ -279,7 +319,7 @@ describe("callJson error codes", () => {
     expect(r).toEqual({
       ok: false,
       code: "bad_key",
-      error: "DeepSeek API 金鑰無效",
+      error: "Gemini API 金鑰無效",
       retryable: false,
     });
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
@@ -385,7 +425,7 @@ describe("callJson error codes", () => {
     expect(r).toEqual({
       ok: false,
       code: "no_key",
-      error: "尚未設定 DeepSeek API 金鑰",
+      error: "尚未設定 Gemini API 金鑰",
       retryable: false,
     });
     expect(s.fetchImpl).not.toHaveBeenCalled();
@@ -402,7 +442,7 @@ describe("callJson timeouts and abort", () => {
       );
     });
 
-  it("aborts an attempt at 20 s", async () => {
+  it("aborts an attempt at 30 s", async () => {
     vi.useFakeTimers();
     const fetchImpl = vi.fn(hang);
     const sleep = vi.fn<(ms: number) => Promise<void>>(async () => {});
@@ -416,7 +456,7 @@ describe("callJson timeouts and abort", () => {
       fetchImpl,
       sleep,
     });
-    await vi.advanceTimersByTimeAsync(19_999);
+    await vi.advanceTimersByTimeAsync(29_999);
     expect(sleep).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2);
     expect(sleep).toHaveBeenCalledWith(1000);

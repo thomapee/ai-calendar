@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { openDb } from "../db/client";
 import { aiUsage } from "../db/schema";
-import { callJson, hasApiKey } from "./deepseek";
+import { callJson, hasApiKey } from "./client";
 
 const SYSTEM = '只輸出 JSON：{"ok":true,"n":<圖片中的課程數或 0>}';
 const schema = z.object({ ok: z.literal(true), n: z.number() });

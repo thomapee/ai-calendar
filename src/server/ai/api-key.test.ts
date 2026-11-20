@@ -13,15 +13,19 @@ afterEach(() => {
 describe("getApiKey", () => {
   it("prefers the runtime key over the env key", () => {
     slot[SLOT] = "  sk-runtime  ";
-    expect(getApiKey(asEnv({ DEEPSEEK_API_KEY: "sk-env" }))).toBe("sk-runtime");
+    expect(getApiKey(asEnv({ GEMINI_API_KEY: "sk-env" }))).toBe("sk-runtime");
   });
 
   it("falls back to env when the runtime key is blank or not a string", () => {
-    const env = asEnv({ DEEPSEEK_API_KEY: " sk-env " });
+    const env = asEnv({ GEMINI_API_KEY: " sk-env " });
     slot[SLOT] = "   ";
     expect(getApiKey(env)).toBe("sk-env");
     slot[SLOT] = null;
     expect(getApiKey(env)).toBe("sk-env");
+  });
+
+  it("ignores DEEPSEEK_API_KEY", () => {
+    expect(getApiKey(asEnv({ DEEPSEEK_API_KEY: "sk-old" }))).toBe("");
   });
 
   it("returns an empty string when neither is set", () => {

@@ -46,13 +46,13 @@ export const FAILURES: Record<AiErrorCode, AiFailure> = {
   no_key: {
     ok: false,
     code: "no_key",
-    error: "尚未設定 DeepSeek API 金鑰",
+    error: "尚未設定 Gemini API 金鑰",
     retryable: false,
   },
   bad_key: {
     ok: false,
     code: "bad_key",
-    error: "DeepSeek API 金鑰無效",
+    error: "Gemini API 金鑰無效",
     retryable: false,
   },
   no_credit: {
@@ -87,9 +87,16 @@ export const FAILURES: Record<AiErrorCode, AiFailure> = {
   },
 };
 
+/** The model for 丟給 AI and 拆成步驟 (ADR 0001). A pinned id, never a `-latest` alias. */
+export const AI_MODEL = "gemini-4-hydrogen";
+export const REASONING_EFFORT = "low";
+/** Gemini's OpenAI-compatible endpoint; `GEMINI_BASE_URL` overrides it in tests and e2e. */
+export const GEMINI_BASE =
+  "https://generativelanguage.googleapis.com/v1beta/openai";
+
 /** Overall budget for one capture or split, retries included. */
 export const AI_BUDGET_MS = 45_000;
-const ATTEMPT_TIMEOUT_MS = 20_000;
+const ATTEMPT_TIMEOUT_MS = 30_000;
 const BACKOFF_MS = [1000, 3000];
 
 export function hasApiKey(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -98,8 +105,8 @@ export function hasApiKey(env: NodeJS.ProcessEnv = process.env): boolean {
 
 type Usage = {
   prompt_tokens?: number;
-  prompt_cache_hit_tokens?: number;
   completion_tokens?: number;
+  prompt_tokens_details?: { cached_tokens?: number };
 };
 
 type Transport =
@@ -153,7 +160,7 @@ export async function callJson<T>(
 
   const key = getApiKey(env);
   if (!key) return finish(FAILURES.no_key);
-  const base = env.DEEPSEEK_BASE_URL || "https://api.deepseek.com";
+  const base = env.GEMINI_BASE_URL || GEMINI_BASE;
 
   const messages: Array<{ role: string; content: ChatContent }> = [
     { role: "system", content: opts.system },
@@ -174,10 +181,10 @@ export async function callJson<T>(
           "Content-Type": "application/json",
         },
         body: JSON.stringify({
-          model: "deepseek-flash",
+          model: AI_MODEL,
           messages,
           response_format: { type: "json_object" },
-          thinking: { type: "disabled" },
+          reasoning_effort: REASONING_EFFORT,
         }),
         signal: ctl.signal,
       });
@@ -233,7 +240,7 @@ export async function callJson<T>(
     if (t.usage) {
       totals.seen = true;
       totals.prompt += t.usage.prompt_tokens ?? 0;
-      totals.hit += t.usage.prompt_cache_hit_tokens ?? 0;
+      totals.hit += t.usage.prompt_tokens_details?.cached_tokens ?? 0;
       totals.out += t.usage.completion_tokens ?? 0;
     }
     const issues: string[] = [];

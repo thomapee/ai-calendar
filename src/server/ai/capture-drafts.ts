@@ -33,7 +33,7 @@ import {
   type CaptureContext,
   type ItemCard,
 } from "./capture";
-import { AI_BUDGET_MS, callJson, type AiFailure } from "./deepseek";
+import { AI_BUDGET_MS, callJson, type AiFailure } from "./client";
 import { normalizeName } from "./zh";
 
 export type Duplicate = { itemId: string; title: string } | null;
