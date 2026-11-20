@@ -325,8 +325,14 @@ describe("callJson error codes", () => {
       sleep: r.sleep,
     });
 
-  it.each([401, 403])("maps %i to bad_key without retrying", async (code) => {
-    const s = setup([status(code)]);
+  it.each([
+    ["401", () => status(401)],
+    [
+      "403 API key not valid",
+      () => gemini(403, "API key not valid. Please pass a valid API key."),
+    ],
+  ])("maps %s to bad_key without retrying", async (_name, response) => {
+    const s = setup([response()]);
     const r = await run(s);
     expect(r).toEqual({
       ok: false,
@@ -368,6 +374,17 @@ describe("callJson error codes", () => {
       ok: false,
       code: "unavailable",
       error: "AI 暫時無法回應，請稍後再試",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("maps a 403 that is not about the key to non-retryable unavailable", async () => {
+    const s = setup([gemini(403, "User location is not supported.")]);
+    const r = await run(s);
+    expect(r).toMatchObject({
+      ok: false,
+      code: "unavailable",
       retryable: false,
     });
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);

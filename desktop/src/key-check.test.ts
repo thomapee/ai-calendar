@@ -36,8 +36,9 @@ describe("checkGeminiKey", () => {
   it.each([
     [400, "API key not valid. Please pass a valid API key."],
     [401, "x"],
-    [403, "x"],
-  ])("refuses a key Google rejects (%i)", async (status, message) => {
+    [403, "API key not valid. Please pass a valid API key."],
+    [403, "API_KEY_INVALID"],
+  ])("refuses a key Google rejects (%i %s)", async (status, message) => {
     const fetchImpl = vi.fn<typeof fetch>(() =>
       Promise.resolve(gemini(status, message)),
     );
@@ -64,6 +65,22 @@ describe("checkGeminiKey", () => {
         warning: NO_PAID_CREDIT,
       });
       expect(NO_PAID_CREDIT).toBe("這把金鑰沒有付費額度，AI 代理無法使用");
+    },
+  );
+
+  it.each([
+    "Your project has been denied access. Please contact support.",
+    "User location is not supported for the API use.",
+    "The model is not enabled for this project.",
+  ])(
+    "keeps the key, unchecked, on a 403 that is not about the key: %s",
+    async (message) => {
+      const fetchImpl = vi.fn<typeof fetch>(() =>
+        Promise.resolve(gemini(403, message)),
+      );
+      await expect(checkGeminiKey(KEY, fetchImpl)).resolves.toEqual({
+        ok: true,
+      });
     },
   );
 

@@ -51,10 +51,12 @@ export async function checkGeminiKey(
   } catch {
     return { ok: true };
   }
+  // The same rule as src/server/ai/gemini-errors.ts: another 403 (permission, region, model
+  // not enabled) says nothing about the key, so it is kept like an unreachable check.
   if (
     status === 401 ||
-    status === 403 ||
-    /API key not valid|API_KEY_INVALID/i.test(body)
+    ((status === 400 || status === 403) &&
+      /API key not valid|API_KEY_INVALID/i.test(body))
   )
     return { ok: false, error: BAD_KEY };
   if (

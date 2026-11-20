@@ -98,7 +98,9 @@ Usage goes to `ai_usage` (cached tokens from `prompt_tokens_details.cached_token
 handlers under `src/app/api/` run them, guarded by the same-origin check.
 
 Errors are classified from the response body (`gemini-errors.ts`), because Gemini answers a bad
-key with 400: an API-key message, 401 or 403 is 金鑰無效; 402, a per-day quota, used-up prepaid
+key with 400: 401, or a 400 or 403 with an API-key message (`API key not valid`,
+`API_KEY_INVALID`), is 金鑰無效 (any other 403, such as a region or model not enabled, is a final
+unavailable, and the key check on save keeps the key); 402, a per-day quota, used-up prepaid
 credit or a `limit: 0` quota is 額度已用完 and is not retried; an image or base64 message on a
 call with a screenshot is 圖片無法讀取; a per-minute 429 retries after Google's suggested delay
 (at most 10 s), 5xx after 1 s and 3 s; a retry pause ends when the budget runs out; any other

@@ -11,6 +11,8 @@ export type GeminiErrorClass = {
 };
 
 const MAX_RETRY_AFTER_MS = 10_000;
+/** What Gemini says, in its message or its `reason`, when the key itself is wrong. */
+const BAD_KEY_BODY = /API key not valid|API_KEY_INVALID/i;
 
 /**
  * Maps a failed Gemini response to an error code by reading the body, because
@@ -23,10 +25,10 @@ export function classifyGeminiError(
   body: string,
   hasImage: boolean,
 ): GeminiErrorClass {
+  // Other 403s (PERMISSION_DENIED, region or model not enabled) are not the key's fault.
   if (
     status === 401 ||
-    status === 403 ||
-    /API key not valid|API_KEY_INVALID/i.test(body)
+    ((status === 400 || status === 403) && BAD_KEY_BODY.test(body))
   )
     return { code: "bad_key", retry: false };
   if (

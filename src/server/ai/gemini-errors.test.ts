@@ -40,11 +40,68 @@ describe("classifyGeminiError", () => {
       { code: "bad_key", retry: false },
     ],
     [
-      "403",
+      "403 bad key",
       403,
-      body(403, "x", "PERMISSION_DENIED"),
-      true,
+      body(403, KEY_MSG, "PERMISSION_DENIED"),
+      false,
       { code: "bad_key", retry: false },
+    ],
+    [
+      "403 API_KEY_INVALID reason",
+      403,
+      JSON.stringify([
+        {
+          error: {
+            code: 403,
+            message: "x",
+            status: "PERMISSION_DENIED",
+            details: [{ reason: "API_KEY_INVALID" }],
+          },
+        },
+      ]),
+      false,
+      { code: "bad_key", retry: false },
+    ],
+    // Not every 403 is a bad key: the key works, this model or region does not.
+    [
+      "403 permission denied",
+      403,
+      body(
+        403,
+        "Your project has been denied access. Please contact support.",
+        "PERMISSION_DENIED",
+      ),
+      true,
+      { code: "unavailable", retry: false, retryable: false },
+    ],
+    [
+      "403 region not supported",
+      403,
+      body(
+        403,
+        "User location is not supported for the API use.",
+        "FAILED_PRECONDITION",
+      ),
+      false,
+      { code: "unavailable", retry: false, retryable: false },
+    ],
+    [
+      "403 model not enabled",
+      403,
+      body(
+        403,
+        "Method doesn't allow unregistered callers or the model is not enabled for this project.",
+        "PERMISSION_DENIED",
+      ),
+      false,
+      { code: "unavailable", retry: false, retryable: false },
+    ],
+    [
+      "500 that mentions a key is not a bad key",
+      500,
+      body(500, "API key not valid", "INTERNAL"),
+      false,
+      { code: "unavailable", retry: true },
     ],
     [
       "429 per day",
