@@ -41,7 +41,9 @@ environment variables, `~`, junctions and symlinks (`targetCandidates`):
    `USERPROFILE`, `$env:X`, `%X%` or `${env:X}` for any variable whose value is inside or holds a
    protected folder (so `$env:APPDATA`, `$env:TEMP`, `$env:GEMINI_CLI_HOME`), or
    `ApplicationData`: refused (`protected`). `USERPROFILE` and its parents do not count, since
-   naming them is not naming us. A command whose working folder is protected is refused too.
+   naming them is not naming us. A command whose working folder is protected is refused too,
+   judged after resolving junctions and 8.3 names (`realpathSync.native`, or the nearest
+   existing parent's when the folder does not exist).
 4. Installs software (`winget install|upgrade`, `choco|scoop install`, `pip install` in any
    spelling including `python -m pip`, global `npm|pnpm|yarn` installs, `Install-Module`,
    `Install-Package`, `Install-Script`): refused (`install`).
@@ -58,7 +60,12 @@ environment variables, `~`, junctions and symlinks (`targetCandidates`):
    `sls`, `Measure-Object`, `Select-Object`, `Sort-Object`, `Format-Table`, `Format-List`,
    `Out-String`, `Get-Location`, `pwd`, `Test-Path`, `Get-Item`, `Get-Date`, `Write-Output`,
    `echo`, `Resolve-Path`, `Split-Path`, `Join-Path`, `Get-FileHash`), and none of
-   `> < & { } @ $ ( ) [ ]`, a backtick, `\\` or `//` appears: runs unasked.
+   `> < & { } @ $ ( ) [ ]`, a backtick, `\\` or `//` appears: runs unasked. Except: one
+   that mentions AppData in any spelling (`AppData`, `%APPDATA%`, `$env:LOCALAPPDATA`,
+   `Application Data`, `Local Settings`) is refused (`protected`); one with a path holding a
+   wildcard (`*`, `?`) or an 8.3 short name (`~1`), or with a later pipe segment that lists or
+   reads the paths an earlier one produced (`… | Get-Content`, `Get-ChildItem … | Select-String`),
+   asks, since those can reach a protected folder without naming it.
 9. Anything else asks with the ask card: the agent's own one-sentence zh-Hant description, the
    outcome (`允許後，這個指令可以改動你電腦上的檔案，也能連上網路。…`), and the command and
    its folder under `詳細`. Focus starts on 拒絕.

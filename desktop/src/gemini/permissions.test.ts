@@ -318,6 +318,21 @@ describe("shell", () => {
     ).toEqual(refuse("protected"));
   });
 
+  it.runIf(windows)(
+    "a working folder that reaches a protected folder through a junction is refused",
+    () => {
+      fs.symlinkSync(userData, path.join(ws, "dir-link"), "junction");
+      for (const folder of [
+        "dir-link",
+        path.join(ws, "dir-link"),
+        path.join(ws, "dir-link", "missing", "deeper"),
+      ])
+        expect(
+          decidePermission(shell("Get-ChildItem", `[in ${folder}]`), ctx),
+        ).toEqual(refuse("protected"));
+    },
+  );
+
   it("an unparseable shell request → unsupported", () => {
     expect(
       decidePermission(shell("python a.py", "no folder here"), ctx),

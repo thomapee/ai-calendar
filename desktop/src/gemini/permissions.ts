@@ -7,7 +7,7 @@ import type { Decision } from "./conversation";
 import { classifyCommand } from "./shell-rules";
 import { BLOCK_CAP, showText } from "./show-text";
 import type { RefuseReason } from "./snapshot";
-import { targetCandidates } from "./targets";
+import { resolveTarget, targetCandidates } from "./targets";
 
 export type PermissionContext = {
   /** The 工作區's native real path: writes inside run unasked. */
@@ -158,7 +158,9 @@ export function parseShellPermission(
 function decideShell(call: ToolCall, ctx: PermissionContext): Decision {
   const parsed = parseShellPermission(call);
   if (!parsed) return refuse("unsupported");
-  const folder = path.win32.resolve(ctx.workspace, parsed.folder);
+  // Junctions and 8.3 names resolve here, so a protected folder cannot hide behind them.
+  const folder = resolveTarget(parsed.folder, ctx.workspace);
+  if (folder === null) return refuse("unsupported");
   if (ctx.protectedDirs.some((d) => isInside(folder, d)))
     return refuse("protected");
   const verdict = classifyCommand(parsed.command, ctx);

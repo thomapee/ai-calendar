@@ -142,6 +142,63 @@ function isReadOnly(command: string): boolean {
   });
 }
 
+/**
+ * AppData in any spelling a read-only command can use: the folder itself (also inside
+ * `%APPDATA%`, `$env:LOCALAPPDATA`, …), `[Environment]`'s ApplicationData and the profile's
+ * legacy `Application Data` / `Local Settings` junctions.
+ */
+const APPDATA = /appdata|application\s*data|local\s+settings/i;
+
+/** Read-only cmdlets that take paths from the pipe and list or read what they name. */
+const PIPE_READERS = new Set([
+  "get-childitem",
+  "gci",
+  "ls",
+  "dir",
+  "get-content",
+  "gc",
+  "cat",
+  "type",
+  "get-item",
+  "get-filehash",
+  "resolve-path",
+]);
+/** Cmdlets whose output is files: Select-String after them reads those files. */
+const ITEM_SOURCES = new Set([
+  "get-childitem",
+  "gci",
+  "ls",
+  "dir",
+  "get-item",
+  "resolve-path",
+]);
+
+/**
+ * A read-only command that might still reach a protected folder: a path with a wildcard, an
+ * 8.3 short name (`AI~1`), or a later segment that lists or reads the paths an earlier one
+ * produced. The protected spellings cannot catch those, so it asks.
+ */
+function mayReachUnseen(command: string): boolean {
+  const tokens = command
+    .split(/\s+/)
+    .map((t) => t.replace(/^['"]+|['"]+$/g, "").replace(/^-[a-z]+:/i, ""));
+  if (tokens.some((t) => /~\d/.test(t))) return true;
+  if (tokens.some((t) => /[*?]/.test(t) && /[\\/]|^[a-z]:/i.test(t)))
+    return true;
+  return command.split(/[;\r\n]/).some((statement) => {
+    const verbs = statement
+      .split("|")
+      .map((s) => s.trim().split(/\s+/)[0]?.toLowerCase() ?? "");
+    return verbs.some(
+      (verb, i) =>
+        i > 0 &&
+        (PIPE_READERS.has(verb) ||
+          ((verb === "select-string" || verb === "sls") &&
+            verbs.slice(0, i).some((v) => ITEM_SOURCES.has(v)))),
+    );
+  });
+}
+
 /** The verdict for one command, checked in the plan's order. */
 export function classifyCommand(
   command: string,
@@ -164,5 +221,7 @@ export function classifyCommand(
   if (SYSTEM.some((r) => r.test(command))) return refuse("system");
   if (DOWNLOAD_RUN.some((r) => r.test(command))) return refuse("download-run");
   if (isRecursiveDelete(command)) return refuse("recursive-delete");
-  return isReadOnly(command) ? { verdict: "run" } : { verdict: "ask" };
+  if (!isReadOnly(command)) return { verdict: "ask" };
+  if (APPDATA.test(command)) return refuse("protected");
+  return mayReachUnseen(command) ? { verdict: "ask" } : { verdict: "run" };
 }
