@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { closeCheckinIfOpen } from "./helpers";
 
-// The app talks to the mock in e2e/mock-deepseek.ts, never to DeepSeek.
+// The app talks to the mock in e2e/mock-gemini.ts, never to Gemini.
 test.describe.configure({ mode: "serial" });
 
 async function openPlanner(page: Page) {

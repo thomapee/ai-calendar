@@ -31,9 +31,9 @@ function reasoningTokens(u: Record<string, unknown> | undefined): number {
   return d?.reasoning_tokens ?? 0;
 }
 
-describe("deepseek smoke (live)", () => {
+describe("gemini smoke (live)", () => {
   it("text call returns valid JSON fast with no reasoning", async () => {
-    expect(hasApiKey(), "DEEPSEEK_API_KEY is missing").toBe(true);
+    expect(hasApiKey(), "GEMINI_API_KEY is missing").toBe(true);
     const db = openDb(":memory:");
     const { impl, usages } = recordingFetch();
     const r = await callJson({
@@ -52,7 +52,7 @@ describe("deepseek smoke (live)", () => {
   });
 
   it("image call returns valid JSON with no reasoning", async () => {
-    expect(hasApiKey(), "DEEPSEEK_API_KEY is missing").toBe(true);
+    expect(hasApiKey(), "GEMINI_API_KEY is missing").toBe(true);
     const db = openDb(":memory:");
     const { impl, usages } = recordingFetch();
     const b64 = readFileSync("eval/capture/real/real-01.png").toString(

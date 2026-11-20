@@ -9,7 +9,7 @@ type Message = { role: string; content: unknown };
 const USAGE = {
   prompt_tokens: 10,
   completion_tokens: 10,
-  prompt_cache_hit_tokens: 0,
+  prompt_tokens_details: { cached_tokens: 0 },
 };
 
 function lastUserText(messages: Message[]): string {
@@ -46,8 +46,8 @@ function contentFor(messages: Message[]): unknown {
   return { items: [] };
 }
 
-/** A fake DeepSeek endpoint so E2E never reaches the real API. Logs counts only, no headers or bodies. */
-export function startMockDeepseek(port = MOCK_PORT): Promise<Server> {
+/** A fake Gemini OpenAI-compatible endpoint so E2E never reaches the real API. Logs counts only, no headers or bodies. */
+export function startMockGemini(port = MOCK_PORT): Promise<Server> {
   let requests = 0;
   const server = createServer((req, res) => {
     if (req.method !== "POST" || req.url !== "/chat/completions") {
@@ -62,7 +62,7 @@ export function startMockDeepseek(port = MOCK_PORT): Promise<Server> {
           messages: Message[];
         };
         requests += 1;
-        console.log(`[mock-deepseek] request #${requests}`);
+        console.log(`[mock-gemini] request #${requests}`);
         const content = JSON.stringify(contentFor(body.messages));
         res.writeHead(200, { "Content-Type": "application/json" });
         res.end(

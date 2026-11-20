@@ -1,7 +1,7 @@
-import { startMockDeepseek } from "./mock-deepseek";
+import { startMockGemini } from "./mock-gemini";
 
 export default async function globalSetup() {
-  const mock = await startMockDeepseek();
+  const mock = await startMockGemini();
   // The dev server compiles a route on first request. Compile them now so a
   // spec never clicks a form before it has hydrated.
   const base = "http://localhost:3100";
