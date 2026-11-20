@@ -1,8 +1,8 @@
 {
-  "sessionId": "8bb51ebc-ba97-47da-83a2-ae1214e3bb2e",
+  "sessionId": "{{SESSION}}",
   "update": {
     "sessionUpdate": "tool_call",
-    "toolCallId": "mcp_planner_get_today__mcp_planner_get_today_1795171703635_0",
+    "toolCallId": "mcp_planner_get_today__mcp_planner_get_today_1_0",
     "status": "in_progress",
     "title": "get_today (planner MCP Server)",
     "content": [],

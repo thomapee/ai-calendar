@@ -1,5 +1,5 @@
 {
-  "sessionId": "8bb51ebc-ba97-47da-83a2-ae1214e3bb2e",
+  "sessionId": "{{SESSION}}",
   "options": [
     {
       "optionId": "proceed_always",
@@ -18,7 +18,7 @@
     }
   ],
   "toolCall": {
-    "toolCallId": "web_fetch__web_fetch_1795171703574_0",
+    "toolCallId": "web_fetch__web_fetch_1_0",
     "status": "pending",
     "title": "Processing URLs and instructions from prompt: \"Summarize https://example.com/\"",
     "content": [],

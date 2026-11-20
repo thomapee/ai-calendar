@@ -1,5 +1,5 @@
 {
-  "sessionId": "8bb51ebc-ba97-47da-83a2-ae1214e3bb2e",
+  "sessionId": "{{SESSION}}",
   "options": [
     {
       "optionId": "proceed_always",
@@ -18,7 +18,7 @@
     }
   ],
   "toolCall": {
-    "toolCallId": "write_file__write_file_1795171703698_0",
+    "toolCallId": "write_file__write_file_1_0",
     "status": "pending",
     "title": "Writing to ..\\..\\Desktop\\報告.md",
     "content": [

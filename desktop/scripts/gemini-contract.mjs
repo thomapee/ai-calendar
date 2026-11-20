@@ -249,7 +249,10 @@ const toolText = (u) =>
     .map((c) => c?.content?.text ?? "")
     .join("\n");
 
-/** Replaces the temp folders with placeholders, so fixtures are machine-independent. */
+/**
+ * Replaces the temp folders with placeholders, and the session id and call timestamps with
+ * fixed values, so fixtures are machine-independent and stable across runs.
+ */
 function placeholders(value) {
   const swaps = [
     [workspace, "{{WORKSPACE}}"],
@@ -265,7 +268,14 @@ function placeholders(value) {
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === "object")
       return Object.fromEntries(
-        Object.entries(v).map(([k, x]) => [k, walk(x)]),
+        Object.entries(v).map(([k, x]) => [
+          k,
+          k === "sessionId"
+            ? "{{SESSION}}"
+            : k === "toolCallId" && typeof x === "string"
+              ? x.replace(/_[0-9]{6,}_/, "_1_")
+              : walk(x),
+        ]),
       );
     return v;
   };
@@ -564,7 +574,7 @@ try {
   check(
     "C8",
     leaked === 0,
-    `${mock.requests.length} model requests, ${leaked} with the canary`,
+    `${mock.requests.length} model requests (${[...new Set(mock.requests.map((r) => r.path.split("/").pop()))].join(", ")}), ${leaked} with the canary`,
   );
 } catch (error) {
   console.log(`contract aborted: ${error?.stack ?? error}`);
