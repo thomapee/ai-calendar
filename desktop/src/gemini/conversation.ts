@@ -31,6 +31,9 @@ export type ConversationDeps = {
   now?: () => number;
 };
 
+/** A session/new unanswered this long ends the turn as unavailable (the student can retry). */
+export const SESSION_NEW_TIMEOUT_MS = 60_000;
+
 /** Error markers the `/llm` proxy puts in its 400 bodies (src/server/proxy/llm-proxy.ts). */
 const MARKERS: Array<[string, "bad_key" | "no_credit" | "no_key"]> = [
   ["PLANNER_BAD_KEY", "bad_key"],
@@ -147,6 +150,14 @@ export class Conversation {
 
   cancel(): void {
     if (!this.running) return;
+    if (!this.sessionId) {
+      // Still creating the session: there is nothing to cancel on the agent's side, so the turn
+      // ends here and the pending session/new (or beforeSession) is abandoned by its gen.
+      this.gen++;
+      this.endTurn();
+      this.add({ type: "notice", id: this.id(), code: "cancelled" });
+      return;
+    }
     const connection = this.deps.connection();
     if (this.sessionId && connection)
       connection.notify("session/cancel", { sessionId: this.sessionId });
@@ -313,6 +324,7 @@ export class Conversation {
               },
             ],
           },
+          SESSION_NEW_TIMEOUT_MS,
         );
         if (gen !== this.gen) return;
         if (typeof created?.sessionId !== "string")

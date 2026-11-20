@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { AcpConnection, methodNotFound } from "./acp";
 import {
   Conversation,
+  SESSION_NEW_TIMEOUT_MS,
   type ConversationDeps,
   type Decision,
 } from "./conversation";
@@ -421,6 +422,58 @@ describe("Conversation", () => {
         code,
         retryText,
       });
+    }
+  });
+
+  it("停止 while session/new is unanswered ends the turn as cancelled, and its late answer is ignored", async () => {
+    const t = setup();
+    await t.conv.send("hi");
+    const created = await t.agent.next("session/new");
+    t.conv.cancel();
+    expect(t.turn()).toEqual({ state: "idle" });
+    expect(t.entries().at(-1)).toMatchObject({
+      type: "notice",
+      code: "cancelled",
+    });
+    t.agent.reply(created.id!, { sessionId: SESSION });
+    await t.conv.send("again");
+    await t.agent.next("session/new");
+    expect(t.fromClient.map((m) => m.method)).not.toContain("session/cancel");
+    expect(t.fromClient.map((m) => m.method)).not.toContain("session/prompt");
+  });
+
+  it("停止 while beforeSession runs sends no session/new", async () => {
+    let release!: () => void;
+    const t = setup({
+      beforeSession: () => new Promise((r) => (release = () => r(null))),
+    });
+    await t.conv.send("hi");
+    t.conv.cancel();
+    expect(t.turn()).toEqual({ state: "idle" });
+    release();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(t.fromClient.map((m) => m.method)).not.toContain("session/new");
+  });
+
+  it("a session/new that never answers ends the turn as unavailable after 60 s", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const t = setup();
+      await t.conv.send("幫我排");
+      await t.agent.next("session/new");
+      expect(SESSION_NEW_TIMEOUT_MS).toBe(60_000);
+      await vi.advanceTimersByTimeAsync(SESSION_NEW_TIMEOUT_MS - 1_000);
+      expect(t.turn()).toMatchObject({ state: "running" });
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(t.turn()).toEqual({ state: "idle" });
+      expect(t.entries().at(-1)).toEqual({
+        type: "error",
+        id: expect.any(String) as string,
+        code: "unavailable",
+        retryText: "幫我排",
+      });
+    } finally {
+      vi.useRealTimers();
     }
   });
 
