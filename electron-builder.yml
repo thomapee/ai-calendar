@@ -36,6 +36,12 @@ extraResources:
     to: gemini
   - from: desktop/build/node
     to: node
+  # The agent's admin policy and persona (desktop/src/gemini/paths.ts).
+  - from: desktop/resources/agent
+    to: agent
+    filter:
+      - "**/*"
+      - "!**/*.test.*"
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
