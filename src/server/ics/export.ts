@@ -28,37 +28,35 @@ export function collectExport(db: Db, tz: string, now: number): ExportEvent[] {
   const events: ExportEvent[] = [];
   const today = todayIn(tz, now);
 
+  const from = addDays(today, -WINDOW_PAST_DAYS);
+  const to = addDays(today, WINDOW_FUTURE_DAYS);
+
+  // Semester dates are optional: each bound that is set replaces the window's.
   const { semesterStart, semesterEnd } = getSettings(db);
-  if (semesterStart && semesterEnd) {
-    const skipped = new Set(
-      db
-        .select()
-        .from(s.classSkips)
-        .all()
-        .map((k) => `${k.sessionId}:${k.date}`),
-    );
-    for (const course of listCourses(db)) {
-      for (const session of course.sessions) {
-        for (const date of datesOn(
-          session.weekday,
-          semesterStart,
-          semesterEnd,
-        )) {
-          if (skipped.has(`${session.id}:${date}`)) continue;
-          events.push({
-            uid: `class-${session.id}-${date}${SUFFIX}`,
-            title: course.name,
-            start: localToUtcMs(date, session.startTime, tz),
-            end: localToUtcMs(date, session.endTime, tz),
-            ...(session.location ? { description: session.location } : {}),
-          });
-        }
+  const classFrom = semesterStart ?? from;
+  const classTo = semesterEnd ?? to;
+  const skipped = new Set(
+    db
+      .select()
+      .from(s.classSkips)
+      .all()
+      .map((k) => `${k.sessionId}:${k.date}`),
+  );
+  for (const course of listCourses(db)) {
+    for (const session of course.sessions) {
+      for (const date of datesOn(session.weekday, classFrom, classTo)) {
+        if (skipped.has(`${session.id}:${date}`)) continue;
+        events.push({
+          uid: `class-${session.id}-${date}${SUFFIX}`,
+          title: course.name,
+          start: localToUtcMs(date, session.startTime, tz),
+          end: localToUtcMs(date, session.endTime, tz),
+          ...(session.location ? { description: session.location } : {}),
+        });
       }
     }
   }
 
-  const from = addDays(today, -WINDOW_PAST_DAYS);
-  const to = addDays(today, WINDOW_FUTURE_DAYS);
   for (const c of listCommitments(db)) {
     for (const date of datesOn(c.weekday, from, to)) {
       events.push({
