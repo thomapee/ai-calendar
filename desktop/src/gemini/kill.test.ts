@@ -52,23 +52,50 @@ describe("killStale", () => {
     expect(killed).toEqual([4242]);
   });
 
-  it("does not kill a pid that now belongs to another program, and still deletes the file", () => {
+  it("does not kill a pid that now belongs to another program, nor its children, and still deletes the file", () => {
     const killed: number[] = [];
+    const listed: number[] = [];
     const f = pidFile("4242");
     expect(
       killStale(f, NODE, () => "C:\\Windows\\explorer.exe", {
         kill: (pid) => killed.push(pid),
+        children: (pid) => {
+          listed.push(pid);
+          return [{ pid: 5001, name: "powershell.exe" }];
+        },
       }),
     ).toBe(false);
     expect(killed).toEqual([]);
+    expect(listed).toEqual([]);
     expect(existsSync(f)).toBe(false);
   });
 
-  it("does not kill a pid that no longer exists", () => {
+  it("when the agent is already gone, kills the shells it left behind and nothing else", () => {
+    const killed: number[] = [];
+    const listed: number[] = [];
+    expect(
+      killStale(pidFile("4242"), NODE, () => null, {
+        kill: (pid) => killed.push(pid),
+        children: (pid) => {
+          listed.push(pid);
+          return [
+            { pid: 5001, name: "powershell.exe" },
+            { pid: 5002, name: "Conhost.EXE" },
+            { pid: 5003, name: "notepad.exe" },
+          ];
+        },
+      }),
+    ).toBe(true);
+    expect(listed).toEqual([4242]);
+    expect(killed).toEqual([5001, 5002]);
+  });
+
+  it("does not kill a pid that no longer exists and left no shells", () => {
     const killed: number[] = [];
     expect(
       killStale(pidFile("4242"), NODE, () => null, {
         kill: (pid) => killed.push(pid),
+        children: () => [],
       }),
     ).toBe(false);
     expect(killed).toEqual([]);
