@@ -27,8 +27,17 @@ export const GEMINI_SETTINGS = {
   hooksConfig: { enabled: false },
 } as const;
 
-/** The user-scope file only picks the auth type; the key arrives through ACP `authenticate`. */
-const USER_SETTINGS = { security: { auth: { selectedType: "gateway" } } };
+/**
+ * The user-scope file picks the auth type (the key arrives through ACP `authenticate`) and
+ * repeats folder trust off: Gemini CLI 0.68 decides whether the workspace is trusted, and so
+ * whether the planner MCP server connects, from this scope only (contract check C2).
+ */
+const USER_SETTINGS = {
+  security: {
+    auth: { selectedType: "gateway" },
+    folderTrust: { enabled: false },
+  },
+};
 
 /** Anything under `<home>\.gemini` that could load code, prompts or rules into the agent. */
 const REMOVED = [

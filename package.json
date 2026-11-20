@@ -26,6 +26,7 @@
     "desktop:internals": "node desktop/scripts/dsh-internals-check.mjs",
     "desktop:build": "tsc -p desktop/tsconfig.build.json",
     "desktop:contract": "pnpm desktop:build && node desktop/scripts/dsh-contract.mjs",
+    "desktop:gemini-contract": "pnpm desktop:build && node desktop/scripts/gemini-contract.mjs",
     "desktop:dev": "pnpm desktop:build && electron desktop/dist/main.js",
     "desktop:package": "node desktop/scripts/check-electron.mjs && pnpm build && pnpm desktop:stage-server && pnpm desktop:stage-gemini && pnpm desktop:fetch-node && pnpm desktop:build && electron-builder --win nsis",
     "test:desktop": "playwright test --config playwright.desktop.config.ts",

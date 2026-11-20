@@ -1,6 +1,5 @@
-import { spawn as spawnChild, spawnSync } from "node:child_process";
+import { spawn as spawnChild } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import path from "node:path";
 import { createInterface } from "node:readline";
 import { backoffMs } from "../readiness";
 import { parseDshUrl, type DshLaunch } from "./launch";
@@ -357,14 +356,5 @@ export function spawnDsh(
   return { pid: child.pid };
 }
 
-/** `taskkill /PID <pid> /T /F`: dsh with the shells and tools it started. */
-export function killTree(pid: number): void {
-  const taskkill = path.join(
-    process.env.SystemRoot ?? "C:\\Windows",
-    "System32",
-    "taskkill.exe",
-  );
-  spawnSync(taskkill, ["/PID", String(pid), "/T", "/F"], {
-    windowsHide: true,
-  });
-}
+// Moved to the Gemini runtime; dsh is deleted with it (docs/plans/gemini-agent.md Task 9).
+export { killTree } from "../gemini/kill";

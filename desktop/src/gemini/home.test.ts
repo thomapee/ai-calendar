@@ -23,7 +23,13 @@ function userData(): string {
   return d;
 }
 const readJson = (f: string): unknown => JSON.parse(readFileSync(f, "utf8"));
-const GATEWAY = { security: { auth: { selectedType: "gateway" } } };
+// Gemini CLI 0.68 reads folderTrust for MCP from the user scope only (contract C2).
+const GATEWAY = {
+  security: {
+    auth: { selectedType: "gateway" },
+    folderTrust: { enabled: false },
+  },
+};
 
 describe("writeGeminiHome", () => {
   it("writes GEMINI_SETTINGS to systemSettings", () => {
@@ -56,7 +62,7 @@ describe("writeGeminiHome", () => {
     });
   });
 
-  it("writes the gateway auth type to <home>/.gemini/settings.json", () => {
+  it("writes the gateway auth type and folder trust off to <home>/.gemini/settings.json", () => {
     const dirs = agentDirs(userData());
     writeGeminiHome(dirs);
     expect(readJson(path.join(dirs.home, ".gemini", "settings.json"))).toEqual(

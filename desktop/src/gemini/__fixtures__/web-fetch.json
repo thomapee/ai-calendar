@@ -1,0 +1,28 @@
+{
+  "sessionId": "8bb51ebc-ba97-47da-83a2-ae1214e3bb2e",
+  "options": [
+    {
+      "optionId": "proceed_always",
+      "name": "Allow for this session",
+      "kind": "allow_always"
+    },
+    {
+      "optionId": "proceed_once",
+      "name": "Allow",
+      "kind": "allow_once"
+    },
+    {
+      "optionId": "cancel",
+      "name": "Reject",
+      "kind": "reject_once"
+    }
+  ],
+  "toolCall": {
+    "toolCallId": "web_fetch__web_fetch_1795171703574_0",
+    "status": "pending",
+    "title": "Processing URLs and instructions from prompt: \"Summarize https://example.com/\"",
+    "content": [],
+    "locations": [],
+    "kind": "fetch"
+  }
+}
