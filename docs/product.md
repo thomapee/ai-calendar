@@ -146,8 +146,8 @@ These are binding and apply to every feature.
   one-sentence reason, with the command under 詳細 (允許執行 or 拒絕, focus on 拒絕). Every
   approval is one-shot. Requests to loopback or private network addresses are refused. The
   rules are in [ADR 0002](adr/0002-agent-shell-rules.md).
-- The runtime is Gemini CLI on `gemini-4-neon` ([ADR 0001](adr/0001-google-gemini-runtime.md)),
-  started when the tab opens and restarted at most 3 times; a `.gemini` settings folder in the
+- The runtime is Gemini CLI on `gemini-4-hydrogen`, the same model as 丟給 AI
+  ([ADR 0001](adr/0001-google-gemini-runtime.md)), started when the tab opens and restarted at most 3 times; a `.gemini` settings folder in the
   工作區 is moved to the app's quarantine folder before the agent reads it, with a notice.
 
 ## AI features

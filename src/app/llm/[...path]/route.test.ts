@@ -15,10 +15,10 @@ const ctx = (path: string[]) => ({ params: Promise.resolve({ path }) });
 const post = (headers: Record<string, string>) =>
   POST(
     new Request(
-      "http://127.0.0.1:3000/llm/v1beta/models/gemini-4-neon:generateContent",
+      "http://127.0.0.1:3000/llm/v1beta/models/gemini-4-hydrogen:generateContent",
       { method: "POST", headers, body: "{}" },
     ),
-    ctx(["v1beta", "models", "gemini-4-neon:generateContent"]),
+    ctx(["v1beta", "models", "gemini-4-hydrogen:generateContent"]),
   );
 
 afterEach(() => {
@@ -55,7 +55,7 @@ describe("/llm", () => {
       RequestInit,
     ];
     expect(url).toBe(
-      "http://127.0.0.1:9/v1beta/models/gemini-4-neon:generateContent",
+      "http://127.0.0.1:9/v1beta/models/gemini-4-hydrogen:generateContent",
     );
     expect(new Headers(init.headers).get("x-goog-api-key")).toBe("AIza-real");
     await vi.waitFor(() => {

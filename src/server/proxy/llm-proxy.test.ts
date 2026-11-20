@@ -10,8 +10,8 @@ import {
 } from "./llm-proxy";
 
 const TOKEN = "proxy-token";
-const STREAM = ["v1beta", "models", "gemini-4-neon:streamGenerateContent"];
-const GENERATE = ["v1beta", "models", "gemini-4-neon:generateContent"];
+const STREAM = ["v1beta", "models", "gemini-4-hydrogen:streamGenerateContent"];
+const GENERATE = ["v1beta", "models", "gemini-4-hydrogen:generateContent"];
 
 function setup(
   upstreamRes: () => Response = () => Response.json({ ok: true }),
@@ -64,8 +64,8 @@ const errorBody = async (res: Response) =>
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 describe("constants", () => {
-  it("allows only gemini-4-neon and names the three markers", () => {
-    expect(AGENT_MODELS).toEqual(["gemini-4-neon"]);
+  it("allows only gemini-4-hydrogen and names the three markers", () => {
+    expect(AGENT_MODELS).toEqual(["gemini-4-hydrogen"]);
     expect(AGENT_ERROR_MARKERS).toEqual({
       bad_key: "PLANNER_BAD_KEY",
       no_credit: "PLANNER_NO_CREDIT",
@@ -80,7 +80,7 @@ describe("auth", () => {
     const res = await forwardLlm(req(good), STREAM, deps);
     expect(res.status).toBe(200);
     expect(first().url).toBe(
-      "https://up.test/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+      "https://up.test/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
     );
   });
 
@@ -116,17 +116,19 @@ describe("auth", () => {
 });
 
 describe("paths", () => {
-  it("passes streamGenerateContent, generateContent and countTokens of gemini-4-neon", async () => {
+  it("passes streamGenerateContent, generateContent and countTokens of gemini-4-hydrogen", async () => {
     for (const method of [
       "streamGenerateContent",
       "generateContent",
       "countTokens",
     ]) {
       const { deps, first } = setup();
-      const path = ["v1beta", "models", `gemini-4-neon:${method}`];
+      const path = ["v1beta", "models", `gemini-4-hydrogen:${method}`];
       const res = await forwardLlm(req(good, "{}", { path }), path, deps);
       expect(res.status).toBe(200);
-      expect(first().url).toContain(`/v1beta/models/gemini-4-neon:${method}`);
+      expect(first().url).toContain(
+        `/v1beta/models/gemini-4-hydrogen:${method}`,
+      );
     }
   });
 
@@ -135,10 +137,10 @@ describe("paths", () => {
     const paths = [
       ["v1beta", "models", "gemini-3.1-pro-preview:generateContent"],
       ["v1beta", "models"],
-      ["v1beta", "models", "gemini-4-neon:embedContent"],
-      ["v1beta", "models", "gemini-4-neon"],
-      ["v1", "models", "gemini-4-neon:generateContent"],
-      ["v1beta", "models", "gemini-4-neon:generateContent", "x"],
+      ["v1beta", "models", "gemini-4-hydrogen:embedContent"],
+      ["v1beta", "models", "gemini-4-hydrogen"],
+      ["v1", "models", "gemini-4-hydrogen:generateContent"],
+      ["v1beta", "models", "gemini-4-hydrogen:generateContent", "x"],
       ["anthropic", "v1", "messages"],
       ["v1", "tools", "fetch"],
       ["v1beta", "files"],
@@ -153,14 +155,14 @@ describe("paths", () => {
   it("answers 404 for %2f and .. in the raw path", async () => {
     const { deps, fetchImpl } = setup();
     for (const raw of [
-      "http://127.0.0.1:3000/llm/v1beta/models%2fgemini-4-neon:generateContent",
-      "http://127.0.0.1:3000/llm/v1beta/models%5cgemini-4-neon:generateContent",
+      "http://127.0.0.1:3000/llm/v1beta/models%2fgemini-4-hydrogen:generateContent",
+      "http://127.0.0.1:3000/llm/v1beta/models%5cgemini-4-hydrogen:generateContent",
     ]) {
       const r = new Request(raw, { method: "POST", headers: good, body: "{}" });
       expect((await forwardLlm(r, GENERATE, deps)).status, raw).toBe(404);
     }
     // Next hands the route decoded segments; a .. segment never matches.
-    const dots = ["v1beta", "..", "gemini-4-neon:generateContent"];
+    const dots = ["v1beta", "..", "gemini-4-hydrogen:generateContent"];
     expect((await forwardLlm(req(good), dots, deps)).status).toBe(404);
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -184,7 +186,7 @@ describe("key swap", () => {
     await forwardLlm(r, STREAM, deps);
     const { url, init } = first();
     expect(url).toBe(
-      "https://up.test/v1beta/models/gemini-4-neon:streamGenerateContent?alt=sse",
+      "https://up.test/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
     );
     const headers = new Headers(init.headers);
     expect([...headers.keys()].sort()).toEqual([
@@ -206,7 +208,7 @@ describe("key swap", () => {
       deps,
     );
     expect(first().url).toBe(
-      "https://up.test/v1beta/models/gemini-4-neon:generateContent",
+      "https://up.test/v1beta/models/gemini-4-hydrogen:generateContent",
     );
   });
 });

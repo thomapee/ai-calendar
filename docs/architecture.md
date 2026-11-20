@@ -11,7 +11,7 @@ Electron main (desktop/): window, safeStorage, per-launch tokens, supervises bot
  │    /mcp planner tools  ◄── Bearer token ─── Gemini CLI
  │    /llm model proxy    ◄── proxy token ──── Gemini CLI
  │    capture, split ── real key ────────────► Gemini API (OpenAI-compatible)
- │    /llm ── real key ──────────────────────► Gemini API (native, gemini-4-neon only)
+ │    /llm ── real key ──────────────────────► Gemini API (native, gemini-4-hydrogen only)
  └─ child process (bundled Node 24): Gemini CLI 0.68.0 --acp, stdio JSON-RPC with main
 ```
 
@@ -106,10 +106,10 @@ call with a screenshot is 圖片無法讀取; a per-minute 429 retries after Goo
 (at most 10 s), 5xx after 1 s and 3 s; a retry pause ends when the budget runs out; any other
 status is final. Only the status and Google's message are logged.
 
-設定 checks a key before storing it with one 1-token `gemini-4-neon` call from the desktop shell
+設定 checks a key before storing it with one 1-token `gemini-4-hydrogen` call (the agent's model) from the desktop shell
 (`desktop/src/key-check.ts`): a rejected key is refused, a key without paid credit is kept with a
 warning, and an unreachable Google keeps the key unchecked. 設定 also shows this month's estimated
-spend from `ai_usage` (`src/lib/ai-cost.ts`: Hydrogen for capture and split, Neon for the agent,
+spend from `ai_usage` (`src/lib/ai-cost.ts`: Hydrogen for capture, split and the agent,
 US$1 = NT$32).
 
 ## Planner MCP endpoint and previews
@@ -157,7 +157,7 @@ about 96 MB) on the bundled Node 24, driven by Electron main over ACP (stdio JSO
 decisions are [ADR 0001](adr/0001-google-gemini-runtime.md) and
 [ADR 0002](adr/0002-agent-shell-rules.md).
 
-- **Launch.** `<node.exe> <gemini.js> --acp --model gemini-4-neon --allowed-mcp-server-names
+- **Launch.** `<node.exe> <gemini.js> --acp --model gemini-4-hydrogen --allowed-mcp-server-names
 planner --admin-policy <policyDir> --include-directories <桌面>,<文件>,<下載>`; never an
   approval mode, a sandbox or fake responses. The process cwd and every session's cwd are the
   工作區's native real path. The env is an allow-list of Windows names plus `GEMINI_CLI_HOME`
@@ -175,7 +175,7 @@ planner --admin-policy <policyDir> --include-directories <桌面>,<文件>,<下�
   tools, so no user or workspace policy can loosen them.
 - **Key and proxy.** Gemini CLI holds only the per-launch proxy token, sent in ACP
   `authenticate` (method `gateway`, base URL `<origin>/llm`). `src/server/proxy/llm-proxy.ts`
-  accepts it only as `x-goog-api-key`, passes only `v1beta/models/gemini-4-neon:` +
+  accepts it only as `x-goog-api-key`, passes only `v1beta/models/gemini-4-hydrogen:` +
   `streamGenerateContent`, `generateContent` or `countTokens`, swaps in the real key, forwards
   only `content-type`, `accept` and `alt=sse`, and logs usage to `ai_usage`. A bad key, used-up
   credit or no key become 400 `PLANNER_BAD_KEY`, `PLANNER_NO_CREDIT` or `PLANNER_NO_KEY`, and

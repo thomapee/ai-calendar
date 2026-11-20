@@ -12,7 +12,7 @@ const PER_DAY =
 const PREPAY =
   "Your prepayment credits are depleted. Please go to AI Studio at https://ai.studio/projects to manage your project and billing.";
 const NO_FREE_TIER =
-  "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon";
+  "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-hydrogen";
 const PER_MINUTE = (s: string) =>
   `Quota exceeded for metric: generate_content_free_tier_requests, limit: 15 per minute. Please retry in ${s}s.`;
 

@@ -9,7 +9,7 @@ const gemini = (code: number, message: string) =>
   });
 
 describe("checkGeminiKey", () => {
-  it("makes one 1-token gemini-4-neon call with the key", async () => {
+  it("makes one 1-token gemini-4-hydrogen call with the key", async () => {
     const fetchImpl = vi.fn<typeof fetch>(() =>
       Promise.resolve(
         Response.json({ choices: [{ message: { content: "o" } }] }),
@@ -29,7 +29,7 @@ describe("checkGeminiKey", () => {
       model: string;
       max_tokens: number;
     };
-    expect(body.model).toBe("gemini-4-neon");
+    expect(body.model).toBe("gemini-4-hydrogen");
     expect(body.max_tokens).toBe(1);
   });
 
@@ -51,7 +51,7 @@ describe("checkGeminiKey", () => {
   it.each([
     [
       429,
-      "Quota exceeded for metric: generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-neon",
+      "Quota exceeded for metric: generate_content_free_tier_input_token_count, limit: 0, model: gemini-4-hydrogen",
     ],
     [402, "Your prepayment credits are depleted."],
   ])(

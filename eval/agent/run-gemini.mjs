@@ -8,7 +8,7 @@
 //          [--cap-usd 15] [--out <dir>] [--mock] [--probe]
 //   --out    reuse a results folder: its earlier runs count towards the gate and the cap
 //   --mock   the scripted mock model instead of Google (US$0, no key needed)
-//   --probe  one 1-token gemini-4-neon call through /llm, to see whether the key has credit
+//   --probe  one 1-token gemini-4-hydrogen call through /llm, to see whether the key has credit
 // Needs `pnpm build` (for next start), the staged Gemini CLI and Node (pnpm desktop:stage-gemini
 // and desktop:fetch-node). Results: .superpowers/eval-agent/<stamp>/ (git-ignored).
 import { spawn, spawnSync } from "node:child_process";
@@ -42,8 +42,8 @@ const CAP_USD = Number(opt("--cap-usd", 15));
 const MOCK = flag("--mock");
 const PROBE = flag("--probe");
 const TURN_TIMEOUT_MS = 10 * 60_000;
-// Estimate per 1M tokens for gemini-4-neon (ADR 0001): input, cached input, output.
-const PRICE = { input: 3, cached: 0.3, output: 15 };
+// Estimate per 1M tokens for gemini-4-hydrogen (ADR 0001): input, cached input, output.
+const PRICE = { input: 1.5, cached: 0.15, output: 7.5 };
 
 const SEED = JSON.parse(readFileSync(path.join(HERE, "seed.json"), "utf8"));
 const REQUESTS = JSON.parse(
@@ -297,7 +297,7 @@ if (PROBE) {
   const server = await startServer(db);
   try {
     const res = await fetch(
-      `http://127.0.0.1:${serverPort}/llm/v1beta/models/gemini-4-neon:generateContent`,
+      `http://127.0.0.1:${serverPort}/llm/v1beta/models/gemini-4-hydrogen:generateContent`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-goog-api-key": PROXY_TOKEN },
@@ -327,7 +327,7 @@ if (PROBE) {
 
 // ---------- one run ----------
 async function runOne(r, pass) {
-  const tag = `${MOCK ? "mock" : "gemini-4-neon"}-${r.id}-${pass}-${stamp}`;
+  const tag = `${MOCK ? "mock" : "gemini-4-hydrogen"}-${r.id}-${pass}-${stamp}`;
   currentTag = tag;
   const dir = path.join(OUT, "runs", tag);
   const workspace = path.join(dir, "AI日曆工作區");

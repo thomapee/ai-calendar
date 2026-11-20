@@ -105,6 +105,11 @@ Result, 2026-11-20, `gemini-4-neon` on a paid key: **10/10** with the r01 correc
 runs; 9/10 as frozen), median turn 54 s (17–109 s), US$0.07–0.19 per turn, 2 Simplified
 characters in 20 replies (the reply guard converts them), US$2.61 spent.
 
+Result, 2026-11-21, `gemini-4-hydrogen` on a paid key: **10/10** with the r01 correction (20 of
+20 runs; 9/10 as frozen), median turn 33 s, US$0.04–0.10 per turn, 2 Simplified characters in
+20 replies, US$1.27 spent. Equal quality, faster and cheaper than Neon, so the agent runs on
+Hydrogen ([ADR 0001](../../docs/adr/0001-google-gemini-runtime.md)) and the harness prices it so.
+
 ## The r01 correction
 
 Request r01 (「今天好累，剩下的移到週末」) is scored twice, a ruling made before the runs:

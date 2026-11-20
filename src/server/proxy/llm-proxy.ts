@@ -12,7 +12,7 @@ export type AgentUsage = {
 };
 
 /** The only models the agent may call. */
-export const AGENT_MODELS = ["gemini-4-neon"] as const;
+export const AGENT_MODELS = ["gemini-4-hydrogen"] as const;
 
 /**
  * Messages of the 400 bodies the proxy answers instead of Google's errors: Gemini CLI does not
@@ -73,7 +73,7 @@ const MAX_ERROR_BYTES = 4 * 1024;
 /** The only request headers that reach upstream; the key is always replaced. */
 const FORWARDED_HEADERS = ["content-type", "accept"];
 const LAST_SEGMENT =
-  /^gemini-4-neon:(streamGenerateContent|generateContent|countTokens)$/;
+  /^gemini-4-hydrogen:(streamGenerateContent|generateContent|countTokens)$/;
 
 /**
  * The upstream base. `PLANNER_LLM_UPSTREAM` is for tests and the agent evaluation; like
@@ -108,7 +108,7 @@ function authorized(req: Request, proxyToken: string | undefined): boolean {
   return tokenMatches(req.headers.get("x-goog-api-key"), proxyToken);
 }
 
-/** `v1beta/models/gemini-4-neon:<method>` only; `..` and encoded separators never. */
+/** `v1beta/models/gemini-4-hydrogen:<method>` only; `..` and encoded separators never. */
 function allowedPath(req: Request, path: string[]): boolean {
   const raw = new URL(req.url).pathname.toLowerCase();
   if (/%2e|%2f|%5c|\.\./.test(raw)) return false;

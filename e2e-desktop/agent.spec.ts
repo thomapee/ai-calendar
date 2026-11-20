@@ -56,7 +56,7 @@ const TURN_MS = 90_000;
  * interval plus 3 s for the fetch and the render on a loaded machine.
  */
 const BANNER_LIMIT_MS = 5_000 + 3_000;
-const MODEL_PATH = /^\/v1beta\/models\/gemini-4-neon:/;
+const MODEL_PATH = /^\/v1beta\/models\/gemini-4-hydrogen:/;
 
 type Mock = {
   url: string;

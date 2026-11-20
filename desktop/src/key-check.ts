@@ -1,3 +1,5 @@
+import { AGENT_MODEL } from "./gemini/launch";
+
 export const BAD_KEY = "Gemini API 金鑰無效";
 export const NO_PAID_CREDIT = "這把金鑰沒有付費額度，AI 代理無法使用";
 
@@ -21,9 +23,10 @@ export function keyCheckEndpoint(
 
 /**
  * Checks a Gemini API key before it is stored, with one 1-token call to the agent's model
- * (`gemini-4-neon`, which has no free tier). A key Google rejects is refused; a key without paid
- * credit is kept with a warning, since 丟給 AI may still work on it; when Google cannot answer,
- * the key is kept unchecked. Never logs the key or the response.
+ * (`AGENT_MODEL`, which 丟給 AI uses too). A key Google rejects is refused; a key Google
+ * reports without paid credit (402, a `limit: 0` quota) is kept with a warning, since 丟給 AI
+ * may still work on it; when Google cannot answer, the key is kept unchecked. Never logs the
+ * key or the response.
  */
 export async function checkGeminiKey(
   key: string,
@@ -40,7 +43,7 @@ export async function checkGeminiKey(
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: "gemini-4-neon",
+        model: AGENT_MODEL,
         max_tokens: 1,
         messages: [{ role: "user", content: "hi" }],
       }),

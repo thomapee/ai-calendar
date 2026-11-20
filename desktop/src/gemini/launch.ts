@@ -5,7 +5,7 @@ import type { AgentDirs, GeminiPaths } from "./paths";
 /** The pinned Gemini CLI; ready requires ACP `agentInfo.version` to match. */
 export const GEMINI_VERSION = "0.68.0";
 /** The only model the agent may use; the `/llm` proxy refuses every other. */
-export const AGENT_MODEL = "gemini-4-neon";
+export const AGENT_MODEL = "gemini-4-hydrogen";
 
 /** The only names Gemini CLI inherits from the app's environment (matched case-insensitively). */
 export const PASS_THROUGH_ENV = [

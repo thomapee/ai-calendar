@@ -305,7 +305,7 @@ try {
   check(
     "C2",
     Boolean(first) &&
-      first.path.includes("/models/gemini-4-neon:") &&
+      first.path.includes("/models/gemini-4-hydrogen:") &&
       first.apiKey === token &&
       sys.includes("AI日曆") &&
       names.includes("mcp_planner_get_today") &&

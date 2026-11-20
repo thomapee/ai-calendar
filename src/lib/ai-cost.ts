@@ -8,14 +8,14 @@ export type UsageRow = {
   createdAt: string;
 };
 
-/** US$ per 1M tokens (ADR 0001). Cached prompt tokens are priced as input: an upper estimate. */
-const PRICE = {
-  hydrogen: { input: 1.5, output: 7.5 },
-  neon: { input: 3, output: 15 },
-} as const;
+/**
+ * US$ per 1M tokens for `gemini-4-hydrogen` (ADR 0001), the one model for capture, split and
+ * the agent. Cached prompt tokens are priced as input: an upper estimate.
+ */
+const PRICE = { input: 1.5, output: 7.5 } as const;
 const NTD_PER_USD = 32;
 
-/** This month's estimated AI spend in whole NT$: capture and split on Hydrogen, the agent on Neon. */
+/** This month's estimated AI spend in whole NT$, every kind on Hydrogen. */
 export function estimateMonthNtd(
   rows: UsageRow[],
   now: number,
@@ -27,9 +27,9 @@ export function estimateMonthNtd(
     const at = Date.parse(r.createdAt);
     if (Number.isNaN(at) || utcMsToLocal(at, tz).date.slice(0, 7) !== month)
       continue;
-    const p = r.kind === "agent" ? PRICE.neon : PRICE.hydrogen;
     usd +=
-      ((r.promptTokens ?? 0) * p.input + (r.outputTokens ?? 0) * p.output) /
+      ((r.promptTokens ?? 0) * PRICE.input +
+        (r.outputTokens ?? 0) * PRICE.output) /
       1_000_000;
   }
   return Math.round(usd * NTD_PER_USD);

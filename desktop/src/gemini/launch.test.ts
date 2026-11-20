@@ -74,9 +74,9 @@ const options = (
 });
 
 describe("buildGeminiLaunch", () => {
-  it("pins version 0.68.0 and the model gemini-4-neon", () => {
+  it("pins version 0.68.0 and the model gemini-4-hydrogen", () => {
     expect(GEMINI_VERSION).toBe("0.68.0");
-    expect(AGENT_MODEL).toBe("gemini-4-neon");
+    expect(AGENT_MODEL).toBe("gemini-4-hydrogen");
   });
 
   it("passes only the allow-listed names, matched case-insensitively", () => {
@@ -141,7 +141,7 @@ describe("buildGeminiLaunch", () => {
       realpath(paths.geminiJs),
       "--acp",
       "--model",
-      "gemini-4-neon",
+      "gemini-4-hydrogen",
       "--allowed-mcp-server-names",
       "planner",
       "--admin-policy",
