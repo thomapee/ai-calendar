@@ -131,15 +131,13 @@ test("the shipped build has its fuses set and no node_modules in app.asar", () =
   expect(Object.keys(files).sort()).toEqual(["desktop", "package.json"]);
 });
 
-test("the shipped build carries the agent's dsh, its Node and its config", () => {
-  // electron-builder drops a copied folder's top-level node_modules (c2b954a): fail here in
-  // seconds rather than at the agent spec's boot timeout.
+test("the shipped build carries Gemini CLI and its Node", () => {
+  // Fail here in seconds rather than at the agent spec's boot timeout.
   const resources = path.join(unpacked, "resources");
   for (const file of [
-    path.join("dsh", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js"),
+    path.join("gemini", "bundle", "gemini.js"),
+    path.join("gemini", "package.json"),
     path.join("node", "node.exe"),
-    path.join("dsh-config", "planner.patch.yml"),
-    path.join("dsh-config", "home-seed.patch.yml"),
   ]) {
     const full = path.join(resources, file);
     expect(existsSync(full), `${full} is missing from the package`).toBe(true);
