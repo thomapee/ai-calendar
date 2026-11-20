@@ -35,8 +35,15 @@ export function AgentPane({
   const [keySet, setKeySet] = useState<boolean | null>(null);
   const [snapshot, setSnapshot] = useState<AgentSnapshot | null>(null);
   const [restarting, setRestarting] = useState(false);
-  // The 交給 AI 代理 prompt waits in the composer, unsent; it is read once.
-  const [draft] = useState(prefill ?? "");
+  // The 交給 AI 代理 prompt waits in the composer, unsent. The router may first draw the /agent
+  // it has cached (no prompt) and the ?item= payload a moment later, so a prompt that arrives
+  // after mount still fills the composer, once.
+  const [draft, setDraft] = useState(prefill ?? "");
+  const [seenPrefill, setSeenPrefill] = useState(prefill);
+  if (prefill !== null && prefill !== seenPrefill) {
+    setSeenPrefill(prefill);
+    setDraft(prefill);
+  }
   const prefilled = useRef(false);
 
   // Dropping `?item=` keeps a reload or Back from filling it again.
@@ -130,6 +137,7 @@ export function AgentPane({
       <AgentChat
         agent={bridge.agent}
         snapshot={current}
+        key={draft}
         initialText={draft}
         onSnapshot={setSnapshot}
       />

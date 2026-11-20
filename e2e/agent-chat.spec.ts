@@ -78,3 +78,40 @@ test("停止 during a turn", async ({ page }) => {
   await expect(page.getByRole("button", { name: "停止" })).toHaveCount(0);
   await expectAllZhHant(page);
 });
+
+test("交給 AI 代理 leaves its prompt in the composer, unsent", async ({
+  page,
+}) => {
+  // The notice is read first, as in the packaged spec: the pane then opens at once.
+  await openAgent(page);
+  const checkin = page.getByRole("dialog", { name: /^明天/ });
+  await page.addLocatorHandler(checkin, async () => {
+    await checkin.getByRole("button", { name: "知道了" }).click();
+  });
+  // Client navigation, as a student goes: the router keeps what it has rendered.
+  await page.getByRole("link", { name: "回到日曆" }).click();
+  await expect(page.getByRole("heading", { name: "丟給 AI" })).toBeVisible();
+  const capture = page.getByRole("region", { name: "丟給 AI" });
+  await page.getByLabel("要丟給 AI 的內容").fill("E2E-AGENT 期末報告");
+  await page.getByRole("button", { name: "丟給 AI", exact: true }).click();
+  await capture.getByRole("button", { name: "加入待安排" }).click();
+  const row = page
+    .getByRole("region", { name: "待安排" })
+    .getByRole("listitem")
+    .filter({ hasText: "E2E 代理報告" })
+    .first();
+  await row.getByRole("link", { name: "交給 AI 代理" }).click();
+  const composer = page.getByPlaceholder("想請 AI 代理做什麼？");
+  await expect(composer).toHaveValue(/E2E 代理報告/);
+  await expect(page).toHaveURL(/\/agent$/);
+  // Still there after the URL dropped ?item=, and nothing was sent.
+  await page.waitForTimeout(1000);
+  await expect(composer).toHaveValue(/E2E 代理報告/);
+  const calls = await page.evaluate(
+    () =>
+      (window as unknown as { __fakeAgent: { calls: unknown[][] } }).__fakeAgent
+        .calls,
+  );
+  expect(calls.filter((c) => c[0] === "send")).toEqual([]);
+  expect(calls.filter((c) => c[0] === "newConversation")).toHaveLength(1);
+});

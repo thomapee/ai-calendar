@@ -176,6 +176,26 @@ describe("AgentPane", () => {
     expect(agent.send).not.toHaveBeenCalled();
   });
 
+  it("a prompt that arrives after mount still fills the composer, once", async () => {
+    const { agent } = fakeBridge(snap());
+    // The router may draw its cached /agent first and the ?item= payload a moment later.
+    const { rerender } = render(<AgentPane acknowledged prefill={null} />);
+    expect(
+      await screen.findByPlaceholderText("想請 AI 代理做什麼？"),
+    ).toHaveValue("");
+    rerender(<AgentPane acknowledged prefill="請幫我處理這項作業：期末報告" />);
+    expect(
+      await screen.findByDisplayValue("請幫我處理這項作業：期末報告"),
+    ).toBeInTheDocument();
+    // The URL drops ?item= and the next render carries no prompt: the composer keeps it.
+    rerender(<AgentPane acknowledged prefill={null} />);
+    expect(
+      screen.getByDisplayValue("請幫我處理這項作業：期末報告"),
+    ).toBeInTheDocument();
+    expect(agent.newConversation).toHaveBeenCalledTimes(1);
+    expect(agent.send).not.toHaveBeenCalled();
+  });
+
   it("a remount shows the pending ask and answering it works", async () => {
     const pending = snap({
       turn: { state: "running", elapsedS: 30, phase: "waiting-for-you" },

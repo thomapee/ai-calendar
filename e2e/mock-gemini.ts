@@ -43,6 +43,9 @@ function contentFor(messages: Message[]): unknown {
   if (user.includes("E2E-ITEM")) {
     return { items: [{ kind: "assignment", title: "E2E 心得" }] };
   }
+  if (user.includes("E2E-AGENT")) {
+    return { items: [{ kind: "assignment", title: "E2E 代理報告" }] };
+  }
   return { items: [] };
 }
 
