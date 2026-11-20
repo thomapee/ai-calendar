@@ -239,6 +239,8 @@ export class GeminiSupervisor {
     if (a.timer) clearTimeout(a.timer);
     a.timer = null;
     this.deps.log(`agent ready (pid ${a.pid})`);
+    // MAX_RESTARTS counts failures in a row; a crash after recovering starts a fresh count.
+    this.restarts = 0;
     this.set({ state: "ready" });
   }
 

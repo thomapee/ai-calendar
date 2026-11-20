@@ -182,8 +182,13 @@ describe("GeminiSupervisor", () => {
     expect(t.sup.status()).toEqual({ state: "ready" });
   });
 
-  it("restarts after an exit with backoff, at most 3 times, then failed", async () => {
-    const { sup, children, state } = setup();
+  it("restarts after an exit with backoff, at most 3 times without reaching ready, then failed", async () => {
+    const { sup, children, state } = setup([
+      {},
+      { silent: true },
+      { silent: true },
+      { silent: true },
+    ]);
     sup.start();
     await vi.waitFor(() => expect(state()).toBe("ready"));
     children[0]!.exit();
@@ -204,6 +209,19 @@ describe("GeminiSupervisor", () => {
     expect(children).toHaveLength(4);
   });
 
+  it("reaching ready resets the count: a fifth crash after four recoveries still restarts", async () => {
+    const { sup, children, state } = setup();
+    sup.start();
+    await vi.waitFor(() => expect(state()).toBe("ready"));
+    for (let i = 0; i < 5; i++) {
+      children.at(-1)!.exit();
+      expect(state()).toBe("starting");
+      await vi.advanceTimersByTimeAsync(1000);
+      await vi.waitFor(() => expect(children).toHaveLength(i + 2));
+      await vi.waitFor(() => expect(state()).toBe("ready"));
+    }
+  });
+
   it("fails an attempt that is not ready within the boot timeout", async () => {
     const { sup, children, killed, state, logs } = setup([{ silent: true }]);
     sup.start();
@@ -217,7 +235,12 @@ describe("GeminiSupervisor", () => {
   });
 
   it("restart() resets the count", async () => {
-    const { sup, children, state } = setup();
+    const { sup, children, state } = setup([
+      {},
+      { silent: true },
+      { silent: true },
+      { silent: true },
+    ]);
     sup.start();
     await vi.waitFor(() => expect(state()).toBe("ready"));
     for (let i = 0; i < 4; i++) {
