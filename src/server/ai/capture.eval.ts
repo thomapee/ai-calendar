@@ -15,7 +15,7 @@ import {
   type CaptureInput,
   type CaptureResult,
 } from "./capture";
-import { callJson, hasApiKey } from "./deepseek";
+import { callJson, hasApiKey } from "./client";
 import {
   scoreRun,
   scoreSessions,
@@ -188,7 +188,7 @@ function loadSet(dir: string, fallbackCtx: string) {
 
 describe("capture parity eval (live)", () => {
   it("has an API key", () => {
-    expect(hasApiKey(), "DEEPSEEK_API_KEY is missing").toBe(true);
+    expect(hasApiKey(), "GEMINI_API_KEY is missing").toBe(true);
   });
 
   const sets: Array<[string, string]> = [

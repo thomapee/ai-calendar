@@ -114,10 +114,12 @@ These are binding and apply to every feature.
 ### AI 代理
 
 - Starts only when the tab is opened, and as fast as possible.
-- **Privacy notice on first open,** acknowledged before the tab opens: the agent can run
-  commands, read any file the student can read and use the network, so web content could steer
-  it; images are sent to the model provider; writes to files the agent later reads as
-  instructions ask first. The API key itself is never exposed to the agent.
+- **Privacy notice on first open,** acknowledged before the tab opens: the agent uses Google
+  Gemini, and messages, files and web pages it reads (images in the 工作區 included) go to
+  Google; a paid key is needed, since free-tier content may be used by Google; the agent can
+  run commands, read any file the student can read and use the network, so web content could
+  steer it and what it reads could be sent out; which writes and commands ask; the API key is
+  never given to the agent.
 - **What it can do with the planner:** read today, a week, 待安排, an 事項 and free time; create
   草稿 (a new 事項, 拆成步驟); mark a 步驟 done (progress only, never touches 時段); propose a
   日曆變更. It has no way to apply a 日曆變更.
@@ -126,16 +128,27 @@ These are binding and apply to every feature.
   student does not choose it.
 - **交給 AI 代理** on an 事項 opens a new conversation whose first message carries the 事項
   (title, notes, 截止, 步驟, 課程) and points at `工作區\<課程名稱>\`, created on demand.
-  Deliverables are files in that folder, in the formats students hand in (.docx, .pptx, .pdf,
-  .md). Today it cannot read PDF or PPTX itself and asks the student to paste their text.
-- **Approvals (current):** reads, web search and fetch, planner tools and writes inside the
-  工作區 run without asking. Shell commands and writes outside the 工作區 ask; a write to a file
-  the agent loads as instructions or skills (`AGENTS.md`, `CLAUDE.md`, `.dsh`, `.agents`) asks
-  even inside the 工作區; a write into the app's own data or code asks with a warning. Approvals
-  are one-shot, except that an ordinary write outside the 工作區 may be allowed for that path for
-  the rest of the conversation. Requests to loopback or private network addresses are refused.
-  Asking before every shell command is stricter than the approval ruling above.
-- The runtime is DeepSeek Harness (dsh) today and moves to Gemini CLI (see Next).
+  Deliverables are files in that folder. In the trial they are .md and other text files: the
+  agent installs no software, so it cannot make .docx or .pptx and offers .md instead. It
+  cannot read PDF or PPTX itself and asks the student to paste their text.
+- **The chat.** The student types in the composer (想請 AI 代理做什麼？) and sends with 送出;
+  停止 ends a running turn and 新對話 starts over. Replies stream in; each tool the agent uses
+  shows as a row in zh-Hant (讀取檔案, 執行指令, 提出日曆變更 …), with 詳細 saying why when it was
+  refused. A turn keeps running while the student is on 日曆.
+- **Approvals:** reads, web search and fetch, planner tools and writes inside the 工作區 run
+  without asking. A write to 桌面, 文件 or 下載 asks with the save card (要把「{file}」存到
+  「{folder}」嗎？, 儲存 or 拒絕); any other write outside the 工作區 is refused, and so are writes
+  to the agent's own config files (`GEMINI.md`, `AGENTS.md`, `CLAUDE.md`, `.gemini`, `.agents`)
+  and to the app's own data or code, even inside the 工作區. Read-only commands (listing,
+  reading and searching files) run without asking; installing software, changing system
+  settings, downloading and running code and deleting folders outside the 工作區 are refused;
+  every other command asks with the ask card, which states the outcome and the agent's own
+  one-sentence reason, with the command under 詳細 (允許執行 or 拒絕, focus on 拒絕). Every
+  approval is one-shot. Requests to loopback or private network addresses are refused. The
+  rules are in [ADR 0002](adr/0002-agent-shell-rules.md).
+- The runtime is Gemini CLI on `gemini-4-hydrogen`, the same model as 丟給 AI
+  ([ADR 0001](adr/0001-google-gemini-runtime.md)), started when the tab opens and restarted at most 3 times; a `.gemini` settings folder in the
+  工作區 is moved to the app's quarantine folder before the agent reads it, with a notice.
 
 ## AI features
 
@@ -207,13 +220,11 @@ a phone app, and phone reach through Google Calendar push.
 ## Open questions
 
 - The app icon: the installed exe still shows Electron's icon and version strings.
-- How the agent reads PDF and PPTX and produces .docx and .pptx without the student pasting text.
+- How the agent reads PDF and PPTX and produces .docx and .pptx without the student pasting text
+  and without installing software.
 
 ## Next
 
-1. Switch the model from DeepSeek to Google Gemini, and the agent runtime from dsh to Gemini CLI.
-   If a spike gate fails for Gemini CLI, the fallback is our own agent loop on `@google/genai`.
-2. Each student uses their own Gemini API 金鑰.
-3. A closed trial with 3+ classmates.
+1. A closed trial with 3+ classmates, each with their own paid Gemini API 金鑰.
 
 Course-materials work is deferred until after the trial.

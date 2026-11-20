@@ -7,7 +7,7 @@ import {
 } from "@/lib/capture-dates";
 import { utcMsToLocal, weekdayOf, WEEKDAY_CHARS } from "@/lib/time";
 import { HHMM } from "../planner/validation";
-import type { AiFailure, ChatContent } from "./deepseek";
+import type { AiFailure, ChatContent } from "./client";
 import { normalizeName } from "./zh";
 
 export type CaptureContext = DateContext & {

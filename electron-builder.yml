@@ -30,25 +30,18 @@ extraResources:
     to: server
   - from: desktop/build/server/node_modules
     to: server/node_modules
-  # The pinned dsh runtime and the Node that runs it (agent tab). The staged dsh folder holds
-  # only node_modules, which a plain copy of the folder would drop (see above).
-  - from: desktop/build/dsh/node_modules
-    to: dsh/node_modules
+  # The pinned Gemini CLI (package.json and its self-contained bundle/) and the Node that runs
+  # it (AI 代理).
+  - from: desktop/build/gemini
+    to: gemini
   - from: desktop/build/node
     to: node
-  # The overlay, home seed and local plugins, kept together so the overlay's ./plugins/...
-  # paths still resolve next to it.
-  - from: desktop/resources/dsh
-    to: dsh-config
+  # The agent's admin policy and persona (desktop/src/gemini/paths.ts).
+  - from: desktop/resources/agent
+    to: agent
     filter:
       - "**/*"
-      - "!**/*.test.mjs"
-      - "!**/README.md"
-      - "!INTERNALS.md"
-      # Read only by the generator scripts (gen-dsh-overlay.mjs, gen-zh-tw.mjs).
-      - "!persona.md"
-      - "!zh-tw.json"
-      - "!zh-tw-overrides.json"
+      - "!**/*.test.*"
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false

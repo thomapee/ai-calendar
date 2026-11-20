@@ -1,5 +1,5 @@
 import { SAVE_FAILED } from "@/lib/messages";
-import type { AiFailure } from "./deepseek";
+import type { AiFailure } from "./client";
 
 /** What an AI call returns to the client: its data, or a failure the UI can read. */
 export type AiOutcome<T> = { ok: true; data: T } | AiFailure;

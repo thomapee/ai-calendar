@@ -173,7 +173,7 @@ describe("TimetableImport", () => {
     vi.mocked(postCapture).mockResolvedValue({
       ok: false,
       code: "bad_key",
-      error: "DeepSeek API 金鑰無效",
+      error: "Gemini API 金鑰無效",
       retryable: false,
     });
     const user = userEvent.setup();
@@ -182,7 +182,7 @@ describe("TimetableImport", () => {
       screen.getByLabelText("從課表截圖匯入"),
       new File(["x"], "t.png", { type: "image/png" }),
     );
-    expect(await screen.findByText("DeepSeek API 金鑰無效")).toBeVisible();
+    expect(await screen.findByText("Gemini API 金鑰無效")).toBeVisible();
     expect(screen.queryByRole("button", { name: "重試" })).toBeNull();
   });
 

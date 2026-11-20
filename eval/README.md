@@ -2,7 +2,9 @@
 
 Fixed inputs and hand-written labels for the live AI evals behind the MVP success criteria in
 [docs/product.md](../docs/product.md): 丟給 AI (capture, criteria 1 and 2), 拆成步驟 (split) and
-the AI 代理 (criterion 5). Nothing here is product code. The evals run against DeepSeek today.
+the AI 代理 (criterion 5). Nothing here is product code. The capture evals run against Gemini
+(`gemini-4-hydrogen`, the app's own client); the agent set runs on Gemini CLI with the same model
+(`agent/run-gemini.mjs`, see [agent/README.md](agent/README.md#running-on-gemini-cli)).
 
 ```
 eval/
@@ -22,13 +24,24 @@ eval/
 
 `src/server/ai/capture.eval.ts` runs the labelled inputs through the app's own `extractCapture`
 (real prompt, `callJson`, card mapping) and scores the 草稿 cards with
-`src/server/ai/eval-score.ts`. It needs `DEEPSEEK_API_KEY` in `.env.local`.
+`src/server/ai/eval-score.ts`. It needs `GEMINI_API_KEY` in `.env.local`. `pnpm eval smoke` makes
+one text and one image call to check the key, JSON mode and latency.
 
 ```
 RUNS=3 pnpm eval capture                  # synthetic, real, and real-01 with no 課程 entered
 EVAL_HOLDOUT=1 RUNS=3 pnpm eval capture   # also eval/capture/holdout (not collected yet)
 EVAL_DUMP=<dir> RUNS=3 pnpm eval capture  # keep every call's cards as JSON to inspect misses
 ```
+
+## Results
+
+| Model (date)                    | Real fields | Real no-edit | Synthetic fields      | Median text / image                  | Notes                                                                                         |
+| ------------------------------- | ----------- | ------------ | --------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `deepseek-flash` (reference)    | 91.0%       | 76.0%        | —                     | —                                    | The saved real run `eval-score.test.ts` pins.                                                 |
+| `gemini-3.5-flash-lite` (11-20) | 100%        | 100%         | 95.2%                 | ~8 s (free tier)                     | Spike stand-in (ADR 0001); 0 Simplified characters before OpenCC.                             |
+| `gemini-4-hydrogen` (11-20)     | 97.3%       | 86.7%        | 97.7% (no-edit 90.8%) | 3.13 s / 4.19 s (real images 6.37 s) | Paid tier, `reasoning_effort: "low"`, 3 runs, 0 failed calls; timetables 100%. Shipped model. |
+
+Gates: real ≥ 85% fields and ≥ 70% no-edit; median ≤ 4 s text and ≤ 8 s screenshot.
 
 ## Provenance
 

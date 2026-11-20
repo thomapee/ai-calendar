@@ -6,7 +6,7 @@ import { usePlannerBridge } from "./use-bridge";
 
 /**
  * 「交給 AI 代理」: opens the AI 代理 tab, which builds the prompt from the item on the server and
- * hands it to dsh. Hidden in the web build, where there is no agent.
+ * puts it in the composer, unsent. Hidden in the web build, where there is no agent.
  */
 export function DoWithAiButton({ itemId }: { itemId: string }) {
   const bridge = usePlannerBridge();

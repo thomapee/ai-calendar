@@ -17,6 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import packageJson from "../package.json";
@@ -41,9 +42,20 @@ let root: string;
 let testExe: string;
 let userData: string;
 const output: string[] = [];
+/** Stands in for Google in the key check on save: a 404 keeps the key unchecked. */
+let keyCheck: http.Server;
+let keyCheckUrl: string;
+const keyChecks: Array<string | undefined> = [];
 
 function launch(dataDir: string): Promise<ElectronApplication> {
-  return launchApp(testExe, launchEnv({ PLANNER_USER_DATA: dataDir }), output);
+  return launchApp(
+    testExe,
+    launchEnv({
+      PLANNER_USER_DATA: dataDir,
+      PLANNER_KEY_CHECK_URL: keyCheckUrl,
+    }),
+    output,
+  );
 }
 
 function request(
@@ -95,7 +107,15 @@ async function openSettings(page: Page, port: number): Promise<void> {
   await expect(page.getByRole("heading", { name: "設定" })).toBeVisible();
 }
 
-test.beforeAll(() => {
+test.beforeAll(async () => {
+  keyCheck = http.createServer((req, res) => {
+    keyChecks.push(req.headers.authorization);
+    req.resume();
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((r) => keyCheck.listen(0, "127.0.0.1", r));
+  const { port } = keyCheck.address() as AddressInfo;
+  keyCheckUrl = `http://127.0.0.1:${port}/v1beta/openai/chat/completions`;
   if (!existsSync(shippedExe)) {
     throw new Error(
       `${shippedExe} is missing. Run \`pnpm desktop:package\` first.`,
@@ -111,7 +131,8 @@ test.beforeAll(() => {
   mkdirSync(userData, { recursive: true });
 });
 
-test.afterAll(() => {
+test.afterAll(async () => {
+  await new Promise<void>((r) => (keyCheck ? keyCheck.close(() => r()) : r()));
   if (root) rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 });
 
@@ -131,15 +152,13 @@ test("the shipped build has its fuses set and no node_modules in app.asar", () =
   expect(Object.keys(files).sort()).toEqual(["desktop", "package.json"]);
 });
 
-test("the shipped build carries the agent's dsh, its Node and its config", () => {
-  // electron-builder drops a copied folder's top-level node_modules (c2b954a): fail here in
-  // seconds rather than at the agent spec's boot timeout.
+test("the shipped build carries Gemini CLI and its Node", () => {
+  // Fail here in seconds rather than at the agent spec's boot timeout.
   const resources = path.join(unpacked, "resources");
   for (const file of [
-    path.join("dsh", "node_modules", "@deepseek-ai", "dsh", "lib", "bin.js"),
+    path.join("gemini", "bundle", "gemini.js"),
+    path.join("gemini", "package.json"),
     path.join("node", "node.exe"),
-    path.join("dsh-config", "planner.patch.yml"),
-    path.join("dsh-config", "home-seed.patch.yml"),
   ]) {
     const full = path.join(resources, file);
     expect(existsSync(full), `${full} is missing from the package`).toBe(true);
@@ -262,9 +281,11 @@ test.describe.serial("packaged app", () => {
   });
 
   test("a saved key survives a relaunch", async () => {
-    await page.getByLabel("DeepSeek API 金鑰").fill(FAKE_KEY);
+    await page.getByLabel("Gemini API 金鑰").fill(FAKE_KEY);
     await page.getByRole("button", { name: "儲存", exact: true }).click();
     await expect(page.getByText("已設定", { exact: true })).toBeVisible();
+    // The key was checked once, against the stand-in, never against Google.
+    expect(keyChecks).toEqual([`Bearer ${FAKE_KEY}`]);
 
     await app!.close();
     app = undefined;
@@ -287,12 +308,12 @@ test.describe.serial("packaged app", () => {
 
   test("neither the key nor a launch token reaches userData or the output", () => {
     // Runs after the app has closed: Chromium keeps some userData files locked while it runs.
-    expect(existsSync(path.join(userData, "deepseek-key.bin"))).toBe(true);
+    expect(existsSync(path.join(userData, "gemini-key.bin"))).toBe(true);
     // The diagnostics log is one of the scanned files; it holds both processes' output.
     const log = readFileSync(path.join(userData, "logs", "main.log"), "utf8");
     expect(log).toContain("[main] Starting version");
     expect(log).toContain("[server] ");
-    // The scan covers all of userData, the dsh home included when the agent has run (the
+    // The scan covers all of userData, the Gemini home included when the agent has run (the
     // agent spec checks that case with all four tokens); the smoke run never opens the agent.
     const secrets: Record<string, string> = { key: FAKE_KEY };
     for (const [n, h] of [first, second].entries()) {

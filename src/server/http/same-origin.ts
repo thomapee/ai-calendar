@@ -1,4 +1,4 @@
-import { FAILURES } from "@/server/ai/deepseek";
+import { FAILURES } from "@/server/ai/client";
 
 /**
  * Route Handlers get none of the Origin/Host check Server Actions have, so a

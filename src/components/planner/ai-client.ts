@@ -1,5 +1,5 @@
 import { SAVE_FAILED } from "@/lib/messages";
-import type { AiFailure } from "@/server/ai/deepseek";
+import type { AiFailure } from "@/server/ai/client";
 import type { AiOutcome } from "@/server/ai/outcome";
 import type { Draft } from "@/server/planner/drafts";
 import type { CaptureRequest } from "@/server/planner/validation";

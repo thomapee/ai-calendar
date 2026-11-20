@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  WORKSPACE_MARKER,
   WORKSPACE_NAME,
   ensureWorkspace,
   isInside,
@@ -19,23 +18,18 @@ describe("ensureWorkspace", () => {
     fs.rmSync(docs, { recursive: true, force: true });
   });
 
-  it("creates AI日曆工作區 with its marker and returns the native real path", () => {
+  it("creates AI日曆工作區, empty, and returns the native real path", () => {
     const ws = ensureWorkspace(docs);
     expect(WORKSPACE_NAME).toBe("AI日曆工作區");
     expect(ws).toBe(fs.realpathSync.native(path.join(docs, "AI日曆工作區")));
-    expect(fs.existsSync(path.join(ws, ".planner-workspace"))).toBe(true);
-    expect(WORKSPACE_MARKER).toBe(".planner-workspace");
+    expect(fs.readdirSync(ws)).toEqual([]);
   });
 
-  it("keeps the student's files and an existing marker", () => {
+  it("keeps the student's files", () => {
     const ws = ensureWorkspace(docs);
     fs.writeFileSync(path.join(ws, "notes.md"), "mine");
-    fs.writeFileSync(path.join(ws, ".planner-workspace"), "kept");
     expect(ensureWorkspace(docs)).toBe(ws);
     expect(fs.readFileSync(path.join(ws, "notes.md"), "utf8")).toBe("mine");
-    expect(fs.readFileSync(path.join(ws, ".planner-workspace"), "utf8")).toBe(
-      "kept",
-    );
   });
 });
 
@@ -67,44 +61,46 @@ describe("ensureWorkspace on odd paths", () => {
 
 describe("workspaceLayoutError", () => {
   const userData = "C:\\Users\\X\\AppData\\Roaming\\AI日曆";
-  const dshHome = `${userData}\\dsh-home`;
+  const geminiHome = `${userData}\\gemini`;
 
-  it("accepts a workspace apart from userData and the dsh home", () => {
+  it("accepts a workspace apart from userData and the Gemini home", () => {
     expect(
       workspaceLayoutError("C:\\Users\\X\\Documents\\AI日曆工作區", [
         userData,
-        dshHome,
+        geminiHome,
       ]),
     ).toBeNull();
   });
 
-  it("refuses a workspace inside userData or the dsh home", () => {
+  it("refuses a workspace inside userData or the Gemini home", () => {
     expect(
-      workspaceLayoutError(`${userData}\\ws`, [userData, dshHome]),
+      workspaceLayoutError(`${userData}\\ws`, [userData, geminiHome]),
     ).toMatch(/inside/);
-    expect(workspaceLayoutError(`${dshHome}\\ws`, [dshHome])).toMatch(/inside/);
+    expect(workspaceLayoutError(`${geminiHome}\\ws`, [geminiHome])).toMatch(
+      /inside/,
+    );
   });
 
-  it("refuses a workspace that contains userData or the dsh home (a junction to the user folder)", () => {
-    expect(workspaceLayoutError("C:\\Users\\X", [userData, dshHome])).toMatch(
-      /contains/,
-    );
-    expect(workspaceLayoutError("c:\\users\\x\\appdata", [dshHome])).toMatch(
+  it("refuses a workspace that contains userData or the Gemini home (a junction to the user folder)", () => {
+    expect(
+      workspaceLayoutError("C:\\Users\\X", [userData, geminiHome]),
+    ).toMatch(/contains/);
+    expect(workspaceLayoutError("c:\\users\\x\\appdata", [geminiHome])).toMatch(
       /contains/,
     );
     expect(workspaceLayoutError(userData, [userData])).not.toBeNull();
   });
 
-  // The gate's own code (desktop/src/dsh/paths.ts `codeDirs`), packaged layout.
+  // The agent's own code (desktop/src/gemini/paths.ts `codeDirs`), packaged layout.
   const resources =
     "C:\\Users\\X\\AppData\\Local\\Programs\\ai-calendar\\resources";
   const codeDirs = [
-    `${resources}\\dsh-config`,
-    `${resources}\\dsh`,
+    `${resources}\\gemini`,
+    `${resources}\\agent`,
     `${resources}\\node`,
     resources,
   ];
-  const all = [userData, dshHome, ...codeDirs];
+  const all = [userData, geminiHome, ...codeDirs];
 
   it("accepts the Documents workspace next to the app's code folders", () => {
     expect(
@@ -112,25 +108,22 @@ describe("workspaceLayoutError", () => {
     ).toBeNull();
   });
 
-  it("refuses a workspace inside the gate's code or config", () => {
+  it("refuses a workspace inside the agent's code or config", () => {
     for (const dir of codeDirs)
       expect(workspaceLayoutError(`${dir}\\ws`, all)).toMatch(/inside/);
-    expect(
-      workspaceLayoutError(
-        `${resources}\\dsh-config\\plugins\\planner-gate`,
-        all,
-      ),
-    ).toMatch(/inside/);
+    expect(workspaceLayoutError(`${resources}\\agent\\policy`, all)).toMatch(
+      /inside/,
+    );
   });
 
-  it("refuses a workspace that contains the gate's code or config", () => {
+  it("refuses a workspace that contains the agent's code or config", () => {
     expect(
       workspaceLayoutError("c:\\users\\x\\appdata\\local\\programs", codeDirs),
     ).toMatch(/contains/);
     expect(
       workspaceLayoutError("C:\\repo\\desktop", [
-        "C:\\repo\\desktop\\resources\\dsh",
-        "C:\\repo\\desktop\\build\\dsh",
+        "C:\\repo\\desktop\\resources\\agent",
+        "C:\\repo\\desktop\\build\\gemini",
         "C:\\repo\\desktop\\build\\node",
       ]),
     ).toMatch(/contains/);

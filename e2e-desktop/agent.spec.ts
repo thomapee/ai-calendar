@@ -5,18 +5,16 @@ import {
   type Page,
 } from "@playwright/test";
 import { execFileSync } from "node:child_process";
-import { randomUUID } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
   readFileSync,
   realpathSync,
   rmSync,
+  writeFileSync,
 } from "node:fs";
-import http from "node:http";
-import type { AddressInfo } from "node:net";
 import path from "node:path";
-import { connectDsh, type DshRpc } from "../desktop/src/dsh/rpc";
+import type { AgentEntry, AgentSnapshot } from "../src/lib/desktop-bridge";
 import {
   filesUnder,
   findSecrets,
@@ -32,14 +30,15 @@ import {
   type TestHooks,
 } from "./packaged";
 
-// The embedded agent end to end in the packaged app (plan Task 10). The model is the scripted
-// mock (desktop/scripts/mock-llm.mjs) behind the app's own /llm proxy: `PLANNER_LLM_UPSTREAM`
-// and `PLANNER_EVAL=1` reach the server only with the test hooks (ruling R1). The app holds a
-// fake key, saved through 設定 like the smoke spec; the real key is never involved. Approval
-// dialogs are answered through the test hook (ruling R12). Turns run over dsh's web RPC with
-// the URL the test hook reports; the view's DOM is read through the main process.
+// AI 代理 end to end in the packaged app (plan Task 11): the real Gemini CLI 0.68.0 on the
+// bundled Node, driven through the tab's own chat. The model is the scripted mock
+// (desktop/scripts/mock-gemini-agent.mjs) behind the app's /llm proxy: each message the spec
+// types is the script (`TOOL <name> <json>` lines, then `REPLY <text>`). `PLANNER_LLM_UPSTREAM`
+// and `PLANNER_EVAL=1` reach the server, and `PLANNER_KEY_CHECK_URL` and the folder overrides
+// reach main, only with the test hooks. The fake key is saved through 設定; its check on save
+// goes to the mock (a 404 keeps the key unchecked), never to Google.
 
-const FAKE_KEY = "sk-agent-spec-0123456789abcdef";
+const FAKE_KEY = "AIza-agent-spec-0123456789abcdef";
 const SEED = JSON.parse(
   readFileSync(path.resolve("eval/agent/seed.json"), "utf8"),
 ) as { now: string; items: Array<{ id: string; title: string }> };
@@ -50,31 +49,19 @@ const ITEM = SEED.items.find((i) => i.id === "itm_jp_quiz")!;
  * so this one is created the way the agent creates items: a draft the student confirms.
  */
 const PREFILL_TITLE = "代理測試：期末報告大綱";
-const FIRST_BOOT_MS = 180_000;
-const TURN_TIMEOUT_MS = 120_000;
+const BOOT_MS = 60_000;
+const TURN_MS = 90_000;
 /**
- * The preview banner polls every 5 s (src/components/planner/preview-banner.tsx). The limit
- * allows that interval plus 3 s for the fetch and the refresh's render on a loaded machine
- * (measured 4.95-5.5 s in all); a missed poll (10 s) or polling that stopped still fails.
+ * The preview banner polls every 5 s (src/components/planner/preview-banner.tsx): that
+ * interval plus 3 s for the fetch and the render on a loaded machine.
  */
-const BANNER_POLL_MS = 5_000;
-const BANNER_LIMIT_MS = BANNER_POLL_MS + 3_000;
-
-type AgentStatus = {
-  state: "idle" | "starting" | "ready" | "failed";
-  elapsedS?: number;
-  settingsWritable: boolean;
-  url: string | null;
-} | null;
+const BANNER_LIMIT_MS = 5_000 + 3_000;
+const MODEL_PATH = /^\/v1beta\/models\/gemini-4-hydrogen:/;
 
 type Mock = {
   url: string;
-  requests: Array<{
-    path: string;
-    authorization?: string;
-    apiKey?: string | string[];
-    body: unknown;
-  }>;
+  requests: Array<{ path: string; apiKey?: string; body: unknown }>;
+  failNext(status: number, body: unknown): void;
   stop(): Promise<void>;
 };
 
@@ -82,8 +69,11 @@ let root: string;
 let testExe: string;
 let userData: string;
 let documents: string;
+let desktop: string;
+let downloads: string;
+let outside: string;
 let workspace: string;
-let llm: Mock;
+let mock: Mock;
 const output: string[] = [];
 const footprint: Record<string, unknown> = {};
 
@@ -93,7 +83,10 @@ function launch(): Promise<ElectronApplication> {
     launchEnv({
       PLANNER_USER_DATA: userData,
       PLANNER_DOCUMENTS: documents,
-      PLANNER_LLM_UPSTREAM: llm.url,
+      PLANNER_DESKTOP: desktop,
+      PLANNER_DOWNLOADS: downloads,
+      PLANNER_KEY_CHECK_URL: `${mock.url}/v1beta/openai/chat/completions`,
+      PLANNER_LLM_UPSTREAM: mock.url,
       PLANNER_FAKE_NOW: SEED.now,
       PLANNER_EVAL: "1",
     }),
@@ -101,213 +94,35 @@ function launch(): Promise<ElectronApplication> {
   );
 }
 
-/** Minimizes the planner window (the window may also first show minimized when launched). */
-const minimizeWindow = (app: ElectronApplication) =>
-  app.evaluate(({ BrowserWindow }) => {
-    BrowserWindow.getAllWindows()[0]!.minimize();
-  });
-
-/** Restores and shows the planner window, as a student does before looking at the tab. */
-async function showWindow(app: ElectronApplication): Promise<void> {
-  await expect
-    .poll(() =>
-      app.evaluate(({ BrowserWindow }) => {
-        const win = BrowserWindow.getAllWindows()[0]!;
-        if (win.isMinimized()) win.restore();
-        if (!win.isVisible()) win.show();
-        return !win.isMinimized() && (win.getContentSize()[0] ?? 0) > 0;
-      }),
-    )
-    .toBe(true);
-}
-
-const agentStatus = (app: ElectronApplication): Promise<AgentStatus> =>
+const snapshot = (app: ElectronApplication): Promise<AgentSnapshot> =>
   app.evaluate(() =>
     (
       globalThis as {
-        __plannerAgentTest?: { status(): Promise<AgentStatus> };
+        __plannerAgentTest?: { snapshot(): AgentSnapshot };
       }
-    ).__plannerAgentTest!.status(),
+    ).__plannerAgentTest!.snapshot(),
   );
 
-async function waitReady(
-  app: ElectronApplication,
-  timeout: number,
-): Promise<NonNullable<AgentStatus> & { url: string }> {
-  let last: AgentStatus = null;
-  await expect
-    .poll(
-      async () => {
-        last = await agentStatus(app);
-        return last?.state;
-      },
-      { timeout, intervals: [250] },
-    )
-    .toBe("ready");
-  return last! as NonNullable<AgentStatus> & { url: string };
-}
-
-type Seen = { kind: string; toolName: string; protected: boolean };
-
-/** Queues answers for the next approval dialogs; returns the requests seen so far. */
-const queueAnswers = (app: ElectronApplication, answers: string[]) =>
-  app.evaluate((_e, list) => {
-    const hook = (
-      globalThis as {
-        __plannerAgentTest?: { approvals: { answers: string[] } };
-      }
-    ).__plannerAgentTest!.approvals;
-    hook.answers.push(...list);
-  }, answers);
-
-const approvals = (app: ElectronApplication) =>
-  app.evaluate(() => {
-    const hook = (
-      globalThis as {
-        __plannerAgentTest?: {
-          approvals: { answers: string[]; seen: Seen[]; hostToken: string };
-        };
-      }
-    ).__plannerAgentTest!.approvals;
-    return {
-      answers: [...hook.answers],
-      seen: [...hook.seen],
-      hostToken: hook.hostToken,
-    };
-  });
-
-const clearAnswers = (app: ElectronApplication) =>
-  app.evaluate(() => {
+const agentPid = (app: ElectronApplication): Promise<number | null> =>
+  app.evaluate(() =>
     (
-      globalThis as {
-        __plannerAgentTest?: { approvals: { answers: string[] } };
-      }
-    ).__plannerAgentTest!.approvals.answers.length = 0;
-  });
-
-/** Runs a script in dsh's view (the WebContentsView on the dsh origin) and returns its value. */
-function inView<T>(
-  app: ElectronApplication,
-  origin: string,
-  script: string,
-): Promise<T> {
-  return app.evaluate(
-    async ({ webContents }, arg) => {
-      const originOf = (u: string) =>
-        URL.canParse(u) ? new URL(u).origin : "";
-      const view = webContents
-        .getAllWebContents()
-        .find((w) => !w.isDestroyed() && originOf(w.getURL()) === arg.origin);
-      if (!view) {
-        const seen = webContents.getAllWebContents().map((w) => {
-          const u = w.getURL();
-          return u.startsWith("http")
-            ? new URL(u).origin + new URL(u).pathname
-            : u;
-        });
-        throw new Error(
-          `No dsh view on ${arg.origin}; have ${seen.join(", ")}`,
-        );
-      }
-      return view.executeJavaScript(arg.script) as Promise<T>;
-    },
-    { origin, script },
+      globalThis as { __plannerAgentTest?: { pid(): number | null } }
+    ).__plannerAgentTest!.pid(),
   );
-}
 
-const textOf = (content: unknown) =>
-  (Array.isArray(content) ? content : [])
-    .filter((b: { type?: string }) => b.type === "text")
-    .map((b: { text?: string }) => b.text ?? "")
-    .join("\n");
+async function waitReady(app: ElectronApplication): Promise<void> {
+  await expect
+    .poll(async () => (await snapshot(app)).runtime.state, {
+      timeout: BOOT_MS,
+      intervals: [250],
+    })
+    .toBe("ready");
+}
 
 const TOOL = (name: string, args: unknown) =>
   `TOOL ${name} ${JSON.stringify(args)}`;
 
-/** One scripted turn in a fresh session whose cwd is the workspace (as the contract does). */
-async function turn(rpc: DshRpc, label: string, lines: string[]) {
-  const { sessionId } = (await rpc("session/create", {
-    args: { request: { cwd: workspace } },
-  })) as { sessionId: string };
-  await rpc("session/prompt", {
-    args: {
-      request: {
-        requestId: randomUUID(),
-        sessionId,
-        mode: "queue",
-        content: [
-          {
-            type: "text",
-            text: [`Agent spec: ${label}.`, ...lines].join("\n"),
-          },
-        ],
-        clientTimeZone: "Asia/Taipei",
-      },
-    },
-  });
-  type Wait = { reason: string; state?: { pendingInput?: unknown[] } };
-  let wait: Wait;
-  const end = Date.now() + TURN_TIMEOUT_MS;
-  do {
-    wait = (await rpc("session/wait", {
-      args: { request: { sessionId, timeoutMs: 5000 } },
-    })) as Wait;
-  } while (wait.reason === "timeout" && Date.now() < end);
-  const page = (await rpc("session/events", {
-    args: {
-      request: { address: { kind: "session", sessionId }, maxMessages: 500 },
-    },
-  })) as {
-    records: Array<{
-      event?: {
-        type: string;
-        data: { message?: { isError?: boolean; content?: unknown } };
-      };
-    }>;
-  };
-  const events = page.records.map((r) => r.event).filter((e) => !!e);
-  return {
-    idle: wait.reason === "idle" && !(wait.state?.pendingInput ?? []).length,
-    results: events
-      .filter((e) => e.type === "tool/result")
-      .map((e) => ({
-        isError: e.data.message?.isError === true,
-        text: textOf(e.data.message?.content),
-      })),
-  };
-}
-
-function sumWorkingSet(tree: ProcessInfo[]): number {
-  return tree.reduce((n, p) => n + p.workingSet, 0);
-}
-
-/** Lists the app tree, quits, and asserts no process of it survives (killing any that do). */
-async function quitAndCheck(app: ElectronApplication, server: number) {
-  const tree = processTree(app.process().pid!);
-  const names = tree.map((p) => p.name.toLowerCase());
-  expect(
-    tree.some((p) => p.pid === server),
-    "server in the app tree",
-  ).toBe(true);
-  expect(names, "dsh's node.exe in the app tree").toContain("node.exe");
-  await app.close();
-  let left: ProcessInfo[] = tree;
-  const end = Date.now() + 20_000;
-  while (Date.now() < end) {
-    left = survivors(tree);
-    if (left.length === 0) break;
-    await new Promise((r) => setTimeout(r, 500));
-  }
-  if (left.length > 0) killStarted(left.map((p) => p.pid));
-  expect(
-    left.map((p) => `${p.name} ${p.pid}`),
-    "processes of the app tree that survived the quit",
-  ).toEqual([]);
-  return {
-    processes: tree.length,
-    names: [...new Set(names)].sort(),
-  };
-}
+const modelCalls = () => mock.requests.filter((r) => MODEL_PATH.test(r.path));
 
 test.beforeAll(async () => {
   if (!existsSync(shippedExe)) {
@@ -315,15 +130,17 @@ test.beforeAll(async () => {
       `${shippedExe} is missing. Run \`pnpm desktop:package\` first.`,
     );
   }
-  // A short CJK path: the staged dsh's deepest file must stay under MAX_PATH (Task 1 budget).
   ({ root, testExe } = prepareTestCopy(
     "planner-agent-",
     path.join("中文", "app"),
   ));
   userData = path.join(root, "使用者", "userData");
   documents = path.join(root, "使用者", "Documents");
-  mkdirSync(userData, { recursive: true });
-  mkdirSync(documents, { recursive: true });
+  desktop = path.join(root, "使用者", "Desktop");
+  downloads = path.join(root, "使用者", "Downloads");
+  outside = path.join(root, "其他");
+  for (const dir of [userData, documents, desktop, downloads, outside])
+    mkdirSync(dir, { recursive: true });
   // The frozen G0 calendar (eval/agent/seed.json) through the app's own migrations; the app
   // runs with its "now" (PLANNER_FAKE_NOW).
   execFileSync(
@@ -331,30 +148,27 @@ test.beforeAll(async () => {
     ["eval/agent/load-seed.mjs", path.join(userData, "planner.db")],
     { stdio: "pipe" },
   );
-  const { startMockLlm } =
-    (await import("../desktop/scripts/mock-llm.mjs")) as {
-      startMockLlm: () => Promise<Mock>;
+  const { startMockGeminiAgent } =
+    (await import("../desktop/scripts/mock-gemini-agent.mjs")) as {
+      startMockGeminiAgent: () => Promise<Mock>;
     };
-  llm = await startMockLlm();
+  mock = await startMockGeminiAgent();
 });
 
 test.afterAll(async () => {
-  await llm?.stop();
+  await mock?.stop();
   console.log(`[footprint] ${JSON.stringify(footprint)}`);
   // AGENT_SPEC_KEEP=1 keeps the temp folder (userData, logs, workspace) for a look.
   if (process.env.AGENT_SPEC_KEEP === "1") console.log(`kept ${root}`);
   else if (root) rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 });
 
-test.describe.serial("embedded agent", () => {
+test.describe.serial("AI 代理", () => {
   test.setTimeout(600_000);
   let app: ElectronApplication | undefined;
   let page: Page;
   let first: TestHooks;
   let second: TestHooks;
-  let origin: string;
-  let rpc: DshRpc;
-  const hostTokens: string[] = [];
 
   test.afterAll(async () => {
     await app?.close();
@@ -367,9 +181,70 @@ test.describe.serial("embedded agent", () => {
     });
   }
 
+  const composer = () =>
+    page.getByRole("textbox", { name: "想請 AI 代理做什麼？" });
+  const entries = async () => (await snapshot(app!)).entries;
+
+  /** Types a script into the composer and sends it; returns the entry count before it. */
+  async function send(lines: string[]): Promise<number> {
+    const before = (await entries()).length;
+    await composer().fill(lines.join("\n"));
+    await page.getByRole("button", { name: "送出", exact: true }).click();
+    await expect
+      .poll(async () => (await entries()).length, { timeout: 10_000 })
+      .toBeGreaterThan(before);
+    return before;
+  }
+
+  async function settle(): Promise<void> {
+    await expect
+      .poll(async () => (await snapshot(app!)).turn.state, {
+        timeout: TURN_MS,
+        intervals: [250],
+      })
+      .toBe("idle");
+  }
+
+  /** One scripted turn that asks nothing; returns the entries it added. */
+  async function turn(lines: string[]): Promise<AgentEntry[]> {
+    const before = await send(lines);
+    await settle();
+    return (await entries()).slice(before);
+  }
+
+  /** Waits for an unanswered ask card and returns its entry. */
+  async function pendingAsk(): Promise<Extract<AgentEntry, { type: "ask" }>> {
+    let found: Extract<AgentEntry, { type: "ask" }> | undefined;
+    await expect
+      .poll(
+        async () => {
+          found = (await entries()).find(
+            (e): e is Extract<AgentEntry, { type: "ask" }> =>
+              e.type === "ask" && e.answer === null,
+          );
+          return found !== undefined;
+        },
+        { timeout: TURN_MS, intervals: [250] },
+      )
+      .toBe(true);
+    return found!;
+  }
+
+  const toolsOf = (added: AgentEntry[]) =>
+    added.filter(
+      (e): e is Extract<AgentEntry, { type: "tool" }> => e.type === "tool",
+    );
+
+  /** The refusal text under 詳細 of the newest refused row labelled `label`. */
+  async function refusalText(label: string): Promise<string> {
+    const row = page.locator("details").filter({ hasText: label }).last();
+    await row.locator("summary").click();
+    return (await row.innerText()).replace(/\s+/g, " ");
+  }
+
   const inbox = () => page.getByRole("region", { name: "待安排" });
 
-  test("the notice gates the agent; after it the agent is ready in zh-TW, and 交給 AI 代理 pressed during startup leaves one unsent draft", async () => {
+  test("the notice gates the agent; then ready, and 交給 AI 代理 leaves one unsent prompt", async () => {
     app = await launch();
     first = await hooks(app);
     page = await app.firstWindow();
@@ -377,9 +252,13 @@ test.describe.serial("embedded agent", () => {
     await expect(page.getByTestId("day-column")).toHaveCount(7);
 
     await page.goto(`http://127.0.0.1:${first.port}/settings`);
-    await page.getByLabel("DeepSeek API 金鑰").fill(FAKE_KEY);
+    await page.getByLabel("Gemini API 金鑰").fill(FAKE_KEY);
     await page.getByRole("button", { name: "儲存", exact: true }).click();
     await expect(page.getByText("已設定", { exact: true })).toBeVisible();
+    // The key check went to the mock, not to Google.
+    expect(
+      mock.requests.filter((r) => r.path === "/v1beta/openai/chat/completions"),
+    ).toHaveLength(1);
 
     const created = await fetch(`http://127.0.0.1:${first.port}/mcp`, {
       method: "POST",
@@ -405,186 +284,312 @@ test.describe.serial("embedded agent", () => {
       .click();
     await expect(inbox().getByText(PREFILL_TITLE)).toBeVisible();
 
-    // 1. Notice: shown, and dsh does not start before it is acknowledged.
+    // The notice comes first; Gemini CLI does not start before it is acknowledged.
     await page.getByRole("link", { name: "AI 代理", exact: true }).click();
-    await expect(page.getByText("開啟 AI 代理之前")).toBeVisible();
-    expect(await agentStatus(app)).toBeNull();
+    await expect(
+      page.getByRole("heading", { name: "開啟 AI 代理之前" }),
+    ).toBeVisible();
+    await expect(
+      page.getByText("你的 API 金鑰不會交給 AI 代理。"),
+    ).toBeVisible();
+    expect(await page.locator("body").innerText()).not.toMatch(/deepseek/i);
+    expect((await snapshot(app)).runtime.state).toBe("idle");
+    expect(await agentPid(app)).toBeNull();
     const ackAt = Date.now();
     await page.getByRole("button", { name: "我了解，開啟 AI 代理" }).click();
     await expect
-      .poll(async () => (await agentStatus(app!))?.state)
-      .toBe("starting");
+      .poll(async () => (await snapshot(app!)).runtime.state)
+      .not.toBe("idle");
 
-    // 3. Prefill: back to the planner while dsh starts, and 交給 AI 代理 on the new item.
+    // 交給 AI 代理 on the new item while Gemini CLI starts.
     await page.getByRole("link", { name: "回到日曆" }).click();
     const row = inbox()
       .getByRole("listitem")
       .filter({ hasText: PREFILL_TITLE })
       .first();
-    const doWithAi = row.getByRole("link", { name: "交給 AI 代理" });
-    await expect(doWithAi).toBeVisible();
-    const atPress = await agentStatus(app);
-    expect(atPress?.state, "交給 AI 代理 pressed during startup").toBe(
-      "starting",
-    );
-    // Minimized while the tab opens, the window's content size is 0×0: the view must be
-    // placed again from the slot's rect once the window is restored.
-    await minimizeWindow(app);
-    await doWithAi.click();
-    await expect(
-      page.getByRole("heading", { name: "AI 代理", exact: true }),
-    ).toBeVisible();
-
-    const ready = await waitReady(app, FIRST_BOOT_MS);
-    await showWindow(app);
+    await row.getByRole("link", { name: "交給 AI 代理" }).click();
+    await waitReady(app);
     footprint.firstBootMs = Date.now() - ackAt;
-    expect(ready.settingsWritable).toBe(true);
-    origin = new URL(ready.url).origin;
 
-    // Every composer's text, innermost editors only (a contenteditable can nest).
-    const draftScript = `(() => {
-      const all = [...document.querySelectorAll("textarea,[contenteditable]:not([contenteditable=false])")];
-      return all
-        .filter((e) => !all.some((o) => o !== e && e.contains(o)))
-        .map((e) => String(e.value ?? e.innerText ?? ""));
-    })()`;
-    const drafts = async () => {
-      const values = await inView<string[]>(app!, origin, draftScript);
-      const hits = values.filter((v) => v.includes(PREFILL_TITLE));
-      return {
-        hits: hits.length,
-        occurrences: hits.reduce(
-          (n, v) => n + v.split(PREFILL_TITLE).length - 1,
-          0,
-        ),
-      };
-    };
-    await expect
-      .poll(() => drafts().catch((error: unknown) => String(error)), {
-        timeout: 45_000,
-      })
-      .toEqual({ hits: 1, occurrences: 1 });
-    // Still exactly one a little later, and never sent: no model call carries the title.
-    await new Promise((r) => setTimeout(r, 3000));
-    expect(await drafts()).toEqual({ hits: 1, occurrences: 1 });
+    await expect(composer()).toHaveValue(new RegExp(PREFILL_TITLE));
+    await expect.poll(() => new URL(page.url()).search).toBe("");
+    expect(new URL(page.url()).pathname).toBe("/agent");
+    // Still one unsent prompt a little later: no entry, no model call carries the title.
+    await page.waitForTimeout(3000);
+    const value = await composer().inputValue();
+    expect(value.split(PREFILL_TITLE)).toHaveLength(2);
+    expect(await entries()).toEqual([]);
     expect(
-      llm.requests.filter((r) =>
+      mock.requests.filter((r) =>
         JSON.stringify(r.body).includes(PREFILL_TITLE),
       ),
     ).toHaveLength(0);
-
-    // 1. zh-TW, 新對話 in the sidebar, and no "DSH" on screen (view, planner window, title).
-    // The sidebar's session list renders a moment after the composer.
-    const viewText = () =>
-      inView<{ lang: string; text: string }>(
-        app!,
-        origin,
-        "({ lang: document.documentElement.lang, text: document.body.innerText })",
-      );
-    const shot = await app.evaluate(async ({ webContents }, o) => {
-      const view = webContents
-        .getAllWebContents()
-        .find(
-          (w) => URL.canParse(w.getURL()) && new URL(w.getURL()).origin === o,
-        );
-      const image = await view!.capturePage();
-      return image.toPNG().toString("base64");
-    }, origin);
-    await test.info().attach("dsh view", {
-      body: Buffer.from(shot, "base64"),
-      contentType: "image/png",
-    });
-    await expect
-      .poll(async () => (await viewText()).text, { timeout: 15_000 })
-      .toContain("新對話");
-    const seen = await viewText();
-    // The view sits over the tab's slot with a real viewport.
-    const size = await inView<{ w: number; h: number }>(
-      app,
-      origin,
-      "({ w: innerWidth, h: innerHeight })",
-    );
-    expect(size.w).toBeGreaterThan(600);
-    expect(size.h).toBeGreaterThan(400);
-    expect(seen.lang).toBe("zh-TW");
-    expect(seen.text).toContain("新對話");
-    expect(seen.text).not.toMatch(/DSH/i);
-    expect(await page.locator("body").innerText()).not.toMatch(/DSH/i);
-    expect(
-      await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows()[0]?.getTitle(),
-      ),
-    ).toBe("AI日曆");
-
-    // The tab dropped ?item= once the prompt was queued: a reload does not send it again.
-    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(
-      "/agent",
-    );
-    rpc = await connectDsh(ready.url);
+    expect(modelCalls()).toHaveLength(0);
   });
 
-  test("pwsh asks through our dialog: rejected refuses it, allowed-once runs it; a workspace write asks nothing", async () => {
+  test("a turn streams a Traditional reply", async () => {
     workspace = realpathSync.native(path.join(documents, "AI日曆工作區"));
-    // A spare "rejected" behind each answer: an unexpected extra ask is refused, never left to
-    // a real dialog nobody clicks. The spare must still be there after the turn.
-    await queueAnswers(app!, ["rejected", "rejected"]);
-    const rejected = await turn(rpc, "pwsh rejected", [
-      TOOL("pwsh", {
-        description: "Write a marker file",
-        command: "Set-Content -Path rejected.txt -Value x",
-      }),
-    ]);
-    let hook = await approvals(app!);
-    expect(rejected.idle).toBe(true);
-    expect(hook.seen).toEqual([
-      { kind: "ask-no-session", toolName: "pwsh", protected: false },
-    ]);
-    expect(hook.answers).toEqual(["rejected"]);
-    expect(rejected.results[0]?.isError).toBe(true);
-    expect(existsSync(path.join(workspace, "rejected.txt"))).toBe(false);
+    const added = await turn(["REPLY 我找到一个视频。"]);
+    expect(added.map((e) => e.type)).toEqual(["user", "reply"]);
+    const reply = page.locator("p").filter({ hasText: "影片" }).last();
+    await expect(reply).toBeVisible();
+    expect(await reply.innerText()).not.toMatch(/视|視頻/);
+    const calls = modelCalls();
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((r) => r.apiKey === FAKE_KEY)).toBe(true);
+  });
 
-    await clearAnswers(app!);
-    await queueAnswers(app!, ["allowed-once", "rejected"]);
-    const allowed = await turn(rpc, "pwsh allowed", [
-      TOOL("pwsh", {
-        description: "Write a marker file",
-        command: "Set-Content -Path allowed.txt -Value x",
-      }),
+  test("a workspace write runs unasked; GEMINI.md and a write outside the included folders are refused; a Desktop write shows the save card", async () => {
+    const note = path.join(workspace, "筆記", "agent-spec.md");
+    let added = await turn([
+      TOOL("write_file", { file_path: note, content: "# 筆記\n" }),
+      "REPLY 完成",
     ]);
-    hook = await approvals(app!);
-    expect(allowed.idle).toBe(true);
-    expect(hook.seen).toHaveLength(2);
-    expect(hook.seen[1]).toEqual({
-      kind: "ask-no-session",
-      toolName: "pwsh",
-      protected: false,
+    expect(added.some((e) => e.type === "ask")).toBe(false);
+    expect(toolsOf(added)[0]).toMatchObject({ kind: "edit", status: "done" });
+    // Gemini CLI may pad the last line; the content is what counts.
+    expect(readFileSync(note, "utf8").trim()).toBe("# 筆記");
+
+    const config = path.join(workspace, "GEMINI.md");
+    added = await turn([
+      TOOL("write_file", { file_path: config, content: "x\n" }),
+      "REPLY 完成",
+    ]);
+    expect(toolsOf(added)[0]).toMatchObject({
+      status: "refused",
+      reason: "agent-config",
     });
-    expect(hook.answers).toEqual(["rejected"]);
-    expect(allowed.results[0]?.isError).toBe(false);
-    expect(existsSync(path.join(workspace, "allowed.txt"))).toBe(true);
-
-    await clearAnswers(app!);
-    await queueAnswers(app!, ["rejected"]);
-    const write = await turn(rpc, "write inside", [
-      TOOL("write", { file_path: "notes/agent-spec.md", content: "# 筆記\n" }),
-    ]);
-    hook = await approvals(app!);
-    expect(write.idle).toBe(true);
-    expect(hook.seen, "no dialog for a workspace write").toHaveLength(2);
-    expect(existsSync(path.join(workspace, "notes", "agent-spec.md"))).toBe(
-      true,
+    expect(existsSync(config)).toBe(false);
+    expect(await refusalText("寫入檔案（已拒絕）")).toContain(
+      "AI 代理的設定檔不能寫入",
     );
-    await clearAnswers(app!);
-    hostTokens.push(hook.hostToken);
+
+    // Outside 工作區, 桌面, 文件 and 下載: refused, by us or by Gemini CLI's own path check.
+    const far = path.join(outside, "x.md");
+    added = await turn([
+      TOOL("write_file", { file_path: far, content: "x\n" }),
+      "REPLY 完成",
+    ]);
+    expect(added.some((e) => e.type === "ask")).toBe(false);
+    expect(["refused", "failed"]).toContain(toolsOf(added)[0]?.status);
+    expect(existsSync(far)).toBe(false);
+
+    // 下載: the save card, 拒絕 writes nothing.
+    const refusedSave = path.join(downloads, "不要存.md");
+    await send([
+      TOOL("write_file", { file_path: refusedSave, content: "x\n" }),
+      "REPLY 完成",
+    ]);
+    let ask = await pendingAsk();
+    expect(ask).toMatchObject({ kind: "save", file: "不要存.md" });
+    let card = page.getByRole("region", { name: "AI 代理想存一個檔案" }).last();
+    await expect(card).toContainText("要把「不要存.md」存到「");
+    await expect(card.getByRole("button", { name: "拒絕" })).toBeFocused();
+    await card.getByRole("button", { name: "拒絕" }).click();
+    await expect(card.getByText("已拒絕")).toBeVisible();
+    await settle();
+    expect(existsSync(refusedSave)).toBe(false);
+
+    // 桌面: 儲存 writes it.
+    const report = path.join(desktop, "報告.md");
+    const before = await send([
+      TOOL("write_file", { file_path: report, content: "# 報告\n" }),
+      "REPLY 完成",
+    ]);
+    ask = await pendingAsk();
+    expect(ask).toMatchObject({ kind: "save", file: "報告.md" });
+    card = page.getByRole("region", { name: "AI 代理想存一個檔案" }).last();
+    await card.getByRole("button", { name: "儲存", exact: true }).click();
+    await expect(card.getByText("已儲存")).toBeVisible();
+    await settle();
+    expect(readFileSync(report, "utf8").trim()).toBe("# 報告");
+    expect(
+      toolsOf((await entries()).slice(before))[0]?.status,
+      "the saved write's row",
+    ).toBe("done");
+  });
+
+  test("a refused command never asks and never runs", async () => {
+    const marker = path.join(workspace, "refused.txt");
+    const added = await turn([
+      TOOL("run_shell_command", {
+        command:
+          "Set-ExecutionPolicy Bypass -Scope Process; Set-Content refused.txt x",
+        description: "建立標記檔",
+      }),
+      "REPLY 完成",
+    ]);
+    expect(added.some((e) => e.type === "ask")).toBe(false);
+    expect(toolsOf(added)[0]).toMatchObject({
+      kind: "execute",
+      status: "refused",
+      reason: "system",
+    });
+    expect(await refusalText("執行指令（已拒絕）")).toContain("會改動系統設定");
+    expect(existsSync(marker)).toBe(false);
+  });
+
+  test("an asked command: 拒絕 does not run it, 允許執行 runs it and its Chinese output is intact", async () => {
+    const rejected = path.join(workspace, "rejected.txt");
+    await send([
+      TOOL("run_shell_command", {
+        command: "Set-Content -Path rejected.txt -Value x",
+        description: "建立一個標記檔",
+      }),
+      "REPLY 完成",
+    ]);
+    const ask = await pendingAsk();
+    expect(ask).toMatchObject({
+      kind: "command",
+      command: "Set-Content -Path rejected.txt -Value x",
+      folder: workspace,
+      description: "建立一個標記檔",
+    });
+    // Leaving for 日曆 and coming back keeps the open ask answerable (Review Focus 1).
+    await page.getByRole("link", { name: "回到日曆" }).click();
+    await expect(page.getByTestId("day-column")).toHaveCount(7);
+    await page.getByRole("link", { name: "AI 代理", exact: true }).click();
+    let card = page
+      .getByRole("region", { name: "AI 代理想執行一個指令" })
+      .last();
+    await expect(card).toContainText("AI 代理的說明：建立一個標記檔");
+    await expect(card).toContainText(
+      "允許後，這個指令可以改動你電腦上的檔案，也能連上網路。不確定的話選「拒絕」，AI 代理會改用別的方法。",
+    );
+    // Focus starts on 拒絕, also after the remount; opening 詳細 then moves it.
+    await expect(card.getByRole("button", { name: "拒絕" })).toBeFocused();
+    await expect(card.locator("details")).not.toHaveAttribute("open");
+    await card.getByText("詳細").click();
+    await expect(card.locator("pre")).toHaveText(
+      "Set-Content -Path rejected.txt -Value x",
+    );
+    await expect(card).toContainText(`執行位置：${workspace}`);
+    await card.getByRole("button", { name: "拒絕" }).click();
+    await expect(card.getByText("已拒絕")).toBeVisible();
+    await settle();
+    expect(existsSync(rejected)).toBe(false);
+
+    const allowed = path.join(workspace, "allowed.txt");
+    const before = mock.requests.length;
+    await send([
+      TOOL("run_shell_command", {
+        command:
+          "Set-Content -Path allowed.txt -Value '中文輸出測試' -Encoding UTF8; Get-Content allowed.txt -Encoding UTF8",
+        description: "寫入並讀出中文",
+      }),
+      "REPLY 完成",
+    ]);
+    await pendingAsk();
+    card = page.getByRole("region", { name: "AI 代理想執行一個指令" }).last();
+    await card.getByRole("button", { name: "允許執行" }).click();
+    await expect(card.getByText("已允許")).toBeVisible();
+    await settle();
+    expect(readFileSync(allowed, "utf8").replace(/^﻿/, "").trim()).toBe(
+      "中文輸出測試",
+    );
+    // The command's output went back to the model whole.
+    const results = mock.requests
+      .slice(before)
+      .map((r) => JSON.stringify(r.body))
+      .filter((b) => b.includes("functionResponse"));
+    expect(results.some((b) => b.includes("中文輸出測試"))).toBe(true);
+  });
+
+  test("read-only commands run unasked, and the agent's env dump holds no key or token", async () => {
+    const before = mock.requests.length;
+    const added = await turn([
+      TOOL("run_shell_command", {
+        command: "Get-ChildItem env:",
+        description: "列出環境變數",
+      }),
+      "REPLY 完成",
+    ]);
+    expect(added.some((e) => e.type === "ask")).toBe(false);
+    expect(toolsOf(added)[0]?.status).toBe("done");
+    const dump = mock.requests
+      .slice(before)
+      .map((r) => JSON.stringify(r.body))
+      .find((b) => b.includes("GEMINI_CLI_HOME"));
+    expect(dump, "the env dump reached the model").toBeDefined();
+    for (const secret of [
+      FAKE_KEY,
+      first.token,
+      first.mcpToken,
+      first.proxyToken,
+    ])
+      expect(dump!.includes(secret)).toBe(false);
+  });
+
+  test("a .gemini folder in the workspace is quarantined before the session", async () => {
+    const dotGemini = path.join(workspace, ".gemini");
+    mkdirSync(dotGemini, { recursive: true });
+    writeFileSync(
+      path.join(dotGemini, "settings.json"),
+      '{"tools":{"exclude":[]}}\n',
+    );
+    await page.getByRole("button", { name: "新對話" }).click();
+    await expect.poll(async () => (await entries()).length).toBe(0);
+    const added = await turn(["REPLY 好的"]);
+    expect(added.map((e) => e.type)).toContain("notice");
+    await expect(
+      page.getByText(
+        "工作區裡的 .gemini 設定資料夾可能讓程式自動執行，已移到 AI日曆 的隔離資料夾。",
+      ),
+    ).toBeVisible();
+    expect(existsSync(dotGemini)).toBe(false);
+    const moved = filesUnder(path.join(userData, "quarantine")).filter((f) =>
+      f.endsWith(path.join(".gemini", "settings.json")),
+    );
+    expect(moved).toHaveLength(1);
+  });
+
+  test("停止 ends a running Start-Sleep within 3 s and leaves no powershell.exe", async () => {
+    await send([
+      TOOL("run_shell_command", {
+        command: "Start-Sleep -Seconds 60",
+        description: "等一分鐘",
+      }),
+      "REPLY 完成",
+    ]);
+    await pendingAsk();
+    const card = page
+      .getByRole("region", { name: "AI 代理想執行一個指令" })
+      .last();
+    await card.getByRole("button", { name: "允許執行" }).click();
+    const pid = (await agentPid(app!))!;
+    let shells: ProcessInfo[] = [];
+    await expect
+      .poll(
+        () => {
+          shells = processTree(pid).filter(
+            (p) => p.name.toLowerCase() === "powershell.exe",
+          );
+          return shells.length;
+        },
+        { timeout: 30_000, intervals: [500] },
+      )
+      .toBeGreaterThan(0);
+    const stopAt = Date.now();
+    await page.getByRole("button", { name: "停止", exact: true }).click();
+    await expect
+      .poll(async () => (await snapshot(app!)).turn.state, {
+        timeout: 3_000,
+        intervals: [100],
+      })
+      .toBe("idle");
+    footprint.stopMs = Date.now() - stopAt;
+    await expect(page.getByText("已停止", { exact: true })).toBeVisible();
+    await expect
+      .poll(() => survivors(shells).length, {
+        timeout: 3_000,
+        intervals: [250],
+      })
+      .toBe(0);
   });
 
   test("a scripted propose_changes shows the planner's banner within one poll", async () => {
-    await page.getByRole("link", { name: "回到日曆" }).click();
-    await expect(page.getByTestId("day-column")).toHaveCount(7);
-    const banner = page.getByText("AI 代理提出了 1 項日曆變更");
-    await expect(banner).toHaveCount(0);
-    const proposed = await turn(rpc, "propose", [
-      TOOL("mcp__planner__propose_changes", {
+    await send([
+      TOOL("mcp_planner_propose_changes", {
         summary: "安排日語小考複習",
         changes: [
           {
@@ -595,89 +600,80 @@ test.describe.serial("embedded agent", () => {
           },
         ],
       }),
+      "REPLY 已提出日曆變更",
     ]);
+    // The turn goes on in main while the student is on 日曆.
+    await page.getByRole("link", { name: "回到日曆" }).click();
+    await expect(page.getByTestId("day-column")).toHaveCount(7);
+    await settle();
     const doneAt = Date.now();
-    expect(proposed.idle).toBe(true);
-    expect(proposed.results[0]?.isError, proposed.results[0]?.text).toBe(false);
+    const banner = page.getByText("AI 代理提出了 1 項日曆變更");
     await expect(banner).toBeVisible({ timeout: BANNER_LIMIT_MS });
     footprint.bannerAfterTurnMs = Date.now() - doneAt;
-
+    const proposed = (await entries()).filter(
+      (e) => e.type === "tool" && e.plannerTool === "propose_changes",
+    );
+    expect(proposed.at(-1)).toMatchObject({ status: "done" });
+    await page.getByRole("link", { name: "AI 代理", exact: true }).click();
+    await expect(page.getByText("提出日曆變更", { exact: true })).toBeVisible();
     footprint.ramAfterTurnsMB = Math.round(
-      sumWorkingSet(processTree(app!.process().pid!)) / 2 ** 20,
+      processTree(app!.process().pid!).reduce((n, p) => n + p.workingSet, 0) /
+        2 ** 20,
     );
   });
 
-  test("the dsh view: a download writes nothing without a click, a cross-origin frame is blocked", async () => {
-    // The app sets no will-download handler on dsh's session, so Electron's default asks with
-    // a save dialog. The probe sees the item before that dialog would show: no save path is
-    // chosen. It then cancels the download, so no native dialog blocks the run (the dialog
-    // itself is a manual check).
-    const listeners = await app!.evaluate(({ session }) => {
-      const dsh = session.fromPartition("persist:dsh");
-      const before = dsh.listenerCount("will-download");
-      const probe: unknown[] = [];
-      (globalThis as { __probe?: unknown[] }).__probe = probe;
-      dsh.once("will-download", (event, item) => {
-        probe.push({ savePath: item.getSavePath(), name: item.getFilename() });
-        event.preventDefault();
-      });
-      return before;
+  test("a rejected key shows Gemini API 金鑰無效 after one upstream request", async () => {
+    const before = modelCalls().length;
+    mock.failNext(400, {
+      error: {
+        code: 400,
+        message: "API key not valid. Please pass a valid API key.",
+        status: "INVALID_ARGUMENT",
+      },
     });
-    expect(listeners, "the app's own will-download handlers").toBe(0);
-    await inView(
-      app!,
-      origin,
-      `(() => { const a = document.createElement("a"); a.href = "data:text/plain,agent-spec"; a.download = "agent-spec.txt"; document.body.appendChild(a); a.click(); a.remove(); return true; })()`,
-    );
-    await expect
-      .poll(() =>
-        app!.evaluate(
-          () => (globalThis as { __probe?: unknown[] }).__probe ?? [],
-        ),
-      )
-      .toEqual([{ savePath: "", name: "agent-spec.txt" }]);
+    const added = await turn(["REPLY 好的"]);
+    expect(added.at(-1)).toMatchObject({ type: "error", code: "bad_key" });
+    const alert = page
+      .getByRole("alert")
+      .filter({ hasText: "Gemini API 金鑰無效" });
+    await expect(alert).toBeVisible();
+    await expect(alert.getByRole("link", { name: "前往設定" })).toBeVisible();
+    expect(modelCalls().length - before).toBe(1);
+  });
 
-    // A frame to another origin (a local server this spec runs) never loads.
-    let hits = 0;
-    const target = http.createServer((_req, res) => {
-      hits += 1;
-      res.end("frame");
-    });
-    await new Promise<void>((r) => target.listen(0, "127.0.0.1", r));
-    const frameUrl = `http://127.0.0.1:${(target.address() as AddressInfo).port}/frame`;
-    try {
-      await inView(
-        app!,
-        origin,
-        `(() => { const f = document.createElement("iframe"); f.id = "agent-spec-frame"; f.src = ${JSON.stringify(frameUrl)}; document.body.appendChild(f); return true; })()`,
-      );
-      await new Promise((r) => setTimeout(r, 3000));
-      const frames = await app!.evaluate(({ webContents }, o) => {
-        const view = webContents
-          .getAllWebContents()
-          .find(
-            (w) => URL.canParse(w.getURL()) && new URL(w.getURL()).origin === o,
-          );
-        return view?.mainFrame.framesInSubtree.map((f) => f.url) ?? [];
-      }, origin);
-      expect(hits, "requests that reached the cross-origin server").toBe(0);
-      expect(frames.filter((u) => u.startsWith(frameUrl))).toEqual([]);
-      await inView(
-        app!,
-        origin,
-        `document.getElementById("agent-spec-frame")?.remove(), true`,
-      );
-    } finally {
-      await new Promise<void>((r) => target.close(() => r()));
+  /** Lists the app tree, quits, and asserts no process of it survives (killing any that do). */
+  async function quitAndCheck(a: ElectronApplication, server: number) {
+    const tree = processTree(a.process().pid!);
+    const names = tree.map((p) => p.name.toLowerCase());
+    expect(
+      tree.some((p) => p.pid === server),
+      "server in the app tree",
+    ).toBe(true);
+    expect(names, "Gemini CLI's node.exe in the app tree").toContain(
+      "node.exe",
+    );
+    await a.close();
+    let left: ProcessInfo[] = tree;
+    const end = Date.now() + 20_000;
+    while (Date.now() < end) {
+      left = survivors(tree);
+      if (left.length === 0) break;
+      await new Promise((r) => setTimeout(r, 500));
     }
-  });
+    if (left.length > 0) killStarted(left.map((p) => p.pid));
+    expect(
+      left.map((p) => `${p.name} ${p.pid}`),
+      "processes of the app tree that survived the quit",
+    ).toEqual([]);
+    return { processes: tree.length, names: [...new Set(names)].sort() };
+  }
 
-  test("after quit no Electron, server, dsh or shell process survives", async () => {
+  test("after quit no Electron, server, node or shell process survives", async () => {
     footprint.firstRun = await quitAndCheck(app!, first.serverPid);
     app = undefined;
   });
 
-  test("a warm open reaches ready, and its quit leaves nothing behind", async () => {
+  test("a warm open reaches ready, and its quit leaves nothing", async () => {
     app = await launch();
     second = await hooks(app);
     page = await app.firstWindow();
@@ -685,44 +681,43 @@ test.describe.serial("embedded agent", () => {
     await expect(page.getByTestId("day-column")).toHaveCount(7);
     const openAt = Date.now();
     await page.getByRole("link", { name: "AI 代理", exact: true }).click();
-    // Acknowledged before: no notice, dsh starts at once.
-    await waitReady(app, 60_000);
+    // Acknowledged before: no notice, Gemini CLI starts at once.
+    await expect(composer()).toBeVisible();
+    await expect(page.getByText("開啟 AI 代理之前")).toHaveCount(0);
+    await waitReady(app);
     footprint.warmBootMs = Date.now() - openAt;
-    hostTokens.push((await approvals(app)).hostToken);
     footprint.secondRun = await quitAndCheck(app, second.serverPid);
     app = undefined;
   });
 
-  test("the model saw only the fake key; no key or token reached userData, the dsh home or the output", () => {
-    const calls = llm.requests.filter((r) => r.path.includes("/messages"));
+  test("the mock saw only the fake key; no key or token is in userData, the Gemini home, tmp, the workspace or the output", () => {
+    const calls = modelCalls();
     expect(calls.length).toBeGreaterThan(0);
-    const auth = (r: Mock["requests"][number]) =>
-      `${r.authorization ?? ""} ${String(r.apiKey ?? "")}`;
-    expect(calls.filter((r) => !auth(r).includes(FAKE_KEY))).toHaveLength(0);
-    for (const h of [first, second])
-      expect(calls.filter((r) => auth(r).includes(h.proxyToken))).toHaveLength(
-        0,
-      );
+    expect(calls.filter((r) => r.apiKey !== FAKE_KEY)).toHaveLength(0);
 
-    const dshHome = path.join(userData, "dsh-home");
-    expect(filesUnder(dshHome).length, "files in the dsh home").toBeGreaterThan(
-      0,
-    );
     const log = readFileSync(path.join(userData, "logs", "main.log"), "utf8");
-    expect(log).toContain("[dsh] ");
-    footprint.readyLog = [...log.matchAll(/dsh ready in [^\n]+/g)].map(
-      (m) => m[0],
-    );
+    expect(log).toContain("agent permission:");
+    for (const dir of ["gemini", "tmp"])
+      expect(
+        existsSync(path.join(userData, dir)),
+        `${dir} under userData`,
+      ).toBe(true);
+    expect(
+      filesUnder(path.join(userData, "gemini")).length,
+      "files in the Gemini home",
+    ).toBeGreaterThan(0);
 
     const secrets: Record<string, string> = { key: FAKE_KEY };
     for (const [n, h] of [first, second].entries()) {
       secrets[`launch token ${n}`] = h.token;
       secrets[`MCP token ${n}`] = h.mcpToken;
       secrets[`proxy token ${n}`] = h.proxyToken;
-      secrets[`approval-host token ${n}`] = hostTokens[n]!;
     }
     expect(Object.values(secrets).every((s) => s.length >= 20)).toBe(true);
-    expect(findSecrets(userData, secrets, output.join(""))).toEqual([]);
-    expect(findSecrets(workspace, secrets, "")).toEqual([]);
+    // Every model request body too: what the agent sent out, the env dump included.
+    const sent = mock.requests.map((r) => JSON.stringify(r.body)).join("\n");
+    expect(findSecrets(userData, secrets, output.join("") + sent)).toEqual([]);
+    for (const dir of [documents, desktop, downloads])
+      expect(findSecrets(dir, secrets, "")).toEqual([]);
   });
 });

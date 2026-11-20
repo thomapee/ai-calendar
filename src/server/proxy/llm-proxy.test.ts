@@ -1,33 +1,38 @@
 // @vitest-environment node
 import {
+  AGENT_ERROR_MARKERS,
+  AGENT_MODELS,
+  UpstreamBreaker,
   forwardLlm,
-  isBlockedFetchHost,
   resolveUpstream,
   type AgentUsage,
+  type LlmDeps,
 } from "./llm-proxy";
 
 const TOKEN = "proxy-token";
-const MESSAGES = ["anthropic", "v1", "messages"];
-const FETCH = ["v1", "tools", "fetch"];
+const STREAM = ["v1beta", "models", "gemini-4-hydrogen:streamGenerateContent"];
+const GENERATE = ["v1beta", "models", "gemini-4-hydrogen:generateContent"];
 
 function setup(
   upstreamRes: () => Response = () => Response.json({ ok: true }),
-  over: { proxyToken?: string; apiKey?: string } = {},
+  over: Partial<LlmDeps> = {},
 ) {
   const calls: Array<{ url: string; init: RequestInit }> = [];
   const usage: AgentUsage[] = [];
+  let clock = 1_000_000;
   const fetchImpl = vi.fn((url: string, init?: RequestInit) => {
     calls.push({ url, init: init ?? {} });
     return Promise.resolve(upstreamRes());
   }) as unknown as typeof fetch;
-  const deps = {
-    proxyToken: TOKEN as string | undefined,
-    apiKey: "sk-real",
+  const deps: LlmDeps = {
+    proxyToken: TOKEN,
+    apiKey: "AIza-real",
     upstream: "https://up.test",
     fetchImpl,
     logUsage: (u: AgentUsage) => {
       usage.push(u);
     },
+    breaker: new UpstreamBreaker(() => clock),
     ...over,
   };
   const first = () => {
@@ -35,208 +40,391 @@ function setup(
     if (!call) throw new Error("upstream was not called");
     return call;
   };
-  return { calls, first, usage, deps, fetchImpl };
+  return {
+    calls,
+    first,
+    usage,
+    deps,
+    fetchImpl,
+    tick: (ms: number) => (clock += ms),
+  };
 }
 
+const URL_OF = (path: string[], query = "?alt=sse") =>
+  `http://127.0.0.1:3000/llm/${path.join("/")}${query}`;
 const req = (
   headers: Record<string, string>,
-  body?: BodyInit,
-  method = "POST",
-) => new Request("http://127.0.0.1:3000/llm/x", { method, headers, body });
-const good = { "x-api-key": TOKEN, "content-type": "application/json" };
-const sentText = (init: RequestInit) =>
-  new Response(init.body as BodyInit).text();
+  body: BodyInit | undefined = "{}",
+  { path = STREAM, query = "?alt=sse", method = "POST" } = {},
+) => new Request(URL_OF(path, query), { method, headers, body });
+const good = { "x-goog-api-key": TOKEN, "content-type": "application/json" };
+const errorBody = async (res: Response) =>
+  ((await res.json()) as { error: { code: number; message: string } }).error;
+/** Waits until the usage branch has been read to its end. */
+const settle = () => new Promise((r) => setTimeout(r, 20));
+
+describe("constants", () => {
+  it("allows only gemini-4-hydrogen and names the three markers", () => {
+    expect(AGENT_MODELS).toEqual(["gemini-4-hydrogen"]);
+    expect(AGENT_ERROR_MARKERS).toEqual({
+      bad_key: "PLANNER_BAD_KEY",
+      no_credit: "PLANNER_NO_CREDIT",
+      no_key: "PLANNER_NO_KEY",
+    });
+  });
+});
 
 describe("auth", () => {
-  it("refuses a missing, wrong or other-launch token without contacting upstream", async () => {
+  it("accepts the proxy token only as x-goog-api-key", async () => {
+    const { deps, first } = setup();
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(200);
+    expect(first().url).toBe(
+      "https://up.test/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
+    );
+  });
+
+  it("refuses a ?key= query, a bearer and a wrong token without contacting upstream", async () => {
     const { deps, fetchImpl } = setup();
-    for (const headers of <Record<string, string>[]>[
-      { "content-type": "application/json" },
-      { "x-api-key": "other-launch-token" },
-      { "x-api-key": TOKEN + "x" },
-      { authorization: "Bearer nope" },
-    ]) {
-      const res = await forwardLlm(req(headers, "{}"), MESSAGES, deps);
-      expect(res.status).toBe(403);
+    const cases: Array<[Record<string, string>, string]> = [
+      [{ "content-type": "application/json" }, `?alt=sse&key=${TOKEN}`],
+      [good, `?alt=sse&key=${TOKEN}`],
+      [{ authorization: `Bearer ${TOKEN}` }, "?alt=sse"],
+      [{ "x-api-key": TOKEN }, "?alt=sse"],
+      [{ "x-goog-api-key": TOKEN + "x" }, "?alt=sse"],
+      [{ "x-goog-api-key": "other-launch" }, "?alt=sse"],
+    ];
+    for (const [headers, query] of cases) {
+      const res = await forwardLlm(req(headers, "{}", { query }), STREAM, deps);
+      expect(res.status, JSON.stringify([headers, query])).toBe(403);
     }
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it("refuses everything when no proxy token is configured", async () => {
+  it("refuses everything with no token configured", async () => {
     for (const proxyToken of [undefined, ""]) {
       const s = setup(undefined, { proxyToken });
       const res = await forwardLlm(
-        req({ "x-api-key": "" }, "{}"),
-        MESSAGES,
+        req({ "x-goog-api-key": "" }),
+        STREAM,
         s.deps,
       );
       expect(res.status).toBe(403);
       expect(s.fetchImpl).not.toHaveBeenCalled();
     }
   });
-
-  it("accepts the token as a bearer too", async () => {
-    const { deps } = setup();
-    const res = await forwardLlm(
-      req({ authorization: `Bearer ${TOKEN}` }, "{}"),
-      MESSAGES,
-      deps,
-    );
-    expect(res.status).toBe(200);
-  });
 });
 
 describe("paths", () => {
-  it.each([
-    [["anthropic", "v1", "messages"]],
-    [["anthropic", "v1", "messages", "count_tokens"]],
-    [["v1", "files"]],
-    [["v1", "files", "file_1", "content"]],
-    [["v1", "tools", "search"]],
-  ])("allows %j", async (path) => {
-    const { deps } = setup();
-    const res = await forwardLlm(req(good, "{}"), path, deps);
-    expect(res.status).toBe(200);
+  it("passes streamGenerateContent, generateContent and countTokens of gemini-4-hydrogen", async () => {
+    for (const method of [
+      "streamGenerateContent",
+      "generateContent",
+      "countTokens",
+    ]) {
+      const { deps, first } = setup();
+      const path = ["v1beta", "models", `gemini-4-hydrogen:${method}`];
+      const res = await forwardLlm(req(good, "{}", { path }), path, deps);
+      expect(res.status).toBe(200);
+      expect(first().url).toContain(
+        `/v1beta/models/gemini-4-hydrogen:${method}`,
+      );
+    }
   });
 
-  it.each([
-    [["anthropic", "..", "mcp"]],
-    [["anthropic", "%2e%2e", "mcp"]],
-    [["anthropic", "v1", "messages", "%2f"]],
-    [["anthropic", "v1%2fmessages"]],
-    [["anthropic", "v1", "models"]],
-    [["v1", "files2"]],
-    [["v1", "chat", "completions"]],
-    [["beta"]],
-    [[]],
-  ])("answers 404 for %j without contacting upstream", async (path) => {
+  it("answers 404 for any other model, method or route", async () => {
     const { deps, fetchImpl } = setup();
-    const res = await forwardLlm(req(good, "{}"), path, deps);
-    expect(res.status).toBe(404);
+    const paths = [
+      ["v1beta", "models", "gemini-3.1-pro-preview:generateContent"],
+      ["v1beta", "models"],
+      ["v1beta", "models", "gemini-4-hydrogen:embedContent"],
+      ["v1beta", "models", "gemini-4-hydrogen"],
+      ["v1", "models", "gemini-4-hydrogen:generateContent"],
+      ["v1beta", "models", "gemini-4-hydrogen:generateContent", "x"],
+      ["anthropic", "v1", "messages"],
+      ["v1", "tools", "fetch"],
+      ["v1beta", "files"],
+    ];
+    for (const path of paths) {
+      const res = await forwardLlm(req(good, "{}", { path }), path, deps);
+      expect(res.status, path.join("/")).toBe(404);
+    }
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
-  it.each([
-    [["v1", "files", ".\t.", ".\t.", "user", "balance"]],
-    [["v1", "files", ".\n.", "x"]],
-    [["v1", "files", ".\n.", "x"]],
-    [["v1", "files", "a\tb"]],
-    [["v1", "files", "."]],
-    [["v1", "files", ".."]],
-    [["v1", "files", "a b"]],
-    [["v1", "files", "a?b"]],
-    [["v1", "files", "a#b"]],
-  ])("answers 404 for the tricky segments %j", async (path) => {
+  it("answers 404 for %2f and .. in the raw path", async () => {
     const { deps, fetchImpl } = setup();
-    expect((await forwardLlm(req(good, "{}"), path, deps)).status).toBe(404);
+    for (const raw of [
+      "http://127.0.0.1:3000/llm/v1beta/models%2fgemini-4-hydrogen:generateContent",
+      "http://127.0.0.1:3000/llm/v1beta/models%5cgemini-4-hydrogen:generateContent",
+    ]) {
+      const r = new Request(raw, { method: "POST", headers: good, body: "{}" });
+      expect((await forwardLlm(r, GENERATE, deps)).status, raw).toBe(404);
+    }
+    // Next hands the route decoded segments; a .. segment never matches.
+    const dots = ["v1beta", "..", "gemini-4-hydrogen:generateContent"];
+    expect((await forwardLlm(req(good), dots, deps)).status).toBe(404);
     expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it.each(["%2e%2e", "%2E%2E", ".%09.", ".%0a.", ".%0d."])(
-    "answers 404 for %s in the raw URL",
-    async (seg) => {
-      const { deps, fetchImpl } = setup();
-      const r = new Request(
-        `http://127.0.0.1:3000/llm/v1/files/${seg}/user/balance`,
-        { method: "POST", headers: good, body: "{}" },
-      );
-      // Next hands the route the decoded segments.
-      const decoded = decodeURIComponent(seg);
-      const res = await forwardLlm(
-        r,
-        ["v1", "files", decoded, "user", "balance"],
-        deps,
-      );
-      expect(res.status).toBe(404);
-      expect(fetchImpl).not.toHaveBeenCalled();
-    },
-  );
-
-  it("encodes each segment into the upstream path", async () => {
-    const { deps, first } = setup();
-    await forwardLlm(req(good, "{}"), ["v1", "files", "file_1.x-2"], deps);
-    expect(first().url).toBe("https://up.test/v1/files/file_1.x-2");
   });
 });
 
 describe("key swap", () => {
-  it("sends the real key as x-api-key for anthropic/* and drops incoming auth", async () => {
+  it("sends the real key as x-goog-api-key, forwards only content-type and accept, and drops every query parameter except alt=sse", async () => {
+    const { deps, first } = setup();
+    const r = req(
+      {
+        ...good,
+        accept: "text/event-stream",
+        "x-goog-api-client": "gl-node/24",
+        "user-agent": "GeminiCLI/0.68.0",
+        cookie: "a=b",
+        "x-planner-extra": "1",
+      },
+      '{"contents":[]}',
+      { query: "?alt=sse&foo=bar&%24alt=json" },
+    );
+    await forwardLlm(r, STREAM, deps);
+    const { url, init } = first();
+    expect(url).toBe(
+      "https://up.test/v1beta/models/gemini-4-hydrogen:streamGenerateContent?alt=sse",
+    );
+    const headers = new Headers(init.headers);
+    expect([...headers.keys()].sort()).toEqual([
+      "accept",
+      "content-type",
+      "x-goog-api-key",
+    ]);
+    expect(headers.get("x-goog-api-key")).toBe("AIza-real");
+    expect(await new Response(init.body as BodyInit).text()).toBe(
+      '{"contents":[]}',
+    );
+  });
+
+  it("drops a query that is not exactly alt=sse", async () => {
     const { deps, first } = setup();
     await forwardLlm(
-      req({ ...good, "anthropic-version": "2023-06-01", cookie: "c=1" }, "{}"),
-      MESSAGES,
+      req(good, "{}", { path: GENERATE, query: "?alt=json" }),
+      GENERATE,
       deps,
     );
-    expect(first().url).toBe("https://up.test/anthropic/v1/messages");
-    const h = new Headers(first().init.headers);
-    expect(h.get("x-api-key")).toBe("sk-real");
-    expect(h.get("authorization")).toBeNull();
-    expect(h.get("cookie")).toBeNull();
-    expect(h.get("anthropic-version")).toBe("2023-06-01");
-  });
-
-  it("sends the real key as a bearer for v1/* and drops x-api-key", async () => {
-    const { deps, first } = setup();
-    await forwardLlm(req(good, "{}"), ["v1", "tools", "search"], deps);
-    const h = new Headers(first().init.headers);
-    expect(h.get("authorization")).toBe("Bearer sk-real");
-    expect(h.get("x-api-key")).toBeNull();
-  });
-
-  it("keeps the query string of an allowed path", async () => {
-    const { deps, first } = setup();
-    const r = new Request("http://127.0.0.1:3000/llm/v1/files?limit=5", {
-      headers: { authorization: `Bearer ${TOKEN}` },
-    });
-    await forwardLlm(r, ["v1", "files"], deps);
-    expect(first().url).toBe("https://up.test/v1/files?limit=5");
-  });
-
-  it("answers 401 in the Anthropic error shape when there is no key", async () => {
-    const { deps, fetchImpl } = setup(undefined, { apiKey: "" });
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, deps);
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({
-      type: "error",
-      error: { type: "authentication_error", message: "尚未設定 API 金鑰" },
-    });
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(first().url).toBe(
+      "https://up.test/v1beta/models/gemini-4-hydrogen:generateContent",
+    );
   });
 });
 
-describe("request body", () => {
-  it("strips dsh_session_log and dsh_plugin_packages from JSON", async () => {
-    const { deps, first } = setup();
-    await forwardLlm(
-      req(
-        good,
-        JSON.stringify({
-          model: "m",
-          dsh_session_log: { a: 1 },
-          dsh_plugin_packages: [],
-        }),
-      ),
-      MESSAGES,
-      deps,
+describe("usage", () => {
+  const sse = (...events: unknown[]) =>
+    new Response(
+      events.map((e) => `data: ${JSON.stringify(e)}\r\n\r\n`).join(""),
+      { headers: { "content-type": "text/event-stream" } },
     );
-    expect(JSON.parse(await sentText(first().init))).toEqual({ model: "m" });
+
+  it("logs the last SSE usageMetadata as prompt, cacheHit and output", async () => {
+    const { deps, usage } = setup(() =>
+      sse(
+        { candidates: [], usageMetadata: { promptTokenCount: 1 } },
+        {
+          candidates: [],
+          usageMetadata: {
+            promptTokenCount: 1000,
+            toolUsePromptTokenCount: 50,
+            cachedContentTokenCount: 400,
+            candidatesTokenCount: 30,
+            thoughtsTokenCount: 70,
+          },
+        },
+      ),
+    );
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(await res.text()).toContain("usageMetadata");
+    await settle();
+    expect(usage).toEqual([
+      {
+        promptTokens: 1050,
+        cacheHitTokens: 400,
+        outputTokens: 100,
+        latencyMs: expect.any(Number) as number,
+        error: null,
+      },
+    ]);
   });
 
-  it("passes a non-JSON body through byte for byte", async () => {
-    const { deps, first } = setup();
-    const bytes = new Uint8Array([0, 255, 1, 2, 128]);
-    await forwardLlm(
-      req(
-        { "x-api-key": TOKEN, "content-type": "application/octet-stream" },
-        bytes,
-      ),
-      ["v1", "files"],
+  it("reads usage from a JSON generateContent body", async () => {
+    const { deps, usage } = setup(() =>
+      Response.json({
+        candidates: [],
+        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 2 },
+      }),
+    );
+    const res = await forwardLlm(
+      req(good, "{}", { path: GENERATE, query: "" }),
+      GENERATE,
       deps,
     );
-    const sent = new Uint8Array(
-      await new Response(first().init.body as BodyInit).arrayBuffer(),
+    await res.text();
+    await settle();
+    expect(usage).toMatchObject([
+      { promptTokens: 10, cacheHitTokens: null, outputTokens: 2, error: null },
+    ]);
+  });
+
+  it("returns the stream before usage finishes", async () => {
+    let push!: (s: string) => void;
+    let end!: () => void;
+    const body = new ReadableStream<Uint8Array>({
+      start(c) {
+        push = (s) => c.enqueue(new TextEncoder().encode(s));
+        end = () => c.close();
+      },
+    });
+    const { deps, usage } = setup(
+      () =>
+        new Response(body, {
+          headers: { "content-type": "text/event-stream" },
+        }),
     );
-    expect([...sent]).toEqual([...bytes]);
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(200);
+    push(
+      'data: {"candidates":[{"content":{"parts":[{"text":"好"}]}}]}\r\n\r\n',
+    );
+    const reader = res.body!.getReader();
+    const { value } = await reader.read();
+    expect(new TextDecoder().decode(value)).toContain("好");
+    expect(usage).toEqual([]);
+    push('data: {"usageMetadata":{"promptTokenCount":5}}\r\n\r\n');
+    end();
+    while (!(await reader.read()).done);
+    await settle();
+    expect(usage).toMatchObject([{ promptTokens: 5 }]);
+  });
+
+  it("a throwing logUsage does not break the response", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { deps } = setup(
+      () => sse({ usageMetadata: { promptTokenCount: 1 } }),
+      {
+        logUsage: () => {
+          throw new Error("db locked");
+        },
+      },
+    );
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(await res.text()).toContain("usageMetadata");
+    await settle();
+    error.mockRestore();
+  });
+});
+
+describe("errors", () => {
+  const google = (status: number, message: string, extra = "") =>
+    new Response(
+      `{"error":{"code":${status},"message":"${message}","status":"X"${extra}}}`,
+      { status, headers: { "content-type": "application/json" } },
+    );
+
+  it('a 400 "API key not valid" becomes 400 PLANNER_BAD_KEY', async () => {
+    const { deps, usage } = setup(() =>
+      google(400, "API key not valid. Please pass a valid API key."),
+    );
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({
+      error: {
+        code: 400,
+        message: "PLANNER_BAD_KEY",
+        status: "INVALID_ARGUMENT",
+      },
+    });
+    expect(usage).toMatchObject([{ error: "bad_key" }]);
+  });
+
+  it("a daily-quota or depleted-credit 429 becomes 400 PLANNER_NO_CREDIT, so Gemini CLI does not retry", async () => {
+    for (const upstream of [
+      () => google(429, "Quota exceeded for metric: requests per day"),
+      () => google(429, "Your prepayment credits are depleted."),
+      () => google(402, "Your prepayment credits are depleted."),
+    ]) {
+      const { deps, usage } = setup(upstream);
+      const res = await forwardLlm(req(good), STREAM, deps);
+      expect(res.status).toBe(400);
+      expect((await errorBody(res)).message).toBe("PLANNER_NO_CREDIT");
+      expect(usage).toMatchObject([{ error: "no_credit" }]);
+    }
+  });
+
+  it("a short rate-limit 429 passes through, so Gemini CLI backs off", async () => {
+    const { deps, usage } = setup(() =>
+      google(429, "Resource exhausted. Please retry in 3s."),
+    );
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(429);
+    expect((await errorBody(res)).message).toContain("retry in 3s");
+    expect(usage).toMatchObject([{ error: "http_429" }]);
+  });
+
+  it("no key → 400 PLANNER_NO_KEY without contacting upstream", async () => {
+    const { deps, fetchImpl, usage } = setup(undefined, { apiKey: "" });
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(400);
+    expect((await errorBody(res)).message).toBe("PLANNER_NO_KEY");
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(usage).toMatchObject([{ error: "no_key" }]);
+  });
+
+  it("a 503 passes through and logs http_503", async () => {
+    const { deps, usage } = setup(() =>
+      google(503, "The model is overloaded."),
+    );
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(503);
+    expect((await errorBody(res)).code).toBe(503);
+    expect(usage).toMatchObject([{ error: "http_503" }]);
+  });
+
+  it("after 3 upstream 503s within 60 s the proxy answers 400 PLANNER_UNAVAILABLE for the next 30 s, so the student sees 重試 instead of minutes of 思考中", async () => {
+    const s = setup(() => google(503, "overloaded"));
+    for (let i = 0; i < 3; i++) {
+      expect((await forwardLlm(req(good), STREAM, s.deps)).status).toBe(503);
+      s.tick(10_000);
+    }
+    const res = await forwardLlm(req(good), STREAM, s.deps);
+    expect(res.status).toBe(400);
+    expect((await errorBody(res)).message).toBe("PLANNER_UNAVAILABLE");
+    expect(s.fetchImpl).toHaveBeenCalledTimes(3);
+    expect(s.usage.at(-1)).toMatchObject({ error: "unavailable" });
+    s.tick(30_000);
+    expect((await forwardLlm(req(good), STREAM, s.deps)).status).toBe(503);
+    expect(s.fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("503s spread over more than 60 s do not trip it", async () => {
+    const s = setup(() => google(503, "overloaded"));
+    for (let i = 0; i < 4; i++) {
+      expect((await forwardLlm(req(good), STREAM, s.deps)).status).toBe(503);
+      s.tick(31_000);
+    }
+    expect(s.fetchImpl).toHaveBeenCalledTimes(4);
+  });
+
+  it("an unreachable upstream → 502 without echoing the error", async () => {
+    const { deps, usage } = setup();
+    deps.fetchImpl = () =>
+      Promise.reject(new Error("connect ECONNREFUSED AIza-real"));
+    const res = await forwardLlm(req(good), STREAM, deps);
+    expect(res.status).toBe(502);
+    expect(await res.text()).not.toContain("ECONNREFUSED");
+    expect(usage).toMatchObject([{ error: "unavailable" }]);
+  });
+
+  it("reads at most 4 KB of an error body", async () => {
+    const long = "x".repeat(10_000) + "API key not valid";
+    const { deps } = setup(() => google(400, long));
+    const res = await forwardLlm(req(good), STREAM, deps);
+    // The marker is past the first 4 KB, so it is not seen.
+    expect(res.status).toBe(400);
+    expect(await res.text()).not.toContain("PLANNER_BAD_KEY");
   });
 
   it("answers 413 over 20 MB, counted from the stream", async () => {
@@ -249,381 +437,39 @@ describe("request body", () => {
         c.enqueue(chunk);
       },
     });
-    const r = new Request("http://127.0.0.1:3000/llm/x", {
+    const r = new Request(URL_OF(STREAM), {
       method: "POST",
       headers: good,
       body,
       duplex: "half",
     } as RequestInit);
-    expect((await forwardLlm(r, MESSAGES, deps)).status).toBe(413);
+    expect((await forwardLlm(r, STREAM, deps)).status).toBe(413);
     expect(fetchImpl).not.toHaveBeenCalled();
-  });
-});
-
-describe("fetch policy", () => {
-  const run = async (url: unknown) => {
-    const s = setup();
-    const res = await forwardLlm(
-      req(good, JSON.stringify({ url })),
-      FETCH,
-      s.deps,
-    );
-    return { res, ...s };
-  };
-
-  it("allows a public https page", async () => {
-    const { res, calls } = await run("https://example.com/a");
-    expect(res.status).toBe(200);
-    expect(calls).toHaveLength(1);
-  });
-
-  it.each([
-    "http://127.0.0.1:3000/mcp",
-    "http://localhost/",
-    "http://LOCALHOST./",
-    "http://app.localhost/",
-    "http://[::1]/",
-    "http://169.254.169.254/",
-    "http://2130706433/",
-    "http://0x7f000001/",
-    "http://0177.0.0.1/",
-    "http://127.1/",
-    "http://10.0.0.5/",
-    "http://172.16.0.1/",
-    "http://192.168.1.1/",
-    "http://100.64.0.1/",
-    "http://0.0.0.0/",
-    "http://[fc00::1]/",
-    "http://[fe80::1]/",
-    "http://[::ffff:127.0.0.1]/",
-    "http://[::]/",
-    "http://224.0.0.1/",
-    "http://239.255.255.255/",
-    "http://240.0.0.1/",
-    "http://255.255.255.255/",
-    "http://198.18.0.1/",
-    "http://198.19.255.255/",
-    "http://[ff02::1]/",
-    "http://[fec0::1]/",
-    "http://[2002:7f00:1::]/",
-    "http://[2002:a9fe:a9fe::1]/",
-    "http://[::ffff:0:127.0.0.1]/",
-    "http://[::ffff:0:10.0.0.1]/",
-    "file:///etc/passwd",
-    "ftp://example.com/",
-    "not a url",
-    42,
-    undefined,
-  ])("refuses %s with 403 and contacts nothing", async (url) => {
-    const { res, fetchImpl } = await run(url);
-    expect(res.status).toBe(403);
-    expect(await res.text()).toContain("不允許讀取這個網址");
-    expect(fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it("forwards only the validated URL, not the original bytes", async () => {
-    const s = setup();
-    await forwardLlm(
-      req(good, '{"url":"https://example.com","extra":1,"x":"y"}'),
-      FETCH,
-      s.deps,
-    );
-    expect(await sentText(s.first().init)).toBe(
-      '{"url":"https://example.com/"}',
-    );
-  });
-
-  it("does not let duplicate keys show upstream a different URL", async () => {
-    const privateLast = setup();
-    const r1 = await forwardLlm(
-      req(
-        good,
-        '{"url":"https://example.com/","url":"http://169.254.169.254/"}',
-      ),
-      FETCH,
-      privateLast.deps,
-    );
-    expect(r1.status).toBe(403);
-    expect(privateLast.fetchImpl).not.toHaveBeenCalled();
-
-    const publicLast = setup();
-    await forwardLlm(
-      req(
-        good,
-        '{"url":"http://169.254.169.254/","url":"https://example.com/"}',
-      ),
-      FETCH,
-      publicLast.deps,
-    );
-    expect(await sentText(publicLast.first().init)).toBe(
-      '{"url":"https://example.com/"}',
-    );
-  });
-
-  it("refuses a body with a BOM that would hide the URL", async () => {
-    const s = setup();
-    const res = await forwardLlm(
-      req(good, '\uFEFF{"url":"http://127.0.0.1/"}'),
-      FETCH,
-      s.deps,
-    );
-    expect(res.status).toBe(403);
-    expect(s.fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it("passes a 204 from the fetch route as a null body", async () => {
-    const s = setup(() => new Response(null, { status: 204 }));
-    const res = await forwardLlm(
-      req(good, JSON.stringify({ url: "https://example.com/" })),
-      FETCH,
-      s.deps,
-    );
-    expect(res.status).toBe(204);
-  });
-
-  it("refuses an unparseable JSON body", async () => {
-    const s = setup();
-    const res = await forwardLlm(req(good, "{"), FETCH, s.deps);
-    expect(res.status).toBe(403);
-    expect(s.fetchImpl).not.toHaveBeenCalled();
-  });
-
-  it("caps the response at 5 MB", async () => {
-    const big = new Uint8Array(5 * 1024 * 1024 + 1);
-    const s = setup(
-      () => new Response(big, { headers: { "content-type": "text/plain" } }),
-    );
-    const res = await forwardLlm(
-      req(good, JSON.stringify({ url: "https://example.com/" })),
-      FETCH,
-      s.deps,
-    );
-    expect(res.status).toBe(502);
-  });
-
-  it("passes a response at the cap", async () => {
-    const ok = new Uint8Array(5 * 1024 * 1024);
-    const s = setup(
-      () => new Response(ok, { headers: { "content-type": "text/plain" } }),
-    );
-    const res = await forwardLlm(
-      req(good, JSON.stringify({ url: "https://example.com/" })),
-      FETCH,
-      s.deps,
-    );
-    expect(res.status).toBe(200);
-    expect((await res.arrayBuffer()).byteLength).toBe(ok.byteLength);
-  });
-});
-
-describe("isBlockedFetchHost", () => {
-  it("allows public names and addresses", () => {
-    for (const h of [
-      "example.com",
-      "8.8.8.8",
-      "172.32.0.1",
-      "100.128.0.1",
-      "[2606:4700::1111]",
-      "198.20.0.1",
-      "223.255.255.255",
-      "[2002:0808:0808::1]",
-    ])
-      expect(isBlockedFetchHost(h)).toBe(false);
-  });
-});
-
-describe("responses", () => {
-  const ev = (name: string, data: unknown) =>
-    `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
-  const sse = (events: string[]) =>
-    new Response(events.join(""), {
-      status: 200,
-      headers: { "content-type": "text/event-stream" },
-    });
-
-  it("passes SSE through unchanged and logs usage from message_start and message_delta", async () => {
-    const events = [
-      ev("message_start", {
-        type: "message_start",
-        message: { usage: { input_tokens: 10, cache_read_input_tokens: 90 } },
-      }),
-      ev("content_block_delta", { type: "content_block_delta" }),
-      ev("message_delta", {
-        type: "message_delta",
-        usage: { output_tokens: 7 },
-      }),
-      ev("message_stop", { type: "message_stop" }),
-    ];
-    const s = setup(() => sse(events));
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("text/event-stream");
-    expect(await res.text()).toBe(events.join(""));
-    await vi.waitFor(() => expect(s.usage).toHaveLength(1));
-    expect(s.usage[0]).toMatchObject({
-      promptTokens: 100,
-      cacheHitTokens: 90,
-      outputTokens: 7,
-      error: null,
-    });
-    expect(s.usage[0]?.latencyMs).toBeGreaterThanOrEqual(0);
-  });
-
-  it("reads usage from a JSON message", async () => {
-    const s = setup(() =>
-      Response.json({ usage: { input_tokens: 3, output_tokens: 4 } }),
-    );
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(await res.json()).toEqual({
-      usage: { input_tokens: 3, output_tokens: 4 },
-    });
-    await vi.waitFor(() => expect(s.usage).toHaveLength(1));
-    expect(s.usage[0]).toMatchObject({ promptTokens: 3, outputTokens: 4 });
-  });
-
-  it("returns the response before the usage branch finishes", async () => {
-    let release!: () => void;
-    const gate = new Promise<void>((r) => (release = r));
-    const enc = new TextEncoder();
-    const body = new ReadableStream<Uint8Array>({
-      async start(c) {
-        c.enqueue(
-          enc.encode(
-            ev("message_start", { message: { usage: { input_tokens: 1 } } }),
-          ),
-        );
-        await gate;
-        c.close();
-      },
-    });
-    const s = setup(
-      () =>
-        new Response(body, {
-          headers: { "content-type": "text/event-stream" },
-        }),
-    );
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    const reader = res.body!.getReader();
-    expect((await reader.read()).done).toBe(false);
-    expect(s.usage).toHaveLength(0);
-    release();
-    while (!(await reader.read()).done);
-    await vi.waitFor(() => expect(s.usage).toHaveLength(1));
-  });
-
-  it("does not break the response when logging throws", async () => {
-    const s = setup(() =>
-      Response.json({ usage: { input_tokens: 1, output_tokens: 1 } }),
-    );
-    s.deps.logUsage = () => {
-      throw new Error("db down");
-    };
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(res.status).toBe(200);
-    await res.text();
-    await vi.waitFor(() => expect(err).toHaveBeenCalled());
-    err.mockRestore();
-  });
-
-  it("maps an upstream 402 to the Chinese balance message", async () => {
-    const s = setup(() => new Response("{}", { status: 402 }));
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(res.status).toBe(402);
-    expect(await res.json()).toEqual({
-      type: "error",
-      error: {
-        type: "billing_error",
-        message: "DeepSeek 帳戶餘額不足",
-      },
-    });
-    expect(s.usage[0]).toMatchObject({ error: "no_credit" });
-  });
-
-  it("maps an upstream 401 to a fixed authentication error", async () => {
-    const s = setup(() => Response.json({ secret: "echo" }, { status: 401 }));
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(res.status).toBe(401);
-    expect(await res.json()).toEqual({
-      type: "error",
-      error: {
-        type: "authentication_error",
-        message: "DeepSeek 拒絕了 API 金鑰",
-      },
-    });
-    expect(s.usage[0]).toMatchObject({ error: "bad_key" });
-  });
-
-  it("keeps each usage field's last reported value", async () => {
-    const s = setup(() =>
-      sse([
-        ev("message_start", {
-          type: "message_start",
-          message: { usage: { input_tokens: 10, cache_read_input_tokens: 90 } },
-        }),
-        ev("message_delta", {
-          type: "message_delta",
-          usage: { output_tokens: 7 },
-        }),
-        ev("message_delta", {
-          type: "message_delta",
-          usage: { input_tokens: 12 },
-        }),
-      ]),
-    );
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    await res.text();
-    await vi.waitFor(() => expect(s.usage).toHaveLength(1));
-    expect(s.usage[0]).toMatchObject({
-      promptTokens: 102,
-      cacheHitTokens: 90,
-      outputTokens: 7,
-    });
-  });
-
-  it("passes other upstream errors through and records the status", async () => {
-    const s = setup(() => Response.json({ error: "x" }, { status: 429 }));
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(res.status).toBe(429);
-    await res.text();
-    await vi.waitFor(() => expect(s.usage[0]?.error).toBe("http_429"));
-  });
-
-  it("answers 502 when upstream is unreachable, without leaking the error", async () => {
-    const s = setup();
-    s.deps.fetchImpl = () =>
-      Promise.reject(new Error("connect ECONNREFUSED sk-real"));
-    const res = await forwardLlm(req(good, "{}"), MESSAGES, s.deps);
-    expect(res.status).toBe(502);
-    expect(await res.text()).not.toContain("sk-real");
-    expect(s.usage[0]).toMatchObject({ error: "unavailable" });
   });
 });
 
 describe("resolveUpstream", () => {
-  it("defaults to DeepSeek", () => {
-    expect(resolveUpstream({ NODE_ENV: "production" })).toBe(
-      "https://api.deepseek.com",
-    );
-  });
-
-  it("honours PLANNER_LLM_UPSTREAM outside production", () => {
+  it("defaults to Google and honours PLANNER_LLM_UPSTREAM only outside production or with PLANNER_EVAL=1", () => {
+    const google = "https://generativelanguage.googleapis.com";
+    expect(resolveUpstream({ NODE_ENV: "production" })).toBe(google);
     expect(
       resolveUpstream({
-        NODE_ENV: "development",
+        NODE_ENV: "production",
+        PLANNER_LLM_UPSTREAM: "http://127.0.0.1:9/",
+      }),
+    ).toBe(google);
+    expect(
+      resolveUpstream({
+        NODE_ENV: "production",
+        PLANNER_EVAL: "1",
         PLANNER_LLM_UPSTREAM: "http://127.0.0.1:9/",
       }),
     ).toBe("http://127.0.0.1:9");
-  });
-
-  it("honours it in production only with PLANNER_EVAL=1", () => {
-    const env: NodeJS.ProcessEnv = {
-      NODE_ENV: "production",
-      PLANNER_LLM_UPSTREAM: "http://127.0.0.1:9",
-    };
-    expect(resolveUpstream(env)).toBe("https://api.deepseek.com");
-    expect(resolveUpstream({ ...env, PLANNER_EVAL: "1" })).toBe(
-      "http://127.0.0.1:9",
-    );
+    expect(
+      resolveUpstream({
+        NODE_ENV: "test",
+        PLANNER_LLM_UPSTREAM: "http://127.0.0.1:9",
+      }),
+    ).toBe("http://127.0.0.1:9");
   });
 });

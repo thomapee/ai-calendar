@@ -1,5 +1,5 @@
 // Runs inside the Electron utility process, next to Next's standalone server.js.
-// The DeepSeek key arrives over parentPort, never argv or env.
+// The Gemini API key arrives over parentPort, never argv or env.
 process.parentPort.on("message", (event) => {
   const msg = event.data;
   if (msg && msg.type === "api-key") {

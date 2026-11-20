@@ -3,10 +3,14 @@ import { getApiKey } from "@/server/ai/api-key";
 import { getDb } from "@/server/db/client";
 import { aiUsage } from "@/server/db/schema";
 import {
+  UpstreamBreaker,
   forwardLlm,
   resolveUpstream,
   type AgentUsage,
 } from "@/server/proxy/llm-proxy";
+
+// One per server process: Google's 503s are counted across the agent's calls.
+const breaker = new UpstreamBreaker();
 
 function logUsage(u: AgentUsage): void {
   getDb()
@@ -25,7 +29,7 @@ function logUsage(u: AgentUsage): void {
     .run();
 }
 
-// The embedded agent's door to the model and web tools. All logic is in forwardLlm; this only
+// AI 代理's door to the Gemini API (Gemini CLI's gateway). All logic is in forwardLlm; this only
 // supplies the per-launch token, the real key and the upstream.
 async function handle(
   request: Request,
@@ -38,9 +42,8 @@ async function handle(
     upstream: resolveUpstream(),
     fetchImpl: fetch,
     logUsage,
+    breaker,
   });
 }
 
-export const GET = handle;
 export const POST = handle;
-export const DELETE = handle;

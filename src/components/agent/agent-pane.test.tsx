@@ -1,7 +1,7 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { acknowledgeAgentNotice } from "@/app/actions/agent";
-import type { AgentStatus, PlannerBridge } from "@/lib/desktop-bridge";
+import type { AgentSnapshot, PlannerBridge } from "@/lib/desktop-bridge";
 import { AgentPane } from "./agent-pane";
 
 vi.mock("@/app/actions/agent", () => ({ acknowledgeAgentNotice: vi.fn() }));
@@ -14,28 +14,36 @@ vi.mock("next/navigation", () => ({ useRouter: () => router }));
 
 const win = window as unknown as { planner?: PlannerBridge };
 
-function fakeBridge(opened: AgentStatus) {
-  let listener: ((s: AgentStatus) => void) | null = null;
+const snap = (over: Partial<AgentSnapshot> = {}): AgentSnapshot => ({
+  keySet: true,
+  runtime: { state: "ready" },
+  turn: { state: "idle" },
+  entries: [],
+  ...over,
+});
+const STARTING = snap({ runtime: { state: "starting", elapsedS: 12 } });
+
+function fakeBridge(opened: AgentSnapshot, keySet = true) {
+  let listener: ((s: AgentSnapshot) => void) | null = null;
   const unsubscribe = vi.fn(() => {
     listener = null;
   });
   const agent = {
     open: vi.fn<PlannerBridge["agent"]["open"]>(() => Promise.resolve(opened)),
-    setBounds: vi.fn<PlannerBridge["agent"]["setBounds"]>(() =>
-      Promise.resolve(true),
-    ),
-    hide: vi.fn<PlannerBridge["agent"]["hide"]>(() => Promise.resolve()),
     restart: vi.fn<PlannerBridge["agent"]["restart"]>(() =>
-      Promise.resolve({
-        state: "starting",
-        elapsedS: 0,
-        settingsWritable: false,
-      }),
+      Promise.resolve(snap({ runtime: { state: "starting", elapsedS: 0 } })),
     ),
-    prefill: vi.fn<PlannerBridge["agent"]["prefill"]>(() =>
+    newConversation: vi.fn<PlannerBridge["agent"]["newConversation"]>(() =>
+      Promise.resolve(opened),
+    ),
+    send: vi.fn<PlannerBridge["agent"]["send"]>(() =>
       Promise.resolve({ ok: true }),
     ),
-    onStatus: vi.fn<PlannerBridge["agent"]["onStatus"]>((cb) => {
+    cancel: vi.fn<PlannerBridge["agent"]["cancel"]>(() => Promise.resolve()),
+    answer: vi.fn<PlannerBridge["agent"]["answer"]>(() =>
+      Promise.resolve({ ok: true }),
+    ),
+    onSnapshot: vi.fn<PlannerBridge["agent"]["onSnapshot"]>((cb) => {
       listener = cb;
       return unsubscribe;
     }),
@@ -43,49 +51,36 @@ function fakeBridge(opened: AgentStatus) {
   win.planner = {
     isDesktop: true,
     apiKey: {
-      status: vi.fn(),
+      status: vi.fn(() => Promise.resolve({ set: keySet })),
       save: vi.fn(),
       clear: vi.fn(),
     },
     agent,
   };
-  const push = (s: AgentStatus) =>
+  const push = (s: AgentSnapshot) =>
     act(() => {
       listener?.(s);
     });
   return { agent, push, unsubscribe };
 }
 
-const STARTING: AgentStatus = {
-  state: "starting",
-  elapsedS: 12,
-  settingsWritable: false,
-};
-
-class FakeResizeObserver {
-  observe() {}
-  disconnect() {}
-}
-
 beforeEach(() => {
-  vi.stubGlobal("ResizeObserver", FakeResizeObserver);
   vi.mocked(acknowledgeAgentNotice).mockReset();
   replace.mockClear();
 });
 afterEach(() => {
   delete win.planner;
-  vi.unstubAllGlobals();
 });
 
 describe("AgentPane", () => {
-  it("says it needs the desktop app outside Electron", () => {
+  it("no bridge → AI 代理只能在桌面版使用", () => {
     render(<AgentPane acknowledged={false} prefill={null} />);
     expect(screen.getByText("AI 代理只能在桌面版使用")).toBeInTheDocument();
     expect(screen.queryByText("開啟 AI 代理之前")).toBeNull();
   });
 
-  it("shows the privacy notice and does not open until it is acknowledged", async () => {
-    const { agent } = fakeBridge(STARTING);
+  it("the notice comes first and open() only after it", async () => {
+    const { agent } = fakeBridge(snap());
     vi.mocked(acknowledgeAgentNotice).mockResolvedValue({
       ok: true,
       data: undefined,
@@ -94,76 +89,56 @@ describe("AgentPane", () => {
     expect(
       screen.getByRole("heading", { name: "開啟 AI 代理之前" }),
     ).toBeInTheDocument();
-    for (const line of [
-      "AI 代理可以執行指令、讀取這台電腦上你能開啟的任何檔案，也能連上網路，所以網頁內容可能影響它的行為。",
-      "它讀到的內容，也可能被它透過網路送出去（例如放在網址裡）。",
-      "執行指令、寫入工作區以外的檔案，或寫入 AI 代理會當成指示讀取的檔案（例如 AGENTS.md）之前，都會先問你；在「AI日曆工作區」裡寫一般檔案不會問。",
-      "你的 API 金鑰不會直接交給它。",
-      "你提供的圖片會傳送給 DeepSeek。",
-    ])
-      expect(screen.getByText(line)).toBeInTheDocument();
+    await act(() => Promise.resolve());
     expect(agent.open).not.toHaveBeenCalled();
-
     await userEvent.click(
       screen.getByRole("button", { name: "我了解，開啟 AI 代理" }),
     );
     expect(acknowledgeAgentNotice).toHaveBeenCalledWith(true);
+    expect(
+      await screen.findByPlaceholderText("想請 AI 代理做什麼？"),
+    ).toBeInTheDocument();
     expect(agent.open).toHaveBeenCalledTimes(1);
-    const rect = agent.open.mock.calls[0]?.[0];
-    expect(Object.keys(rect ?? {}).sort()).toEqual([
-      "height",
-      "width",
-      "x",
-      "y",
-    ]);
-    expect(Object.values(rect ?? {}).every(Number.isFinite)).toBe(true);
     expect(screen.queryByText("開啟 AI 代理之前")).toBeNull();
   });
 
-  it("keeps the notice when the acknowledgement fails", async () => {
-    const { agent } = fakeBridge(STARTING);
-    vi.mocked(acknowledgeAgentNotice).mockResolvedValue({
-      ok: false,
-      error: "儲存失敗，請再試一次",
-    });
-    render(<AgentPane acknowledged={false} prefill={null} />);
-    await userEvent.click(
-      screen.getByRole("button", { name: "我了解，開啟 AI 代理" }),
-    );
-    expect(await screen.findByRole("alert")).toHaveTextContent(
-      "儲存失敗，請再試一次",
+  it("keySet false → 尚未設定 Gemini API 金鑰 with 前往設定 and no open()", async () => {
+    const { agent } = fakeBridge(snap(), false);
+    render(<AgentPane acknowledged prefill={null} />);
+    expect(
+      await screen.findByText("尚未設定 Gemini API 金鑰"),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "前往設定" })).toHaveAttribute(
+      "href",
+      "/settings",
     );
     expect(agent.open).not.toHaveBeenCalled();
   });
 
-  it("shows the seconds while starting, then gets out of the view's way", async () => {
+  it("a snapshot with keySet false shows the no-key copy too", async () => {
+    const { push } = fakeBridge(snap());
+    render(<AgentPane acknowledged prefill={null} />);
+    await screen.findByPlaceholderText("想請 AI 代理做什麼？");
+    push(snap({ keySet: false }));
+    expect(screen.getByText("尚未設定 Gemini API 金鑰")).toBeInTheDocument();
+  });
+
+  it("starting shows 啟動中 with seconds", async () => {
     const { agent, push } = fakeBridge(STARTING);
     render(<AgentPane acknowledged prefill={null} />);
     expect(
       await screen.findByText("AI 代理啟動中…（12 秒）"),
     ).toBeInTheDocument();
     expect(agent.open).toHaveBeenCalledTimes(1);
-    push({ state: "starting", elapsedS: 13, settingsWritable: false });
+    expect(screen.getByRole("button", { name: "送出" })).toBeDisabled();
+    push(snap({ runtime: { state: "starting", elapsedS: 13 } }));
     expect(screen.getByText("AI 代理啟動中…（13 秒）")).toBeInTheDocument();
-    push({ state: "ready", settingsWritable: true });
+    push(snap());
     expect(screen.queryByText(/AI 代理啟動中/)).toBeNull();
-    expect(screen.queryByText("AI 代理的設定目前無法儲存")).toBeNull();
   });
 
-  it("notes, without blocking, that dsh settings could not be saved", async () => {
-    fakeBridge({ state: "ready", settingsWritable: false });
-    render(<AgentPane acknowledged prefill={null} />);
-    expect(
-      await screen.findByText("AI 代理的設定目前無法儲存"),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "重新啟動" })).toBeNull();
-  });
-
-  it("offers 重新啟動 when dsh failed", async () => {
-    const { agent, push } = fakeBridge({
-      state: "failed",
-      settingsWritable: false,
-    });
+  it("failed shows 重新啟動, which calls restart()", async () => {
+    const { agent, push } = fakeBridge(snap({ runtime: { state: "failed" } }));
     render(<AgentPane acknowledged prefill={null} />);
     expect(await screen.findByText("AI 代理無法啟動")).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "重新啟動" }));
@@ -171,34 +146,82 @@ describe("AgentPane", () => {
     expect(
       await screen.findByText("AI 代理啟動中…（0 秒）"),
     ).toBeInTheDocument();
-    push({ state: "failed", settingsWritable: false });
+    push(snap({ runtime: { state: "failed" } }));
     expect(screen.getByRole("button", { name: "重新啟動" })).toBeEnabled();
   });
 
-  it("hides the view and unsubscribes when the tab is left", async () => {
-    const { agent, unsubscribe } = fakeBridge(STARTING);
-    const { unmount } = render(<AgentPane acknowledged prefill={null} />);
-    await screen.findByText("AI 代理啟動中…（12 秒）");
-    unmount();
-    expect(agent.hide).toHaveBeenCalledTimes(1);
-    expect(unsubscribe).toHaveBeenCalledTimes(1);
+  it("a runtime that failed on the workspace .gemini says why", async () => {
+    fakeBridge(
+      snap({ runtime: { state: "failed", error: "quarantine_failed" } }),
+    );
+    render(<AgentPane acknowledged prefill={null} />);
+    expect(
+      await screen.findByText(
+        "工作區裡的 .gemini 資料夾無法移開，請先把它移出「AI日曆工作區」再試一次。",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "重新啟動" }),
+    ).toBeInTheDocument();
   });
 
-  it("hands a 交給 AI 代理 prompt to main once, even before the notice, and drops it from the URL", async () => {
-    const { agent } = fakeBridge(STARTING);
-    const { rerender } = render(
-      <AgentPane acknowledged={false} prefill="請幫我處理這項作業：期末報告" />,
-    );
-    await act(() => Promise.resolve());
-    expect(agent.prefill).toHaveBeenCalledExactlyOnceWith(
-      "請幫我處理這項作業：期末報告",
-    );
+  it("?item= fills the composer, calls newConversation() and sends nothing", async () => {
+    const { agent } = fakeBridge(snap());
+    render(<AgentPane acknowledged prefill="請幫我處理這項作業：期末報告" />);
+    expect(
+      await screen.findByDisplayValue("請幫我處理這項作業：期末報告"),
+    ).toBeInTheDocument();
+    expect(agent.newConversation).toHaveBeenCalledTimes(1);
     expect(replace).toHaveBeenCalledWith("/agent");
-    // Queued in main: dsh is not started by it.
-    expect(agent.open).not.toHaveBeenCalled();
-    rerender(
-      <AgentPane acknowledged={false} prefill="請幫我處理這項作業：期末報告" />,
+    expect(agent.send).not.toHaveBeenCalled();
+  });
+
+  it("a prompt that arrives after mount still fills the composer, once", async () => {
+    const { agent } = fakeBridge(snap());
+    // The router may draw its cached /agent first and the ?item= payload a moment later.
+    const { rerender } = render(<AgentPane acknowledged prefill={null} />);
+    expect(
+      await screen.findByPlaceholderText("想請 AI 代理做什麼？"),
+    ).toHaveValue("");
+    rerender(<AgentPane acknowledged prefill="請幫我處理這項作業：期末報告" />);
+    expect(
+      await screen.findByDisplayValue("請幫我處理這項作業：期末報告"),
+    ).toBeInTheDocument();
+    // The URL drops ?item= and the next render carries no prompt: the composer keeps it.
+    rerender(<AgentPane acknowledged prefill={null} />);
+    expect(
+      screen.getByDisplayValue("請幫我處理這項作業：期末報告"),
+    ).toBeInTheDocument();
+    expect(agent.newConversation).toHaveBeenCalledTimes(1);
+    expect(agent.send).not.toHaveBeenCalled();
+  });
+
+  it("a remount shows the pending ask and answering it works", async () => {
+    const pending = snap({
+      turn: { state: "running", elapsedS: 30, phase: "waiting-for-you" },
+      entries: [
+        { type: "user", id: "e1", text: "幫我跑程式" },
+        {
+          type: "ask",
+          id: "e2",
+          kind: "command",
+          command: "python main.py",
+          folder: "C:\\ws",
+          description: null,
+          answer: null,
+        },
+      ],
+    });
+    const { agent, unsubscribe } = fakeBridge(pending);
+    const first = render(<AgentPane acknowledged prefill={null} />);
+    await screen.findByRole("heading", { name: "AI 代理想執行一個指令" });
+    first.unmount();
+    expect(unsubscribe).toHaveBeenCalledTimes(1);
+    render(<AgentPane acknowledged prefill={null} />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: "允許執行" }),
     );
-    expect(agent.prefill).toHaveBeenCalledTimes(1);
+    expect(agent.answer).toHaveBeenCalledExactlyOnceWith("e2", true);
+    expect(screen.getByText("已允許")).toBeInTheDocument();
   });
 });

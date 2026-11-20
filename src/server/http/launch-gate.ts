@@ -31,8 +31,8 @@ export function checkLaunch(
   // /mcp is the embedded agent's door: it authenticates with its own bearer
   // token, so only the loopback host is required here.
   if (req.pathname === "/mcp") return "allow";
-  // /llm/ is the same for the agent's model and fetch calls: it checks its own
-  // proxy token, because dsh sends no launch token.
+  // /llm/ is the same for the agent's model calls: it checks its own proxy
+  // token, because Gemini CLI sends no launch token.
   if (req.pathname.startsWith("/llm/")) return "allow";
   if (req.token === null || !tokensMatch(req.token, expected)) return "deny";
   return "allow";

@@ -176,14 +176,14 @@ describe("CaptureBox", () => {
       vi.mocked(postCapture).mockResolvedValue({
         ok: false,
         code: "no_key",
-        error: "尚未設定 DeepSeek API 金鑰",
+        error: "尚未設定 Gemini API 金鑰",
         retryable: false,
       });
       renderBox();
       await user.type(screen.getByLabelText("要丟給 AI 的內容"), "x");
       await user.click(screen.getByRole("button", { name: "丟給 AI" }));
       expect(
-        await screen.findByText("尚未設定 DeepSeek API 金鑰"),
+        await screen.findByText("尚未設定 Gemini API 金鑰"),
       ).toBeInTheDocument();
       expect(screen.getByRole("link", { name: "前往設定" })).toHaveAttribute(
         "href",
@@ -395,7 +395,7 @@ describe("CaptureBox", () => {
       vi.mocked(postCapture).mockResolvedValueOnce({
         ok: false,
         code: "bad_key",
-        error: "DeepSeek API 金鑰無效",
+        error: "Gemini API 金鑰無效",
         retryable: false,
       });
       renderBox();

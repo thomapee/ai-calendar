@@ -1,0 +1,12 @@
+{
+  "sessionId": "{{SESSION}}",
+  "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "mcp_planner_get_today__mcp_planner_get_today_1_0",
+    "status": "in_progress",
+    "title": "get_today (planner MCP Server)",
+    "content": [],
+    "locations": [],
+    "kind": "other"
+  }
+}

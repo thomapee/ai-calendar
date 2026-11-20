@@ -1,0 +1,47 @@
+# AI 代理's admin policy (loaded with --admin-policy). The admin tier outranks user and workspace
+# policies, so no file the agent or a workspace holds can loosen these rules.
+
+# The planner MCP server's tools run unasked: every 日曆變更 is only a preview the student applies.
+[[rule]]
+toolName = "*"
+mcpName = "planner"
+decision = "allow"
+priority = 900
+
+# Writes, shell commands and fetches always reach our ACP client as permission requests, which
+# decides them in code (desktop/src/gemini/permissions.ts).
+[[rule]]
+toolName = "write_file"
+decision = "ask_user"
+priority = 900
+
+[[rule]]
+toolName = "replace"
+decision = "ask_user"
+priority = 900
+
+[[rule]]
+toolName = "run_shell_command"
+decision = "ask_user"
+priority = 900
+
+[[rule]]
+toolName = "web_fetch"
+decision = "ask_user"
+priority = 900
+
+# Subagents, skills and plan mode stay off whatever the settings say.
+[[rule]]
+toolName = "invoke_agent"
+decision = "deny"
+priority = 950
+
+[[rule]]
+toolName = "activate_skill"
+decision = "deny"
+priority = 950
+
+[[rule]]
+toolName = "enter_plan_mode"
+decision = "deny"
+priority = 950

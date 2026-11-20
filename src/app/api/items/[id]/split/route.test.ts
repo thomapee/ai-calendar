@@ -29,7 +29,7 @@ beforeEach(() => {
   fetchSpy.mockReset();
   revalidatePath.mockClear();
   vi.stubGlobal("fetch", fetchSpy);
-  vi.stubEnv("DEEPSEEK_API_KEY", "sk-test-key");
+  vi.stubEnv("GEMINI_API_KEY", "sk-test-key");
 });
 afterEach(() => {
   vi.unstubAllGlobals();

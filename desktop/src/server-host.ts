@@ -65,8 +65,6 @@ export async function startServer(opts: {
   onGaveUp?: () => void;
   /** Receives the server's stdout and stderr; the launch token is redacted from it. */
   log: Log;
-  /** The /mcp endpoint answered a Bearer tools/list: the agent loaded the planner tools. */
-  onMcpToolsListed?: () => void;
   /** The desktop test hooks are on: pass the test-only env names (`serverEnv`). */
   testHooks?: boolean;
 }): Promise<ServerHandle> {
@@ -104,10 +102,6 @@ export async function startServer(opts: {
     });
     pipeLines(proc.stdout, opts.log);
     pipeLines(proc.stderr, opts.log);
-    proc.on("message", (msg: unknown) => {
-      if ((msg as { type?: unknown } | null)?.type === "mcp-tools-listed")
-        opts.onMcpToolsListed?.();
-    });
     child = proc;
     if (lastKey) proc.postMessage(lastKey);
     proc.once("exit", (code) => {

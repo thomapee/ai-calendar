@@ -44,8 +44,8 @@ PLANNER_EVAL=1 PLANNER_FAKE_NOW=2026-11-12T14:00:00+08:00 \
   node node_modules/next/dist/bin/next start -p 3217 -H 127.0.0.1
 ```
 
-The agent side was the dsh gate spike's harness. It was git-ignored and deleted on 2026-11-19, and
-it gets rebuilt for Gemini CLI. For the record, the 2026-11-08 run used:
+The agent side was the dsh gate spike's harness. It was git-ignored and deleted on 2026-11-19 and
+rebuilt for Gemini CLI ([below](#running-on-gemini-cli)). For the record, the 2026-11-08 run used:
 
 - dsh `0.2.2-rc.1`, launched by the native real path of `lib/bin.js`, `DSH_HOME` and the
   workspace, with `--patch <overlay>`. The overlay overrides `preset-standard` with
@@ -76,6 +76,39 @@ it gets rebuilt for Gemini CLI. For the record, the 2026-11-08 run used:
   (with `reference-stub.mjs` copied to `planner-mcp.mjs`, and `seed.json` next to it) and with
   the r01 correction. The gate passes when at least 8 of 10 requests pass on at
   least 2 of their 3 runs.
+
+## Running on Gemini CLI
+
+`run-gemini.mjs` is not part of the frozen set. It runs the requests through AI 代理's real stack:
+`load-seed.mjs` into a fresh database under `.superpowers/eval-agent/<stamp>/` (git-ignored), a
+copy of it per run, `next start` with `PLANNER_EVAL=1`, `PLANNER_FAKE_NOW` = the seed's `now`
+and the MCP and proxy tokens, a front on `/mcp` that logs each `tools/call` in the stub's
+format, and per run a fresh Gemini CLI 0.68.0 from `buildGeminiLaunch` and `writeGeminiHome`
+with the shipped persona, settings and policy, the gateway at the server's `/llm`, one session
+and one prompt. Permissions go through `decidePermission`, and every ask is answered 拒絕. Each
+run is scored with the frozen `check.mjs` (copied to a temp folder with `reference-stub.mjs` as
+`planner-mcp.mjs`), as frozen and with the r01 correction; spend is estimated from `ai_usage`
+and the run stops at the cap.
+
+```sh
+pnpm build && pnpm desktop:stage-gemini && pnpm desktop:fetch-node && pnpm desktop:build
+node eval/agent/run-gemini.mjs --mock --runs 1 --only r01     # the harness itself, US$0
+node --env-file=.env.local eval/agent/run-gemini.mjs --probe  # 1-token credit check
+node --env-file=.env.local eval/agent/run-gemini.mjs --runs 2 --cap-usd 4.5
+```
+
+`--out <dir>` reuses a results folder, so a third run of the requests split 1–1 (`--only …`)
+counts toward the same gate and cap. It prints each run and
+`gate: N/10 requests pass on ≥ 2 of 3 runs → PASS|FAIL`.
+
+Result, 2026-11-20, `gemini-4-neon` on a paid key: **10/10** with the r01 correction (20 of 20
+runs; 9/10 as frozen), median turn 54 s (17–109 s), US$0.07–0.19 per turn, 2 Simplified
+characters in 20 replies (the reply guard converts them), US$2.61 spent.
+
+Result, 2026-11-21, `gemini-4-hydrogen` on a paid key: **10/10** with the r01 correction (20 of
+20 runs; 9/10 as frozen), median turn 33 s, US$0.04–0.10 per turn, 2 Simplified characters in
+20 replies, US$1.27 spent. Equal quality, faster and cheaper than Neon, so the agent runs on
+Hydrogen ([ADR 0001](../../docs/adr/0001-google-gemini-runtime.md)) and the harness prices it so.
 
 ## The r01 correction
 

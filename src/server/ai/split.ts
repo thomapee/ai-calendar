@@ -3,7 +3,7 @@ import { todayIn, utcMsToLocal, weekdayOf, WEEKDAY_CHARS } from "@/lib/time";
 import type { Db } from "../db/client";
 import { createDraft, pendingSplitDraft, type Draft } from "../planner/drafts";
 import { getOpenItem, NOT_FOUND_ITEM } from "../planner/items";
-import { AI_BUDGET_MS, callJson, FAILURES, type AiFailure } from "./deepseek";
+import { AI_BUDGET_MS, callJson, FAILURES, type AiFailure } from "./client";
 
 const TITLE_MAX = 80;
 const MINUTES_MIN = 5;

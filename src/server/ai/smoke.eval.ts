@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import { openDb } from "../db/client";
 import { aiUsage } from "../db/schema";
-import { callJson, hasApiKey } from "./deepseek";
+import { callJson, hasApiKey } from "./client";
 
 const SYSTEM = '只輸出 JSON：{"ok":true,"n":<圖片中的課程數或 0>}';
 const schema = z.object({ ok: z.literal(true), n: z.number() });
@@ -31,9 +31,9 @@ function reasoningTokens(u: Record<string, unknown> | undefined): number {
   return d?.reasoning_tokens ?? 0;
 }
 
-describe("deepseek smoke (live)", () => {
+describe("gemini smoke (live)", () => {
   it("text call returns valid JSON fast with no reasoning", async () => {
-    expect(hasApiKey(), "DEEPSEEK_API_KEY is missing").toBe(true);
+    expect(hasApiKey(), "GEMINI_API_KEY is missing").toBe(true);
     const db = openDb(":memory:");
     const { impl, usages } = recordingFetch();
     const r = await callJson({
@@ -52,7 +52,7 @@ describe("deepseek smoke (live)", () => {
   });
 
   it("image call returns valid JSON with no reasoning", async () => {
-    expect(hasApiKey(), "DEEPSEEK_API_KEY is missing").toBe(true);
+    expect(hasApiKey(), "GEMINI_API_KEY is missing").toBe(true);
     const db = openDb(":memory:");
     const { impl, usages } = recordingFetch();
     const b64 = readFileSync("eval/capture/real/real-01.png").toString(
