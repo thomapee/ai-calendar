@@ -3,14 +3,11 @@ import type {
   AgentEntry,
   AgentToolKind,
   AgentTurn,
+  AskInfo,
   RefuseReason,
 } from "./snapshot";
 
-export type AskInfo = {
-  command: string;
-  folder: string;
-  description: string | null;
-};
+export type { AskInfo } from "./snapshot";
 
 export type Decision =
   | { action: "allow" }

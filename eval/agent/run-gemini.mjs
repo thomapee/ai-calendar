@@ -379,7 +379,7 @@ async function runOne(r, pass) {
     beforeSession: async () => null,
     decide: (toolCall) => {
       const d = decidePermission
-        ? decidePermission(toolCall, { workspace, protectedDirs: [path.join(dir, "userData"), ...paths.codeDirs], env: process.env })
+        ? decidePermission(toolCall, { workspace, includedDirs: [], protectedDirs: [path.join(dir, "userData"), ...paths.codeDirs], env: process.env })
         : { action: "refuse", reason: "unsupported" };
       // Every ask is answered 拒絕.
       return d.action === "ask" ? { action: "refuse", reason: "unsupported" } : d;

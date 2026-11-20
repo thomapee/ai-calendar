@@ -446,11 +446,44 @@ describe("Conversation", () => {
     });
   });
 
+  it("a save ask shows the file and folder and waits for answer()", async () => {
+    const t = setup();
+    const DESKTOP = "C:\\Users\\X\\Desktop";
+    t.setDecide(() => ({
+      action: "ask",
+      ask: { kind: "save", file: "報告.md", folder: DESKTOP },
+    }));
+    await t.conv.send("hi");
+    await t.agent.startTurn();
+    const answered = t.agent.ask({ ...shellCall(), kind: "edit" });
+    await vi.waitFor(() =>
+      expect(t.entries().at(-1)).toMatchObject({ type: "ask", answer: null }),
+    );
+    const ask = t.entries().at(-1)!;
+    expect(ask).toEqual({
+      type: "ask",
+      id: expect.any(String) as string,
+      kind: "save",
+      file: "報告.md",
+      folder: DESKTOP,
+      answer: null,
+    });
+    expect(t.conv.answer(ask.id, false)).toBe(true);
+    await expect(answered).resolves.toEqual({
+      outcome: { outcome: "selected", optionId: "cancel" },
+    });
+  });
+
   it("an ask waits for answer() and replies with the allow_once or reject_once option", async () => {
     const t = setup();
     t.setDecide(() => ({
       action: "ask",
-      ask: { command: "python main.py", folder: WS, description: "執行程式" },
+      ask: {
+        kind: "command",
+        command: "python main.py",
+        folder: WS,
+        description: "執行程式",
+      },
     }));
     await t.conv.send("hi");
     await t.agent.startTurn();
@@ -463,6 +496,7 @@ describe("Conversation", () => {
     expect(ask).toEqual({
       type: "ask",
       id: expect.any(String) as string,
+      kind: "command",
       command: "python main.py",
       folder: WS,
       description: "執行程式",
@@ -492,7 +526,7 @@ describe("Conversation", () => {
     const t = setup();
     t.setDecide(() => ({
       action: "ask",
-      ask: { command: "x", folder: WS, description: null },
+      ask: { kind: "command", command: "x", folder: WS, description: null },
     }));
     await t.conv.send("hi");
     await t.agent.startTurn();
@@ -560,7 +594,7 @@ describe("Conversation", () => {
     const t = setup();
     t.setDecide(() => ({
       action: "ask",
-      ask: { command: "x", folder: WS, description: null },
+      ask: { kind: "command", command: "x", folder: WS, description: null },
     }));
     await t.conv.send("hi");
     const prompt = await t.agent.startTurn();

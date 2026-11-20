@@ -15,6 +15,20 @@ export type RefuseReason =
   | "too-long"
   | "unsupported";
 
+/**
+ * What the student is asked: run a command (the ask card) or save a file outside the 工作區 in
+ * 桌面, 文件 or 下載 (the save card). Every string is already made safe to show (`showText`).
+ */
+export type AskInfo =
+  | {
+      kind: "command";
+      command: string;
+      /** Where the command runs (執行位置). */
+      folder: string;
+      description: string | null;
+    }
+  | { kind: "save"; file: string; folder: string };
+
 export type AgentToolKind =
   | "read"
   | "edit"
@@ -37,14 +51,11 @@ export type AgentEntry =
       status: "running" | "done" | "failed" | "refused";
       reason: RefuseReason | null;
     }
-  | {
+  | ({
       type: "ask";
       id: string;
-      command: string;
-      folder: string;
-      description: string | null;
       answer: "allowed" | "refused" | null;
-    }
+    } & AskInfo)
   | {
       type: "notice";
       id: string;
