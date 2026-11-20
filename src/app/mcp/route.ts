@@ -5,7 +5,6 @@ import { getDb } from "@/server/db/client";
 import { readCapped } from "@/server/http/read-capped";
 import { handleMcp, PARSE_ERROR, rpcError } from "@/server/mcp/protocol";
 import { tools } from "@/server/mcp/tools";
-import { notifyShell } from "@/server/shell-notify";
 
 const MAX_BODY_BYTES = 256 * 1024;
 
@@ -51,14 +50,6 @@ async function handle(request: Request): Promise<Response> {
     tools,
   });
   if (response === null) return new Response(null, { status: 202 });
-  // The desktop shell's agent supervisor counts this as "the planner tools loaded".
-  if (
-    typeof body === "object" &&
-    body !== null &&
-    (body as { method?: unknown }).method === "tools/list" &&
-    "result" in response
-  )
-    notifyShell({ type: "mcp-tools-listed" });
   return Response.json(response);
 }
 

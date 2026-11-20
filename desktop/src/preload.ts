@@ -1,13 +1,7 @@
 import { contextBridge, ipcRenderer } from "electron";
+import type { AgentSnapshot } from "./gemini/snapshot";
 
-type AgentStatus = {
-  state: "idle" | "starting" | "ready" | "failed";
-  elapsedS?: number;
-  settingsWritable: boolean;
-};
-type Rect = { x: number; y: number; width: number; height: number };
-
-// Mirrors `PlannerBridge` in src/lib/desktop-bridge.ts. No method returns the key or dsh's URL.
+// Mirrors `PlannerBridge` in src/lib/desktop-bridge.ts. No method returns the key or a token.
 contextBridge.exposeInMainWorld("planner", {
   isDesktop: true,
   apiKey: {
@@ -16,18 +10,19 @@ contextBridge.exposeInMainWorld("planner", {
     clear: () => ipcRenderer.invoke("planner:api-key:clear"),
   },
   agent: {
-    open: (rect: Rect) => ipcRenderer.invoke("planner:agent:open", rect),
-    setBounds: (rect: Rect) => ipcRenderer.invoke("planner:agent:bounds", rect),
-    hide: () => ipcRenderer.invoke("planner:agent:hide"),
+    open: () => ipcRenderer.invoke("planner:agent:open"),
     restart: () => ipcRenderer.invoke("planner:agent:restart"),
-    prefill: (prompt: string) =>
-      ipcRenderer.invoke("planner:agent:prefill", prompt),
-    onStatus: (callback: (status: AgentStatus) => void) => {
-      const listener = (_event: unknown, status: AgentStatus) =>
-        callback(status);
-      ipcRenderer.on("planner:agent:status", listener);
+    newConversation: () => ipcRenderer.invoke("planner:agent:new"),
+    send: (text: string) => ipcRenderer.invoke("planner:agent:send", text),
+    cancel: () => ipcRenderer.invoke("planner:agent:cancel"),
+    answer: (askId: string, allow: boolean) =>
+      ipcRenderer.invoke("planner:agent:answer", { askId, allow }),
+    onSnapshot: (callback: (snapshot: AgentSnapshot) => void) => {
+      const listener = (_event: unknown, snapshot: AgentSnapshot) =>
+        callback(snapshot);
+      ipcRenderer.on("planner:agent:snapshot", listener);
       return () => {
-        ipcRenderer.removeListener("planner:agent:status", listener);
+        ipcRenderer.removeListener("planner:agent:snapshot", listener);
       };
     },
   },

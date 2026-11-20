@@ -3,7 +3,6 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  WORKSPACE_MARKER,
   WORKSPACE_NAME,
   ensureWorkspace,
   isInside,
@@ -19,23 +18,18 @@ describe("ensureWorkspace", () => {
     fs.rmSync(docs, { recursive: true, force: true });
   });
 
-  it("creates AI日曆工作區 with its marker and returns the native real path", () => {
+  it("creates AI日曆工作區, empty, and returns the native real path", () => {
     const ws = ensureWorkspace(docs);
     expect(WORKSPACE_NAME).toBe("AI日曆工作區");
     expect(ws).toBe(fs.realpathSync.native(path.join(docs, "AI日曆工作區")));
-    expect(fs.existsSync(path.join(ws, ".planner-workspace"))).toBe(true);
-    expect(WORKSPACE_MARKER).toBe(".planner-workspace");
+    expect(fs.readdirSync(ws)).toEqual([]);
   });
 
-  it("keeps the student's files and an existing marker", () => {
+  it("keeps the student's files", () => {
     const ws = ensureWorkspace(docs);
     fs.writeFileSync(path.join(ws, "notes.md"), "mine");
-    fs.writeFileSync(path.join(ws, ".planner-workspace"), "kept");
     expect(ensureWorkspace(docs)).toBe(ws);
     expect(fs.readFileSync(path.join(ws, "notes.md"), "utf8")).toBe("mine");
-    expect(fs.readFileSync(path.join(ws, ".planner-workspace"), "utf8")).toBe(
-      "kept",
-    );
   });
 });
 

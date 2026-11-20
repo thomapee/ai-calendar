@@ -3,20 +3,12 @@ import path from "node:path";
 
 /** The student's agent workspace, under Documents. */
 export const WORKSPACE_NAME = "AI日曆工作區";
-/** dsh's project-root marker for the workspace (overlay `projectRootMarkers`). */
-export const WORKSPACE_MARKER = ".planner-workspace";
-
-/** Creates `<documentsDir>\AI日曆工作區` and its marker if missing; returns its native real path. */
+/** Creates `<documentsDir>\AI日曆工作區` if missing; returns its native real path. */
 export function ensureWorkspace(documentsDir: string): string {
   const dir = path.join(documentsDir, WORKSPACE_NAME);
   if (fs.existsSync(dir) && !fs.statSync(dir).isDirectory())
     throw new Error(`The workspace ${dir} is not a folder.`);
   fs.mkdirSync(dir, { recursive: true });
-  try {
-    fs.writeFileSync(path.join(dir, WORKSPACE_MARKER), "", { flag: "wx" });
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  }
   return fs.realpathSync.native(dir);
 }
 
@@ -33,9 +25,10 @@ export function isInside(child: string, parent: string): boolean {
 }
 
 /**
- * Why the workspace cannot be used with these protected folders (userData, the dsh home, the
- * gate's own code and config from `dshPaths().codeDirs`), or null. Both directions are refused: a workspace inside one, and one that contains one (e.g. a
- * junction to the user folder), because the gate runs workspace writes without asking. Pass
+ * Why the workspace cannot be used with these protected folders (userData, and the agent's own
+ * code and config from `geminiPaths().codeDirs`), or null. Both directions are refused: a
+ * workspace inside one, and one that contains one (e.g. a junction to the user folder),
+ * because workspace writes run without asking. Pass
  * native real paths.
  */
 export function workspaceLayoutError(
