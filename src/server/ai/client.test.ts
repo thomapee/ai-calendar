@@ -4,6 +4,7 @@ import { z } from "zod";
 import { openDb, type Db } from "../db/client";
 import { aiUsage } from "../db/schema";
 import {
+  AI_BUDGET_MS,
   AI_MODEL,
   callJson,
   GEMINI_BASE,
@@ -30,6 +31,17 @@ function reply(content: string | null) {
   );
 }
 const status = (code: number) => new Response("nope", { status: code });
+/** A Gemini error response, in the compatible endpoint's array shape. */
+const gemini = (code: number, message: string) =>
+  new Response(JSON.stringify([{ error: { code, message, status: "X" } }]), {
+    status: code,
+  });
+const IMAGE_USER = [
+  {
+    type: "image_url" as const,
+    image_url: { url: "data:image/png;base64,AA" },
+  },
+];
 
 let db: Db;
 beforeEach(() => {
@@ -327,7 +339,7 @@ describe("callJson error codes", () => {
   });
 
   it("maps 400 with an image to bad_image", async () => {
-    const s = setup([status(400)]);
+    const s = setup([gemini(400, "Unable to process input image.")]);
     const r = await callJson({
       db,
       kind: "capture",
@@ -378,19 +390,113 @@ describe("callJson error codes", () => {
     expect(r).toEqual({
       ok: false,
       code: "no_credit",
-      error: "DeepSeek 帳戶餘額不足",
+      error: "Gemini API 額度已用完，請到 Google AI Studio 確認帳單",
       retryable: false,
     });
     expect(s.fetchImpl).toHaveBeenCalledTimes(1);
     expect(rows()[0]?.error).toBe("no_credit");
   });
 
-  it("releases the body of a non-ok response", async () => {
-    const res = status(503);
-    const cancel = vi.spyOn(res.body!, "cancel");
-    const s = setup([res, status(503), status(503)]);
-    await run(s);
-    expect(cancel).toHaveBeenCalled();
+  it("a wrong key with a screenshot is bad_key, not bad_image", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const s = setup([
+      gemini(400, "API key not valid. Please pass a valid API key."),
+    ]);
+    const r = await callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      schema,
+      env,
+      fetchImpl: s.fetchImpl,
+      sleep: s.sleep,
+      user: IMAGE_USER,
+    });
+    expect(r).toEqual({
+      ok: false,
+      code: "bad_key",
+      error: "Gemini API 金鑰無效",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(log).toHaveBeenCalledWith(
+      "ai call failed",
+      400,
+      "API key not valid. Please pass a valid API key.",
+    );
+    expect(JSON.stringify(log.mock.calls)).not.toContain(KEY);
+    log.mockRestore();
+  });
+
+  it("a used-up daily quota is not retried", async () => {
+    const s = setup([
+      gemini(
+        429,
+        "Quota exceeded for metric: generate_content_free_tier_requests, limit: 20, model: gemini-4-hydrogen. Quota per day. Please retry in 50950s.",
+      ),
+    ]);
+    const r = await run(s);
+    expect(r).toEqual({
+      ok: false,
+      code: "no_credit",
+      error: "Gemini API 額度已用完，請到 Google AI Studio 確認帳單",
+      retryable: false,
+    });
+    expect(s.fetchImpl).toHaveBeenCalledTimes(1);
+    expect(s.sleep).not.toHaveBeenCalled();
+  });
+
+  it("a per-minute 429 waits the suggested delay", async () => {
+    const s = setup([
+      gemini(429, "Quota exceeded, per minute. Please retry in 11.95s."),
+      reply('{"ok":true}'),
+    ]);
+    const r = await run(s);
+    expect(r.ok).toBe(true);
+    expect(s.sleep.mock.calls.map((c) => c[0])).toEqual([10_000]);
+  });
+
+  it("a 503 storm ends within the budget", async () => {
+    vi.useFakeTimers();
+    const started = Date.now();
+    const ctl = new AbortController();
+    setTimeout(() => ctl.abort(), AI_BUDGET_MS);
+    // Slow overloaded replies, then a long retry hint that would run past the budget.
+    const after =
+      (ms: number, res: () => Response) =>
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((resolve, reject) => {
+          const t = setTimeout(() => resolve(res()), ms);
+          init?.signal?.addEventListener("abort", () => {
+            clearTimeout(t);
+            reject(new DOMException("aborted", "AbortError"));
+          });
+        });
+    const replies = [
+      after(25_000, () => gemini(503, "The model is overloaded.")),
+      after(15_000, () => gemini(429, "Please retry in 9.5s.")),
+      after(15_000, () => gemini(503, "The model is overloaded.")),
+    ];
+    const fetchImpl = vi.fn<typeof fetch>((url, init) =>
+      (replies.shift() ?? after(15_000, () => status(503)))(url, init),
+    );
+    const p = callJson({
+      db,
+      kind: "capture",
+      system: "s",
+      user: "u",
+      schema,
+      env,
+      fetchImpl,
+      signal: ctl.signal,
+    });
+    let settledAt = -1;
+    void p.then(() => (settledAt = Date.now() - started));
+    await vi.advanceTimersByTimeAsync(120_000);
+    const r = await p;
+    expect(r).toMatchObject({ ok: false, code: "unavailable" });
+    expect(settledAt).toBeGreaterThan(0);
+    expect(settledAt).toBeLessThanOrEqual(AI_BUDGET_MS);
   });
 
   it("still returns the AI result and logs when the usage insert fails", async () => {

@@ -2,6 +2,7 @@ import { ulid } from "ulid";
 import type { z } from "zod";
 import type { Db } from "../db/client";
 import { getApiKey } from "./api-key";
+import { classifyGeminiError } from "./gemini-errors";
 import { aiUsage } from "../db/schema";
 import { toTaiwanDeep } from "./zh";
 
@@ -58,7 +59,7 @@ export const FAILURES: Record<AiErrorCode, AiFailure> = {
   no_credit: {
     ok: false,
     code: "no_credit",
-    error: "DeepSeek 帳戶餘額不足",
+    error: "Gemini API 額度已用完，請到 Google AI Studio 確認帳單",
     retryable: false,
   },
   bad_image: {
@@ -117,7 +118,23 @@ type Transport =
       retry: boolean;
       /** Overrides the code's default `retryable` for the caller. */
       retryable?: boolean;
+      /** Google's suggested wait before the next attempt. */
+      retryAfterMs?: number;
     };
+
+/** Google's error message from a compatible-endpoint error body, or the raw text. */
+function errorMessage(text: string): string {
+  try {
+    const j = JSON.parse(text) as unknown;
+    const e = (Array.isArray(j) ? j[0] : j) as {
+      error?: { message?: unknown };
+    } | null;
+    if (typeof e?.error?.message === "string") return e.error.message;
+  } catch {
+    // Not JSON; fall through to the raw text.
+  }
+  return text;
+}
 
 export async function callJson<T>(
   opts: Opts<T>,
@@ -189,16 +206,18 @@ export async function callJson<T>(
         signal: ctl.signal,
       });
       if (!res.ok) {
-        await res.body?.cancel();
-        if (res.status === 401 || res.status === 403)
-          return { kind: "fail", code: "bad_key", retry: false };
-        if (res.status === 402)
-          return { kind: "fail", code: "no_credit", retry: false };
-        if (res.status === 400 && hasImage)
-          return { kind: "fail", code: "bad_image", retry: false };
-        // 429 and 5xx are worth retrying; any other status is final.
-        const retry = res.status === 429 || res.status >= 500;
-        return { kind: "fail", code: "unavailable", retry, retryable: retry };
+        // Gemini's status alone is ambiguous (a bad key is 400), so read the body.
+        const text = (await res.text().catch(() => "")).slice(0, 4096);
+        // Status and Google's message only: never headers, which hold the key.
+        console.error(
+          "ai call failed",
+          res.status,
+          errorMessage(text).slice(0, 200),
+        );
+        return {
+          kind: "fail",
+          ...classifyGeminiError(res.status, text, hasImage),
+        };
       }
       const json = (await res.json()) as {
         choices?: Array<{ message?: { content?: string | null } }>;
@@ -217,7 +236,24 @@ export async function callJson<T>(
     }
   }
 
-  /** One request with up to 2 network retries. Only 429, 5xx, timeouts and network errors retry. */
+  /** Sleeps, but wakes early when the caller's budget runs out. */
+  function pause(ms: number): Promise<void> {
+    const outer = opts.signal;
+    if (!outer) return sleep(ms);
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        outer.removeEventListener("abort", done);
+        resolve();
+      };
+      outer.addEventListener("abort", done, { once: true });
+      void sleep(ms).then(done);
+    });
+  }
+
+  /**
+   * One request with up to 2 network retries. Only 429 (not a used-up quota), 5xx,
+   * timeouts and network errors retry, after Google's suggested delay when it gives one.
+   */
   async function request(): Promise<Transport> {
     for (let n = 0; ; n++) {
       if (opts.signal?.aborted)
@@ -225,7 +261,7 @@ export async function callJson<T>(
       const t = await attemptOnce();
       if (t.kind === "ok") return t;
       if (!t.retry || n >= BACKOFF_MS.length || opts.signal?.aborted) return t;
-      await sleep(BACKOFF_MS[n] ?? 3000);
+      await pause(Math.max(BACKOFF_MS[n] ?? 3000, t.retryAfterMs ?? 0));
     }
   }
 
