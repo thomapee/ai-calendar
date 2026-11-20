@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { addDays, localToUtcMs, utcMsToLocal, weekdayOf } from "@/lib/time";
+import {
+  addDays,
+  inTerm,
+  localToUtcMs,
+  utcMsToLocal,
+  weekdayOf,
+} from "@/lib/time";
 import { listCommitments, listCourses } from "../../planner/courses";
 import { getSettings } from "../../planner/settings";
 import { toIso } from "../iso";
@@ -41,12 +47,8 @@ export const getWeek: Tool<z.infer<typeof input>> = {
     const days = Array.from({ length: count }, (_, i) => {
       const date = addDays(from, i);
       const weekday = weekdayOf(date);
-      // Like the calendar view, classes only exist inside the semester.
-      const inSemester =
-        semesterStart !== null &&
-        semesterEnd !== null &&
-        date >= semesterStart &&
-        date <= semesterEnd;
+      // Like the calendar view: semester dates are optional bounds.
+      const inSemester = inTerm(date, semesterStart, semesterEnd);
       const onDate = (ms: number) => utcMsToLocal(ms, tz).date === date;
       const dayStart = localToUtcMs(date, "00:00", tz);
       const dayEnd = localToUtcMs(addDays(date, 1), "00:00", tz);

@@ -214,13 +214,27 @@ describe("getWeek", () => {
 });
 
 describe("getWeek without a semester", () => {
-  it("returns no classes and a null semester week", () => {
+  it("still shows classes, with a null semester week", () => {
     seed(false);
     const week = getWeek(db, "2026-11-16", TZ);
     expect(week.semesterSet).toBe(false);
     expect(week.semesterWeek).toBeNull();
-    expect(week.events.filter((e) => e.kind === "class")).toHaveLength(0);
+    expect(week.events.filter((e) => e.kind === "class")).toHaveLength(2);
     expect(week.events.filter((e) => e.kind === "commitment")).toHaveLength(1);
+  });
+});
+
+describe("getWeek with only a semester start", () => {
+  it("hides classes before the start and shows them after", () => {
+    seed(false);
+    db.update(s.settings).set({ semesterStart: "2026-11-20" }).run();
+    const classes = getWeek(db, "2026-11-16", TZ).events.filter(
+      (e) => e.kind === "class",
+    );
+    expect(classes).toHaveLength(0);
+    expect(
+      getWeek(db, "2026-11-23", TZ).events.filter((e) => e.kind === "class"),
+    ).toHaveLength(2);
   });
 });
 

@@ -61,14 +61,9 @@ describe("WeekGrid", () => {
     expect(screen.getByText("✓ 讀書")).toBeInTheDocument();
   });
 
-  it("shows the semester banner only when the semester is not set", () => {
-    const { rerender } = render(<WeekGrid week={week} tz={tz} />);
-    expect(screen.queryByRole("link", { name: /先到設定/ })).toBeNull();
-    rerender(<WeekGrid week={{ ...week, semesterSet: false }} tz={tz} />);
-    expect(screen.getByRole("link", { name: /先到設定/ })).toHaveAttribute(
-      "href",
-      "/settings",
-    );
+  it("never asks for semester dates", () => {
+    render(<WeekGrid week={{ ...week, semesterSet: false }} tz={tz} />);
+    expect(screen.queryByText(/學期/)).toBeNull();
   });
 
   describe("imported events", () => {

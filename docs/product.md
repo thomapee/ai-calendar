@@ -50,8 +50,7 @@ These are binding and apply to every feature.
 - **The student places every 時段.** There is no auto-placement, by code or by the agent.
 - **No whole-semester framing.** The product is about this week and the next deadline.
 - **Semester dates are optional.** The calendar and the 上課時間 must show without them; 第 N 週
-  appears only when they are set. _Not implemented yet: today 上課時間 are hidden until both
-  semester dates are set._
+  appears only when they are set. A start or end date, when set, hides 上課時間 outside it.
 - **A 時段 marked 完成 or 沒做完 cannot be dragged.** Only 已排 時段 move or resize.
 - **Manual and agent paths follow the same rules.** A 日曆變更 is checked by the same placement
   rules as a drag, and refuses what the form refuses.

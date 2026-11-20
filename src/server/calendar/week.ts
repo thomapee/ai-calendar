@@ -1,6 +1,12 @@
 import { and, eq, gt, lt, ne } from "drizzle-orm";
 import type { Interval } from "@/lib/slots";
-import { addDays, localToUtcMs, semesterWeek, weekdayOf } from "@/lib/time";
+import {
+  addDays,
+  inTerm,
+  localToUtcMs,
+  semesterWeek,
+  weekdayOf,
+} from "@/lib/time";
 import type { WeekData, WeekEvent } from "@/lib/week-types";
 import type { Db } from "../db/client";
 import * as s from "../db/schema";
@@ -35,43 +41,41 @@ export function getWeek(db: Db, weekStart: string, tz: string): WeekData {
 
   const events: WeekEvent[] = [];
 
-  if (semesterSet) {
-    const skipped = new Set(
-      db
-        .select()
-        .from(s.classSkips)
-        .all()
-        .map((k) => `${k.sessionId}:${k.date}`),
-    );
-    const sessions = db
-      .select({
-        id: s.classSessions.id,
-        weekday: s.classSessions.weekday,
-        startTime: s.classSessions.startTime,
-        endTime: s.classSessions.endTime,
-        location: s.classSessions.location,
-        name: s.courses.name,
-        color: s.courses.color,
-      })
-      .from(s.classSessions)
-      .innerJoin(s.courses, eq(s.classSessions.courseId, s.courses.id))
-      .all();
-    for (const session of sessions) {
-      const date = days[session.weekday - 1];
-      if (!date || date < semesterStart || date > semesterEnd) continue;
-      const id = `${session.id}:${date}`;
-      if (skipped.has(id)) continue;
-      events.push({
-        id,
-        kind: "class",
-        title: session.name,
-        start: localToUtcMs(date, session.startTime, tz),
-        end: localToUtcMs(date, session.endTime, tz),
-        color: session.color,
-        sessionId: session.id,
-        location: session.location,
-      });
-    }
+  const skipped = new Set(
+    db
+      .select()
+      .from(s.classSkips)
+      .all()
+      .map((k) => `${k.sessionId}:${k.date}`),
+  );
+  const sessions = db
+    .select({
+      id: s.classSessions.id,
+      weekday: s.classSessions.weekday,
+      startTime: s.classSessions.startTime,
+      endTime: s.classSessions.endTime,
+      location: s.classSessions.location,
+      name: s.courses.name,
+      color: s.courses.color,
+    })
+    .from(s.classSessions)
+    .innerJoin(s.courses, eq(s.classSessions.courseId, s.courses.id))
+    .all();
+  for (const session of sessions) {
+    const date = days[session.weekday - 1];
+    if (!date || !inTerm(date, semesterStart, semesterEnd)) continue;
+    const id = `${session.id}:${date}`;
+    if (skipped.has(id)) continue;
+    events.push({
+      id,
+      kind: "class",
+      title: session.name,
+      start: localToUtcMs(date, session.startTime, tz),
+      end: localToUtcMs(date, session.endTime, tz),
+      color: session.color,
+      sessionId: session.id,
+      location: session.location,
+    });
   }
 
   for (const c of db.select().from(s.commitments).all()) {

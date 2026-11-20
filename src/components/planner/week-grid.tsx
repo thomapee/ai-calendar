@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
@@ -279,13 +278,6 @@ export function WeekGrid({
       tabIndex={-1}
       className="flex flex-col gap-3 outline-none"
     >
-      {!week.semesterSet && (
-        <p className="rounded border border-amber-400 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-100">
-          <Link href="/settings" className="underline">
-            先到設定填寫學期開始與結束日期，課表才會顯示。
-          </Link>
-        </p>
-      )}
       <div className="grid grid-cols-[3rem_repeat(7,minmax(0,1fr))] text-xs">
         <div />
         {week.days.map((date, i) => (
