@@ -9,7 +9,8 @@ Electron main (desktop/): window, safeStorage, per-launch tokens, supervises bot
  │    UI, server actions, route handlers; SQLite (the only writer)
  │    /mcp planner tools  ◄── Bearer token ─── agent runtime
  │    /llm model proxy    ◄── proxy token ──── agent runtime
- │    capture, split, /llm ── real key ──────► DeepSeek API
+ │    capture, split ── real key ────────────► Gemini API (OpenAI-compatible)
+ │    /llm ── real key ──────────────────────► DeepSeek API (fails with a Gemini key; being replaced)
  └─ child process (bundled Node 24): agent runtime (dsh), its web UI in a WebContentsView
 ```
 
@@ -35,8 +36,8 @@ Electron main (desktop/): window, safeStorage, per-launch tokens, supervises bot
   holds the placement rules shared with the 日曆變更 path.
 - `src/server/calendar/week.ts`: one week's events: 上課時間, 固定行程, imported events, 時段.
 - `src/server/ics/`: .ics parse, subscription fetch, source refresh, export and line writing.
-- `src/server/ai/`: the direct model client (`deepseek.ts`), capture, split, OpenCC (`zh.ts`),
-  the API key holder and the eval scorer.
+- `src/server/ai/`: the direct model client (`client.ts`) and its error classifier
+  (`gemini-errors.ts`), capture, split, OpenCC (`zh.ts`), the API key holder and the eval scorer.
 - `src/server/previews/`: 日曆變更 validation, storage, apply, panel rows and grid ghosts.
 - `src/server/mcp/`: the JSON-RPC protocol and one file per planner tool; `proxy/`: the agent's
   model proxy; `agent/`: the 交給 AI 代理 prompt and the change stamp the window polls.
@@ -79,12 +80,27 @@ events; 草稿, 步驟 progress and new previews do not bump it. The API key is 
 ## Direct AI calls
 
 Capture (丟給 AI, 從課表截圖匯入) and split (拆成步驟) are single structured calls from the Next
-server, not agent turns. `src/server/ai/deepseek.ts` is a thin `fetch` client: `POST
-/chat/completions` on `deepseek-flash` with `response_format: json_object` and thinking
-disabled; screenshots go inline as `image_url` data URLs. Output is validated by zod with one
-retry that returns the validation errors, a 20 s timeout per attempt, then OpenCC s2twp over
-every string. Usage goes to `ai_usage`. Route handlers under `src/app/api/` run them, guarded by
-the same-origin check.
+server, not agent turns. `src/server/ai/client.ts` is a thin `fetch` client on Gemini's
+OpenAI-compatible endpoint (`https://generativelanguage.googleapis.com/v1beta/openai`, overridden
+by `GEMINI_BASE_URL` in tests and e2e): `POST /chat/completions` on `gemini-4-hydrogen` (a pinned
+id) with `reasoning_effort: "low"` and `response_format: json_object`; screenshots go inline as
+`image_url` data URLs. Output is validated by zod with one retry that returns the validation
+errors, a 30 s timeout per attempt inside a 45 s budget, then OpenCC s2twp over every string.
+Usage goes to `ai_usage` (cached tokens from `prompt_tokens_details.cached_tokens`). Route
+handlers under `src/app/api/` run them, guarded by the same-origin check.
+
+Errors are classified from the response body (`gemini-errors.ts`), because Gemini answers a bad
+key with 400: an API-key message, 401 or 403 is 金鑰無效; 402, a per-day quota, used-up prepaid
+credit or a `limit: 0` quota is 額度已用完 and is not retried; an image or base64 message on a
+call with a screenshot is 圖片無法讀取; a per-minute 429 retries after Google's suggested delay
+(at most 10 s), 5xx after 1 s and 3 s; a retry pause ends when the budget runs out; any other
+status is final. Only the status and Google's message are logged.
+
+設定 checks a key before storing it with one 1-token `gemini-4-neon` call from the desktop shell
+(`desktop/src/key-check.ts`): a rejected key is refused, a key without paid credit is kept with a
+warning, and an unreachable Google keeps the key unchecked. 設定 also shows this month's estimated
+spend from `ai_usage` (`src/lib/ai-cost.ts`: Hydrogen for capture and split, Neon for the agent,
+US$1 = NT$32).
 
 ## Planner MCP endpoint and previews
 
@@ -110,7 +126,8 @@ the same-origin check.
   requests for that origin only; `src/proxy.ts` returns 403 unless the token matches (constant time
   over SHA-256 digests) and `Host` is exactly `127.0.0.1:<port>`. An unset token turns the gate
   off for web dev and tests; an empty one denies everything.
-- **API key.** Stored with `safeStorage` (DPAPI) in userData, posted to the server over
+- **API key.** The student's Gemini API key, stored with `safeStorage` (DPAPI) in userData
+  (`gemini-key.bin`; a leftover `deepseek-key.bin` is removed on load), posted to the server over
   `parentPort` after start and on every save or clear. Never in argv, env, logs, the database or
   an IPC reply; the renderer learns only `{ set }`.
 - **Hardening.** Fuses `runAsNode`, `enableNodeOptionsEnvironmentVariable` and
@@ -160,7 +177,8 @@ the same-origin check.
 - **The agent never holds the real key; its model traffic goes through `/llm` with a per-launch
   token**: an agent that runs code must not be able to leak it.
 - **Capture and split are direct calls on a thin `fetch` client, not an AI SDK**: latency, and the
-  SDK rewrote the system prompt that was measured.
+  SDK rewrote the system prompt that was measured. They run on `gemini-4-hydrogen` over Gemini's
+  OpenAI-compatible endpoint, errors mapped from the body ([ADR 0001](adr/0001-google-gemini-runtime.md)).
 - **The model returns date phrases; code resolves them and decides 「請確認日期」**: the model
   anchors relative dates and flags its own uncertainty unreliably.
 - **OpenCC s2twp on every returned string, agent replies included**: Simplified characters leak
