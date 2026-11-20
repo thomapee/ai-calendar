@@ -1,9 +1,0 @@
-# Real files, no symlinks: the install is copied into the installer as-is.
-nodeLinker: hoisted
-# Only node-pty needs its install script (it copies conpty.dll and OpenConsole.exe).
-allowBuilds:
-  node-pty: true
-  "@deepseek-ai/dsh-subprocess-local": false
-  "@google/genai": false
-  koffi: false
-  protobufjs: false

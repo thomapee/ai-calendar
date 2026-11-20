@@ -1,5 +1,5 @@
 // Path resolution for agent writes: where a write really lands, compared the way Windows
-// compares. A TypeScript port of planner-gate's lib/paths.js (same behaviour); `isInside` is
+// compares. A TypeScript port of the old agent's write-path rules (same behaviour); `isInside` is
 // `workspace.ts`'s.
 import fs from "node:fs";
 import os from "node:os";

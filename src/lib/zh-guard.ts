@@ -1,4 +1,4 @@
-// Simplified-only guard for AI 代理 replies (a port of planner-gate's zh-guard.js). s2twp is not
+// Simplified-only guard for AI 代理 replies (ported from the old agent's reply filter). s2twp is not
 // idempotent on Traditional text (台灣→臺灣, 服務對象→服務物件, 文件→檔案), so a clause is
 // converted only when a character-level cn→tw conversion would change it, and backtick spans
 // are never touched. The converters are injected: OpenCC's tables stay out of this module.

@@ -260,7 +260,7 @@ test.describe.serial("packaged app", () => {
   });
 
   test("a saved key survives a relaunch", async () => {
-    await page.getByLabel("DeepSeek API 金鑰").fill(FAKE_KEY);
+    await page.getByLabel("Gemini API 金鑰").fill(FAKE_KEY);
     await page.getByRole("button", { name: "儲存", exact: true }).click();
     await expect(page.getByText("已設定", { exact: true })).toBeVisible();
 
@@ -285,12 +285,12 @@ test.describe.serial("packaged app", () => {
 
   test("neither the key nor a launch token reaches userData or the output", () => {
     // Runs after the app has closed: Chromium keeps some userData files locked while it runs.
-    expect(existsSync(path.join(userData, "deepseek-key.bin"))).toBe(true);
+    expect(existsSync(path.join(userData, "gemini-key.bin"))).toBe(true);
     // The diagnostics log is one of the scanned files; it holds both processes' output.
     const log = readFileSync(path.join(userData, "logs", "main.log"), "utf8");
     expect(log).toContain("[main] Starting version");
     expect(log).toContain("[server] ");
-    // The scan covers all of userData, the dsh home included when the agent has run (the
+    // The scan covers all of userData, the Gemini home included when the agent has run (the
     // agent spec checks that case with all four tokens); the smoke run never opens the agent.
     const secrets: Record<string, string> = { key: FAKE_KEY };
     for (const [n, h] of [first, second].entries()) {
