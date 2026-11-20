@@ -14,12 +14,11 @@ vi.mock("@/server/db/client", async (importOriginal) => {
 const ctx = (path: string[]) => ({ params: Promise.resolve({ path }) });
 const post = (headers: Record<string, string>) =>
   POST(
-    new Request("http://127.0.0.1:3000/llm/anthropic/v1/messages", {
-      method: "POST",
-      headers,
-      body: "{}",
-    }),
-    ctx(["anthropic", "v1", "messages"]),
+    new Request(
+      "http://127.0.0.1:3000/llm/v1beta/models/gemini-4-neon:generateContent",
+      { method: "POST", headers, body: "{}" },
+    ),
+    ctx(["v1beta", "models", "gemini-4-neon:generateContent"]),
   );
 
 afterEach(() => {
@@ -30,21 +29,23 @@ afterEach(() => {
 describe("/llm", () => {
   it("is 403 without PLANNER_PROXY_TOKEN, whatever the caller sends", async () => {
     vi.stubEnv("PLANNER_PROXY_TOKEN", "");
-    expect((await post({ "x-api-key": "" })).status).toBe(403);
+    expect((await post({ "x-goog-api-key": "" })).status).toBe(403);
   });
 
   it("forwards with the real key and logs an agent usage row", async () => {
     vi.stubEnv("PLANNER_PROXY_TOKEN", "tok");
-    vi.stubEnv("GEMINI_API_KEY", "sk-real");
+    vi.stubEnv("GEMINI_API_KEY", "AIza-real");
     vi.stubEnv("PLANNER_LLM_UPSTREAM", "http://127.0.0.1:9");
     const fetchMock = vi.fn(() =>
       Promise.resolve(
-        Response.json({ usage: { input_tokens: 5, output_tokens: 6 } }),
+        Response.json({
+          usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 6 },
+        }),
       ),
     );
     vi.stubGlobal("fetch", fetchMock);
     const res = await post({
-      "x-api-key": "tok",
+      "x-goog-api-key": "tok",
       "content-type": "application/json",
     });
     expect(res.status).toBe(200);
@@ -53,8 +54,10 @@ describe("/llm", () => {
       string,
       RequestInit,
     ];
-    expect(url).toBe("http://127.0.0.1:9/anthropic/v1/messages");
-    expect(new Headers(init.headers).get("x-api-key")).toBe("sk-real");
+    expect(url).toBe(
+      "http://127.0.0.1:9/v1beta/models/gemini-4-neon:generateContent",
+    );
+    expect(new Headers(init.headers).get("x-goog-api-key")).toBe("AIza-real");
     await vi.waitFor(() => {
       const rows = getDb()
         .select()

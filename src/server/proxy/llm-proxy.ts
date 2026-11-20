@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { classifyGeminiError } from "@/server/ai/gemini-errors";
 import { readCappedBytes } from "@/server/http/read-capped";
 
 export type AgentUsage = {
@@ -6,9 +7,52 @@ export type AgentUsage = {
   cacheHitTokens: number | null;
   outputTokens: number | null;
   latencyMs: number;
-  /** null on success; otherwise a short code (`no_credit`, `unavailable`, `http_<status>`, `aborted`). */
+  /** null on success; otherwise a short code (`bad_key`, `no_credit`, `no_key`, `unavailable`, `http_<status>`, `aborted`). */
   error: string | null;
 };
+
+/** The only models the agent may call. */
+export const AGENT_MODELS = ["gemini-4-neon"] as const;
+
+/**
+ * Messages of the 400 bodies the proxy answers instead of Google's errors: Gemini CLI does not
+ * retry a 400 and shows its message, which desktop/src/gemini/conversation.ts maps to copy.
+ */
+export const AGENT_ERROR_MARKERS = {
+  bad_key: "PLANNER_BAD_KEY",
+  no_credit: "PLANNER_NO_CREDIT",
+  no_key: "PLANNER_NO_KEY",
+} as const;
+/** Google kept answering 503: the student gets 重試 at once instead of minutes of retries. */
+export const UNAVAILABLE_MARKER = "PLANNER_UNAVAILABLE";
+
+const BREAKER_LIMIT = 3;
+const BREAKER_WINDOW_MS = 60_000;
+const BREAKER_OPEN_MS = 30_000;
+
+/** Counts upstream 503s; three within 60 s open it for 30 s. */
+export class UpstreamBreaker {
+  private failures: number[] = [];
+  private openUntil = 0;
+
+  constructor(private readonly now: () => number = Date.now) {}
+
+  isOpen(): boolean {
+    return this.now() < this.openUntil;
+  }
+
+  record503(): void {
+    const t = this.now();
+    this.failures = [
+      ...this.failures.filter((f) => t - f < BREAKER_WINDOW_MS),
+      t,
+    ];
+    if (this.failures.length >= BREAKER_LIMIT) {
+      this.openUntil = t + BREAKER_OPEN_MS;
+      this.failures = [];
+    }
+  }
+}
 
 export type LlmDeps = {
   /** This launch's proxy token; with none configured every call is refused. */
@@ -17,39 +61,22 @@ export type LlmDeps = {
   upstream: string;
   fetchImpl: typeof fetch;
   logUsage(u: AgentUsage): void;
+  breaker: UpstreamBreaker;
 };
 
-const MAPPED_ERRORS: Record<
-  number,
-  { code: string; type: string; message: string } | undefined
-> = {
-  401: {
-    code: "bad_key",
-    type: "authentication_error",
-    message: "DeepSeek 拒絕了 API 金鑰",
-  },
-  402: {
-    code: "no_credit",
-    type: "billing_error",
-    message: "DeepSeek 帳戶餘額不足",
-  },
-};
-const DEFAULT_UPSTREAM = "https://api.deepseek.com";
+const DEFAULT_UPSTREAM = "https://generativelanguage.googleapis.com";
 const MAX_REQUEST_BYTES = 20 * 1024 * 1024;
-const MAX_FETCH_RESPONSE_BYTES = 5 * 1024 * 1024;
-/** A non-streamed message is parsed for usage only up to this size. */
+/** A non-streamed answer is parsed for usage only up to this size. */
 const MAX_USAGE_JSON_BYTES = 5 * 1024 * 1024;
-const STRIPPED_FIELDS = ["dsh_session_log", "dsh_plugin_packages"];
-/** The only request headers that reach upstream; auth is always replaced. */
-const FORWARDED_HEADERS = [
-  "content-type",
-  "accept",
-  "anthropic-version",
-  "anthropic-beta",
-];
+/** Only this much of an upstream error is read, to classify it. */
+const MAX_ERROR_BYTES = 4 * 1024;
+/** The only request headers that reach upstream; the key is always replaced. */
+const FORWARDED_HEADERS = ["content-type", "accept"];
+const LAST_SEGMENT =
+  /^gemini-4-neon:(streamGenerateContent|generateContent|countTokens)$/;
 
 /**
- * The upstream base. `PLANNER_LLM_UPSTREAM` is for tests and the G0 evaluation; like
+ * The upstream base. `PLANNER_LLM_UPSTREAM` is for tests and the agent evaluation; like
  * `PLANNER_FAKE_NOW` it is honoured only outside production or with `PLANNER_EVAL=1`.
  */
 export function resolveUpstream(env: NodeJS.ProcessEnv = process.env): string {
@@ -59,14 +86,11 @@ export function resolveUpstream(env: NodeJS.ProcessEnv = process.env): string {
   return override.replace(/\/+$/, "");
 }
 
-function errorResponse(
-  status: number,
-  type: string,
-  message: string,
-): Response {
+/** A Gemini-shaped error body with one of our markers, which Gemini CLI does not retry. */
+function markerResponse(message: string): Response {
   return Response.json(
-    { type: "error", error: { type, message } },
-    { status, headers: { "cache-control": "no-store" } },
+    { error: { code: 400, message, status: "INVALID_ARGUMENT" } },
+    { status: 400, headers: { "cache-control": "no-store" } },
   );
 }
 
@@ -77,183 +101,54 @@ function tokenMatches(given: string | null, expected: string): boolean {
   return timingSafeEqual(digest(given), digest(expected));
 }
 
+/** The token only as `x-goog-api-key`; a `?key=` query is refused even when it matches. */
 function authorized(req: Request, proxyToken: string | undefined): boolean {
   if (!proxyToken) return false;
-  const bearer = req.headers.get("authorization")?.match(/^bearer (.+)$/i)?.[1];
-  // Both candidates are always compared, so timing does not reveal which header was used.
-  const viaKey = tokenMatches(req.headers.get("x-api-key"), proxyToken);
-  const viaBearer = tokenMatches(bearer ?? null, proxyToken);
-  return viaKey || viaBearer;
+  if (new URL(req.url).searchParams.has("key")) return false;
+  return tokenMatches(req.headers.get("x-goog-api-key"), proxyToken);
 }
 
-/** Whether `path` is one of the routes the agent may use; `..` and encoded separators never are. */
+/** `v1beta/models/gemini-4-neon:<method>` only; `..` and encoded separators never. */
 function allowedPath(req: Request, path: string[]): boolean {
   const raw = new URL(req.url).pathname.toLowerCase();
   if (/%2e|%2f|%5c|\.\./.test(raw)) return false;
-  // Next hands the route decoded segments, so a tab or newline can hide in one (WHATWG URL
-  // strips them before resolving dot segments). Only plain id characters pass, never . or ..
-  if (path.some((s) => s === "." || s === ".." || !/^[A-Za-z0-9_.-]+$/.test(s)))
-    return false;
-  const p = path.join("/");
   return (
-    p === "anthropic/v1/messages" ||
-    p === "anthropic/v1/messages/count_tokens" ||
-    p === "v1/files" ||
-    p.startsWith("v1/files/") ||
-    p === "v1/tools/fetch" ||
-    p === "v1/tools/search"
+    path.length === 3 &&
+    path[0] === "v1beta" &&
+    path[1] === "models" &&
+    LAST_SEGMENT.test(path[2] ?? "")
   );
 }
 
-/** Parses an IPv6 literal (no brackets) to eight 16-bit groups, or null if malformed. */
-function parseIpv6(host: string): number[] | null {
-  let text = host;
-  const tail = text.match(/(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (tail) {
-    const [a = 0, b = 0, c = 0, d = 0] = tail.slice(1).map(Number);
-    if ([a, b, c, d].some((n) => n > 255)) return null;
-    text =
-      text.slice(0, tail.index) +
-      ((a << 8) | b).toString(16) +
-      ":" +
-      ((c << 8) | d).toString(16);
-  }
-  const halves = text.split("::");
-  if (halves.length > 2) return null;
-  const side = (s: string) => (s === "" ? [] : s.split(":"));
-  const head = side(halves[0] ?? "");
-  const rest = halves.length === 2 ? side(halves[1] ?? "") : [];
-  const zeros = 8 - head.length - rest.length;
-  if (halves.length === 2 ? zeros < 1 : zeros !== 0) return null;
-  const groups = [
-    ...head,
-    ...Array<string>(Math.max(zeros, 0)).fill("0"),
-    ...rest,
-  ];
-  const nums = groups.map((g) =>
-    /^[0-9a-f]{1,4}$/i.test(g) ? parseInt(g, 16) : NaN,
-  );
-  return nums.length === 8 && nums.every((n) => !Number.isNaN(n)) ? nums : null;
-}
-
-function blockedIpv4([a = 0, b = 0]: number[]): boolean {
-  return (
-    a === 0 ||
-    a >= 224 || // multicast, reserved and broadcast
-    a === 10 ||
-    a === 127 ||
-    (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) ||
-    (a === 192 && b === 168) ||
-    (a === 100 && b >= 64 && b <= 127) ||
-    (a === 198 && (b === 18 || b === 19))
-  );
-}
-
-/**
- * Whether a URL hostname (as `new URL` normalises it, so decimal, hex and octal IPv4 forms are
- * already dotted) is localhost or a loopback, private, link-local, CGNAT or unique-local literal.
- * Names that merely resolve to such an address are not caught here; the fetch itself runs on
- * DeepSeek's side.
- */
-export function isBlockedFetchHost(hostname: string): boolean {
-  const host = hostname.toLowerCase().replace(/\.$/, "");
-  if (host === "localhost" || host.endsWith(".localhost")) return true;
-  const v4 = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
-  if (v4) return blockedIpv4(v4.slice(1).map(Number));
-  if (host.startsWith("[") && host.endsWith("]")) {
-    const groups = parseIpv6(host.slice(1, -1));
-    if (groups === null) return true;
-    const g = groups as [
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-      number,
-    ];
-    if (g.every((n) => n === 0)) return true; // ::
-    if (g.slice(0, 7).every((n) => n === 0) && g[7] === 1) return true; // ::1
-    if ((g[0] & 0xfe00) === 0xfc00) return true; // fc00::/7
-    if ((g[0] & 0xffc0) === 0xfe80) return true; // fe80::/10
-    if ((g[0] & 0xffc0) === 0xfec0) return true; // fec0::/10 (site-local)
-    if ((g[0] & 0xff00) === 0xff00) return true; // ff00::/8 multicast
-    const embedded = [g[6] >> 8, g[6] & 255, g[7] >> 8, g[7] & 255];
-    const mapped = g.slice(0, 5).every((n) => n === 0) && g[5] === 0xffff;
-    const compat = g.slice(0, 6).every((n) => n === 0);
-    const nat64 =
-      g[0] === 0x64 && g[1] === 0xff9b && g.slice(2, 6).every((n) => n === 0);
-    const siit =
-      g.slice(0, 4).every((n) => n === 0) && g[4] === 0xffff && g[5] === 0;
-    const sixToFour = g[0] === 0x2002;
-    if (sixToFour) return blockedIpv4([g[1] >> 8, g[1] & 255]);
-    return (mapped || compat || nat64 || siit) && blockedIpv4(embedded);
-  }
-  return false;
-}
-
-/** The normalised URL if the fetch tool may read it, else null. */
-function allowedFetchUrl(body: unknown): string | null {
-  const url = (body as { url?: unknown } | null)?.url;
-  if (typeof url !== "string") return null;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return null;
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
-  return isBlockedFetchHost(parsed.hostname) ? null : parsed.href;
-}
-
-type TokenUsage = {
-  input_tokens?: number;
-  cache_read_input_tokens?: number;
-  cache_creation_input_tokens?: number;
-  output_tokens?: number;
+type UsageMetadata = {
+  promptTokenCount?: unknown;
+  toolUsePromptTokenCount?: unknown;
+  cachedContentTokenCount?: unknown;
+  candidatesTokenCount?: unknown;
+  thoughtsTokenCount?: unknown;
 };
 
-type SseEvent = {
-  type?: string;
-  message?: { usage?: TokenUsage };
-  usage?: TokenUsage;
+const num = (v: unknown): number | null =>
+  typeof v === "number" && Number.isFinite(v) ? v : null;
+const sum = (a: unknown, b: unknown): number | null => {
+  const x = num(a);
+  const y = num(b);
+  return x === null && y === null ? null : (x ?? 0) + (y ?? 0);
 };
 
-/** Each field's last reported value; an event that lacks a field leaves it as it was. */
-type Totals = {
-  input: number | null;
-  cacheRead: number | null;
-  cacheCreate: number | null;
-  out: number | null;
-};
-
-function absorb(totals: Totals, usage: TokenUsage | undefined): void {
-  if (!usage || typeof usage !== "object") return;
-  if (typeof usage.input_tokens === "number") totals.input = usage.input_tokens;
-  if (typeof usage.cache_read_input_tokens === "number")
-    totals.cacheRead = usage.cache_read_input_tokens;
-  if (typeof usage.cache_creation_input_tokens === "number")
-    totals.cacheCreate = usage.cache_creation_input_tokens;
-  if (typeof usage.output_tokens === "number") totals.out = usage.output_tokens;
-}
-
-/** Reads usage from one branch of the response and logs it when that branch ends. */
+/** Reads the last usageMetadata from one branch of the response and logs it at its end. */
 async function trackUsage(
   stream: ReadableStream<Uint8Array>,
   contentType: string,
-  status: number,
   started: number,
   deps: LlmDeps,
 ): Promise<void> {
-  const totals: Totals = {
-    input: null,
-    cacheRead: null,
-    cacheCreate: null,
-    out: null,
+  let usage: UsageMetadata | null = null;
+  let error: string | null = null;
+  const take = (data: unknown) => {
+    const u = (data as { usageMetadata?: unknown } | null)?.usageMetadata;
+    if (u && typeof u === "object") usage = u;
   };
-  let error: string | null = status >= 400 ? `http_${status}` : null;
   try {
     const reader = stream.getReader();
     const decoder = new TextDecoder();
@@ -262,10 +157,7 @@ async function trackUsage(
       const line = (l: string) => {
         if (!l.startsWith("data:")) return;
         try {
-          const data = JSON.parse(l.slice(5)) as SseEvent | null;
-          if (data?.type === "message_start")
-            absorb(totals, data.message?.usage);
-          if (data?.type === "message_delta") absorb(totals, data.usage);
+          take(JSON.parse(l.slice(5)));
         } catch {
           // A malformed event costs only its usage numbers.
         }
@@ -290,45 +182,67 @@ async function trackUsage(
       }
       if (size <= MAX_USAGE_JSON_BYTES) {
         try {
-          const text = decoder.decode(Buffer.concat(chunks));
-          absorb(totals, (JSON.parse(text) as SseEvent | null)?.usage);
+          take(JSON.parse(decoder.decode(Buffer.concat(chunks))));
         } catch {
           // Not JSON: nothing to read.
         }
       }
     }
   } catch {
-    error ??= "aborted";
+    error = "aborted";
   }
-  try {
-    deps.logUsage({
-      // DeepSeek reports cache reads separately from input_tokens; the log wants the whole prompt.
-      promptTokens:
-        totals.input === null
-          ? null
-          : totals.input + (totals.cacheRead ?? 0) + (totals.cacheCreate ?? 0),
-      cacheHitTokens: totals.cacheRead,
-      outputTokens: totals.out,
-      latencyMs: Math.round(performance.now() - started),
-      error,
-    });
-  } catch (e) {
-    // Usage bookkeeping must never break a model call; the row holds no key or content.
-    console.error("agent usage log failed", e);
-  }
+  const u: UsageMetadata = usage ?? {};
+  logSafely(deps, {
+    promptTokens: sum(u.promptTokenCount, u.toolUsePromptTokenCount),
+    cacheHitTokens: num(u.cachedContentTokenCount),
+    outputTokens: sum(u.candidatesTokenCount, u.thoughtsTokenCount),
+    latencyMs: Math.round(performance.now() - started),
+    error,
+  });
 }
 
 function logSafely(deps: LlmDeps, usage: AgentUsage): void {
   try {
     deps.logUsage(usage);
   } catch (e) {
+    // Usage bookkeeping must never break a model call; the row holds no key or content.
     console.error("agent usage log failed", e);
   }
 }
 
+function logError(deps: LlmDeps, started: number, error: string): void {
+  logSafely(deps, {
+    promptTokens: null,
+    cacheHitTokens: null,
+    outputTokens: null,
+    latencyMs: Math.round(performance.now() - started),
+    error,
+  });
+}
+
+/** The first `max` bytes of a body as text; the rest is cancelled. */
+async function readHead(res: Response, max: number): Promise<string> {
+  if (!res.body) return "";
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (total < max) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      total += value.byteLength;
+    }
+    await reader.cancel();
+  } catch {
+    // keep what arrived
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, max));
+}
+
 /**
- * Forwards one agent call to the model API, swapping the proxy token for the real key. The
- * agent never sees the key. Bodies and headers are never logged.
+ * Forwards one Gemini CLI model call to the Gemini API, swapping the proxy token for the real
+ * key. The agent never sees the key. Bodies and headers are never logged.
  */
 export async function forwardLlm(
   req: Request,
@@ -339,45 +253,22 @@ export async function forwardLlm(
   if (!authorized(req, deps.proxyToken))
     return new Response(null, { status: 403 });
   if (!allowedPath(req, path)) return new Response(null, { status: 404 });
-  if (!deps.apiKey)
-    return errorResponse(401, "authentication_error", "尚未設定 API 金鑰");
-
-  const route = path.join("/");
-  const upstreamPath = path.map(encodeURIComponent).join("/");
-  const isAnthropic = route.startsWith("anthropic/");
+  if (!deps.apiKey) {
+    logError(deps, started, "no_key");
+    return markerResponse(AGENT_ERROR_MARKERS.no_key);
+  }
+  if (deps.breaker.isOpen()) {
+    logError(deps, started, "unavailable");
+    return markerResponse(UNAVAILABLE_MARKER);
+  }
 
   let body: Uint8Array | undefined;
-  let json: unknown;
   if (req.method !== "GET" && req.method !== "HEAD") {
     if (Number(req.headers.get("content-length")) > MAX_REQUEST_BYTES)
       return new Response(null, { status: 413 });
     const read = await readCappedBytes(req, MAX_REQUEST_BYTES);
     if (read === null) return new Response(null, { status: 413 });
     body = read;
-    if ((req.headers.get("content-type") ?? "").includes("json")) {
-      try {
-        json = JSON.parse(
-          new TextDecoder("utf-8", { ignoreBOM: true }).decode(read),
-        );
-      } catch {
-        json = undefined;
-      }
-      if (json && typeof json === "object" && !Array.isArray(json)) {
-        const obj = json as Record<string, unknown>;
-        if (STRIPPED_FIELDS.some((f) => f in obj)) {
-          for (const f of STRIPPED_FIELDS) delete obj[f];
-          body = new TextEncoder().encode(JSON.stringify(obj));
-        }
-      }
-    }
-  }
-
-  if (route === "v1/tools/fetch") {
-    const href = allowedFetchUrl(json);
-    if (href === null)
-      return errorResponse(403, "permission_error", "不允許讀取這個網址");
-    // Upstream sees exactly what was validated, whatever duplicate keys or extras came in.
-    body = new TextEncoder().encode(JSON.stringify({ url: href }));
   }
 
   const headers = new Headers();
@@ -385,60 +276,51 @@ export async function forwardLlm(
     const value = req.headers.get(name);
     if (value !== null) headers.set(name, value);
   }
-  if (isAnthropic) headers.set("x-api-key", deps.apiKey);
-  else headers.set("authorization", `Bearer ${deps.apiKey}`);
+  headers.set("x-goog-api-key", deps.apiKey);
+  const sse = new URL(req.url).searchParams.get("alt") === "sse";
+  // The path was checked segment by segment above.
+  const target = `${deps.upstream}/v1beta/models/${path[2]}${sse ? "?alt=sse" : ""}`;
 
   let upstream: Response;
   try {
-    upstream = await deps.fetchImpl(
-      `${deps.upstream}/${upstreamPath}${new URL(req.url).search}`,
-      {
-        method: req.method,
-        headers,
-        body: body as BodyInit | undefined,
-        signal: req.signal,
-      },
-    );
+    upstream = await deps.fetchImpl(target, {
+      method: req.method,
+      headers,
+      body: body as BodyInit | undefined,
+      signal: req.signal,
+    });
   } catch {
-    logSafely(deps, {
-      promptTokens: null,
-      cacheHitTokens: null,
-      outputTokens: null,
-      latencyMs: Math.round(performance.now() - started),
-      error: "unavailable",
-    });
-    return errorResponse(502, "api_error", "AI 暫時無法回應，請稍後再試");
-  }
-
-  // Fixed bodies: nothing from upstream's error is echoed to the agent.
-  const mapped = MAPPED_ERRORS[upstream.status];
-  if (mapped) {
-    await upstream.body?.cancel();
-    logSafely(deps, {
-      promptTokens: null,
-      cacheHitTokens: null,
-      outputTokens: null,
-      latencyMs: Math.round(performance.now() - started),
-      error: mapped.code,
-    });
-    return errorResponse(upstream.status, mapped.type, mapped.message);
+    logError(deps, started, "unavailable");
+    return Response.json(
+      {
+        error: {
+          code: 502,
+          message: "upstream unreachable",
+          status: "UNAVAILABLE",
+        },
+      },
+      { status: 502, headers: { "cache-control": "no-store" } },
+    );
   }
 
   const contentType = upstream.headers.get("content-type") ?? "";
   const outHeaders = new Headers({ "cache-control": "no-store" });
   if (contentType) outHeaders.set("content-type", contentType);
 
-  if (route === "v1/tools/fetch") {
-    const bytes = await readCappedBytes(upstream, MAX_FETCH_RESPONSE_BYTES);
-    if (bytes === null) return errorResponse(502, "api_error", "網頁內容過大");
-    const nullBody = [101, 204, 205, 304].includes(upstream.status);
-    return new Response(nullBody ? null : (bytes as BodyInit), {
-      status: upstream.status,
-      headers: outHeaders,
-    });
+  if (upstream.status >= 400) {
+    const text = await readHead(upstream, MAX_ERROR_BYTES);
+    const { code } = classifyGeminiError(upstream.status, text, false);
+    if (code === "bad_key" || code === "no_credit") {
+      logError(deps, started, code);
+      return markerResponse(AGENT_ERROR_MARKERS[code]);
+    }
+    if (upstream.status === 503) deps.breaker.record503();
+    logError(deps, started, `http_${upstream.status}`);
+    // Google's own error (at most 4 KB): Gemini CLI reads its retry hints.
+    return new Response(text, { status: upstream.status, headers: outHeaders });
   }
 
-  if (route !== "anthropic/v1/messages" || !upstream.body)
+  if (!upstream.body || path[2]?.endsWith(":countTokens"))
     return new Response(upstream.body, {
       status: upstream.status,
       headers: outHeaders,
@@ -446,6 +328,6 @@ export async function forwardLlm(
 
   // The client branch is returned at once; usage is read from the other branch on its own.
   const [client, usageBranch] = upstream.body.tee();
-  void trackUsage(usageBranch, contentType, upstream.status, started, deps);
+  void trackUsage(usageBranch, contentType, started, deps);
   return new Response(client, { status: upstream.status, headers: outHeaders });
 }
