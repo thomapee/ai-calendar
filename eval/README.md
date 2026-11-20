@@ -3,7 +3,8 @@
 Fixed inputs and hand-written labels for the live AI evals behind the MVP success criteria in
 [docs/product.md](../docs/product.md): 丟給 AI (capture, criteria 1 and 2), 拆成步驟 (split) and
 the AI 代理 (criterion 5). Nothing here is product code. The capture evals run against Gemini
-(`gemini-4-hydrogen`, the app's own client); the agent set was last run on DeepSeek.
+(`gemini-4-hydrogen`, the app's own client); the agent set runs on Gemini CLI with `gemini-4-neon`
+(`agent/run-gemini.mjs`, see [agent/README.md](agent/README.md#running-on-gemini-cli)).
 
 ```
 eval/

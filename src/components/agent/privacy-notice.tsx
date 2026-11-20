@@ -4,11 +4,11 @@ import { acknowledgeAgentNotice } from "@/app/actions/agent";
 import { buttonClass, ErrorText, useAction } from "@/components/use-action";
 
 const LINES = [
-  "AI 代理可以執行指令、讀取這台電腦上你能開啟的任何檔案，也能連上網路，所以網頁內容可能影響它的行為。",
-  "它讀到的內容，也可能被它透過網路送出去（例如放在網址裡）。",
-  "執行指令、寫入工作區以外的檔案，或寫入 AI 代理會當成指示讀取的檔案（例如 AGENTS.md）之前，都會先問你；在「AI日曆工作區」裡寫一般檔案不會問。",
-  "你的 API 金鑰不會直接交給它。",
-  "你提供的圖片會傳送給 DeepSeek。",
+  "AI 代理使用 Google Gemini。你的訊息、它讀到的檔案與網頁內容（包括工作區裡的圖片）都會傳送給 Google 處理。",
+  "請使用已啟用付費的 Gemini API 金鑰：免費額度的內容可能被 Google 用來改善服務。每次對話都會用掉你的額度。",
+  "AI 代理可以執行指令、讀取這台電腦上你能開啟的任何檔案，也能連上網路，所以網頁內容可能影響它的行為，它讀到的內容也可能被它送出去。",
+  "在「AI日曆工作區」裡寫檔案不會問你；要存到桌面、文件或下載資料夾時會先問你；AI 代理的設定檔一律拒絕；會改動東西的指令執行前會先問你。",
+  "你的 API 金鑰不會交給 AI 代理。",
 ];
 
 /** Spec §8: shown until the student acknowledges it; the agent does not start before. */

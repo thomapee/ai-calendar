@@ -4,14 +4,15 @@ How the product in [product.md](product.md) is built today. Terms follow
 [glossary.md](glossary.md); desktop build and run details are in [desktop.md](desktop.md).
 
 ```
-Electron main (desktop/): window, safeStorage, per-launch tokens, supervises both children
+Electron main (desktop/): window, safeStorage, per-launch tokens, supervises both children,
+ │  ACP client of the agent: permission decisions in code, the conversation, IPC snapshots
  ├─ utilityProcess: Next.js standalone server on 127.0.0.1:<port>, launch-token gate
  │    UI, server actions, route handlers; SQLite (the only writer)
- │    /mcp planner tools  ◄── Bearer token ─── agent runtime
- │    /llm model proxy    ◄── proxy token ──── agent runtime
+ │    /mcp planner tools  ◄── Bearer token ─── Gemini CLI
+ │    /llm model proxy    ◄── proxy token ──── Gemini CLI
  │    capture, split ── real key ────────────► Gemini API (OpenAI-compatible)
- │    /llm ── real key ──────────────────────► DeepSeek API (fails with a Gemini key; being replaced)
- └─ child process (bundled Node 24): agent runtime (dsh), its web UI in a WebContentsView
+ │    /llm ── real key ──────────────────────► Gemini API (native, gemini-4-neon only)
+ └─ child process (bundled Node 24): Gemini CLI 0.68.0 --acp, stdio JSON-RPC with main
 ```
 
 ## Layers
@@ -40,17 +41,24 @@ Electron main (desktop/): window, safeStorage, per-launch tokens, supervises bot
   (`gemini-errors.ts`), capture, split, OpenCC (`zh.ts`), the API key holder and the eval scorer.
 - `src/server/previews/`: 日曆變更 validation, storage, apply, panel rows and grid ghosts.
 - `src/server/mcp/`: the JSON-RPC protocol and one file per planner tool; `proxy/`: the agent's
-  model proxy; `agent/`: the 交給 AI 代理 prompt and the change stamp the window polls.
+  Gemini API proxy; `agent/`: the 交給 AI 代理 prompt and the change stamp the window polls.
 - `src/server/http/`: launch-token gate, capped body reads, same-origin check; `clock.ts`: the
   server "now", pinned by `PLANNER_FAKE_NOW` for evals outside production.
 - `src/app/`: `/` (日曆), `/settings` (設定), `/agent` (AI 代理), `actions/`, `api/` (capture,
   split, export, draft source, agent stamp, health), `mcp/` and `llm/` route handlers.
 - `src/components/`: `planner/` (grid, 待安排, 丟給 AI, 草稿, 明天, 日曆變更), `setup/` and
-  `settings/` (設定 forms), `agent/` (agent pane, privacy notice, 交給 AI 代理 button).
-- `desktop/src/`: main, preload, server host and env allow-list, key store, launch guard, log,
-  navigation, agent supervisor, view, prefill and approval host; `desktop/src/dsh/` launches dsh.
-- `desktop/resources/dsh/`: dsh overlay, home seed, persona, zh-TW pack, `planner-gate` and
-  `planner-ui`; `desktop/scripts/`: staging, the dsh internals check and contract, generators.
+  `settings/` (設定 forms), `agent/` (agent pane, chat, entries, ask and save card, privacy notice, 交給 AI 代理
+  button); `src/lib/agent-labels.ts` holds every string the chat shows for main's codes and
+  `src/lib/zh-guard.ts` converts mainland wording in agent replies.
+- `desktop/src/`: main, preload, server host and env allow-list, key store and key check, launch
+  guard, log, navigation, workspace, and `agent-runtime.ts`, which wires the agent together.
+- `desktop/src/gemini/` (no `electron` import, so scripts and Vitest load it): paths, launch
+  (args and env allow-list), home (locked settings), ACP connection, supervisor, kill, the
+  conversation and its snapshot types, permissions with its path targets and shell rules,
+  display escaping, quarantine and IPC input checks.
+- `desktop/resources/agent/`: the persona and the admin policy (`policy/planner.toml`);
+  `desktop/gemini-runtime/`: the pinned Gemini CLI manifest and lockfile; `desktop/scripts/`:
+  staging (server, Gemini CLI, Node), the mock Gemini API and the ACP contract.
 
 ## Data model
 
@@ -140,25 +148,61 @@ US$1 = NT$32).
   runtime ship as `extraResources`. `better-sqlite3` uses its N-API prebuild unchanged. Staging
   copies real files, so no Developer Mode is needed; the exe keeps Electron's version info.
 
-## Agent runtime (today; being replaced by Gemini CLI)
+## Agent runtime
 
-- **dsh** (`@deepseek-ai/dsh`, pinned `0.2.2-rc.1`) runs `--profile web` as a child of main on
-  its own bundled Node 24, launched by native real paths from an empty folder under userData
-  (it loads `<cwd>\.env`), each session's cwd set to the 工作區. It starts when the AI 代理 tab
-  first opens and restarts with backoff, at most 3 times.
-- **Model proxy.** dsh's `DEEPSEEK_BASE_URL` is `/llm` and its key is a per-launch proxy token;
-  `src/server/proxy/llm-proxy.ts` swaps in the real key, forwards model, search and fetch calls,
-  strips the session log and plugin inventory, refuses private-address fetches and logs usage.
-- **planner-gate** (host plugin) is the only approval enforcer and answers dsh's approval
-  requests through main's approval host, failing closed. It also blocks private-address fetches
-  by DNS and converts replies with s2twp. It must say hello with the launch nonce before main
-  shows the view.
-- **planner-ui** (client plugin): the zh-TW language pack, 交給 AI 代理 prefill and branding.
-- **Profile.** A read-only overlay (`planner.patch.yml`: planner MCP row, plugins, disabled
-  configuration and telemetry rows, persona, no subagents) plus a first-run home seed for the
-  settings a student may change. `pnpm desktop:internals` re-checks every dsh internal we rely
-  on (`desktop/resources/dsh/INTERNALS.md`) after an upgrade.
-- **Isolation.** The view runs in the `persist:dsh` partition with no preload.
+AI 代理 is Gemini CLI 0.68.0 (`@google/gemini-cli`; only `bundle/` and `package.json` ship,
+about 96 MB) on the bundled Node 24, driven by Electron main over ACP (stdio JSON-RPC). The
+decisions are [ADR 0001](adr/0001-google-gemini-runtime.md) and
+[ADR 0002](adr/0002-agent-shell-rules.md).
+
+- **Launch.** `<node.exe> <gemini.js> --acp --model gemini-4-neon --allowed-mcp-server-names
+planner --admin-policy <policyDir> --include-directories <桌面>,<文件>,<下載>`; never an
+  approval mode, a sandbox or fake responses. The process cwd and every session's cwd are the
+  工作區's native real path. The env is an allow-list of Windows names plus `GEMINI_CLI_HOME`
+  (`<userData>\gemini`), `GEMINI_CLI_NO_RELAUNCH`, `GEMINI_SYSTEM_MD` (the persona),
+  `GEMINI_CLI_SYSTEM_SETTINGS_PATH`, a system-defaults path that never exists, and `TEMP` =
+  `TMP` = `<userData>\tmp`. PATH folders holding `pwsh.exe` are dropped, so commands run in
+  Windows PowerShell 5.1.
+- **Settings and policy.** Before every spawn `writeGeminiHome` rewrites the system-scope
+  settings (usage statistics, telemetry, auto-update, checkpointing, folder trust, "always
+  allow", the interactive shell, IDE mode, subagents, skills and hooks off; `invoke_agent`,
+  `activate_skill` and `enter_plan_mode` excluded; local `.env` ignored) and clears extensions,
+  commands, skills, agents, policies, hooks and `GEMINI.md` from the Gemini home. The admin
+  policy (`desktop/resources/agent/policy/planner.toml`) allows the planner MCP tools, asks for
+  `write_file`, `replace`, `run_shell_command` and `web_fetch`, and denies the three excluded
+  tools, so no user or workspace policy can loosen them.
+- **Key and proxy.** Gemini CLI holds only the per-launch proxy token, sent in ACP
+  `authenticate` (method `gateway`, base URL `<origin>/llm`). `src/server/proxy/llm-proxy.ts`
+  accepts it only as `x-goog-api-key`, passes only `v1beta/models/gemini-4-neon:` +
+  `streamGenerateContent`, `generateContent` or `countTokens`, swaps in the real key, forwards
+  only `content-type`, `accept` and `alt=sse`, and logs usage to `ai_usage`. A bad key, used-up
+  credit or no key become 400 `PLANNER_BAD_KEY`, `PLANNER_NO_CREDIT` or `PLANNER_NO_KEY`, and
+  after 3 upstream 503s within 60 s it answers `PLANNER_UNAVAILABLE` for 30 s, so Gemini CLI
+  fails at once instead of retrying for minutes.
+- **Supervisor.** Gemini CLI starts when the AI 代理 tab opens after the privacy notice and a key
+  is set. Ready = `initialize` (protocol 1, `agentInfo.version` 0.68.0), then `authenticate`,
+  within 30 s. An exit restarts it with backoff, at most 3 times; a wrong version fails at once.
+  The child is always killed as a tree (`taskkill /T /F`); its PID file lets the next launch
+  kill a stale tree, but only if that PID's image is our `node.exe`.
+- **Conversation.** Main holds the conversation (`conversation.ts`) and creates the session on
+  the first message, with the planner MCP server and its Bearer header. ACP updates become
+  entries (the student's text, streamed replies, tool rows by kind, asks, notices, errors) and
+  the turn's phase; thoughts are never stored. The renderer draws throttled snapshots
+  (`planner:agent:snapshot`) and calls `open`, `restart`, `new`, `send`, `cancel` and `answer`,
+  each behind the trusted-origin check. Leaving the tab does not stop a turn.
+- **Permissions.** Every `session/request_permission` is decided in code (`decidePermission`,
+  ADR 0002): allow, refuse with a reason code shown under the tool row, or ask in the chat with
+  the ask card (commands) or the save card (writes to 桌面, 文件 or 下載). A reply picks the
+  `allow_once` or `reject_once` option, never "always".
+- **Quarantine.** A `.gemini` entry in the 工作區 (folder, file, junction or symlink, any case)
+  is moved as itself, never followed, to `<userData>\quarantine\<stamp>-<n>\` before every
+  spawn and every new session, because its settings can run code. The student sees a notice; a
+  move that fails stops the agent with `quarantine_failed`.
+- **Contract.** `pnpm desktop:gemini-contract` runs the staged Gemini CLI against the mock
+  Gemini API (`desktop/scripts/mock-gemini-agent.mjs`) and checks the 12 behaviours we rely on
+  (ready time and version, request shape, permission fixtures, Chinese output, cancel, tree
+  kill, home isolation, private fetches, the error marker, included folders, built-in
+  read-only commands). Re-run it on every Gemini CLI upgrade.
 
 ## Decisions in force
 
@@ -181,8 +225,9 @@ US$1 = NT$32).
   OpenAI-compatible endpoint, errors mapped from the body ([ADR 0001](adr/0001-google-gemini-runtime.md)).
 - **The model returns date phrases; code resolves them and decides 「請確認日期」**: the model
   anchors relative dates and flags its own uncertainty unreliably.
-- **OpenCC s2twp on every returned string, agent replies included**: Simplified characters leak
-  occasionally.
+- **OpenCC s2twp on every capture and split string; agent replies through `zh-guard`**, which
+  converts a clause only when character-level conversion changes it and leaves code spans:
+  Simplified characters leak occasionally, and replies carry paths and commands.
 - **The student places time; the agent only drafts and proposes; there is no apply tool**: the
   owner ruling, enforced by the tool set.
 - **ical.js, window today − 7 to + 180 days, a per-file expansion budget**: RRULE and time zones
@@ -205,14 +250,19 @@ US$1 = NT$32).
 - **One pending 日曆變更; adjusting means asking again**: no second editor duplicating the grid.
 - **Polling every 5 s, not push; `complete_step` does not bump the revision**: rare proposals
   need no long-lived connection, and progress does not change busy time.
-- **The agent view has its own session partition; its fetches to loopback, private, link-local
-  and CGNAT addresses are refused**: it must not reach the planner's cookies, endpoints or LAN.
-- **Writes to files the agent loads as instructions always ask; app data and code are
-  protected**: a silent write there would steer every later session.
+- **Agent runtime: Gemini CLI 0.68.0 over ACP, pinned and upgraded deliberately, with our own
+  zh-Hant chat; main is the ACP client and holds the conversation** (ADR 0001): a small runtime
+  that starts in about a second, whose every edit, command and fetch reaches our code.
+- **Permissions decided in code: 工作區 writes and read-only commands run unasked; writes to
+  桌面, 文件 or 下載 and other commands ask, phrased as the outcome; agent config files, app
+  data and code, installs, system changes, download-and-run and wide recursive deletes are
+  refused** (ADR 0002): students judge outcomes, not PowerShell.
+- **The workspace `.gemini` is quarantined before every launch and session; the Gemini home and
+  settings are rewritten before every launch**: their settings can run code.
+- **Gemini CLI fetches pages itself and refuses private hosts (contract C9)**: the agent must not
+  reach the planner's endpoints or the LAN.
 - **The agent starts only when its tab opens**: no cost for students who never use it.
 - **Fuses off, remote debugging refused; unsigned NSIS installer, no auto-update**: the exe
   cannot become a Node runtime or be driven over CDP; acceptable for a closed trial.
-- **Agent runtime: dsh today, moving to Gemini CLI** (our own loop on `@google/genai` if a spike
-  gate fails): see [product.md](product.md#next).
 
 New significant decisions go in `docs/adr/NNNN-title.md`, numbered from 0001.
