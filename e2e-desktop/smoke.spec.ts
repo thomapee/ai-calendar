@@ -17,6 +17,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import http from "node:http";
+import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import packageJson from "../package.json";
@@ -41,9 +42,20 @@ let root: string;
 let testExe: string;
 let userData: string;
 const output: string[] = [];
+/** Stands in for Google in the key check on save: a 404 keeps the key unchecked. */
+let keyCheck: http.Server;
+let keyCheckUrl: string;
+const keyChecks: Array<string | undefined> = [];
 
 function launch(dataDir: string): Promise<ElectronApplication> {
-  return launchApp(testExe, launchEnv({ PLANNER_USER_DATA: dataDir }), output);
+  return launchApp(
+    testExe,
+    launchEnv({
+      PLANNER_USER_DATA: dataDir,
+      PLANNER_KEY_CHECK_URL: keyCheckUrl,
+    }),
+    output,
+  );
 }
 
 function request(
@@ -95,7 +107,15 @@ async function openSettings(page: Page, port: number): Promise<void> {
   await expect(page.getByRole("heading", { name: "設定" })).toBeVisible();
 }
 
-test.beforeAll(() => {
+test.beforeAll(async () => {
+  keyCheck = http.createServer((req, res) => {
+    keyChecks.push(req.headers.authorization);
+    req.resume();
+    res.writeHead(404).end();
+  });
+  await new Promise<void>((r) => keyCheck.listen(0, "127.0.0.1", r));
+  const { port } = keyCheck.address() as AddressInfo;
+  keyCheckUrl = `http://127.0.0.1:${port}/v1beta/openai/chat/completions`;
   if (!existsSync(shippedExe)) {
     throw new Error(
       `${shippedExe} is missing. Run \`pnpm desktop:package\` first.`,
@@ -111,7 +131,8 @@ test.beforeAll(() => {
   mkdirSync(userData, { recursive: true });
 });
 
-test.afterAll(() => {
+test.afterAll(async () => {
+  await new Promise<void>((r) => (keyCheck ? keyCheck.close(() => r()) : r()));
   if (root) rmSync(root, { recursive: true, force: true, maxRetries: 10 });
 });
 
@@ -263,6 +284,8 @@ test.describe.serial("packaged app", () => {
     await page.getByLabel("Gemini API 金鑰").fill(FAKE_KEY);
     await page.getByRole("button", { name: "儲存", exact: true }).click();
     await expect(page.getByText("已設定", { exact: true })).toBeVisible();
+    // The key was checked once, against the stand-in, never against Google.
+    expect(keyChecks).toEqual([`Bearer ${FAKE_KEY}`]);
 
     await app!.close();
     app = undefined;

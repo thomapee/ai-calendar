@@ -17,7 +17,10 @@ import path from "node:path";
 // Shared by the packaged-app specs: the fuse-flipped test copy, launching it with the test
 // hooks, the secret scan and the app's process tree.
 
-export const unpacked = path.resolve("desktop/release/win-unpacked");
+/** `PLANNER_UNPACKED` points the specs at another build, e.g. when the default folder is in use. */
+export const unpacked = path.resolve(
+  process.env.PLANNER_UNPACKED ?? "desktop/release/win-unpacked",
+);
 export const shippedExe = path.join(unpacked, "ai-calendar.exe");
 
 // Electron fuse wire (see @electron/fuses): a sentinel, a version byte, a length byte, then one

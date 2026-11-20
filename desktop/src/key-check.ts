@@ -6,6 +6,20 @@ const ENDPOINT =
 const TIMEOUT_MS = 10_000;
 
 /**
+ * Where the key check goes: Google, or with the desktop test hooks (`testHooksEnabled`, dead in
+ * what ships) `PLANNER_KEY_CHECK_URL`, so the packaged specs save a fake key against a mock.
+ */
+export function keyCheckEndpoint(
+  env: NodeJS.ProcessEnv,
+  testHooks: boolean,
+): string {
+  const url = env.PLANNER_KEY_CHECK_URL;
+  if (!testHooks || !url || !URL.canParse(url)) return ENDPOINT;
+  const { protocol } = new URL(url);
+  return protocol === "http:" || protocol === "https:" ? url : ENDPOINT;
+}
+
+/**
  * Checks a Gemini API key before it is stored, with one 1-token call to the agent's model
  * (`gemini-4-neon`, which has no free tier). A key Google rejects is refused; a key without paid
  * credit is kept with a warning, since 丟給 AI may still work on it; when Google cannot answer,
@@ -14,11 +28,12 @@ const TIMEOUT_MS = 10_000;
 export async function checkGeminiKey(
   key: string,
   fetchImpl: typeof fetch = fetch,
+  endpoint: string = ENDPOINT,
 ): Promise<{ ok: true; warning?: string } | { ok: false; error: string }> {
   let status: number;
   let body: string;
   try {
-    const res = await fetchImpl(ENDPOINT, {
+    const res = await fetchImpl(endpoint, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${key}`,

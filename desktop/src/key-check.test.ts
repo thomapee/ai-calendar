@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from "vitest";
-import { checkGeminiKey, NO_PAID_CREDIT } from "./key-check";
+import { checkGeminiKey, keyCheckEndpoint, NO_PAID_CREDIT } from "./key-check";
 
 const KEY = "AIza-test-key-0123456789";
 const gemini = (code: number, message: string) =>
@@ -76,5 +76,48 @@ describe("checkGeminiKey", () => {
       Promise.resolve(gemini(503, "overloaded")),
     );
     await expect(checkGeminiKey(KEY, busy)).resolves.toEqual({ ok: true });
+  });
+});
+
+const GOOGLE =
+  "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions";
+
+describe("keyCheckEndpoint", () => {
+  it("production ignores PLANNER_KEY_CHECK_URL", () => {
+    expect(
+      keyCheckEndpoint(
+        { PLANNER_KEY_CHECK_URL: "http://127.0.0.1:9/check" },
+        false,
+      ),
+    ).toBe(GOOGLE);
+  });
+
+  it("the packaged-test harness may point it at a local mock", () => {
+    expect(
+      keyCheckEndpoint(
+        { PLANNER_KEY_CHECK_URL: "http://127.0.0.1:9/check" },
+        true,
+      ),
+    ).toBe("http://127.0.0.1:9/check");
+  });
+
+  it("falls back to Google without a valid http URL", () => {
+    expect(keyCheckEndpoint({}, true)).toBe(GOOGLE);
+    expect(keyCheckEndpoint({ PLANNER_KEY_CHECK_URL: "not a url" }, true)).toBe(
+      GOOGLE,
+    );
+    expect(
+      keyCheckEndpoint({ PLANNER_KEY_CHECK_URL: "file:///C:/x" }, true),
+    ).toBe(GOOGLE);
+  });
+
+  it("checkGeminiKey calls the endpoint it is given", async () => {
+    const fetchImpl = vi.fn<typeof fetch>(() =>
+      Promise.resolve(new Response("{}", { status: 404 })),
+    );
+    await expect(
+      checkGeminiKey(KEY, fetchImpl, "http://127.0.0.1:9/check"),
+    ).resolves.toEqual({ ok: true });
+    expect(fetchImpl.mock.calls[0]![0]).toBe("http://127.0.0.1:9/check");
   });
 });

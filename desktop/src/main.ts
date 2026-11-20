@@ -17,7 +17,7 @@ import {
 import { checkPrompt, parseAnswer } from "./gemini/ipc";
 import { agentDirs } from "./gemini/paths";
 import type { AgentSnapshot } from "./gemini/snapshot";
-import { checkGeminiKey } from "./key-check";
+import { checkGeminiKey, keyCheckEndpoint } from "./key-check";
 import { checkKeyFormat } from "./key-format";
 import * as keyStore from "./key-store";
 import { refusesDebugging, testHooksEnabled } from "./launch-guard";
@@ -54,6 +54,13 @@ if (testMode && process.env.PLANNER_USER_DATA) {
 if (testMode && process.env.PLANNER_DOCUMENTS) {
   app.setPath("documents", process.env.PLANNER_DOCUMENTS);
 }
+// 桌面 and 下載 are folders the agent may save to (with the save card): kept out of the real ones.
+if (testMode && process.env.PLANNER_DESKTOP) {
+  app.setPath("desktop", process.env.PLANNER_DESKTOP);
+}
+if (testMode && process.env.PLANNER_DOWNLOADS) {
+  app.setPath("downloads", process.env.PLANNER_DOWNLOADS);
+}
 let mainWindow: BrowserWindow | null = null;
 let server: ServerHandle | null = null;
 /** Origin of the page allowed to call the key IPC: the server, or the dev server. */
@@ -81,7 +88,11 @@ function registerKeyIpc(log: Log): void {
     const checked = checkKeyFormat(typeof raw === "string" ? raw : "");
     if (!checked.ok) return checked;
     log.addSecret(checked.key);
-    const verdict = await checkGeminiKey(checked.key);
+    const verdict = await checkGeminiKey(
+      checked.key,
+      fetch,
+      keyCheckEndpoint(process.env, testMode),
+    );
     if (!verdict.ok) return verdict;
     try {
       await keyStore.save(checked.key);
