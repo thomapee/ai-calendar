@@ -34,11 +34,11 @@ EVAL_DUMP=<dir> RUNS=3 pnpm eval capture  # keep every call's cards as JSON to i
 
 ## Results
 
-| Model (date)                    | Real fields | Real no-edit | Synthetic fields | Median text / image | Notes                                                             |
-| ------------------------------- | ----------- | ------------ | ---------------- | ------------------- | ----------------------------------------------------------------- |
-| `deepseek-flash` (reference)    | 91.0%       | 76.0%        | —                | —                   | The saved real run `eval-score.test.ts` pins.                     |
-| `gemini-3.5-flash-lite` (11-20) | 100%        | 100%         | 95.2%            | ~8 s (free tier)    | Spike stand-in (ADR 0001); 0 Simplified characters before OpenCC. |
-| `gemini-4-hydrogen` (11-20)     | —           | —            | —                | —                   | Not measured: the key's prepaid credit was used up (HTTP 402).    |
+| Model (date)                    | Real fields | Real no-edit | Synthetic fields      | Median text / image                  | Notes                                                                                         |
+| ------------------------------- | ----------- | ------------ | --------------------- | ------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `deepseek-flash` (reference)    | 91.0%       | 76.0%        | —                     | —                                    | The saved real run `eval-score.test.ts` pins.                                                 |
+| `gemini-3.5-flash-lite` (11-20) | 100%        | 100%         | 95.2%                 | ~8 s (free tier)                     | Spike stand-in (ADR 0001); 0 Simplified characters before OpenCC.                             |
+| `gemini-4-hydrogen` (11-20)     | 97.3%       | 86.7%        | 97.7% (no-edit 90.8%) | 3.13 s / 4.19 s (real images 6.37 s) | Paid tier, `reasoning_effort: "low"`, 3 runs, 0 failed calls; timetables 100%. Shipped model. |
 
 Gates: real ≥ 85% fields and ≥ 70% no-edit; median ≤ 4 s text and ≤ 8 s screenshot.
 

@@ -48,7 +48,13 @@ spikes on 2026-11-20 measured the switch (raw data in `.superpowers/spike/gemini
 - Gemini CLI 0.68.0: 96 MB bundle on our Node 24, ACP ready in ~1.2 s, ~190 MB RAM after a turn
   (dsh: 1.08 GB installed, 1.1–1.3 GB RAM, 18–25 s first boot). ACP, planner MCP over HTTP with
   a Bearer header, streaming, cancel, a Chinese workspace path and the proxy all worked.
-- Agent criterion 5 on flash-lite: 7/10 (gate ≥ 8). Not yet run on a Gemini 4 model.
+- Agent criterion 5 on flash-lite: 7/10 (gate ≥ 8).
+- Paid tier, 2026-11-20: agent criterion 5 on `gemini-4-neon` via Gemini CLI 0.68.0 passed
+  **10/10** (20/20 runs corrected; frozen 9/10), median turn 54 s (17–109 s), US$0.07–0.19 per
+  turn, 2 Simplified characters in 20 replies (OpenCC converts them); spend US$2.61.
+  丟給 AI on `gemini-4-hydrogen` (`low`): real 97.3% fields / 86.7% no-edit, synthetic 97.7% /
+  90.8%, median 3.13 s text and 4.19 s images (6.37 s real screenshots), 0 failed calls. Both
+  targets met, so Hydrogen ships and the Flash-Lite fallback is not used.
 
 ## Consequences
 
