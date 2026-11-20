@@ -83,7 +83,11 @@ export type AgentTurn =
 
 export type AgentSnapshot = {
   keySet: boolean;
-  runtime: { state: RuntimeStatus["state"]; elapsedS?: number };
+  runtime: {
+    state: RuntimeStatus["state"];
+    elapsedS?: number;
+    error?: RuntimeStatus["error"];
+  };
   turn: AgentTurn;
   entries: AgentEntry[];
 };

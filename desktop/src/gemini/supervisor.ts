@@ -5,6 +5,7 @@ import { createInterface } from "node:readline";
 import { backoffMs } from "../readiness";
 import { AcpConnection } from "./acp";
 import { GEMINI_VERSION, type GeminiLaunch } from "./launch";
+import { QuarantineError } from "./quarantine";
 
 // Electron-free on purpose: scripts and Vitest drive it directly.
 
@@ -14,6 +15,8 @@ export const MAX_RESTARTS = 3;
 export type RuntimeStatus = {
   state: "idle" | "starting" | "ready" | "failed";
   startedAt?: number;
+  /** Why it failed, when the student can fix it: the workspace `.gemini` could not be moved. */
+  error?: "quarantine_failed";
 };
 
 /** The parts of a ChildProcess the supervisor uses (a fake in tests). */
@@ -140,7 +143,12 @@ export class GeminiSupervisor {
       launch = await this.deps.prepare();
     } catch (error) {
       if (gen === this.generation)
-        this.fail(`prepare failed: ${String(error)}`);
+        // Retrying cannot move a folder the student has open; they move it and press 重新啟動.
+        this.fail(`prepare failed: ${String(error)}`, {
+          final: error instanceof QuarantineError,
+          error:
+            error instanceof QuarantineError ? "quarantine_failed" : undefined,
+        });
       return;
     }
     if (gen !== this.generation) return;
@@ -246,13 +254,20 @@ export class GeminiSupervisor {
   }
 
   /** The attempt failed: retry with backoff, or give up after MAX_RESTARTS (or at once). */
-  private fail(reason: string, opts: { final?: boolean } = {}): void {
+  private fail(
+    reason: string,
+    opts: { final?: boolean; error?: RuntimeStatus["error"] } = {},
+  ): void {
     void this.abandon();
     if (opts.final || this.restarts >= MAX_RESTARTS) {
       this.deps.log(
         `agent ${reason}; giving up${opts.final ? "" : ` after ${MAX_RESTARTS} restarts`}`,
       );
-      this.set({ state: "failed" });
+      this.set(
+        opts.error
+          ? { state: "failed", error: opts.error }
+          : { state: "failed" },
+      );
       return;
     }
     this.restarts += 1;

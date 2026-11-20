@@ -7,6 +7,7 @@ import { PassThrough } from "node:stream";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { buildGeminiLaunch, type GeminiLaunch } from "./launch";
 import { agentDirs, geminiPaths } from "./paths";
+import { QuarantineError } from "./quarantine";
 import {
   BOOT_TIMEOUT_MS,
   GeminiSupervisor,
@@ -161,6 +162,24 @@ describe("GeminiSupervisor", () => {
     expect(killed).toEqual([children[0]!.pid]);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(children).toHaveLength(1);
+  });
+
+  it("a QuarantineError in prepare fails at once with quarantine_failed, and restart() clears it", async () => {
+    const t = setup();
+    const prepare = t.deps.prepare.bind(t.deps);
+    t.deps.prepare = () => Promise.reject(new QuarantineError("EBUSY"));
+    t.sup.start();
+    await vi.waitFor(() => expect(t.state()).toBe("failed"));
+    expect(t.sup.status()).toEqual({
+      state: "failed",
+      error: "quarantine_failed",
+    });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(t.children).toHaveLength(0);
+    t.deps.prepare = prepare;
+    t.sup.restart();
+    await vi.waitFor(() => expect(t.state()).toBe("ready"));
+    expect(t.sup.status()).toEqual({ state: "ready" });
   });
 
   it("restarts after an exit with backoff, at most 3 times, then failed", async () => {

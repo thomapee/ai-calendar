@@ -7,6 +7,7 @@ import {
   type ConversationDeps,
   type Decision,
 } from "./conversation";
+import { QuarantineError } from "./quarantine";
 import type { AgentEntry, AgentTurn } from "./snapshot";
 
 const WS = "C:\\Users\\X\\Documents\\AI日曆工作區";
@@ -639,6 +640,29 @@ describe("Conversation", () => {
     await t.agent.next("session/new");
     expect(t.entries().map((e) => e.type)).toEqual(["user", "notice"]);
     expect(t.entries()[1]).toMatchObject({ code: "quarantined" });
+  });
+
+  it("a QuarantineError appends quarantine_failed and creates no session", async () => {
+    let calls = 0;
+    const t = setup({
+      beforeSession: () => {
+        calls++;
+        return calls === 1
+          ? Promise.reject(new QuarantineError("EBUSY"))
+          : Promise.resolve(null);
+      },
+    });
+    await t.conv.send("hi");
+    await vi.waitFor(() => expect(t.turn()).toEqual({ state: "idle" }));
+    expect(t.entries().at(-1)).toMatchObject({
+      type: "error",
+      code: "quarantine_failed",
+      retryText: null,
+    });
+    expect(t.fromClient.some((m) => m.method === "session/new")).toBe(false);
+    // Once the student moved it, the next send checks again and starts the session.
+    await t.conv.send("again");
+    await t.agent.next("session/new");
   });
 
   it("state() equals the last pushed snapshot", async () => {

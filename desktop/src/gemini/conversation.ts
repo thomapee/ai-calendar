@@ -1,4 +1,5 @@
 import type { AcpConnection } from "./acp";
+import { QuarantineError } from "./quarantine";
 import type {
   AgentEntry,
   AgentToolKind,
@@ -330,6 +331,17 @@ export class Conversation {
       else this.push();
     } catch (error) {
       if (gen !== this.gen) return;
+      if (error instanceof QuarantineError) {
+        this.deps.log(`agent session not started: ${error.message}`);
+        this.endTurn();
+        this.add({
+          type: "error",
+          id: this.id(),
+          code: "quarantine_failed",
+          retryText: null,
+        });
+        return;
+      }
       const code = errorCode(error);
       this.deps.log(`agent turn failed: ${code}`);
       this.endTurn();
