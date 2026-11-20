@@ -31,7 +31,7 @@ describe("killStale", () => {
         // Windows paths compare case-insensitively.
         return NODE.toUpperCase();
       },
-      (pid) => killed.push(pid),
+      { kill: (pid) => killed.push(pid) },
     );
     expect(result).toBe(true);
     expect(asked).toEqual([4242]);
@@ -39,16 +39,26 @@ describe("killStale", () => {
     expect(existsSync(f)).toBe(false);
   });
 
+  it("compares against nodeExe's real path, so a junction or 8.3 spelling still matches", () => {
+    const killed: number[] = [];
+    const spelled = "C:\\PROGRA~1\\AI-CAL~1\\resources\\node\\node.exe";
+    const real = (p: string) => (p === spelled ? NODE : p);
+    expect(
+      killStale(pidFile("4242"), spelled, () => NODE.toLowerCase(), {
+        kill: (pid) => killed.push(pid),
+        realpath: real,
+      }),
+    ).toBe(true);
+    expect(killed).toEqual([4242]);
+  });
+
   it("does not kill a pid that now belongs to another program, and still deletes the file", () => {
     const killed: number[] = [];
     const f = pidFile("4242");
     expect(
-      killStale(
-        f,
-        NODE,
-        () => "C:\\Windows\\explorer.exe",
-        (pid) => killed.push(pid),
-      ),
+      killStale(f, NODE, () => "C:\\Windows\\explorer.exe", {
+        kill: (pid) => killed.push(pid),
+      }),
     ).toBe(false);
     expect(killed).toEqual([]);
     expect(existsSync(f)).toBe(false);
@@ -57,12 +67,9 @@ describe("killStale", () => {
   it("does not kill a pid that no longer exists", () => {
     const killed: number[] = [];
     expect(
-      killStale(
-        pidFile("4242"),
-        NODE,
-        () => null,
-        (pid) => killed.push(pid),
-      ),
+      killStale(pidFile("4242"), NODE, () => null, {
+        kill: (pid) => killed.push(pid),
+      }),
     ).toBe(false);
     expect(killed).toEqual([]);
   });
@@ -75,10 +82,10 @@ describe("killStale", () => {
       return NODE;
     };
     const kill = (pid: number) => killed.push(pid);
-    expect(killStale(pidFile(), NODE, image, kill)).toBe(false);
-    expect(killStale(pidFile("not a pid"), NODE, image, kill)).toBe(false);
-    expect(killStale(pidFile("0"), NODE, image, kill)).toBe(false);
-    expect(killStale(pidFile("-5"), NODE, image, kill)).toBe(false);
+    expect(killStale(pidFile(), NODE, image, { kill })).toBe(false);
+    expect(killStale(pidFile("not a pid"), NODE, image, { kill })).toBe(false);
+    expect(killStale(pidFile("0"), NODE, image, { kill })).toBe(false);
+    expect(killStale(pidFile("-5"), NODE, image, { kill })).toBe(false);
     expect(asked).toEqual([]);
     expect(killed).toEqual([]);
   });

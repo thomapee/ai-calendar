@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { readFileSync, rmSync } from "node:fs";
+import { readFileSync, realpathSync, rmSync } from "node:fs";
 import path from "node:path";
 
 const system32 = () =>
@@ -30,16 +30,34 @@ export function processImagePath(pid: number): string | null {
   return out === "" ? null : out;
 }
 
+export type KillStaleOptions = {
+  /** Defaults to `killTree`. */
+  kill?: (pid: number) => void;
+  /** Defaults to `fs.realpathSync.native`, as `buildGeminiLaunch` resolves the node it spawns. */
+  realpath?: (p: string) => string;
+};
+
+/** A path's native real path, lower case (Windows compares paths that way). */
+function realKey(p: string, realpath: (p: string) => string): string {
+  let real: string;
+  try {
+    real = realpath(p);
+  } catch {
+    real = path.resolve(p);
+  }
+  return real.toLowerCase();
+}
+
 /**
  * After a crash the last agent may still run: kills the PID in `pidFile`, but only when that
- * process is still our `nodeExe` (a reused PID belongs to someone else). The file is deleted
- * either way. True when something was killed.
+ * process is still our `nodeExe` (a reused PID belongs to someone else), compared by real path.
+ * The file is deleted either way. True when something was killed.
  */
 export function killStale(
   pidFile: string,
   nodeExe: string,
   imagePath: (pid: number) => string | null,
-  kill: (pid: number) => void = killTree,
+  { kill = killTree, realpath = realpathSync.native }: KillStaleOptions = {},
 ): boolean {
   let text: string;
   try {
@@ -53,8 +71,7 @@ export function killStale(
   if (!Number.isSafeInteger(pid) || pid <= 0) return false;
   const image = imagePath(pid);
   if (image === null) return false;
-  if (path.resolve(image).toLowerCase() !== path.resolve(nodeExe).toLowerCase())
-    return false;
+  if (realKey(image, realpath) !== realKey(nodeExe, realpath)) return false;
   kill(pid);
   return true;
 }
