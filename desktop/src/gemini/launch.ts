@@ -44,6 +44,8 @@ export type GeminiLaunchOptions = {
   baseEnv: NodeJS.ProcessEnv;
   /** Defaults to `fs.realpathSync.native`; every path it gets must exist. */
   realpath?: (p: string) => string;
+  /** Defaults to `fs.existsSync`; finds PowerShell 7 folders on PATH. */
+  fileExists?: (p: string) => boolean;
 };
 
 export type GeminiLaunch = {
@@ -66,6 +68,14 @@ export function buildGeminiLaunch(o: GeminiLaunchOptions): GeminiLaunch {
     const key = baseNames.find((k) => k.toUpperCase() === name.toUpperCase());
     const value = key === undefined ? undefined : o.baseEnv[key];
     if (value !== undefined) env[name] = value;
+  }
+  if (env.PATH !== undefined) {
+    // Gemini CLI prefers pwsh.exe when PATH has it; students have Windows PowerShell 5.1, so
+    // everyone gets that one (the contract tests it).
+    const exists = o.fileExists ?? fs.existsSync;
+    env.PATH = env.PATH.split(";")
+      .filter((dir) => dir !== "" && !exists(path.join(dir, "pwsh.exe")))
+      .join(";");
   }
   const home = real(o.dirs.home);
   const tmp = real(o.dirs.tmp);

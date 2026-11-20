@@ -104,6 +104,21 @@ describe("buildGeminiLaunch", () => {
     }
   });
 
+  it("leaves PowerShell 7 folders off PATH, so every student gets Windows PowerShell 5.1", () => {
+    const pwsh7 = "C:\\Program Files\\PowerShell\\7";
+    const { env } = buildGeminiLaunch(
+      options({
+        baseEnv: {
+          Path: `C:\\Windows\\system32;${pwsh7};;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\;${pwsh7}\\`,
+        },
+        fileExists: (p) => p.toLowerCase().startsWith(pwsh7.toLowerCase()),
+      }),
+    );
+    expect(env.PATH).toBe(
+      "C:\\Windows\\system32;C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\",
+    );
+  });
+
   it("points Gemini CLI at its home, the persona and the system settings", () => {
     const { env } = buildGeminiLaunch(options());
     expect(env).toMatchObject({
