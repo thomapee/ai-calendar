@@ -44,38 +44,8 @@ PLANNER_EVAL=1 PLANNER_FAKE_NOW=2026-11-12T14:00:00+08:00 \
   node node_modules/next/dist/bin/next start -p 3217 -H 127.0.0.1
 ```
 
-The agent side was the dsh gate spike's harness. It was git-ignored and deleted on 2026-11-19 and
-rebuilt for Gemini CLI ([below](#running-on-gemini-cli)). For the record, the 2026-11-08 run used:
-
-- dsh `0.2.2-rc.1`, launched by the native real path of `lib/bin.js`, `DSH_HOME` and the
-  workspace, with `--patch <overlay>`. The overlay overrides `preset-standard` with
-  `persona.md` as the persona prefix and without `time-context` (the seed's date is fixed),
-  turns the session log off, acknowledges the welcome notice and inserts the planner MCP row:
-
-  ```yaml
-  - insert:
-      - id: mcp-planner
-        name: "@deepseek-ai/dsh-mcp-client"
-        config:
-          serverName: planner
-          transport: streamable-http
-          url: http://127.0.0.1:8788/mcp
-          failOnStartupError: true
-          headers:
-            Authorization: "Bearer <test token>"
-  ```
-
-- The workspace holds an empty `.git` so dsh does not climb into this repo and inject its
-  `AGENTS.md` or `CLAUDE.md`.
-- A small front proxy on `:8788` forwards to `/mcp` unchanged and logs every `tools/call` with
-  the current run's tag in the stub's log format (`{ t, session, name, arguments, result }`),
-  which is what `check.mjs` reads.
-- The model goes through the spike's key proxy (`node --env-file=.env.local proxy.mjs`, cost cap
-  `CAP_USD`); dsh only holds a fake token.
-- One fresh session and one turn per run, 3 runs per request. Score each run with `check.mjs`
-  (with `reference-stub.mjs` copied to `planner-mcp.mjs`, and `seed.json` next to it) and with
-  the r01 correction. The gate passes when at least 8 of 10 requests pass on at
-  least 2 of their 3 runs.
+The 2026-11-08 run used the dsh gate spike's harness, since deleted (its setup is in git history
+before 2026-11-21); the current harness is [below](#running-on-gemini-cli).
 
 ## Running on Gemini CLI
 

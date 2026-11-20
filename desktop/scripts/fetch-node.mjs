@@ -41,7 +41,7 @@ const out = path.join(root, "desktop", "build", "node");
 const localAppData =
   process.env.LOCALAPPDATA ??
   path.join(process.env.USERPROFILE ?? "", "AppData", "Local");
-const cache = path.join(localAppData, "student-planner-build", "node-cache");
+const cache = path.join(localAppData, "ai-calendar-build", "node-cache");
 
 const fail = (message) => {
   console.error(message);
