@@ -73,6 +73,18 @@ export function appTimeZone(): string {
  * when unset, before that week, or (if `semesterEnd` is given) after the
  * week containing the end.
  */
+/** Whether classes meet on `date`: semester dates are optional, and each bound applies only when set. */
+export function inTerm(
+  date: string,
+  semesterStart: string | null,
+  semesterEnd: string | null,
+): boolean {
+  return (
+    (semesterStart === null || date >= semesterStart) &&
+    (semesterEnd === null || date <= semesterEnd)
+  );
+}
+
 export function semesterWeek(
   date: string,
   semesterStart: string | null,
