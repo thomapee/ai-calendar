@@ -1,2 +1,2 @@
-export { defaultData } from "./defaults";
+export { DEFAULT_COLORS, defaultData } from "./defaults";
 export { Store } from "./store";

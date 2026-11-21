@@ -1,20 +1,117 @@
-import { useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { CoursesPage } from "./courses/CoursesPage";
 import { SettingsScreen } from "./settings/SettingsScreen";
+import { AppHeader, type Page } from "./ui/AppHeader";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week/WeekPage";
 
+/** Where the student is: a page, and on the 課程 page the course and 作業 open. */
+export type Screen = {
+  page: Page | "settings";
+  courseId: string | null;
+  assignmentId: string | null;
+};
+
+const isTyping = (t: EventTarget | null) =>
+  t instanceof HTMLElement &&
+  (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable);
+
 export function App() {
   const { state, notice, dismissNotice } = useAppState();
-  const [screen, setScreen] = useState<"week" | "settings">("week");
+  const [screen, setScreen] = useState<Screen>({
+    page: "week",
+    courseId: null,
+    assignmentId: null,
+  });
+  const [message, setMessage] = useState<string | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
+  // The page 設定 returns to.
+  const [backTo, setBackTo] = useState<Page>("week");
+
+  async function undoRedo(which: "undo" | "redo") {
+    const r = await window.api[which]();
+    if (r.ok && r.value) {
+      setHistoryVersion((v) => v + 1);
+      setMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
+    } else if (!r.ok) setMessage(r.error);
+  }
+
+  // Bound once at mount; reads the latest undoRedo through the ref.
+  const undoRedoRef = useRef(undoRedo);
+  useEffect(() => {
+    undoRedoRef.current = undoRedo;
+  });
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!e.ctrlKey || e.repeat || isTyping(e.target)) return;
+      // An open dialog (the 行程 editor) keeps the shortcut to itself.
+      if (document.querySelector('[role="dialog"]')) return;
+      const key = e.key.toLowerCase();
+      if (key === "z" && !e.shiftKey) void undoRedoRef.current("undo");
+      else if (key === "y" || (key === "z" && e.shiftKey))
+        void undoRedoRef.current("redo");
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   if (!state) return null;
-  if (screen === "settings")
-    return <SettingsScreen state={state} onBack={() => setScreen("week")} />;
+
+  const go = (next: Partial<Screen>) => setScreen((s) => ({ ...s, ...next }));
+  const openAssignment = (assignmentId: string) => {
+    const a = state.data.assignments.find((x) => x.id === assignmentId);
+    if (a) setScreen({ page: "courses", courseId: a.courseId, assignmentId });
+  };
+
+  if (screen.page === "settings")
+    return <SettingsScreen state={state} onBack={() => go({ page: backTo })} />;
+
+  const page = screen.page;
+  const header = (controls?: ReactNode) => (
+    <AppHeader
+      page={page}
+      onPage={(p) => go({ page: p })}
+      canUndo={state.canUndo}
+      canRedo={state.canRedo}
+      onUndo={() => void undoRedo("undo")}
+      onRedo={() => void undoRedo("redo")}
+      onSettings={() => {
+        setBackTo(page);
+        go({ page: "settings" });
+      }}
+    >
+      {controls}
+    </AppHeader>
+  );
+  const messageProps = {
+    message,
+    onMessage: setMessage,
+  };
+
+  if (page === "courses")
+    return (
+      <CoursesPage
+        state={state}
+        header={header}
+        courseId={screen.courseId}
+        assignmentId={screen.assignmentId}
+        historyVersion={historyVersion}
+        onSelect={(courseId, assignmentId = null) =>
+          go({ courseId, assignmentId })
+        }
+        {...messageProps}
+      />
+    );
   return (
     <WeekPage
       state={state}
       notice={notice}
       onDismissNotice={dismissNotice}
-      onSettings={() => setScreen("settings")}
+      header={header}
+      onOpenAssignment={openAssignment}
+      {...messageProps}
     />
   );
 }

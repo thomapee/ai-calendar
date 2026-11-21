@@ -1,28 +1,24 @@
-import { contextBridge, ipcRenderer } from "electron";
-import type { Api, AppState } from "../shared/api";
+import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { Api, AppState, InvokeMethod } from "../shared/api";
 import { CHANNELS } from "../shared/api";
 
-const invoke =
-  (channel: string) =>
-  (...args: unknown[]) =>
-    ipcRenderer.invoke(channel, ...args);
+const invokers = Object.fromEntries(
+  (Object.keys(CHANNELS) as (InvokeMethod | "state")[])
+    .filter((m): m is InvokeMethod => m !== "state")
+    .map((m) => [
+      m,
+      (...args: unknown[]) => ipcRenderer.invoke(CHANNELS[m], ...args),
+    ]),
+) as Pick<Api, InvokeMethod>;
 
 const api: Api = {
-  getState: invoke(CHANNELS.getState) as Api["getState"],
-  addEvent: invoke(CHANNELS.addEvent) as Api["addEvent"],
-  updateEvent: invoke(CHANNELS.updateEvent) as Api["updateEvent"],
-  deleteEvent: invoke(CHANNELS.deleteEvent) as Api["deleteEvent"],
-  addCategory: invoke(CHANNELS.addCategory) as Api["addCategory"],
-  updateCategory: invoke(CHANNELS.updateCategory) as Api["updateCategory"],
-  deleteCategory: invoke(CHANNELS.deleteCategory) as Api["deleteCategory"],
-  updateSettings: invoke(CHANNELS.updateSettings) as Api["updateSettings"],
-  undo: invoke(CHANNELS.undo) as Api["undo"],
-  redo: invoke(CHANNELS.redo) as Api["redo"],
+  ...invokers,
   onState: (cb) => {
     const listener = (_event: unknown, state: AppState) => cb(state);
     ipcRenderer.on(CHANNELS.state, listener);
     return () => ipcRenderer.removeListener(CHANNELS.state, listener);
   },
+  pathForFile: (file) => webUtils.getPathForFile(file),
 };
 
 contextBridge.exposeInMainWorld("api", api);

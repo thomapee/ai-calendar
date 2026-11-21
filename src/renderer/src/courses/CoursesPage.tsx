@@ -1,0 +1,78 @@
+import type { ReactNode } from "react";
+import type { AppState } from "../../../shared/api";
+import { Toast } from "../ui/Toast";
+import { AssignmentDetail } from "./AssignmentDetail";
+import { CourseDetail } from "./CourseDetail";
+import { CourseList } from "./CourseList";
+
+type Props = {
+  state: AppState;
+  header: (controls?: ReactNode) => ReactNode;
+  message: string | null;
+  onMessage: (message: string | null) => void;
+  courseId: string | null;
+  assignmentId: string | null;
+  onSelect: (courseId: string | null, assignmentId?: string | null) => void;
+  /** Counts 復原 and 重做; the forms start over from the data when it changes. */
+  historyVersion: number;
+};
+
+/** The 課程 page: the course list, and the selected course or 作業. */
+export function CoursesPage({
+  state,
+  header,
+  message,
+  onMessage,
+  courseId,
+  assignmentId,
+  onSelect,
+  historyVersion,
+}: Props) {
+  const { courses } = state.data;
+  // A selection that no longer exists (deleted, or undone) falls back to the first course.
+  const selected =
+    courses.find((c) => c.id === courseId)?.id ?? courses[0]?.id ?? null;
+  const assignment = state.data.assignments.find((a) => a.id === assignmentId);
+
+  return (
+    <div className="flex h-full flex-col">
+      {header()}
+      <div className="flex min-h-0 flex-1">
+        <CourseList
+          courses={courses}
+          selectedId={selected}
+          onSelect={(id) => onSelect(id, null)}
+          onMessage={onMessage}
+        />
+        {assignment && selected === assignment.courseId ? (
+          <AssignmentDetail
+            // Saving keeps the form (and focus); 復原 and 重做 start it over.
+            key={`${assignment.id}-${historyVersion}`}
+            data={state.data}
+            assignmentId={assignment.id}
+            historyVersion={historyVersion}
+            onBack={() => onSelect(selected, null)}
+            onMessage={onMessage}
+          />
+        ) : selected ? (
+          <CourseDetail
+            key={`${selected}-${historyVersion}`}
+            data={state.data}
+            courseId={selected}
+            onOpenAssignment={(id) => onSelect(selected, id)}
+            onDeleted={() => onSelect(null, null)}
+            onMessage={onMessage}
+          />
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-1 text-ink-soft">
+            <p className="text-[15px]">還沒有課程</p>
+            <p className="text-[13px]">
+              在左下角輸入課程名稱，按「新增課程」。
+            </p>
+          </div>
+        )}
+      </div>
+      {message && <Toast message={message} onClose={() => onMessage(null)} />}
+    </div>
+  );
+}

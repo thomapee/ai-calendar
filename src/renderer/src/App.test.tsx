@@ -1,24 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { Api, AppState } from "../../shared/api";
+import type { AppState } from "../../shared/api";
 import { App } from "./App";
+import { fakeApi } from "./test-api";
 import { localToday } from "./week/today";
-
-function fakeApi(state: AppState): Api {
-  const ok = () => Promise.resolve({ ok: true as const, value: undefined });
-  return {
-    getState: () => Promise.resolve(state),
-    onState: () => () => {},
-    addEvent: () => Promise.resolve({ ok: true, value: "id" }),
-    updateEvent: ok,
-    deleteEvent: ok,
-    addCategory: () => Promise.resolve({ ok: true, value: "id" }),
-    updateCategory: ok,
-    deleteCategory: ok,
-    updateSettings: ok,
-    undo: () => Promise.resolve({ ok: true, value: null }),
-    redo: () => Promise.resolve({ ok: true, value: null }),
-  };
-}
 
 const state: AppState = {
   canUndo: false,
@@ -78,5 +62,27 @@ test("Ctrl+Z undoes once; the key's auto-repeat is ignored", async () => {
   fireEvent.keyDown(window, { key: "z", ctrlKey: true });
   fireEvent.keyDown(window, { key: "z", ctrlKey: true, repeat: true });
   fireEvent.keyDown(window, { key: "z", ctrlKey: true, repeat: true });
+  expect(undo).toHaveBeenCalledTimes(1);
+});
+
+test("the page switch moves between the week and the courses", async () => {
+  window.api = fakeApi({ ...state, notice: null });
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  fireEvent.click(screen.getByRole("button", { name: "課程" }));
+  expect(await screen.findByText("還沒有課程")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "週曆" }));
+  expect(await screen.findByText("便利商店打工")).toBeInTheDocument();
+});
+
+test("Ctrl+Z also undoes on the course page", async () => {
+  const api = fakeApi({ ...state, notice: null, canUndo: true });
+  const undo = vi.spyOn(api, "undo");
+  window.api = api;
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  fireEvent.click(screen.getByRole("button", { name: "課程" }));
+  await screen.findByText("還沒有課程");
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true });
   expect(undo).toHaveBeenCalledTimes(1);
 });
