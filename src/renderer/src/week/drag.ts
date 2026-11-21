@@ -73,3 +73,11 @@ export function resizeEnd(
   const snapped = Math.round(raw / slot) * slot;
   return clock(m, clamp(snapped, toMinutes(start) - base + slot, span(m)));
 }
+
+/** The snapped start time of the slot at `y` pixels, kept inside the visible day. */
+export function slotAt(m: GridMetrics, y: number): string {
+  const slot = m.slotMinutes;
+  const last = Math.max(0, span(m) - slot);
+  const offset = clamp(Math.floor(y / m.pxPerMin / slot) * slot, 0, last);
+  return clock(m, offset);
+}

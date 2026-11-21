@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type PointerEvent,
+  type Ref,
+} from "react";
 import {
   occurrencesInWeek,
   toMinutes,
@@ -7,7 +14,14 @@ import {
 } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
 import { occurrenceColor } from "./colors";
-import { moveRange, rangeFromDrag, resizeEnd, type GridMetrics } from "./drag";
+import {
+  moveRange,
+  rangeFromDrag,
+  resizeEnd,
+  slotAt,
+  type GridMetrics,
+} from "./drag";
+import { dueMarkers } from "./due";
 import { layoutDay, visibleHours } from "./layout";
 import { localMinutes } from "./today";
 
@@ -27,6 +41,19 @@ type Props = {
   onResize: (occ: Occurrence, end: string) => void;
   /** A change waiting for 只改這次 or 全部, shown dashed where it will land. */
   preview: { occ: Occurrence; date: string; range: Range } | null;
+  /** Where a 步驟 dragged from the 作業 panel would land. */
+  dropTarget?: { date: string; range: Range; color: string } | null;
+  onOpenAssignment?: (assignmentId: string) => void;
+  /** Lets the page map a pointer position to a slot on the grid. */
+  handle?: Ref<GridHandle>;
+};
+
+export type GridHandle = {
+  /** The day and snapped start time under a pointer, or null outside the grid. */
+  slotAt: (
+    clientX: number,
+    clientY: number,
+  ) => { date: string; start: string } | null;
 };
 
 type Drag =
@@ -54,11 +81,20 @@ export function WeekView({
   onMove,
   onResize,
   preview,
+  dropTarget = null,
+  onOpenAssignment,
+  handle,
 }: Props) {
   const { settings } = data;
   const dates = weekDates(weekStart);
   const occs = occurrencesInWeek(data.events, weekStart);
-  const visible = visibleHours(settings.dayStart, settings.dayEnd, occs);
+  const markers = dueMarkers(data, dates);
+  const visible = visibleHours(
+    settings.dayStart,
+    settings.dayEnd,
+    occs,
+    markers.map((m) => m.time),
+  );
   const metrics: GridMetrics = {
     dayStart: visible.start,
     dayEnd: visible.end,
@@ -68,6 +104,11 @@ export function WeekView({
   const dayStartMin = toMinutes(visible.start);
   const height = (toMinutes(visible.end) - dayStartMin) * PX_PER_MIN;
   const colorOf = (occ: Occurrence) => occurrenceColor(data, occ);
+  const stepDone = (occ: Occurrence) =>
+    occ.stepId !== null &&
+    data.assignments.some((a) =>
+      a.steps.some((s) => s.id === occ.stepId && s.done),
+    );
 
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -82,6 +123,17 @@ export function WeekView({
     const t = setInterval(() => setNow(localMinutes()), 60_000);
     return () => clearInterval(t);
   }, []);
+
+  useImperativeHandle(handle, () => ({
+    slotAt: (x, y) => {
+      if (!gridRef.current) return null;
+      const rect = gridRef.current.getBoundingClientRect();
+      if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom)
+        return null;
+      const day = clampDay(Math.floor((x - rect.left) / (rect.width / 7)));
+      return { date: dates[day]!, start: slotAt(metrics, y - rect.top) };
+    },
+  }));
 
   const geometry = () => {
     const rect = gridRef.current!.getBoundingClientRect();
@@ -191,6 +243,13 @@ export function WeekView({
       color: colorOf(drag.occ),
     };
   }
+  if (!ghost && dropTarget && dates.includes(dropTarget.date)) {
+    ghost = {
+      day: dates.indexOf(dropTarget.date),
+      range: dropTarget.range,
+      color: dropTarget.color,
+    };
+  }
   if (!ghost && preview && dates.includes(preview.date)) {
     ghost = {
       day: dates.indexOf(preview.date),
@@ -280,6 +339,7 @@ export function WeekView({
                 >
                   {placed.map((p) => {
                     const color = colorOf(p.occ);
+                    const done = stepDone(p.occ);
                     const faded =
                       dragging?.id === p.occ.id &&
                       dragging.occurrenceDate === p.occ.occurrenceDate &&
@@ -290,7 +350,7 @@ export function WeekView({
                         role="button"
                         tabIndex={0}
                         aria-label={`${p.occ.title} ${p.occ.start}–${p.occ.end}`}
-                        className={`absolute overflow-hidden rounded-[5px] border-l-[3px] px-1.5 py-1 text-left ${faded ? "opacity-30" : ""}`}
+                        className={`absolute overflow-hidden rounded-[5px] border-l-[3px] px-1.5 py-1 text-left ${faded ? "opacity-30" : done ? "opacity-55" : ""}`}
                         style={{
                           top: p.top + 1,
                           height: Math.max(p.height - 2, 14),
@@ -304,7 +364,10 @@ export function WeekView({
                           if (e.key === "Enter" || e.key === " ") onOpen(p.occ);
                         }}
                       >
-                        <div className="truncate text-[13px] leading-tight font-medium">
+                        <div
+                          className={`truncate text-[13px] leading-tight font-medium ${done ? "line-through" : ""}`}
+                        >
+                          {done && "✓ "}
                           {p.occ.title}
                         </div>
                         {p.height >= 36 && (
@@ -335,6 +398,26 @@ export function WeekView({
                       </span>
                     </div>
                   )}
+
+                  {markers
+                    .filter((m) => m.day === day)
+                    .map((m) => (
+                      <button
+                        key={m.assignment.id}
+                        type="button"
+                        aria-label={`截止：${m.assignment.title} ${m.time}`}
+                        title={`截止 ${m.time}`}
+                        onPointerDown={(e) => e.stopPropagation()}
+                        onClick={() => onOpenAssignment?.(m.assignment.id)}
+                        className="absolute inset-x-0 z-[1] flex -translate-y-1/2 items-center"
+                        style={{ top: top(m.time) }}
+                      >
+                        <span className="h-0 flex-1 border-t-2 border-danger" />
+                        <span className="absolute right-1 max-w-[90%] truncate rounded bg-danger px-1.5 py-px text-[11px] leading-tight font-medium text-white">
+                          {m.assignment.title}
+                        </span>
+                      </button>
+                    ))}
 
                   {isToday &&
                     now >= dayStartMin &&
