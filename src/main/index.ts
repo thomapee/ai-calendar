@@ -1,6 +1,7 @@
 import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { CHANNELS } from "../shared/api";
+import { followStore } from "./courses";
 import { createHandlers, registerHandlers } from "./ipc/handlers";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
@@ -33,6 +34,7 @@ async function start(): Promise<void> {
   const notice = recovered
     ? `資料檔損毀，已另存為 ${path.basename(recovered)} 並重新開始`
     : null;
+  followStore(store, path.join(app.getPath("documents"), "AI日曆"));
   const handlers = createHandlers(store, notice);
   registerHandlers(ipcMain, handlers);
 

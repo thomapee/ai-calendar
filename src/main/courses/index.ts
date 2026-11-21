@@ -1,2 +1,3 @@
 export { folderName, uniqueName } from "./names";
 export { assignmentDir, courseDir, folderOf, workspaceRoot } from "./paths";
+export { followStore, syncFolders } from "./sync";
