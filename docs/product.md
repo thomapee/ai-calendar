@@ -1,154 +1,91 @@
 # Product
 
-A Windows desktop app where a Taiwanese university student keeps each course's assignments and
-course materials in one well-ordered folder, and an AI agent reads those materials and produces
-assignment files the student can hand in. How it is built: [architecture.md](architecture.md).
+What the app does, derived from [vision.md](vision.md) v1, which outranks this file. How it is
+built: [architecture.md](architecture.md).
 
-Working name: AI日曆 (no longer fits; the owner picks a new name).
-
-## Why
-
-The student's coursework is scattered: assignment sheets, slides, PDFs, Word and Excel files.
-General chat AIs do not keep a course's materials together and do not hand back a finished file.
-This app keeps everything in one folder with a fixed, readable layout, and turns an assignment
-plus its materials into a file ready to submit.
+A Windows desktop app for Taiwanese university students. Working name: AI日曆.
 
 ## Users and constraints
 
 - The owner and a few classmates (closed trial). Windows 10/11.
-- Single user, local only: no accounts, no cloud sync. Each student enters their own Gemini API
+- Single user, local only: no accounts, no cloud sync. Each student enters their own model API
   key.
-- Everything the student reads is Traditional Chinese (zh-Hant-TW).
+- Everything the student reads is Traditional Chinese (zh-Hant-TW). Times are local time
+  (Asia/Taipei).
 
-## Goals
+## 1. 週曆 (main page)
 
-1. **The folder is the product.** All courses, materials and assignments live in one 工作資料夾
-   with a fixed layout a person can read and manage in File Explorer. The app shows exactly what
-   is in the folder and follows changes made outside it.
-2. **Materials are kept as they are.** An original 教材 is never changed by the app.
-3. **Every 教材 gets a faithful Markdown transcription** with the same structure (headings,
-   lists, tables, page or slide markers), stored in a mirrored folder. The agent works from these
-   transcriptions.
-4. **The agent produces files the student can hand in**: .docx first, also .md, .txt and code
-   files, in a fixed place with earlier versions kept.
-5. The codebase stays small, modular and easy to change.
+The student sees and manages classes, clubs, work and anything else on one week, and plans their
+time, alone or with the AI.
 
-## Non-goals (first version)
+- **行程**: a block on the week with a title, a time range, a 類別, optional notes, and an
+  optional weekly repeat (with an optional end date). Classes are repeating 行程 linked to a
+  課程.
+- **Creating**: drag over a time range on the week, then either type the 行程 or tell the AI
+  what happens and let it record it. Times snap to the 時間刻度 (15, 30 or 60 minutes).
+- **Editing**: click a 行程 to edit it; drag to move, drag its edge to resize; delete. For a
+  repeating 行程 the student chooses 只改這次 or 全部.
+- **Navigating**: previous week, next week, 今天.
+- **作業 on the week**: each unfinished 作業 with a 截止 shows at its due time.
+- **AI**: the student can ask the AI, in words, to add, move or clear 行程 (「這週三下午兩點到四點
+  打工」, 「把週五的讀書挪到週六」). The AI's changes apply at once and can be undone.
 
-Calendar, time slots or scheduling of any kind; daily review panels; .ics import or export;
-NTU COOL / Moodle sync; turning pasted messages into 作業; splitting work into steps; math
-equations in outputs (formulas are written as text); phone app; accounts or cloud; audio or video
-materials; notifications.
+## 2. 課程
 
-## Anti-goals
+- A **課程** has a name, a color, its class 行程 and its 教材.
+- **教材** are files the student adds to a course. The app keeps them unchanged.
+- A **作業** belongs to a course and has a title, an optional 截止, a description, optional
+  attached files (the assignment sheet, screenshots), 步驟, and a status 未完成 / 已繳交.
+- The AI breaks a 作業 into **步驟** (each with an optional estimated time), helps track them,
+  and can complete the 作業 directly as files the student can hand in.
+- The student can drag a 步驟 onto the week to plan when to do it; it becomes a 行程 linked to
+  the 作業.
 
-- Files the student cannot find or understand without the app.
-- The app changing or losing an original 教材.
-- The agent answering with an outline or advice when the student asked for the finished work.
-- Academic-integrity lectures or softened output. The agent helps finish the assignment fully.
-- Dialogs the student clicks through without reading. Removals go to the Recycle Bin and outputs
-  keep earlier versions, so nothing needs a confirmation.
-- Process and rule bloat; modules that reach into each other's internals.
+## 3. AI 代理
 
-## The 工作資料夾
+An agent in the spirit of Claude Code and Antigravity, working in Traditional Chinese.
 
-Default `文件\AI日曆\`, chosen on first launch and changeable in 設定.
+- It reads and edits files and runs programs (PowerShell) on the student's computer, step by
+  step until the job is done. The student sees every step and can stop it or steer it while it
+  works. Nothing asks for confirmation.
+- It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
+  same actions the student has), all undoable.
+- It can be opened on its own, from a 作業 (already knowing it), or from the week.
+- **Conversations are editable**: the student can edit an earlier message and continue from
+  there; the earlier branch is kept.
+- One hard line, held by code: 教材 files are never changed.
 
-```
-文件\AI日曆\
-  統計學\                              ← a 課程 is a folder
-    教材\                              ← originals, any subfolders, set read-only
-      第1週\講義.pdf
-      第5章 迴歸.pptx
-    教材MD\                            ← transcriptions, same tree as 教材
-      第1週\講義.md
-      第5章 迴歸.md
-    作業\
-      作業三\                          ← a 作業 is a folder
-        作業說明.md                    ← 截止日, 狀態 and the description
-        附件\作業單.pdf                ← files given with the assignment
-        產出\作業三.docx               ← latest version of each output
-        產出\舊版\作業三 2026-11-21 1530.docx
-```
+## Modular and customizable
 
-- Creating, renaming, moving or deleting a 課程, 作業 or 教材 works the same in the app and in
-  File Explorer. Renaming a folder renames the 課程 or 作業.
-- Files placed elsewhere in the folder are left alone and not shown.
-- 教材MD and 舊版 are managed by the app. If the student moves a 教材, its transcription moves
-  with it; if they delete one, its transcription goes too.
-- 作業說明.md starts with two lines the student can edit by hand:
+Everything is a module the student can adjust. In the first version:
 
-  ```
-  截止日: 2026-11-28
-  狀態: 未完成
-  ```
+- **週曆**: 類別 are the student's own (name, color); the week's first day, visible hours and
+  時間刻度 are settings.
+- **AI**: the model (any provider the agent supports, each with its own key), the system prompt
+  (shown and editable, with 還原預設), and the thinking level.
+- Screens are built from independent components so more can be made adjustable later without
+  rewrites.
 
-  followed by the free-text description. 截止日 may be left empty; 狀態 is 未完成 or 已繳交.
+## Rules
 
-## Transcription
+- Nothing nags: no default notifications, no growing overdue list.
+- No academic-integrity lectures or softened output: the AI helps finish the work fully.
+- Things that can be undone run without asking. Removed files go to the Recycle Bin.
 
-- Word, PowerPoint and Excel files are converted by code, which keeps their structure exactly.
-- PDFs and images are transcribed page by page by Gemini, because a PDF carries no reliable
-  structure and a scan carries no text. This spends API credit; the plan measures the cost on one
-  real PDF before this is built.
-- A transcription is complete, not a summary. Each page or slide is marked (「第 3 頁」,
-  「投影片 5」). Figures are described in one line where they appear.
-- Plain text and code 教材 need no transcription; the agent reads them directly.
-- The 課程 screen shows each 教材's state: 轉錄中, 完成, or 失敗 with the reason and a retry.
+## Not in the first version
 
-## Screens
+Phone app; accounts or cloud sync; NTU COOL / Moodle sync; .ics import or export; month view;
+notifications; audio or video 教材.
 
-```
-首頁                                   課程：統計學
-┌──────────────────────────────┐       ┌──────────────────────────────┐
-│ [+ 新增課程]                 │       │ 作業  [+ 新增作業]           │
-│ 統計學   作業三  11/28 截止  │       │   作業三   11/28  未完成     │
-│ 英文寫作 期中報告 12/02 截止 │       │   作業二   11/14  已繳交     │
-│ 程式設計 Lab 5   未定        │       │ 教材  [加入檔案] [在檔案總管開啟]│
-│ ▸ 已繳交 (4)                 │       │   ▾ 第1週                    │
-└──────────────────────────────┘       │       講義.pdf      完成     │
-                                       │     第5章 迴歸.pptx 轉錄中   │
-                                       └──────────────────────────────┘
-```
+## Open, the owner decides later
 
-- **首頁**: every course's unfinished 作業, sorted by 截止日 (none last), and a collapsed
-  已繳交 group. 新增課程 and a 設定 entry.
-- **課程**: its 作業 list and its 教材 tree with transcription states. 加入檔案 copies files into
-  教材 (into a chosen subfolder). Every screen has 在檔案總管開啟.
-- **作業**: title (the folder name), 截止日, 狀態, the description, 附件, the 產出 list (open,
-  show in folder, earlier versions), and the agent chat beside it.
-- **設定**: the 工作資料夾 location and the Gemini API key.
-
-## The agent
-
-The experience aims at Claude Code and Antigravity: the agent works on its own, step by step,
-reading and changing files and running programs until the job is done, and the student watches
-every step.
-
-- Opened from a 作業. It starts knowing the 作業說明, the 附件 and the list of that course's
-  教材. The conversation is saved inside the 作業 folder (hidden), so it moves with the folder.
-- It reads, writes and edits files anywhere in the 工作資料夾, and runs PowerShell commands and
-  programs on the student's computer. It may install tools it needs (for example Python); the
-  student sees each step. Nothing asks for confirmation.
-- Two lines are held by code: originals in 教材 and the 教材MD transcriptions are never changed,
-  and a file in 產出 is copied to 舊版 before it is overwritten, so outputs can be undone.
-- It reads transcriptions by page or slide range, searches them, and looks at original PDF pages
-  and images when a figure matters.
-- It cites what it used as file and page (「講義.pdf 第 12 頁」). Knowledge that is not from the
-  materials is labelled as such.
-- 產出 .docx files have headings, lists, tables, charts and citations.
-- The chat shows each step (reading, running, editing, with the diff) folded under a one-line
-  summary, a to-do list for longer jobs, and a 停止 button. The student can type while it works
-  to steer it.
-
-## Errors
-
-Every failure tells the student what happened and what to do, in one line: no key, invalid key,
-no quota, Gemini unavailable (retry), a file that cannot be read or transcribed (which file and
-why), the 工作資料夾 missing (choose it again).
+- How files are managed: 教材, assignment sheets and screenshots, and the files the AI produces.
+  Until then: one visible folder per 課程 under a 工作資料夾 in 文件, with 教材, and one
+  folder per 作業 with its 附件 and 產出.
+- Where conversations are stored. Until then: in the app's own data folder.
 
 ## Success for the trial
 
-A classmate points the app at a folder, drops in a real course's materials (PDF, PPTX, DOCX),
-finds the transcriptions readable and complete, creates a 作業 from a real assignment sheet, and
-in one sitting gets a .docx they would actually submit, sitting in 產出 where they expect it.
+A classmate sets up their real week (classes, a club, a job) in a few minutes, plans an evening
+with the AI by typing one sentence, adds a real 作業 with its sheet, gets it broken into 步驟 and
+placed on the week, and gets a finished file they would hand in.

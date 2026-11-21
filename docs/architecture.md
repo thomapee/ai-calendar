@@ -1,137 +1,153 @@
 # Architecture
 
-How the product in [product.md](product.md) is built. This is a rebuild: the calendar-era code
-(Next.js server, SQLite, Gemini CLI over ACP, MCP endpoint, planner, .ics, evals) is removed, and
-the few pieces worth keeping are ported.
-
-## Core decision: the folder is the source of truth
-
-Everything the student owns is a file in the 工作資料夾. The app keeps no database. What it
-needs to remember lives in files next to the data (作業說明.md, transcription headers, the hidden
-conversation file), so copying the folder is a full backup and deleting the app loses nothing.
-Settings outside the folder (its location and the API key) live in Electron's `userData`.
+How [product.md](product.md) is built. This is a rebuild: the old code (Next.js server, SQLite,
+Gemini CLI over ACP, MCP endpoint, .ics, evals) is removed, and the few pieces worth keeping are
+ported.
 
 ## Stack
 
-- Electron: main process, preload, renderer. Only the main process touches files and the
-  network.
+- Electron 45: one process tree. Only the main process touches files, data and the network.
 - React 19, TypeScript strict, Tailwind CSS 4 in the renderer, built with electron-vite.
-- The agent runs on Pi (see below). Transcription calls Gemini directly through the official
-  `@google/genai` SDK. One model constant: `gemini-4-hydrogen`.
-- Vitest for tests, ESLint and Prettier for style. electron-builder makes the NSIS installer.
-- pnpm.
+- The agent: **Pi** (`@earendil-works/pi-coding-agent`, MIT), embedded in the main process.
+- Vitest + Testing Library, ESLint + Prettier, electron-builder (NSIS). pnpm.
+- No calendar, date or state-management library: the week grid and date helpers are small and
+  ours, which keeps every part adjustable.
 
-Dependencies still to approve with the owner before they are added: `electron-vite`,
-`@earendil-works/pi-coding-agent`, `@google/genai`, a .docx-to-Markdown reader, a zip reader for .pptx and .xlsx, and a .docx
-writer. The plan names each and why. `better-sqlite3`, Drizzle, Next.js, `ical.js` and the date
-libraries go away.
+Why Electron: Pi needs Node, and Electron's main process is Node, so the agent adds no extra
+process. Measured 2026-11-21: a bare Electron 45 window uses about 146 MB private memory; Pi
+adds about 110 MB while working. Tauri would need a separate Node process for Pi.
 
 ## Modules
 
 ```
 src/
+  shared/        types, zod schemas and the Api interface used across IPC
   main/
-    workspace/   folder layout, paths, scanning, watching, reconciling 教材MD with 教材
-    transcribe/  one converter per format -> Markdown; the Gemini page transcriber
-    assignment/  作業說明.md read/write, 產出 versioning
-    agent/       Pi session setup, system prompt, our tools and write guards, event bridge
-    write/       Markdown -> .docx, plain file writes
-    ipc/         IPC handlers; every input validated with zod
-    settings/    工作資料夾 location; API key in Electron safeStorage
-  preload/       exposes one typed `window.api`, nothing else
-  renderer/      React screens (首頁, 課程, 作業, 設定) and components; no Node access
-  shared/        types and zod schemas used across the IPC boundary
+    store/       the data file: load, validate, migrate, save, undo history, change events
+    calendar/    pure: week math, repeat expansion, 只改這次 / 全部 edits
+    courses/     courses, 作業, 步驟; course folders and file copy-in
+    actions/     every change the student or the AI can make, one function each, on the store
+    agent/       Pi session setup, system prompt, our tools, event bridge, conversations
+    settings/    preferences in the store; API keys in Electron safeStorage
+    ipc/         handlers; every input validated with zod
+  preload/       exposes one typed `window.api`
+  renderer/
+    week/        the 週曆: grid, drag-select, move and resize, 行程 editor
+    courses/     課程 and 作業 screens
+    agent/       chat: streamed text, folded steps with diffs, stop, steer, edit-and-branch
+    settings/    類別, week options, AI options
+    ui/          shared components
 ```
 
 Rules that keep it modular:
 
 - Each module has an `index.ts`; other modules import only from it.
-- `transcribe/` converters, `write/` and the layout and front-matter parsers are pure (input in,
-  data out) and tested with small fixture files.
+- `calendar/` and the renderer's layout helpers are pure and tested with plain values.
+- All changes go through `actions/`. The UI and the agent call the same functions, so the agent
+  can do exactly what the student can, and every change is undoable the same way.
 - The renderer talks to the main process only through `window.api`.
-- An agent tool is a thin adapter over `workspace/`, `assignment/` or `write/`; it holds no logic
-  of its own.
 
-## Workspace
+## Data
 
-- `workspace/layout.ts` is the single definition of the folder names (`教材`, `教材MD`, `作業`,
-  `附件`, `產出`, `舊版`, `作業說明.md`). Nothing else spells them.
-- A full scan runs at startup and when the window regains focus; `fs.watch` (recursive, which
-  works on Windows) pushes changes in between. The renderer gets a fresh tree over IPC after each
-  change.
-- Originals in 教材 get the Windows read-only attribute when first seen.
-- Removing anything from the app uses `shell.trashItem` (Recycle Bin).
-- Writes into the folder go through temp-file-and-rename, so a crash never leaves half a file.
+One JSON file, `userData/data.json`, validated with zod on load and written with
+temp-file-and-rename. It holds a schema version, and `store/` migrates older versions on load.
+The data is small (hundreds of 行程 per semester), so it lives in memory and every change saves
+the whole file.
 
-## Transcription
+```ts
+type Data = {
+  version: 1;
+  categories: { id: string; name: string; color: string }[];
+  events: {
+    id: string;
+    title: string;
+    categoryId: string | null;
+    notes: string;
+    date: string;
+    start: string;
+    end: string; // "2026-11-25", "14:00", "16:00"
+    repeat: { until: string | null; skip: string[] } | null; // weekly
+    courseId: string | null;
+    assignmentId: string | null;
+    stepId: string | null;
+  }[];
+  courses: { id: string; name: string; color: string; folder: string }[];
+  assignments: {
+    id: string;
+    courseId: string;
+    title: string;
+    due: string | null; // "2026-11-28T23:59"
+    description: string;
+    status: "未完成" | "已繳交";
+    folder: string;
+    steps: {
+      id: string;
+      title: string;
+      minutes: number | null;
+      done: boolean;
+    }[];
+  }[];
+  settings: {
+    weekStartsOn: 0 | 1;
+    dayStart: string;
+    dayEnd: string;
+    slotMinutes: 15 | 30 | 60;
+    ai: {
+      provider: string;
+      model: string;
+      systemPrompt: string | null;
+      thinking: string;
+    };
+    workspaceRoot: string | null;
+  };
+};
+```
 
-- Each transcription starts with a small header recording the source's relative path, size and
-  SHA-256, and the converter version.
-- Reconcile, after every scan: for each original without a matching transcription, look for an
-  orphan transcription with the same hash (the original was moved or renamed) and move it;
-  otherwise queue a conversion. Orphans left with no original are deleted, since they are
-  derived data.
-- Conversions run one at a time in a queue in the main process, with their state reported to the
-  renderer. A failure is stored as a small `.failed` note next to where the transcription would
-  go, so the state survives restarts.
-- DOCX, PPTX, XLSX: code converters that walk the document structure (headings, lists, tables;
-  slides in order with their notes; sheets as tables).
-- PDF and images: Gemini, a few pages per request, with a fixed prompt asking for a complete
-  same-structure Markdown transcription with page markers and one-line figure descriptions. The
-  output passes through the OpenCC Taiwan converter only for text the model wrote itself
-  (figure descriptions), never for transcribed text.
-- First task of the plan: transcribe one real 20–30 page PDF and report the cost and quality to
-  the owner before the PDF path is built out.
+Times are local wall-clock strings: the app runs in one time zone and Taiwan has no daylight
+saving, so there is nothing to convert.
+
+**Undo:** `store/` keeps the last 50 states in memory. Every action records one entry, labelled
+with what it did (「新增行程：打工」). 復原 and 重做 work for student and AI changes alike.
+
+## Files (provisional)
+
+File management is still the owner's to decide (product.md, Open). Until then: a 工作資料夾,
+default `文件\AI日曆\`, with one folder per 課程 (`教材\`) and per 作業 (`附件\`, `產出\`). 教材
+files get the Windows read-only attribute. The data file stores each folder's path, so the
+layout can change later without touching anything else.
 
 ## The agent
 
-The agent harness is **Pi** (`@earendil-works/pi-coding-agent`, MIT), embedded in the Electron
-main process through its SDK (`createAgentSession`). Pi supplies the loop, streaming events,
-steering while running, abort, context compaction and session persistence. We supply the model,
-the tool set, the system prompt and the UI.
+Pi is created with `createAgentSession` in the main process: in-memory settings (nothing in
+`~/.pi`), the student's chosen model and key, our system prompt, and the working directory set
+to the 工作資料夾. Spike 2026-11-21 (Pi 1.6.0, `gemini-4-hydrogen`): read a file, computed with
+PowerShell, wrote and edited a result; correct, 21 s, US$0.03.
 
-Spike, 2026-11-21 (Pi 1.6.0, `google/gemini-4-hydrogen`, thinking `low`): in one prompt it read a
-transcription, computed mean and sample standard deviation with PowerShell, wrote a Markdown
-answer citing pages, then edited it. All correct; 21 s, US$0.03, Node RSS 112 MB.
-
-- **Built-in tools:** `read`, `write`, `edit`, `ls`, `grep`, `find`, `powershell`. Pi's `bash`
-  tool is left out because it needs Git Bash, which classmates do not have.
-- **Our tools**, registered as an inline Pi extension, each a thin adapter: `read_material(path,
-from, to)` reads a transcription by page or slide range; `view_file(path, pages)` sends original
-  PDF pages or an image to Gemini; `export_docx(md_path)` turns a Markdown file in 產出 into
-  .docx (with images it references, such as charts).
-- **Working directory:** the 工作資料夾. Sessions are created with an in-memory
-  `SettingsManager`, so nothing is read from or written to `~/.pi`.
-- **The two hard lines**, enforced in a Pi extension hook before each `write` and `edit` call:
-  paths under 教材 or 教材MD are refused; a path under 產出 that exists is copied to 舊版 first.
-  Commands are not filtered; the read-only attribute on originals is the backstop for PowerShell.
-- **Sessions:** Pi's JSONL session file, kept in the 作業 folder's hidden `.對話` subfolder.
-- **UI:** the renderer receives Pi's events over IPC and renders text, folded tool steps (with a
-  diff for `edit`), a to-do list and 停止 / steering input.
-- All model text shown to the student goes through the OpenCC Taiwan converter (`opencc-js`).
-
-Pi moves fast (renamed package, frequent releases): pin an exact version and upgrade on purpose.
+- **Built-in tools:** `read`, `write`, `edit`, `ls`, `grep`, `find`, `powershell`. Pi's `bash` is
+  left out because it needs Git Bash.
+- **Our tools** (an inline Pi extension), each a thin adapter over `actions/`: list, add, update
+  and remove 行程; list and update 課程, 作業 and 步驟; read the week.
+- **Hard line:** a Pi tool hook refuses `write` and `edit` under any 教材 folder; the read-only
+  attribute backs it up against PowerShell.
+- **Conversations:** Pi's session tree. Editing an earlier message branches from it; the old
+  branch is kept. Stored under `userData/conversations/` until the owner decides otherwise.
+- **Models:** Pi's catalog; the default is `google/gemini-4-hydrogen`. Keys are stored per
+  provider with safeStorage.
+- Model text shown to the student goes through the OpenCC Taiwan converter (`opencc-js`).
+- Pi moves fast: pin an exact version.
 
 ## Ported from the old code
 
-- `desktop/src/key-store.ts` and `key-check.ts`: key storage and the key check.
-- The Gemini error classification in `src/server/ai/gemini-errors.ts`.
-- The OpenCC wrapper in `src/server/ai/zh.ts`.
-- The chat UI in `src/components/agent/agent-chat.tsx`, as a reference for the new chat.
-- electron-builder configuration, trimmed.
+- `desktop/src/key-store.ts` and `key-check.ts`: key storage and the Gemini key check.
+- `src/server/ai/zh.ts`: the OpenCC wrapper.
+- The week grid in `src/components/planner/` and `src/lib/slots.ts`, as references only.
 
-Everything else is deleted. Old calendar data in `%APPDATA%\AI日曆` is not migrated.
-
-## Distribution
-
-Unsigned NSIS installer, handed to trial classmates directly. They get a SmartScreen warning
-once. There is no auto-update: a fix means a new installer. The API key is stored per Windows
-user with safeStorage, so it survives reinstalls.
+Old data in `%APPDATA%\AI日曆` is not migrated.
 
 ## Repository
 
 - Kept: TypeScript strict, ESLint, Prettier, Vitest, `pnpm check`.
-- Removed: Next.js, Playwright and both e2e suites, eval suites, lefthook, commitlint, the
-  `.claude` hooks, agents and skills, ADRs, the glossary, `docs/trial`, `docs/desktop.md`.
-- `CLAUDE.md` shrinks to about 15 lines: what the project is, the commands, the language rule,
-  and "branch per change, merge to main".
+- Removed: Next.js, SQLite and Drizzle, Playwright and both e2e suites, eval suites, lefthook,
+  commitlint, the `.claude` hooks, agents and skills, ADRs, the glossary, `docs/trial`,
+  `docs/desktop.md`.
+- `CLAUDE.md` is about 10 lines.
