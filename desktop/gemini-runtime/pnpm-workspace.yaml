@@ -1,3 +1,0 @@
-# Installed outside the repo by desktop/scripts/stage-gemini.mjs. Only the bundle ships, so no
-# install script runs and the optional native modules (node-pty, keytar) are left out.
-minimumReleaseAgeStrict: true
