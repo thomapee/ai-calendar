@@ -1,7 +1,15 @@
+import { useAppState } from "./use-app-state";
+import { WeekPage } from "./week/WeekPage";
+
 export function App() {
+  const { state, notice, dismissNotice } = useAppState();
+  if (!state) return null;
   return (
-    <main className="p-8">
-      <h1 className="text-2xl font-semibold">AI日曆</h1>
-    </main>
+    <WeekPage
+      state={state}
+      notice={notice}
+      onDismissNotice={dismissNotice}
+      onSettings={() => {}}
+    />
   );
 }

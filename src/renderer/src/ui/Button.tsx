@@ -1,0 +1,23 @@
+import type { ButtonHTMLAttributes } from "react";
+
+type Variant = "primary" | "plain" | "danger";
+
+const STYLES: Record<Variant, string> = {
+  primary: "bg-ink text-surface hover:bg-ink/85",
+  plain: "text-ink hover:bg-ink/6",
+  danger: "text-danger hover:bg-danger/8",
+};
+
+export function Button({
+  variant = "plain",
+  className = "",
+  ...props
+}: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
+  return (
+    <button
+      type="button"
+      className={`h-8 rounded-md px-3 text-[13px] font-medium transition-colors disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent ${STYLES[variant]} ${className}`}
+      {...props}
+    />
+  );
+}
