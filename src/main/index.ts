@@ -1,5 +1,8 @@
-import { app, BrowserWindow } from "electron";
+import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
+import { CHANNELS } from "../shared/api";
+import { createHandlers, registerHandlers } from "./ipc/handlers";
+import { Store } from "./store";
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -22,17 +25,30 @@ function createWindow(): BrowserWindow {
   return win;
 }
 
-if (!app.requestSingleInstanceLock()) {
-  app.quit();
-} else {
-  let win: BrowserWindow | null = null;
+async function start(): Promise<void> {
+  const file = path.join(app.getPath("userData"), "data.json");
+  const { store, recovered } = await Store.open(file);
+  const notice = recovered
+    ? `資料檔損毀，已另存為 ${path.basename(recovered)} 並重新開始`
+    : null;
+  const handlers = createHandlers(store, notice);
+  registerHandlers(ipcMain, handlers);
+
+  let win = createWindow();
+  store.onChange(() => {
+    if (!win.isDestroyed())
+      win.webContents.send(CHANNELS.state, handlers.state());
+  });
   app.on("second-instance", () => {
-    if (!win) return;
+    if (win.isDestroyed()) win = createWindow();
     if (win.isMinimized()) win.restore();
     win.focus();
   });
-  void app.whenReady().then(() => {
-    win = createWindow();
-  });
+}
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  void app.whenReady().then(start);
   app.on("window-all-closed", () => app.quit());
 }

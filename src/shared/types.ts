@@ -79,3 +79,8 @@ export type EventInput = Pick<
 /** Which part of a repeating 行程 an edit applies to. */
 export type Scope =
   { mode: "single"; occurrenceDate: string } | { mode: "all" };
+
+/** The week options the student can change in 設定. */
+export type WeekSettingsPatch = Partial<
+  Pick<Settings, "weekStartsOn" | "dayStart" | "dayEnd" | "slotMinutes">
+>;

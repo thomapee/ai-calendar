@@ -1,11 +1,7 @@
 import { settingsPatchSchema } from "../../shared/schema";
-import type { Settings } from "../../shared/types";
+import type { WeekSettingsPatch } from "../../shared/types";
 import type { Store } from "../store";
 import { ActionError, parse } from "./errors";
-
-export type WeekSettingsPatch = Partial<
-  Pick<Settings, "weekStartsOn" | "dayStart" | "dayEnd" | "slotMinutes">
->;
 
 export async function updateSettings(
   store: Store,
