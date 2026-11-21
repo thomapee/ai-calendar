@@ -25,7 +25,8 @@ src/
   main/
     store/       the data file: load, validate, migrate, save, undo history, change events
     calendar/    pure: week math, repeat expansion, 只改這次 / 全部 edits
-    courses/     courses, 作業, 步驟; course folders and file copy-in
+    courses/     folder names and paths; folders follow the data after every change
+    files/       list, copy in, open and trash files in the course folders (not undoable)
     actions/     every change the student or the AI can make, one function each, on the store
     agent/       Pi session setup, system prompt, our tools, event bridge, conversations
     settings/    preferences in the store; API keys in Electron safeStorage
@@ -110,6 +111,11 @@ saving, so there is nothing to convert.
 with what it did (「新增行程：打工」). 復原 and 重做 work for student and AI changes alike.
 
 ## Files
+
+`courses/` turns names into Windows-safe folder names and resolves paths; `files/` does the file
+work through injected Electron functions (`shell.trashItem`, `shell.openPath`, the folder
+dialog), so it is tested with plain temp folders. The preload adds `pathForFile` (Electron
+`webUtils`) for files dropped on the window.
 
 A 工作資料夾, default `文件\AI日曆\`, with one folder per 課程 (`教材\`) and per 作業 (`附件\`,
 `產出\`). The data file stores each folder's path, relative to its parent, and the folders follow
