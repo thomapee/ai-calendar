@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import type { Api, AppState } from "../../shared/api";
 import { App } from "./App";
 import { localToday } from "./week/today";
@@ -67,4 +67,16 @@ test("the week shows today's 行程, the week controls and a one-time notice", a
   expect(screen.getByRole("button", { name: "今天" })).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "復原" })).toBeDisabled();
   expect(screen.getByText(/資料檔損毀/)).toBeInTheDocument();
+});
+
+test("Ctrl+Z undoes once; the key's auto-repeat is ignored", async () => {
+  const api = fakeApi({ ...state, notice: null, canUndo: true });
+  const undo = vi.spyOn(api, "undo");
+  window.api = api;
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true, repeat: true });
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true, repeat: true });
+  expect(undo).toHaveBeenCalledTimes(1);
 });

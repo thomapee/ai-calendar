@@ -1,4 +1,4 @@
-import { splitOccurrence } from "../../shared/calendar";
+import { addDays, daysBetween, splitOccurrence } from "../../shared/calendar";
 import {
   eventInputSchema,
   eventPatchSchema,
@@ -32,7 +32,10 @@ function find(data: Readonly<Data>, id: string): CalendarEvent {
   return e;
 }
 
-/** Applies an input patch to an event; a repeat keeps its skipped dates. */
+/**
+ * Applies an input patch to an event. A repeat keeps its skipped dates, and when the series
+ * moves to another first date they move by the same number of days.
+ */
 function apply(e: CalendarEvent, patch: Partial<EventInput>): CalendarEvent {
   const { repeat, title, ...rest } = patch;
   const next: CalendarEvent = { ...e, ...rest };
@@ -42,6 +45,13 @@ function apply(e: CalendarEvent, patch: Partial<EventInput>): CalendarEvent {
       repeat === null
         ? null
         : { until: repeat.until, skip: e.repeat?.skip ?? [] };
+  if (next.repeat && rest.date !== undefined && rest.date !== e.date) {
+    const shift = daysBetween(e.date, rest.date);
+    next.repeat = {
+      ...next.repeat,
+      skip: next.repeat.skip.map((d) => addDays(d, shift)),
+    };
+  }
   return next;
 }
 

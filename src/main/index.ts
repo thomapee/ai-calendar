@@ -2,6 +2,7 @@ import { app, BrowserWindow, ipcMain } from "electron";
 import path from "node:path";
 import { CHANNELS } from "../shared/api";
 import { createHandlers, registerHandlers } from "./ipc/handlers";
+import { lockNavigation } from "./navigation";
 import { Store } from "./store";
 
 function createWindow(): BrowserWindow {
@@ -18,6 +19,7 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
+  lockNavigation(win.webContents);
   win.once("ready-to-show", () => win.show());
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void win.loadURL(devUrl);

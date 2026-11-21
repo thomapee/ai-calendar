@@ -1,4 +1,31 @@
-import { toMinutes, type Occurrence } from "../../../shared/calendar";
+import {
+  fromMinutes,
+  toMinutes,
+  type Occurrence,
+} from "../../../shared/calendar";
+
+const LAST_MINUTE = 23 * 60 + 59;
+
+/**
+ * The hours the grid shows: the 顯示時間 setting, widened to whole hours so that every
+ * occurrence of the week is visible.
+ */
+export function visibleHours(
+  dayStart: string,
+  dayEnd: string,
+  occs: Occurrence[],
+): { start: string; end: string } {
+  let lo = toMinutes(dayStart);
+  let hi = toMinutes(dayEnd);
+  for (const o of occs) {
+    lo = Math.min(lo, Math.floor(toMinutes(o.start) / 60) * 60);
+    hi = Math.max(hi, Math.ceil(toMinutes(o.end) / 60) * 60);
+  }
+  return {
+    start: fromMinutes(lo),
+    end: fromMinutes(Math.min(hi, LAST_MINUTE)),
+  };
+}
 
 export type Placed = {
   occ: Occurrence;

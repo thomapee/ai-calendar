@@ -7,7 +7,7 @@ import {
 } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
 import { moveRange, rangeFromDrag, resizeEnd, type GridMetrics } from "./drag";
-import { layoutDay } from "./layout";
+import { layoutDay, visibleHours } from "./layout";
 import { localMinutes } from "./today";
 
 export const PX_PER_MIN = 1.2;
@@ -56,16 +56,17 @@ export function WeekView({
   preview,
 }: Props) {
   const { settings } = data;
+  const dates = weekDates(weekStart);
+  const occs = occurrencesInWeek(data.events, weekStart);
+  const visible = visibleHours(settings.dayStart, settings.dayEnd, occs);
   const metrics: GridMetrics = {
-    dayStart: settings.dayStart,
-    dayEnd: settings.dayEnd,
+    dayStart: visible.start,
+    dayEnd: visible.end,
     pxPerMin: PX_PER_MIN,
     slotMinutes: settings.slotMinutes,
   };
-  const dayStartMin = toMinutes(settings.dayStart);
-  const height = (toMinutes(settings.dayEnd) - dayStartMin) * PX_PER_MIN;
-  const dates = weekDates(weekStart);
-  const occs = occurrencesInWeek(data.events, weekStart);
+  const dayStartMin = toMinutes(visible.start);
+  const height = (toMinutes(visible.end) - dayStartMin) * PX_PER_MIN;
   const colorOf = (id: string | null) =>
     data.categories.find((c) => c.id === id)?.color ?? UNCATEGORIZED;
 
@@ -123,11 +124,16 @@ export function WeekView({
         if (end !== d.occ.end) onResize(d.occ, end);
       }
     };
+    const cancel = () => setDrag(null);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
+    window.addEventListener("pointercancel", cancel);
+    window.addEventListener("blur", cancel);
     return () => {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointercancel", cancel);
+      window.removeEventListener("blur", cancel);
     };
     // Listeners are bound once per drag; they read the latest drag from dragRef.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -199,7 +205,7 @@ export function WeekView({
   const hours: number[] = [];
   for (
     let m = Math.ceil(dayStartMin / 60) * 60;
-    m < toMinutes(settings.dayEnd);
+    m < toMinutes(visible.end);
     m += 60
   )
     hours.push(m);
@@ -258,8 +264,8 @@ export function WeekView({
               const isToday = date === today;
               const placed = layoutDay(
                 occs.filter((o) => o.occurrenceDate === date),
-                settings.dayStart,
-                settings.dayEnd,
+                visible.start,
+                visible.end,
                 PX_PER_MIN,
               );
               return (
@@ -333,7 +339,7 @@ export function WeekView({
 
                   {isToday &&
                     now >= dayStartMin &&
-                    now <= toMinutes(settings.dayEnd) && (
+                    now <= toMinutes(visible.end) && (
                       <div
                         className="pointer-events-none absolute inset-x-0 border-t-[1.5px] border-ink"
                         style={{ top: (now - dayStartMin) * PX_PER_MIN }}

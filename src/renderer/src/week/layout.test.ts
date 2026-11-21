@@ -1,5 +1,5 @@
 import type { Occurrence } from "../../../shared/calendar";
-import { layoutDay } from "./layout";
+import { layoutDay, visibleHours } from "./layout";
 
 let n = 0;
 function o(start: string, end: string): Occurrence {
@@ -67,4 +67,18 @@ test("行程 outside the visible hours are clipped or left out", () => {
   );
   expect(p).toHaveLength(1);
   expect(p[0]).toMatchObject({ top: 0, height: 120 });
+});
+
+test("the visible hours widen to show every 行程 of the week, on whole hours", () => {
+  expect(visibleHours("08:00", "23:00", [o("10:00", "11:00")])).toEqual({
+    start: "08:00",
+    end: "23:00",
+  });
+  expect(
+    visibleHours("08:00", "22:00", [o("07:10", "08:30"), o("22:00", "22:40")]),
+  ).toEqual({ start: "07:00", end: "23:00" });
+  expect(visibleHours("08:00", "23:00", [o("23:00", "23:59")])).toEqual({
+    start: "08:00",
+    end: "23:59",
+  });
 });

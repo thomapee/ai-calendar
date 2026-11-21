@@ -38,3 +38,14 @@ test("resizeEnd snaps and never goes below one slot or past the day", () => {
   expect(resizeEnd("14:00", "16:00", -500, m)).toEqual("14:30");
   expect(resizeEnd("14:00", "16:00", 900, m)).toEqual("23:00");
 });
+
+test("moveRange keeps a partly hidden block unchanged when only the day changes", () => {
+  expect(moveRange("07:00", "09:00", 5, m)).toEqual({
+    start: "07:00",
+    end: "09:00",
+  });
+  expect(moveRange("07:00", "09:00", 60, m)).toEqual({
+    start: "08:00",
+    end: "10:00",
+  });
+});

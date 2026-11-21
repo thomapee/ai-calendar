@@ -7,7 +7,7 @@ import {
 import type { EventInput, Scope } from "../../../shared/types";
 import { Button } from "../ui/Button";
 import { EventEditor } from "./EventEditor";
-import { shiftSeriesDate } from "./scope";
+import { patchForScope } from "./scope";
 import { localToday } from "./today";
 import { WeekHeader } from "./WeekHeader";
 import { WeekView } from "./WeekView";
@@ -72,7 +72,7 @@ export function WeekPage({
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || isTyping(e.target) || editing) return;
+      if (!e.ctrlKey || e.repeat || isTyping(e.target) || editing) return;
       const key = e.key.toLowerCase();
       if (key === "z" && !e.shiftKey) void undoRedo("undo");
       else if (key === "y" || (key === "z" && e.shiftKey))
@@ -84,16 +84,15 @@ export function WeekPage({
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  /** Saves a change to an occurrence, shifting the series' first date for 全部. */
+  /** Saves a change to an occurrence; see patchForScope for what 全部 means. */
   function saveOccurrence(
     occ: Occurrence,
     patch: Partial<EventInput>,
     scope: Scope,
   ) {
-    const p = { ...patch };
-    if (scope.mode === "all" && occ.repeat && p.date)
-      p.date = shiftSeriesDate(occ.date, occ.occurrenceDate, p.date);
-    return report(window.api.updateEvent(occ.id, p, scope));
+    return report(
+      window.api.updateEvent(occ.id, patchForScope(occ, patch, scope), scope),
+    );
   }
 
   function moveOrAsk(occ: Occurrence, patch: Partial<EventInput>) {

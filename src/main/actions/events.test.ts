@@ -116,3 +116,13 @@ test("updateEvent validates the merged result and refuses an unknown id", async 
     updateEvent(store, "nope", { title: "x" }, { mode: "all" }),
   ).rejects.toThrow("找不到這個行程");
 });
+
+test("moving a series to another weekday with 全部 moves its skipped dates too", async () => {
+  const id = await addEvent(store, weekly); // Tuesday 2026-09-08
+  await deleteEvent(store, id, {
+    mode: "single",
+    occurrenceDate: "2026-11-17",
+  });
+  await updateEvent(store, id, { date: "2026-09-09" }, { mode: "all" });
+  expect(store.data.events[0]!.repeat!.skip).toEqual(["2026-11-18"]);
+});

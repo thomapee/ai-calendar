@@ -137,3 +137,37 @@ test("listeners hear every change, undo and redo", async () => {
   });
   expect(seen).toEqual([1, 0, 1]);
 });
+
+test("changes started together all land, in order, on disk and in memory", async () => {
+  const { store } = await Store.open(file);
+  await Promise.all(
+    ["a", "b", "c"].map((t) =>
+      store.change(t, (d) => {
+        d.events.push(ev(t));
+      }),
+    ),
+  );
+  expect(store.data.events.map((e) => e.title)).toEqual(["a", "b", "c"]);
+  const { store: again } = await Store.open(file);
+  expect(again.data.events.map((e) => e.title)).toEqual(["a", "b", "c"]);
+});
+
+test("undos started together each undo one step, and disk matches memory", async () => {
+  const { store } = await Store.open(file);
+  for (const t of ["a", "b", "c"])
+    await store.change(t, (d) => {
+      d.events.push(ev(t));
+    });
+  const labels = await Promise.all([store.undo(), store.undo()]);
+  expect(labels).toEqual(["c", "b"]);
+  expect(store.data.events.map((e) => e.title)).toEqual(["a"]);
+  const { store: again } = await Store.open(file);
+  expect(again.data.events.map((e) => e.title)).toEqual(["a"]);
+});
+
+test("a corrupt file is moved aside, so the next start opens cleanly", async () => {
+  await writeFile(file, "{oops");
+  await Store.open(file);
+  const { recovered } = await Store.open(file);
+  expect(recovered).toBeNull();
+});

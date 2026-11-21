@@ -1,4 +1,4 @@
-import { copyFile, readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
@@ -27,6 +27,8 @@ export class Store {
   #past: Entry[] = [];
   #future: Entry[] = [];
   #listeners = new Set<(data: Readonly<Data>) => void>();
+  /** Mutations run one at a time, in the order they were asked for. */
+  #queue: Promise<unknown> = Promise.resolve();
 
   private constructor(file: string, data: Data) {
     this.#file = file;
@@ -35,7 +37,7 @@ export class Store {
 
   /**
    * Opens the data file. A missing file starts from defaults. A file that cannot be read as
-   * current data is copied aside as `data.broken-<timestamp>.json` before starting fresh, so the
+   * current data is moved aside as `data.broken-<timestamp>.json` before starting fresh, so the
    * only copy is never overwritten; `recovered` is that copy's path.
    */
   static async open(
@@ -60,7 +62,7 @@ export class Store {
 
     const { dir, name } = path.parse(file);
     const aside = path.join(dir, `${name}.broken-${stamp(now())}.json`);
-    await copyFile(file, aside);
+    await rename(file, aside);
     return { store: new Store(file, defaultData()), recovered: aside };
   }
 
@@ -81,32 +83,41 @@ export class Store {
     return () => this.#listeners.delete(cb);
   }
 
+  #serial<T>(task: () => Promise<T>): Promise<T> {
+    const run = this.#queue.then(task);
+    this.#queue = run.catch(() => undefined);
+    return run;
+  }
+
   /** Applies a change to a copy, validates and saves it, then records one undo entry. */
-  async change(label: string, fn: (draft: Data) => void): Promise<void> {
-    const draft = structuredClone(this.#data);
-    fn(draft);
-    const next = dataSchema.parse(draft);
-    const previous = await this.#commit(next);
-    this.#past.push({ label, data: previous });
-    if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
-    this.#future = [];
-    this.#notify();
+  change(label: string, fn: (draft: Data) => void): Promise<void> {
+    return this.#serial(async () => {
+      const draft = structuredClone(this.#data);
+      fn(draft);
+      const next = dataSchema.parse(draft);
+      const previous = await this.#commit(next);
+      this.#past.push({ label, data: previous });
+      if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
+      this.#future = [];
+      this.#notify();
+    });
   }
 
-  async undo(): Promise<string | null> {
-    const entry = this.#past.pop();
-    if (!entry) return null;
-    const previous = await this.#commit(entry.data);
-    this.#future.push({ label: entry.label, data: previous });
-    this.#notify();
-    return entry.label;
+  undo(): Promise<string | null> {
+    return this.#serial(() => this.#step(this.#past, this.#future));
   }
 
-  async redo(): Promise<string | null> {
-    const entry = this.#future.pop();
+  redo(): Promise<string | null> {
+    return this.#serial(() => this.#step(this.#future, this.#past));
+  }
+
+  /** Restores the newest entry of `from`; the entry leaves `from` only once saved. */
+  async #step(from: Entry[], to: Entry[]): Promise<string | null> {
+    const entry = from.at(-1);
     if (!entry) return null;
     const previous = await this.#commit(entry.data);
-    this.#past.push({ label: entry.label, data: previous });
+    from.pop();
+    to.push({ label: entry.label, data: previous });
     this.#notify();
     return entry.label;
   }

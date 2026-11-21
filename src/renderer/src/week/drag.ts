@@ -49,7 +49,14 @@ export function moveRange(
   const base = toMinutes(m.dayStart);
   const length = toMinutes(end) - toMinutes(start);
   const shift = Math.round(dy / m.pxPerMin / m.slotMinutes) * m.slotMinutes;
-  const s = clamp(toMinutes(start) - base + shift, 0, span(m) - length);
+  if (shift === 0) return { start, end };
+  const from = toMinutes(start) - base;
+  // A block already partly outside the visible day may stay where it is, but not move further out.
+  const s = clamp(
+    from + shift,
+    Math.min(0, from),
+    Math.max(span(m) - length, from),
+  );
   return { start: clock(m, s), end: clock(m, s + length) };
 }
 
