@@ -1,0 +1,113 @@
+import { useState } from "react";
+import type { AppState, Result } from "../../../shared/api";
+import type { WeekSettingsPatch } from "../../../shared/types";
+import { Button } from "../ui/Button";
+import { Field, inputClass } from "../ui/Field";
+import { CategoryList } from "./CategoryList";
+
+const HOURS = Array.from(
+  { length: 24 },
+  (_, h) => `${String(h).padStart(2, "0")}:00`,
+);
+
+export function SettingsScreen({
+  state,
+  onBack,
+}: {
+  state: AppState;
+  onBack: () => void;
+}) {
+  const { categories, settings } = state.data;
+  const [error, setError] = useState<string | null>(null);
+
+  const update = (patch: WeekSettingsPatch) =>
+    void window.api
+      .updateSettings(patch)
+      .then((r: Result) => setError(r.ok ? null : r.error));
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
+        <Button onClick={onBack}>← 回到週曆</Button>
+        <h1 className="text-[18px] font-semibold tracking-tight">設定</h1>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto flex max-w-[560px] flex-col gap-10 px-5 py-8">
+          <section>
+            <h2 className="mb-1 text-[15px] font-semibold">類別</h2>
+            <p className="mb-4 text-[13px] text-ink-soft">
+              行程在週曆上用類別的顏色顯示。
+            </p>
+            <CategoryList
+              categories={categories}
+              onAdd={(input) => window.api.addCategory(input)}
+              onUpdate={(id, patch) => window.api.updateCategory(id, patch)}
+              onDelete={(id) => window.api.deleteCategory(id)}
+            />
+          </section>
+
+          <section>
+            <h2 className="mb-4 text-[15px] font-semibold">週曆</h2>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="每週第一天">
+                <select
+                  className={inputClass}
+                  value={settings.weekStartsOn}
+                  onChange={(e) =>
+                    update({ weekStartsOn: Number(e.target.value) as 0 | 1 })
+                  }
+                >
+                  <option value={1}>週一</option>
+                  <option value={0}>週日</option>
+                </select>
+              </Field>
+              <Field label="時間刻度">
+                <select
+                  className={inputClass}
+                  value={settings.slotMinutes}
+                  onChange={(e) =>
+                    update({
+                      slotMinutes: Number(e.target.value) as 15 | 30 | 60,
+                    })
+                  }
+                >
+                  <option value={15}>15 分鐘</option>
+                  <option value={30}>30 分鐘</option>
+                  <option value={60}>1 小時</option>
+                </select>
+              </Field>
+              <Field label="顯示時間：開始">
+                <select
+                  className={inputClass}
+                  value={settings.dayStart}
+                  onChange={(e) => update({ dayStart: e.target.value })}
+                >
+                  {HOURS.map((h) => (
+                    <option key={h}>{h}</option>
+                  ))}
+                </select>
+              </Field>
+              <Field label="顯示時間：結束">
+                <select
+                  className={inputClass}
+                  value={settings.dayEnd}
+                  onChange={(e) => update({ dayEnd: e.target.value })}
+                >
+                  {HOURS.slice(1).map((h) => (
+                    <option key={h}>{h}</option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+            {error && (
+              <p role="alert" className="mt-3 text-[13px] text-danger">
+                {error}
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+    </div>
+  );
+}

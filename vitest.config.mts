@@ -1,26 +1,27 @@
 import react from "@vitejs/plugin-react";
-import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  plugins: [react()],
-  resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
-  },
   test: {
-    environment: "jsdom",
-    globals: true,
-    setupFiles: ["./vitest.setup.ts"],
-    include: [
-      "src/**/*.test.{ts,tsx}",
-      "desktop/src/**/*.test.ts",
-      "desktop/scripts/**/*.test.mjs",
-      "desktop/resources/**/*.test.mjs",
+    projects: [
+      {
+        test: {
+          name: "main",
+          environment: "node",
+          globals: true,
+          include: ["src/main/**/*.test.ts", "src/shared/**/*.test.ts"],
+        },
+      },
+      {
+        plugins: [react()],
+        test: {
+          name: "renderer",
+          environment: "jsdom",
+          globals: true,
+          include: ["src/renderer/**/*.test.{ts,tsx}"],
+          setupFiles: ["./vitest.setup.ts"],
+        },
+      },
     ],
-    coverage: {
-      provider: "v8",
-      include: ["src/**/*.{ts,tsx}"],
-      exclude: ["src/**/*.test.{ts,tsx}", "src/**/*.eval.ts"],
-    },
   },
 });

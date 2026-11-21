@@ -1,55 +1,24 @@
-# dependencies
 /node_modules
-/.pnp
-.pnp.*
-
-# testing
-/coverage
-/playwright-report/
-/test-results/
-/blob-report/
-/playwright/.cache/
-
-# next.js
-/.next/
 /out/
-
-# production
-/build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-.pnpm-debug.log*
-
-# env files: never commit secrets; .env.example documents the variables
-.env*
-!.env.example
-
-# vercel
-.vercel
-
-# typescript
+/dist/
 *.tsbuildinfo
-next-env.d.ts
+.DS_Store
 
-# Claude Code personal files (shared config in .claude/settings.json IS committed)
+# env files: never commit secrets
+.env*
+
+# Claude Code personal files
 .claude/settings.local.json
-.claude/.checks-pending
 CLAUDE.local.md
 
-# local planner database
-/.data/
-
-# desktop shell build output
-/desktop/dist
-/desktop/build
-/desktop/release
-# vitest cache written when a run takes desktop/src as its root
-/desktop/src/node_modules/
-
-# scratch artifacts: spikes, brainstorms, SDD reports (see CLAUDE.md)
+# scratch: spikes, plan ledgers
 /.superpowers/
+
+# Leftovers of the old app on disk; remove these lines once the folders are deleted
+/.next/
+/.data/
+/coverage/
+/test-results/
+/desktop/
+/public/
+next-env.d.ts

@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --color-paper: #f4f6f3;
+  --color-surface: #ffffff;
+  --color-ink: #1f2b2e;
+  --color-ink-soft: #5b6a6e;
+  --color-ink-faint: #8d999b;
+  --color-line: #dde2dc;
+  --color-line-strong: #c4ccc3;
+  --color-today: #e8efe6;
+  --color-danger: #b5402c;
+
+  --font-sans:
+    "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI Variable Text",
+    "Segoe UI", sans-serif;
+  --font-num: "Segoe UI Variable Display", "Segoe UI", sans-serif;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-ink);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}

@@ -1,0 +1,86 @@
+export type Category = { id: string; name: string; color: string };
+
+/** Weekly repeat; `skip` lists occurrence dates left out of the series. */
+export type Repeat = { until: string | null; skip: string[] };
+
+export type CalendarEvent = {
+  id: string;
+  title: string;
+  categoryId: string | null;
+  notes: string;
+  /** "YYYY-MM-DD"; for a repeat, the first occurrence. */
+  date: string;
+  /** "HH:MM" local wall-clock time. */
+  start: string;
+  end: string;
+  repeat: Repeat | null;
+  courseId: string | null;
+  assignmentId: string | null;
+  stepId: string | null;
+};
+
+export type Course = {
+  id: string;
+  name: string;
+  color: string;
+  folder: string;
+};
+
+export type Step = {
+  id: string;
+  title: string;
+  minutes: number | null;
+  done: boolean;
+};
+
+export type Assignment = {
+  id: string;
+  courseId: string;
+  title: string;
+  /** "YYYY-MM-DDTHH:MM" or null. */
+  due: string | null;
+  description: string;
+  status: "未完成" | "已繳交";
+  folder: string;
+  steps: Step[];
+};
+
+export type AiSettings = {
+  provider: string;
+  model: string;
+  systemPrompt: string | null;
+  thinking: string;
+};
+
+export type Settings = {
+  weekStartsOn: 0 | 1;
+  dayStart: string;
+  dayEnd: string;
+  slotMinutes: 15 | 30 | 60;
+  ai: AiSettings;
+  workspaceRoot: string | null;
+};
+
+export type Data = {
+  version: 1;
+  categories: Category[];
+  events: CalendarEvent[];
+  courses: Course[];
+  assignments: Assignment[];
+  settings: Settings;
+};
+
+/** What the student (or the AI) supplies to create or edit a 行程. */
+export type EventInput = Pick<
+  CalendarEvent,
+  "title" | "categoryId" | "notes" | "date" | "start" | "end"
+> & { repeat: { until: string | null } | null };
+
+/** Which part of a repeating 行程 an edit applies to. */
+export type Scope =
+  { mode: "single"; occurrenceDate: string } | { mode: "all" };
+
+/** The week options the student can change in 設定. */
+export type WeekSettingsPatch = Partial<
+  Pick<Settings, "weekStartsOn" | "dayStart" | "dayEnd" | "slotMinutes">
+>;

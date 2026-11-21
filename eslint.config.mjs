@@ -1,14 +1,10 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
 import prettier from "eslint-config-prettier/flat";
+import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
+export default defineConfig([
   {
-    // Type-aware rules catch the async and typing bugs plain linting misses.
     files: ["**/*.{ts,tsx,mts}"],
     extends: [tseslint.configs.recommendedTypeChecked],
     languageOptions: {
@@ -25,35 +21,21 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Server actions must be async, but better-sqlite3 is synchronous.
-    files: ["src/app/actions/**/*.ts"],
-    rules: { "@typescript-eslint/require-await": "off" },
-  },
-  {
-    // Runs in the server utility process, which only loads CommonJS.
-    files: ["desktop/server-entry.cjs"],
-    rules: { "@typescript-eslint/no-require-imports": "off" },
+    files: ["src/renderer/**/*.{ts,tsx}"],
+    extends: [reactHooks.configs.flat.recommended],
   },
   // Must stay last: turns off stylistic rules that Prettier owns.
   prettier,
   globalIgnores([
-    ".next/**",
     "out/**",
-    "build/**",
-    "coverage/**",
-    "desktop/dist/**",
-    "desktop/build/**",
-    "desktop/release/**",
-    "playwright-report/**",
-    "test-results/**",
-    "next-env.d.ts",
-    // Git-ignored scratch (spikes, SDD reports).
+    "dist/**",
     ".superpowers/**",
-    // Claude Code session worktrees are separate checkouts.
     ".claude/worktrees/**",
-    // Frozen G0 agent set, copied verbatim (see eval/agent/README.md).
-    "eval/agent/**",
+    // Leftovers of the old app on disk, ignored until deleted.
+    ".next/**",
+    "coverage/**",
+    "test-results/**",
+    "desktop/**",
+    "next-env.d.ts",
   ]),
 ]);
-
-export default eslintConfig;

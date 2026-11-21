@@ -7,16 +7,13 @@
       "Bash(pnpm dev *)",
       "Bash(pnpm build)",
       "Bash(pnpm lint)",
-      "Bash(pnpm lint:fix)",
       "Bash(pnpm format)",
       "Bash(pnpm format:check)",
       "Bash(pnpm typecheck)",
       "Bash(pnpm test)",
       "Bash(pnpm test *)",
-      "Bash(pnpm test:*)",
       "Bash(pnpm check)",
       "Bash(pnpm exec vitest *)",
-      "Bash(pnpm exec playwright test *)",
       "Bash(pnpm exec eslint *)",
       "Bash(pnpm exec prettier *)",
       "Bash(pnpm exec tsc *)",
@@ -46,56 +43,7 @@
       "Bash(pnpm update *)",
       "Bash(git push *)",
       "Bash(git merge *)",
-      "Bash(git rebase *)",
-      "Bash(gh pr create *)"
+      "Bash(git rebase *)"
     ]
-  },
-  "hooks": {
-    "PreToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/protect-files.mjs\""
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "Edit|Write",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-file.mjs\""
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-checks.mjs\"",
-            "timeout": 180
-          }
-        ]
-      }
-    ]
-  },
-  "enabledPlugins": {
-    "superpowers@anthropic-plugin-directory": true,
-    "frontend-design@anthropic-plugin-directory": true,
-    "andrej-karpathy-skills@karpathy-skills": true
-  },
-  "extraKnownMarketplaces": {
-    "karpathy-skills": {
-      "source": {
-        "source": "github",
-        "repo": "multica-ai/andrej-karpathy-skills"
-      }
-    }
   }
 }
