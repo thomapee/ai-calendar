@@ -1,0 +1,139 @@
+import { mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { CalendarEvent } from "../../shared/types";
+import { Store } from "./index";
+
+let dir: string;
+let file: string;
+
+beforeEach(async () => {
+  dir = await mkdtemp(path.join(os.tmpdir(), "store-"));
+  file = path.join(dir, "data.json");
+});
+
+function ev(title: string): CalendarEvent {
+  return {
+    id: crypto.randomUUID(),
+    title,
+    categoryId: null,
+    notes: "",
+    date: "2026-11-25",
+    start: "14:00",
+    end: "16:00",
+    repeat: null,
+    courseId: null,
+    assignmentId: null,
+    stepId: null,
+  };
+}
+
+test("a missing file opens default data with five 類別", async () => {
+  const { store, recovered } = await Store.open(file);
+  expect(recovered).toBeNull();
+  expect(store.data.categories.map((c) => c.name)).toEqual([
+    "課程",
+    "社團",
+    "打工",
+    "讀書",
+    "其他",
+  ]);
+  expect(store.data.settings).toMatchObject({
+    weekStartsOn: 1,
+    dayStart: "08:00",
+    dayEnd: "23:00",
+    slotMinutes: 30,
+  });
+});
+
+test("a corrupt or invalid file is set aside, never overwritten", async () => {
+  await writeFile(file, "{oops");
+  const { store, recovered } = await Store.open(
+    file,
+    () => new Date(2026, 10, 21, 15, 30, 0),
+  );
+  expect(recovered).toMatch(/data\.broken-20261121-153000\.json$/);
+  expect(await readFile(recovered!, "utf8")).toBe("{oops");
+  expect(store.data.events).toEqual([]);
+});
+
+test("a file with a newer version is set aside too", async () => {
+  await writeFile(file, JSON.stringify({ version: 2 }));
+  const { recovered } = await Store.open(file);
+  expect(recovered).not.toBeNull();
+  expect(JSON.parse(await readFile(recovered!, "utf8"))).toEqual({
+    version: 2,
+  });
+});
+
+test("change saves to disk and reopening reads it back", async () => {
+  const { store } = await Store.open(file);
+  await store.change("新增行程：打工", (d) => {
+    d.events.push(ev("打工"));
+  });
+  const { store: again } = await Store.open(file);
+  expect(again.data.events.map((e) => e.title)).toEqual(["打工"]);
+  expect((await readdir(dir)).filter((f) => f.endsWith(".tmp"))).toEqual([]);
+});
+
+test("undo and redo step through changes and return their labels", async () => {
+  const { store } = await Store.open(file);
+  await store.change("新增行程：打工", (d) => {
+    d.events.push(ev("打工"));
+  });
+  expect(store.canUndo()).toBe(true);
+  expect(await store.undo()).toBe("新增行程：打工");
+  expect(store.data.events).toEqual([]);
+  expect(store.canRedo()).toBe(true);
+  expect(await store.redo()).toBe("新增行程：打工");
+  expect(store.data.events).toHaveLength(1);
+  const { store: again } = await Store.open(file);
+  expect(again.data.events).toHaveLength(1);
+});
+
+test("a new change clears redo; history keeps the last 50", async () => {
+  const { store } = await Store.open(file);
+  for (let i = 0; i < 55; i++) {
+    await store.change(`第 ${i} 次`, (d) => {
+      d.events.push(ev(String(i)));
+    });
+  }
+  let undone = 0;
+  while ((await store.undo()) !== null) undone++;
+  expect(undone).toBe(50);
+  expect(store.data.events).toHaveLength(5);
+  expect(await store.undo()).toBeNull();
+
+  await store.change("再加一個", (d) => {
+    d.events.push(ev("x"));
+  });
+  expect(store.canRedo()).toBe(false);
+  expect(await store.redo()).toBeNull();
+});
+
+test("a change whose result fails the schema throws and leaves data unchanged", async () => {
+  const { store } = await Store.open(file);
+  await expect(
+    store.change("壞掉", (d) => {
+      d.events.push({ ...ev("x"), start: "25:00" });
+    }),
+  ).rejects.toThrow();
+  expect(store.data.events).toEqual([]);
+  expect(store.canUndo()).toBe(false);
+});
+
+test("listeners hear every change, undo and redo", async () => {
+  const { store } = await Store.open(file);
+  const seen: number[] = [];
+  const off = store.onChange((d) => seen.push(d.events.length));
+  await store.change("a", (d) => {
+    d.events.push(ev("a"));
+  });
+  await store.undo();
+  await store.redo();
+  off();
+  await store.change("b", (d) => {
+    d.events.push(ev("b"));
+  });
+  expect(seen).toEqual([1, 0, 1]);
+});
