@@ -15,3 +15,14 @@ export function displayCourseFolder(
 ): string {
   return isAbsolute(folder) ? folder : `${displayRoot(data)}\\${folder}`;
 }
+
+/** A 作業 folder as the student knows it, inside its course folder unless relinked. */
+export function displayAssignmentFolder(
+  data: Readonly<Data>,
+  courseFolder: string,
+  folder: string,
+): string {
+  return isAbsolute(folder)
+    ? folder
+    : `${displayCourseFolder(data, courseFolder)}\\${folder}`;
+}

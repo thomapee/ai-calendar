@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import type { AppState } from "../../../shared/api";
 import { Toast } from "../ui/Toast";
+import { AssignmentDetail } from "./AssignmentDetail";
 import { CourseDetail } from "./CourseDetail";
 import { CourseList } from "./CourseList";
 
@@ -21,12 +22,14 @@ export function CoursesPage({
   message,
   onMessage,
   courseId,
+  assignmentId,
   onSelect,
 }: Props) {
   const { courses } = state.data;
   // A selection that no longer exists (deleted, or undone) falls back to the first course.
   const selected =
     courses.find((c) => c.id === courseId)?.id ?? courses[0]?.id ?? null;
+  const assignment = state.data.assignments.find((a) => a.id === assignmentId);
 
   return (
     <div className="flex h-full flex-col">
@@ -38,7 +41,16 @@ export function CoursesPage({
           onSelect={(id) => onSelect(id, null)}
           onMessage={onMessage}
         />
-        {selected ? (
+        {assignment && selected === assignment.courseId ? (
+          <AssignmentDetail
+            // Re-keyed on the saved fields so undo resets what the form shows.
+            key={`${assignment.id}-${assignment.title}-${assignment.due}-${assignment.description}`}
+            data={state.data}
+            assignmentId={assignment.id}
+            onBack={() => onSelect(selected, null)}
+            onMessage={onMessage}
+          />
+        ) : selected ? (
           <CourseDetail
             // Re-keyed on the name so an undone rename resets the name field.
             key={`${selected}-${courses.find((c) => c.id === selected)!.name}`}
