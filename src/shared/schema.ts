@@ -70,3 +70,40 @@ export const dataSchema = z.object({
     workspaceRoot: z.string().nullable(),
   }),
 }) satisfies z.ZodType<Data>;
+
+const repeatInputSchema = z.object({ until: dateSchema.nullable() }).nullable();
+
+export const eventInputSchema = z.object({
+  title: z.string(),
+  categoryId: id.nullable(),
+  notes: z.string(),
+  date: dateSchema,
+  start: timeSchema,
+  end: timeSchema,
+  repeat: repeatInputSchema,
+});
+
+export const eventPatchSchema = eventInputSchema.partial();
+
+export const scopeSchema = z.discriminatedUnion("mode", [
+  z.object({ mode: z.literal("single"), occurrenceDate: dateSchema }),
+  z.object({ mode: z.literal("all") }),
+]);
+
+export const categoryInputSchema = z.object({
+  name: z.string(),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+});
+
+export const categoryPatchSchema = categoryInputSchema.partial();
+
+export const settingsPatchSchema = z
+  .object({
+    weekStartsOn: z.union([z.literal(0), z.literal(1)]),
+    dayStart: timeSchema,
+    dayEnd: timeSchema,
+    slotMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
+  })
+  .partial();
+
+export const idSchema = id;
