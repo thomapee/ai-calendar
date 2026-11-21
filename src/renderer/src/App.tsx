@@ -84,7 +84,18 @@ export function App() {
   };
 
   if (page === "courses")
-    return <CoursesPage state={state} header={header} {...messageProps} />;
+    return (
+      <CoursesPage
+        state={state}
+        header={header}
+        courseId={screen.courseId}
+        assignmentId={screen.assignmentId}
+        onSelect={(courseId, assignmentId = null) =>
+          go({ courseId, assignmentId })
+        }
+        {...messageProps}
+      />
+    );
   return (
     <WeekPage
       state={state}
