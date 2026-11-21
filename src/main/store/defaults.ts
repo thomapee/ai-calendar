@@ -8,6 +8,9 @@ const DEFAULT_CATEGORIES: [string, string][] = [
   ["其他", "#8a94a6"],
 ];
 
+/** The default palette, also used for new 課程. */
+export const DEFAULT_COLORS = DEFAULT_CATEGORIES.map(([, color]) => color);
+
 export function defaultData(): Data {
   return {
     version: 1,

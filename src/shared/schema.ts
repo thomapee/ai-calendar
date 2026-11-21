@@ -107,3 +107,20 @@ export const settingsPatchSchema = z
   .partial();
 
 export const idSchema = id;
+
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+
+export const courseInputSchema = z.object({
+  name: z.string(),
+  color: color.optional(),
+});
+
+export const coursePatchSchema = z
+  .object({ name: z.string(), color })
+  .partial();
+
+export const classTimeInputSchema = z.object({
+  date: dateSchema,
+  start: timeSchema,
+  end: timeSchema,
+});

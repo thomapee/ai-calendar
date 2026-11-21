@@ -2,3 +2,4 @@ export { addCategory, deleteCategory, updateCategory } from "./categories";
 export { ActionError, BAD_INPUT } from "./errors";
 export { addEvent, deleteEvent, updateEvent } from "./events";
 export { updateSettings } from "./settings";
+export { addClassTime, addCourse, deleteCourse, updateCourse } from "./courses";
