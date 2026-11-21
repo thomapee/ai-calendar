@@ -84,3 +84,9 @@ export type Scope =
 export type WeekSettingsPatch = Partial<
   Pick<Settings, "weekStartsOn" | "dayStart" | "dayEnd" | "slotMinutes">
 >;
+
+/** The file folders of a 課程 (教材) and of a 作業 (附件, 產出). */
+export type FileKind = "教材" | "附件" | "產出";
+
+/** Any folder the app keeps: a 課程's or 作業's own folder, or one of its file folders. */
+export type FolderKind = "課程" | "作業" | FileKind;

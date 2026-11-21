@@ -1,0 +1,48 @@
+import path from "node:path";
+import type { Assignment, Course, Data, FolderKind } from "../../shared/types";
+
+/** The 工作資料夾: the student's choice, else the default (文件\AI日曆). */
+export function workspaceRoot(
+  data: Readonly<Data>,
+  defaultRoot: string,
+): string {
+  return data.settings.workspaceRoot ?? defaultRoot;
+}
+
+/** A course folder is relative to the 工作資料夾, or absolute after 重新指定. */
+export function courseDir(root: string, course: Course): string {
+  return path.resolve(root, course.folder);
+}
+
+/** An assignment folder is relative to its course folder, or absolute after 重新指定. */
+export function assignmentDir(
+  root: string,
+  course: Course,
+  a: Assignment,
+): string {
+  return path.resolve(courseDir(root, course), a.folder);
+}
+
+/**
+ * The folder of a kind for a course (課程, 教材) or an assignment (作業, 附件, 產出); null when
+ * the id is unknown.
+ */
+export function folderOf(
+  data: Readonly<Data>,
+  defaultRoot: string,
+  kind: FolderKind,
+  id: string,
+): string | null {
+  const root = workspaceRoot(data, defaultRoot);
+  if (kind === "課程" || kind === "教材") {
+    const course = data.courses.find((c) => c.id === id);
+    if (!course) return null;
+    const dir = courseDir(root, course);
+    return kind === "課程" ? dir : path.join(dir, "教材");
+  }
+  const a = data.assignments.find((x) => x.id === id);
+  const course = a && data.courses.find((c) => c.id === a.courseId);
+  if (!a || !course) return null;
+  const dir = assignmentDir(root, course, a);
+  return kind === "作業" ? dir : path.join(dir, kind);
+}
