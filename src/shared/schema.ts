@@ -119,6 +119,52 @@ export const coursePatchSchema = z
   .object({ name: z.string(), color })
   .partial();
 
+const dueSchema = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
+  .nullable();
+const minutesSchema = z.number().int().min(1).max(1440).nullable();
+
+export const assignmentInputSchema = z.object({
+  title: z.string(),
+  due: dueSchema.optional(),
+  description: z.string().optional(),
+});
+
+export const assignmentPatchSchema = z
+  .object({
+    title: z.string(),
+    due: dueSchema,
+    description: z.string(),
+    status: z.enum(["未完成", "已繳交"]),
+  })
+  .partial();
+
+export const stepInputSchema = z.object({
+  title: z.string(),
+  minutes: minutesSchema.optional(),
+});
+
+export const stepPatchSchema = z
+  .object({ title: z.string(), minutes: minutesSchema, done: z.boolean() })
+  .partial();
+
+export const scheduleInputSchema = z.object({
+  date: dateSchema,
+  start: timeSchema,
+});
+
+const absolutePath = z
+  .string()
+  .regex(/^([A-Za-z]:[\\/]|\\\\|\/)/, "absolute path");
+
+export const relinkInputSchema = z.object({
+  kind: z.enum(["課程", "作業"]),
+  path: absolutePath,
+});
+
+export const workspaceRootSchema = absolutePath.nullable();
+
 export const classTimeInputSchema = z.object({
   date: dateSchema,
   start: timeSchema,
