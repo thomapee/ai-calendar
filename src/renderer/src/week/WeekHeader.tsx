@@ -3,13 +3,8 @@ import { Button } from "../ui/Button";
 
 type Props = {
   weekStart: string;
-  canUndo: boolean;
-  canRedo: boolean;
   onWeek: (start: string) => void;
   onToday: () => void;
-  onUndo: () => void;
-  onRedo: () => void;
-  onSettings: () => void;
 };
 
 function rangeLabel(start: string): { main: string; year: string } {
@@ -21,10 +16,11 @@ function rangeLabel(start: string): { main: string; year: string } {
   return { main, year: y1 === y2 ? `${y1}` : `${y1} – ${y2}` };
 }
 
+/** The week's range and its navigation, shown inside the app header. */
 export function WeekHeader(p: Props) {
   const { main, year } = rangeLabel(p.weekStart);
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-line px-5">
+    <>
       <div className="mr-3 flex items-baseline gap-2">
         <h1 className="text-[18px] font-semibold tracking-tight">{main}</h1>
         <span className="font-num text-[13px] text-ink-faint tabular-nums">
@@ -44,15 +40,6 @@ export function WeekHeader(p: Props) {
       >
         ›
       </Button>
-      <div className="ml-auto flex items-center gap-1">
-        <Button disabled={!p.canUndo} onClick={p.onUndo} title="Ctrl+Z">
-          復原
-        </Button>
-        <Button disabled={!p.canRedo} onClick={p.onRedo} title="Ctrl+Y">
-          重做
-        </Button>
-        <Button onClick={p.onSettings}>設定</Button>
-      </div>
-    </header>
+    </>
   );
 }

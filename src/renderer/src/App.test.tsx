@@ -64,3 +64,25 @@ test("Ctrl+Z undoes once; the key's auto-repeat is ignored", async () => {
   fireEvent.keyDown(window, { key: "z", ctrlKey: true, repeat: true });
   expect(undo).toHaveBeenCalledTimes(1);
 });
+
+test("the page switch moves between the week and the courses", async () => {
+  window.api = fakeApi({ ...state, notice: null });
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  fireEvent.click(screen.getByRole("button", { name: "課程" }));
+  expect(await screen.findByText("還沒有課程")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "週曆" }));
+  expect(await screen.findByText("便利商店打工")).toBeInTheDocument();
+});
+
+test("Ctrl+Z also undoes on the course page", async () => {
+  const api = fakeApi({ ...state, notice: null, canUndo: true });
+  const undo = vi.spyOn(api, "undo");
+  window.api = api;
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  fireEvent.click(screen.getByRole("button", { name: "課程" }));
+  await screen.findByText("還沒有課程");
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+  expect(undo).toHaveBeenCalledTimes(1);
+});

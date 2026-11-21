@@ -6,13 +6,13 @@ import {
   type Occurrence,
 } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
+import { occurrenceColor } from "./colors";
 import { moveRange, rangeFromDrag, resizeEnd, type GridMetrics } from "./drag";
 import { layoutDay, visibleHours } from "./layout";
 import { localMinutes } from "./today";
 
 export const PX_PER_MIN = 1.2;
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
-const UNCATEGORIZED = "#8d999b";
 const CLICK_PX = 4;
 
 type Range = { start: string; end: string };
@@ -67,8 +67,7 @@ export function WeekView({
   };
   const dayStartMin = toMinutes(visible.start);
   const height = (toMinutes(visible.end) - dayStartMin) * PX_PER_MIN;
-  const colorOf = (id: string | null) =>
-    data.categories.find((c) => c.id === id)?.color ?? UNCATEGORIZED;
+  const colorOf = (occ: Occurrence) => occurrenceColor(data, occ);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -180,7 +179,7 @@ export function WeekView({
     drag?.kind === "move" &&
     (Math.abs(drag.dx) >= CLICK_PX || Math.abs(drag.dy) >= CLICK_PX)
   ) {
-    ghost = { ...moveTarget(drag), color: colorOf(drag.occ.categoryId) };
+    ghost = { ...moveTarget(drag), color: colorOf(drag.occ) };
   } else if (drag?.kind === "resize") {
     const day = dates.indexOf(drag.occ.occurrenceDate);
     ghost = {
@@ -189,14 +188,14 @@ export function WeekView({
         start: drag.occ.start,
         end: resizeEnd(drag.occ.start, drag.occ.end, drag.dy, metrics),
       },
-      color: colorOf(drag.occ.categoryId),
+      color: colorOf(drag.occ),
     };
   }
   if (!ghost && preview && dates.includes(preview.date)) {
     ghost = {
       day: dates.indexOf(preview.date),
       range: preview.range,
-      color: colorOf(preview.occ.categoryId),
+      color: colorOf(preview.occ),
     };
   }
   const dragging =
@@ -280,7 +279,7 @@ export function WeekView({
                   onPointerDown={(e) => startCreate(e, day)}
                 >
                   {placed.map((p) => {
-                    const color = colorOf(p.occ.categoryId);
+                    const color = colorOf(p.occ);
                     const faded =
                       dragging?.id === p.occ.id &&
                       dragging.occurrenceDate === p.occ.occurrenceDate &&

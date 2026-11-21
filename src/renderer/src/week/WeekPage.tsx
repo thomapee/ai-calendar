@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import {
   weekStart as startOfWeek,
@@ -6,6 +6,7 @@ import {
 } from "../../../shared/calendar";
 import type { EventInput, Scope } from "../../../shared/types";
 import { Button } from "../ui/Button";
+import { Toast } from "../ui/Toast";
 import { EventEditor } from "./EventEditor";
 import { patchForScope } from "./scope";
 import { localToday } from "./today";
@@ -23,12 +24,12 @@ type Props = {
   state: AppState;
   notice: string | null;
   onDismissNotice: () => void;
-  onSettings: () => void;
+  /** The app header, with this page's controls inside. */
+  header: (controls?: ReactNode) => ReactNode;
+  message: string | null;
+  onMessage: (message: string | null) => void;
+  onOpenAssignment: (assignmentId: string) => void;
 };
-
-const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  ["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName);
 
 function toInput(occ: Occurrence): EventInput {
   return {
@@ -46,7 +47,9 @@ export function WeekPage({
   state,
   notice,
   onDismissNotice,
-  onSettings,
+  header,
+  message,
+  onMessage: setMessage,
 }: Props) {
   const { data } = state;
   const today = localToday();
@@ -55,34 +58,12 @@ export function WeekPage({
   const weekStart = startOfWeek(anchor, data.settings.weekStartsOn);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
 
   async function report<T>(r: Promise<Result<T>>): Promise<Result<T>> {
     const result = await r;
     if (!result.ok) setMessage(result.error);
     return result;
   }
-
-  async function undoRedo(which: "undo" | "redo") {
-    const r = await window.api[which]();
-    if (r.ok && r.value)
-      setMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
-    else if (!r.ok) setMessage(r.error);
-  }
-
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (!e.ctrlKey || e.repeat || isTyping(e.target) || editing) return;
-      const key = e.key.toLowerCase();
-      if (key === "z" && !e.shiftKey) void undoRedo("undo");
-      else if (key === "y" || (key === "z" && e.shiftKey))
-        void undoRedo("redo");
-      else return;
-      e.preventDefault();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  });
 
   /** Saves a change to an occurrence; see patchForScope for what 全部 means. */
   function saveOccurrence(
@@ -102,16 +83,13 @@ export function WeekPage({
 
   return (
     <div className="flex h-full flex-col">
-      <WeekHeader
-        weekStart={weekStart}
-        canUndo={state.canUndo}
-        canRedo={state.canRedo}
-        onWeek={setAnchor}
-        onToday={() => setAnchor(today)}
-        onUndo={() => void undoRedo("undo")}
-        onRedo={() => void undoRedo("redo")}
-        onSettings={onSettings}
-      />
+      {header(
+        <WeekHeader
+          weekStart={weekStart}
+          onWeek={setAnchor}
+          onToday={() => setAnchor(today)}
+        />,
+      )}
 
       {notice && (
         <div className="flex items-center gap-3 border-b border-line bg-surface px-5 py-2 text-[13px]">
@@ -188,19 +166,7 @@ export function WeekPage({
       )}
 
       {message && !pending && (
-        <div
-          role="status"
-          className="fixed bottom-6 left-1/2 z-10 flex -translate-x-1/2 items-center gap-2 rounded-xl bg-ink py-2 pr-2 pl-4 text-[13px] text-surface"
-        >
-          {message}
-          <button
-            type="button"
-            className="rounded-md px-2 py-1 hover:bg-white/10"
-            onClick={() => setMessage(null)}
-          >
-            關閉
-          </button>
-        </div>
+        <Toast message={message} onClose={() => setMessage(null)} />
       )}
 
       {editing && (
