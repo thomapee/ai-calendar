@@ -51,7 +51,7 @@ function Row({
         aria-label="預估分鐘"
         inputMode="numeric"
         placeholder="分鐘"
-        className={`${inputClass} h-8 w-20 text-right font-num`}
+        className={`${inputClass} h-8 max-w-20 text-right font-num`}
         value={minutes}
         onChange={(e) => setMinutes(e.target.value)}
         onBlur={() => {
@@ -118,7 +118,7 @@ export function StepList({ assignmentId, steps, onMessage }: Props) {
           aria-label="新步驟預估分鐘"
           inputMode="numeric"
           placeholder="分鐘"
-          className={`${inputClass} w-20 text-right font-num`}
+          className={`${inputClass} max-w-20 text-right font-num`}
           value={minutes}
           onChange={(e) => setMinutes(e.target.value)}
         />

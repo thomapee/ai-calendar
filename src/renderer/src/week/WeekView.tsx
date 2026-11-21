@@ -409,13 +409,15 @@ export function WeekView({
                         title={`截止 ${m.time}`}
                         onPointerDown={(e) => e.stopPropagation()}
                         onClick={() => onOpenAssignment?.(m.assignment.id)}
-                        className="absolute inset-x-0 z-[1] flex -translate-y-1/2 items-center"
-                        style={{ top: top(m.time) }}
+                        // The line sits on the due time; the label rests on top of it, so
+                        // a 23:59 截止 at the grid's bottom edge stays readable.
+                        className="absolute inset-x-0 z-[1] flex -translate-y-full flex-col items-end"
+                        style={{ top: top(m.time) + 1 }}
                       >
-                        <span className="h-0 flex-1 border-t-2 border-danger" />
-                        <span className="absolute right-1 max-w-[90%] truncate rounded bg-danger px-1.5 py-px text-[11px] leading-tight font-medium text-white">
-                          {m.assignment.title}
+                        <span className="mr-1 max-w-[90%] truncate rounded-t bg-danger px-1.5 py-px text-[11px] leading-tight font-medium text-white">
+                          截止 {m.assignment.title}
                         </span>
+                        <span className="h-0 w-full border-t-2 border-danger" />
                       </button>
                     ))}
 

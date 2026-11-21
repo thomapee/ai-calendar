@@ -75,7 +75,7 @@ export function ClassTimes({ data, courseId, onMessage }: Props) {
       >
         <select
           aria-label="星期"
-          className={`${inputClass} w-20`}
+          className={`${inputClass} max-w-24`}
           value={weekday}
           onChange={(e) => setWeekday(Number(e.target.value))}
         >
@@ -88,7 +88,7 @@ export function ClassTimes({ data, courseId, onMessage }: Props) {
         <input
           aria-label="開始"
           type="time"
-          className={`${inputClass} w-28 font-num`}
+          className={`${inputClass} max-w-36 font-num`}
           value={start}
           onChange={(e) => setStart(e.target.value)}
         />
@@ -96,7 +96,7 @@ export function ClassTimes({ data, courseId, onMessage }: Props) {
         <input
           aria-label="結束"
           type="time"
-          className={`${inputClass} w-28 font-num`}
+          className={`${inputClass} max-w-36 font-num`}
           value={end}
           onChange={(e) => setEnd(e.target.value)}
         />
