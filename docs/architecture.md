@@ -136,11 +136,12 @@ PowerShell, wrote and edited a result; correct, 21 s, US$0.03.
 - Model text shown to the student goes through the OpenCC Taiwan converter (`opencc-js`).
 - Pi moves fast: pin an exact version.
 
-## Ported from the old code
+## Worth reusing from the old code
+
+The old code lives only in git history (`git show 2c09be3:<path>`):
 
 - `desktop/src/key-store.ts` and `key-check.ts`: key storage and the Gemini key check.
 - `src/server/ai/zh.ts`: the OpenCC wrapper.
-- The week grid in `src/components/planner/` and `src/lib/slots.ts`, as references only.
 
 Old data in `%APPDATA%\AI日曆` is not migrated.
 

@@ -13,12 +13,3 @@ CLAUDE.local.md
 
 # scratch: spikes, plan ledgers
 /.superpowers/
-
-# Leftovers of the old app on disk; remove these lines once the folders are deleted
-/.next/
-/.data/
-/coverage/
-/test-results/
-/desktop/
-/public/
-next-env.d.ts

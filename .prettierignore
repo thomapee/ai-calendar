@@ -3,10 +3,3 @@ out/
 dist/
 .superpowers/
 .claude/worktrees/
-# Leftovers of the old app on disk, ignored until deleted
-.next/
-coverage/
-test-results/
-desktop/
-public/
-next-env.d.ts

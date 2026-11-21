@@ -31,11 +31,5 @@ export default defineConfig([
     "dist/**",
     ".superpowers/**",
     ".claude/worktrees/**",
-    // Leftovers of the old app on disk, ignored until deleted.
-    ".next/**",
-    "coverage/**",
-    "test-results/**",
-    "desktop/**",
-    "next-env.d.ts",
   ]),
 ]);
