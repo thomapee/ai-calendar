@@ -34,6 +34,10 @@ time, alone or with the AI.
 
 - A **課程** has a name, a color, its class 行程 and its 教材.
 - **教材** are files the student adds to a course. The app keeps them unchanged.
+- **Files** live in visible folders the student can open in File Explorer: under a 工作資料夾
+  (default `文件\AI日曆`), one folder per 課程 with `教材`, and one per 作業 with `附件` (the
+  assignment sheet, screenshots) and `產出` (the files to hand in). Adding a file copies it in;
+  removing one sends it to the Recycle Bin. Deleting a 課程 or 作業 leaves its folder in place.
 - A **作業** belongs to a course and has a title, an optional 截止, a description, optional
   attached files (the assignment sheet, screenshots), 步驟, and a status 未完成 / 已繳交.
 - The AI breaks a 作業 into **步驟** (each with an optional estimated time), helps track them,
@@ -79,9 +83,6 @@ notifications; audio or video 教材.
 
 ## Open, the owner decides later
 
-- How files are managed: 教材, assignment sheets and screenshots, and the files the AI produces.
-  Until then: one visible folder per 課程 under a 工作資料夾 in 文件, with 教材, and one
-  folder per 作業 with its 附件 and 產出.
 - Where conversations are stored. Until then: in the app's own data folder.
 
 ## Success for the trial

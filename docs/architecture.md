@@ -109,12 +109,13 @@ saving, so there is nothing to convert.
 **Undo:** `store/` keeps the last 50 states in memory. Every action records one entry, labelled
 with what it did (「新增行程：打工」). 復原 and 重做 work for student and AI changes alike.
 
-## Files (provisional)
+## Files
 
-File management is still the owner's to decide (product.md, Open). Until then: a 工作資料夾,
-default `文件\AI日曆\`, with one folder per 課程 (`教材\`) and per 作業 (`附件\`, `產出\`). 教材
-files get the Windows read-only attribute. The data file stores each folder's path, so the
-layout can change later without touching anything else.
+A 工作資料夾, default `文件\AI日曆\`, with one folder per 課程 (`教材\`) and per 作業 (`附件\`,
+`產出\`). The data file stores each folder's path, relative to its parent, and the folders follow
+the data: after every change, including 復原 and 重做, a changed path is renamed on disk and a
+missing one is created; nothing is deleted. File lists are read from the folders. 教材 files get
+the Windows read-only attribute.
 
 ## The agent
 
