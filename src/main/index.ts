@@ -1,7 +1,8 @@
-import { app, BrowserWindow, ipcMain } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
 import path from "node:path";
 import { CHANNELS } from "../shared/api";
 import { followStore } from "./courses";
+import { createFiles } from "./files";
 import { createHandlers, registerHandlers } from "./ipc/handlers";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
@@ -34,8 +35,23 @@ async function start(): Promise<void> {
   const notice = recovered
     ? `資料檔損毀，已另存為 ${path.basename(recovered)} 並重新開始`
     : null;
-  followStore(store, path.join(app.getPath("documents"), "AI日曆"));
-  const handlers = createHandlers(store, notice);
+  const defaultRoot = path.join(app.getPath("documents"), "AI日曆");
+  followStore(store, defaultRoot);
+  const files = createFiles({
+    store,
+    defaultRoot,
+    trashItem: (p) => shell.trashItem(p),
+    openPath: (p) => shell.openPath(p),
+    pickFolder: async () => {
+      const options = { properties: ["openDirectory" as const] };
+      const focused = BrowserWindow.getFocusedWindow();
+      const r = focused
+        ? await dialog.showOpenDialog(focused, options)
+        : await dialog.showOpenDialog(options);
+      return r.canceled ? null : (r.filePaths[0] ?? null);
+    },
+  });
+  const handlers = createHandlers(store, notice, files);
   registerHandlers(ipcMain, handlers);
 
   let win = createWindow();

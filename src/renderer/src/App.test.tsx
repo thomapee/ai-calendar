@@ -1,24 +1,8 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import type { Api, AppState } from "../../shared/api";
+import type { AppState } from "../../shared/api";
 import { App } from "./App";
+import { fakeApi } from "./test-api";
 import { localToday } from "./week/today";
-
-function fakeApi(state: AppState): Api {
-  const ok = () => Promise.resolve({ ok: true as const, value: undefined });
-  return {
-    getState: () => Promise.resolve(state),
-    onState: () => () => {},
-    addEvent: () => Promise.resolve({ ok: true, value: "id" }),
-    updateEvent: ok,
-    deleteEvent: ok,
-    addCategory: () => Promise.resolve({ ok: true, value: "id" }),
-    updateCategory: ok,
-    deleteCategory: ok,
-    updateSettings: ok,
-    undo: () => Promise.resolve({ ok: true, value: null }),
-    redo: () => Promise.resolve({ ok: true, value: null }),
-  };
-}
 
 const state: AppState = {
   canUndo: false,
