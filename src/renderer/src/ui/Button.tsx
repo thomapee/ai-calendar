@@ -16,7 +16,7 @@ export function Button({
   return (
     <button
       type="button"
-      className={`h-8 rounded-md px-3 text-[13px] font-medium transition-colors disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent ${STYLES[variant]} ${className}`}
+      className={`h-8 shrink-0 rounded-md px-3 text-[13px] font-medium whitespace-nowrap transition-colors disabled:cursor-default disabled:opacity-35 disabled:hover:bg-transparent ${STYLES[variant]} ${className}`}
       {...props}
     />
   );
