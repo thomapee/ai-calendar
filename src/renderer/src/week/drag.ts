@@ -19,6 +19,11 @@ function span(m: GridMetrics): number {
   return toMinutes(m.dayEnd) - toMinutes(m.dayStart);
 }
 
+/** The start of the last whole slot, which a grid ending at 23:59 must not cut short. */
+function lastSlot(m: GridMetrics): number {
+  return Math.max(0, Math.floor((span(m) - 1) / m.slotMinutes) * m.slotMinutes);
+}
+
 /** A drag between two y positions (either order) as a snapped range inside the visible day. */
 export function rangeFromDrag(
   y1: number,
@@ -34,7 +39,7 @@ export function rangeFromDrag(
   if (end <= start) end = start + slot;
   if (end > total) {
     end = total;
-    start = Math.min(start, total - slot);
+    start = Math.min(start, lastSlot(m));
   }
   return { start: clock(m, start), end: clock(m, end) };
 }
@@ -77,7 +82,10 @@ export function resizeEnd(
 /** The snapped start time of the slot at `y` pixels, kept inside the visible day. */
 export function slotAt(m: GridMetrics, y: number): string {
   const slot = m.slotMinutes;
-  const last = Math.max(0, span(m) - slot);
-  const offset = clamp(Math.floor(y / m.pxPerMin / slot) * slot, 0, last);
+  const offset = clamp(
+    Math.floor(y / m.pxPerMin / slot) * slot,
+    0,
+    lastSlot(m),
+  );
   return clock(m, offset);
 }

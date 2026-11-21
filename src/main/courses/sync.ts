@@ -1,8 +1,8 @@
-import { existsSync } from "node:fs";
-import { mkdir, rename } from "node:fs/promises";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Data } from "../../shared/types";
 import type { Store } from "../store";
+import { moveFolder } from "./disk";
 import { assignmentDir, courseDir, workspaceRoot } from "./paths";
 
 const COURSE_SUBFOLDERS = ["教材"];
@@ -19,11 +19,13 @@ async function follow(
   to: string,
   subfolders: string[],
 ): Promise<void> {
-  if (from && from !== to && existsSync(from) && !existsSync(to)) {
-    await mkdir(path.dirname(to), { recursive: true });
-    await rename(from, to);
+  try {
+    if (from) await moveFolder(from, to);
+    await ensure(to, subfolders);
+  } catch (err) {
+    // One folder Windows refuses must not stop the others; it shows 找不到資料夾 until fixed.
+    console.error("Folder sync failed:", from, "->", to, err);
   }
-  await ensure(to, subfolders);
 }
 
 /**

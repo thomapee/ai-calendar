@@ -32,3 +32,8 @@ test("uniqueName numbers a taken name, ignoring case", () => {
   expect(uniqueName("Calc", ["calc"])).toBe("Calc (2)");
   expect(uniqueName("x", [])).toBe("x");
 });
+
+test("folderName caps long names so paths stay usable", () => {
+  const long = "報".repeat(300);
+  expect(folderName(long)).toHaveLength(100);
+});

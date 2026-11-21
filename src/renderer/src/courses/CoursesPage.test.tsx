@@ -29,6 +29,7 @@ function setup(courses: Course[], courseId: string | null) {
       courseId={courseId}
       assignmentId={null}
       onSelect={onSelect}
+      historyVersion={0}
     />,
   );
   return { api, onSelect, onMessage };
@@ -85,4 +86,38 @@ test("deleting a course asks once, then says where its folder is", async () => {
   expect(onMessage).toHaveBeenCalledWith(
     "已刪除，資料夾仍在 文件\\AI日曆\\微積分",
   );
+});
+
+test("saving a field of a 作業 keeps the focus where the student moved it", () => {
+  const a = {
+    id: "a1",
+    courseId: "c1",
+    title: "期中報告",
+    due: null,
+    description: "",
+    status: "未完成" as const,
+    folder: "作業\期中報告",
+    steps: [],
+  };
+  const state = testState({ courses: [course], assignments: [a] });
+  window.api = fakeApi(state);
+  const props = {
+    header: () => null,
+    message: null,
+    onMessage: vi.fn(),
+    courseId: "c1",
+    assignmentId: "a1",
+    onSelect: vi.fn(),
+    historyVersion: 0,
+  };
+  const { rerender } = render(<CoursesPage state={state} {...props} />);
+  const time = screen.getByLabelText("截止時間");
+  time.focus();
+  // The date the student just left was saved; the new state arrives.
+  const saved = testState({
+    courses: [course],
+    assignments: [{ ...a, due: "2026-11-28T23:59" }],
+  });
+  rerender(<CoursesPage state={saved} {...props} />);
+  expect(document.activeElement).toBe(screen.getByLabelText("截止時間"));
 });

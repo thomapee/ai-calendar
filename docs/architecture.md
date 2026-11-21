@@ -112,10 +112,13 @@ with what it did (「新增行程：打工」). 復原 and 重做 work for stude
 
 ## Files
 
-`courses/` turns names into Windows-safe folder names and resolves paths; `files/` does the file
-work through injected Electron functions (`shell.trashItem`, `shell.openPath`, the folder
-dialog), so it is tested with plain temp folders. The preload adds `pathForFile` (Electron
-`webUtils`) for files dropped on the window.
+`courses/` turns names into Windows-safe folder names, resolves paths and keeps folders in step
+with the data. Actions that name or rename a folder get a small `Disk` (folder names in use, and
+the rename itself, done before the data changes so a refusal changes nothing). `files/` does the
+file work through injected Electron functions (`shell.trashItem`, `shell.openPath`) and checks
+every renderer argument and path, so it is tested with plain temp folders. Folder dialogs open in
+the main process; the renderer never sends a folder path. The preload adds `pathForFile`
+(Electron `webUtils`) for files dropped on the window.
 
 A 工作資料夾, default `文件\AI日曆\`, with one folder per 課程 (`教材\`) and per 作業 (`附件\`,
 `產出\`). The data file stores each folder's path, relative to its parent, and the folders follow

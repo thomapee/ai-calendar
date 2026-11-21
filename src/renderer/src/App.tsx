@@ -24,14 +24,16 @@ export function App() {
     assignmentId: null,
   });
   const [message, setMessage] = useState<string | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
 
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
-    if (r.ok && r.value)
+    if (r.ok && r.value) {
+      setHistoryVersion((v) => v + 1);
       setMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
-    else if (!r.ok) setMessage(r.error);
+    } else if (!r.ok) setMessage(r.error);
   }
 
   // Bound once at mount; reads the latest undoRedo through the ref.
@@ -95,6 +97,7 @@ export function App() {
         header={header}
         courseId={screen.courseId}
         assignmentId={screen.assignmentId}
+        historyVersion={historyVersion}
         onSelect={(courseId, assignmentId = null) =>
           go({ courseId, assignmentId })
         }

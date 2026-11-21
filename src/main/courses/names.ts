@@ -1,9 +1,13 @@
 const INVALID = /[<>:"/\\|?*\u0000-\u001f]/g;
+const MAX_LENGTH = 100;
 const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)/i;
 
 /** A 課程 or 作業 name turned into a folder name Windows accepts. */
 export function folderName(name: string): string {
-  let out = name.replace(INVALID, "_").replace(/[. ]+$/, "");
+  let out = name
+    .replace(INVALID, "_")
+    .slice(0, MAX_LENGTH)
+    .replace(/[. ]+$/, "");
   out = out.replace(
     RESERVED,
     (_m, device: string, dot: string) => `${device}_${dot}`,

@@ -14,6 +14,12 @@ type Props = {
   hint?: string;
 };
 
+/** The 課程 or 作業 folder that holds a 教材, 附件 or 產出 folder. */
+function ownerFolder(folder: string): string {
+  const cut = folder.lastIndexOf("\\");
+  return cut > 0 ? folder.slice(0, cut) : folder;
+}
+
 function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -43,13 +49,6 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
     setOver(false);
     add(e.dataTransfer.files);
   };
-
-  async function relink() {
-    const picked = await window.api.pickFolder();
-    if (!picked.ok) return onMessage(picked.error);
-    if (picked.value)
-      await run(window.api.relinkFolder(owner, id, picked.value));
-  }
 
   return (
     <section>
@@ -82,11 +81,16 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
 
       {listing?.missing && (
         <div className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[13px]">
-          <span className="font-medium text-danger">找不到資料夾</span>
-          <span className="min-w-0 truncate text-ink-soft">
-            {listing.folder}
+          <span className="shrink-0 font-medium text-danger">
+            找不到{owner}資料夾
           </span>
-          <Button className="ml-auto" onClick={() => void relink()}>
+          <span className="min-w-0 truncate text-ink-soft">
+            {ownerFolder(listing.folder)}
+          </span>
+          <Button
+            className="ml-auto"
+            onClick={() => void run(window.api.relinkFolder(owner, id))}
+          >
             重新指定
           </Button>
           <Button onClick={() => void run(window.api.ensureFolder(owner, id))}>

@@ -70,12 +70,11 @@ export interface Api {
     id: string,
     input: { date: string; start: string },
   ): Promise<Result<string>>;
-  relinkFolder(
-    kind: "課程" | "作業",
-    id: string,
-    absolutePath: string,
-  ): Promise<Result>;
-  setWorkspaceRoot(root: string | null): Promise<Result>;
+  /** 重新指定: the student picks the folder in a dialog; false when cancelled. */
+  relinkFolder(kind: "課程" | "作業", id: string): Promise<Result<boolean>>;
+  /** The student picks a new 工作資料夾 in a dialog; false when cancelled. */
+  chooseWorkspaceRoot(): Promise<Result<boolean>>;
+  resetWorkspaceRoot(): Promise<Result>;
 
   listFiles(kind: FileKind, id: string): Promise<Result<FileListing>>;
   addFiles(
@@ -87,7 +86,6 @@ export interface Api {
   openFile(kind: FileKind, id: string, name: string): Promise<Result>;
   openFolder(kind: FolderKind, id: string): Promise<Result>;
   ensureFolder(kind: "課程" | "作業", id: string): Promise<Result>;
-  pickFolder(): Promise<Result<string | null>>;
 
   undo(): Promise<Result<string | null>>;
   redo(): Promise<Result<string | null>>;
@@ -119,14 +117,14 @@ const methods = [
   "deleteStep",
   "scheduleStep",
   "relinkFolder",
-  "setWorkspaceRoot",
+  "chooseWorkspaceRoot",
+  "resetWorkspaceRoot",
   "listFiles",
   "addFiles",
   "trashFile",
   "openFile",
   "openFolder",
   "ensureFolder",
-  "pickFolder",
   "undo",
   "redo",
 ] as const satisfies readonly InvokeMethod[];

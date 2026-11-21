@@ -13,6 +13,8 @@ type Props = {
   courseId: string | null;
   assignmentId: string | null;
   onSelect: (courseId: string | null, assignmentId?: string | null) => void;
+  /** Counts 復原 and 重做; the forms start over from the data when it changes. */
+  historyVersion: number;
 };
 
 /** The 課程 page: the course list, and the selected course or 作業. */
@@ -24,6 +26,7 @@ export function CoursesPage({
   courseId,
   assignmentId,
   onSelect,
+  historyVersion,
 }: Props) {
   const { courses } = state.data;
   // A selection that no longer exists (deleted, or undone) falls back to the first course.
@@ -43,17 +46,17 @@ export function CoursesPage({
         />
         {assignment && selected === assignment.courseId ? (
           <AssignmentDetail
-            // Re-keyed on the saved fields so undo resets what the form shows.
-            key={`${assignment.id}-${assignment.title}-${assignment.due}-${assignment.description}`}
+            // Saving keeps the form (and focus); 復原 and 重做 start it over.
+            key={`${assignment.id}-${historyVersion}`}
             data={state.data}
             assignmentId={assignment.id}
+            historyVersion={historyVersion}
             onBack={() => onSelect(selected, null)}
             onMessage={onMessage}
           />
         ) : selected ? (
           <CourseDetail
-            // Re-keyed on the name so an undone rename resets the name field.
-            key={`${selected}-${courses.find((c) => c.id === selected)!.name}`}
+            key={`${selected}-${historyVersion}`}
             data={state.data}
             courseId={selected}
             onOpenAssignment={(id) => onSelect(selected, id)}

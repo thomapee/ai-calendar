@@ -9,8 +9,15 @@ import {
   stepPatchSchema,
 } from "../../shared/schema";
 import type { Assignment, CalendarEvent, Data, Step } from "../../shared/types";
+import {
+  assignmentDir,
+  courseDir,
+  NO_DISK,
+  workspaceRoot,
+  type Disk,
+} from "../courses";
 import type { Store } from "../store";
-import { findCourse, newFolder } from "./courses";
+import { findCourse, moveOrRefuse, newFolder } from "./courses";
 import { ActionError, parse } from "./errors";
 
 const ASSIGNMENTS = "作業";
@@ -34,18 +41,26 @@ function findStep(
   throw new ActionError("找不到這個步驟");
 }
 
-/** A folder under the course's 作業 folder, numbered when a sibling 作業 uses the name. */
+/**
+ * A folder under the course's 作業 folder, numbered when a sibling 作業 or a folder already on
+ * disk uses the name.
+ */
 function assignmentFolder(
   data: Readonly<Data>,
+  disk: Disk,
   courseId: string,
   title: string,
-  selfId: string | null,
+  self: Assignment | null,
 ): string {
   const siblings = data.assignments
-    .filter((a) => a.courseId === courseId && a.id !== selfId)
+    .filter((a) => a.courseId === courseId && a.id !== self?.id)
     .filter((a) => !path.isAbsolute(a.folder))
     .map((a) => path.relative(ASSIGNMENTS, a.folder));
-  return path.join(ASSIGNMENTS, newFolder(title, siblings));
+  const course = findCourse(data, courseId);
+  const root = workspaceRoot(data, disk.defaultRoot);
+  const onDisk = disk.entries(path.join(courseDir(root, course), ASSIGNMENTS));
+  const own = self ? path.relative(ASSIGNMENTS, self.folder) : null;
+  return path.join(ASSIGNMENTS, newFolder(title, siblings, onDisk, own));
 }
 
 function checkTitle(title: string): void {
@@ -56,6 +71,7 @@ export async function addAssignment(
   store: Store,
   courseId: string,
   input: { title: string; due?: string | null; description?: string },
+  disk: Disk = NO_DISK,
 ): Promise<string> {
   parse(idSchema, courseId);
   const value = parse(assignmentInputSchema, input);
@@ -69,7 +85,7 @@ export async function addAssignment(
     due: value.due ?? null,
     description: value.description ?? "",
     status: "未完成",
-    folder: assignmentFolder(store.data, courseId, title, null),
+    folder: assignmentFolder(store.data, disk, courseId, title, null),
     steps: [],
   };
   await store.change(`新增作業：${title}`, (d) => {
@@ -82,6 +98,7 @@ export async function updateAssignment(
   store: Store,
   id: string,
   patch: Partial<Pick<Assignment, "title" | "due" | "description" | "status">>,
+  disk: Disk = NO_DISK,
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(assignmentPatchSchema, patch);
@@ -94,11 +111,25 @@ export async function updateAssignment(
     ...value,
     title,
     folder: renamed
-      ? assignmentFolder(store.data, current.courseId, title, id)
+      ? assignmentFolder(store.data, disk, current.courseId, title, current)
       : current.folder,
   };
+  if (next.folder !== current.folder) {
+    const root = workspaceRoot(store.data, disk.defaultRoot);
+    const course = findCourse(store.data, current.courseId);
+    await moveOrRefuse(
+      disk,
+      assignmentDir(root, course, current),
+      assignmentDir(root, course, next),
+    );
+  }
+  const oldPrefix = `${current.title}：`;
   await store.change(`修改作業：${title}`, (d) => {
     d.assignments = d.assignments.map((a) => (a.id === id ? next : a));
+    // Step 行程 named 「作業：步驟」 follow the new title.
+    for (const e of d.events)
+      if (e.assignmentId === id && e.title.startsWith(oldPrefix))
+        e.title = `${title}：${e.title.slice(oldPrefix.length)}`;
   });
 }
 

@@ -6,19 +6,48 @@ import {
   idSchema,
 } from "../../shared/schema";
 import type { CalendarEvent, Course, Data } from "../../shared/types";
-import { folderName, uniqueName } from "../courses";
+import {
+  courseDir,
+  folderName,
+  NO_DISK,
+  uniqueName,
+  workspaceRoot,
+  type Disk,
+} from "../courses";
 import { DEFAULT_COLORS, type Store } from "../store";
 import { ActionError, parse } from "./errors";
 
+const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
+
 /**
- * The folder for a new or renamed 課程 or 作業: its cleaned name, numbered when a sibling uses
- * it. Absolute (relinked) siblings take no name in this folder.
+ * The folder for a new or renamed 課程 or 作業: its cleaned name, numbered when a sibling or a
+ * folder already on disk uses it. Absolute (relinked) siblings take no name here, and `own`
+ * (the folder being renamed) does not count as taken.
  */
-export function newFolder(name: string, siblings: readonly string[]): string {
-  return uniqueName(
-    folderName(name),
-    siblings.filter((f) => !path.isAbsolute(f)),
-  );
+export function newFolder(
+  name: string,
+  siblings: readonly string[],
+  onDisk: readonly string[],
+  own: string | null = null,
+): string {
+  const mine = own?.toLowerCase();
+  return uniqueName(folderName(name), [
+    ...siblings.filter((f) => !path.isAbsolute(f)),
+    ...onDisk.filter((f) => f.toLowerCase() !== mine),
+  ]);
+}
+
+/** Renames a folder on disk before the data changes, so a refusal changes nothing. */
+export async function moveOrRefuse(
+  disk: Disk,
+  from: string,
+  to: string,
+): Promise<void> {
+  try {
+    await disk.move(from, to);
+  } catch {
+    throw new ActionError(BUSY);
+  }
 }
 
 export function findCourse(data: Readonly<Data>, id: string): Course {
@@ -49,10 +78,12 @@ function nextColor(data: Readonly<Data>): string {
 export async function addCourse(
   store: Store,
   input: { name: string; color?: string },
+  disk: Disk = NO_DISK,
 ): Promise<string> {
   const value = parse(courseInputSchema, input);
   const name = value.name.trim();
   checkName(store.data, name, null);
+  const root = workspaceRoot(store.data, disk.defaultRoot);
   const course: Course = {
     id: crypto.randomUUID(),
     name,
@@ -60,6 +91,7 @@ export async function addCourse(
     folder: newFolder(
       name,
       store.data.courses.map((c) => c.folder),
+      disk.entries(root),
     ),
   };
   await store.change(`新增課程：${name}`, (d) => {
@@ -72,6 +104,7 @@ export async function updateCourse(
   store: Store,
   id: string,
   patch: Partial<{ name: string; color: string }>,
+  disk: Disk = NO_DISK,
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(coursePatchSchema, patch);
@@ -79,6 +112,7 @@ export async function updateCourse(
   const name = value.name === undefined ? current.name : value.name.trim();
   checkName(store.data, name, id);
   const renamed = name !== current.name && !path.isAbsolute(current.folder);
+  const root = workspaceRoot(store.data, disk.defaultRoot);
   const next: Course = {
     ...current,
     name,
@@ -87,11 +121,19 @@ export async function updateCourse(
       ? newFolder(
           name,
           store.data.courses.filter((c) => c.id !== id).map((c) => c.folder),
+          disk.entries(root),
+          current.folder,
         )
       : current.folder,
   };
+  if (next.folder !== current.folder)
+    await moveOrRefuse(disk, courseDir(root, current), courseDir(root, next));
   await store.change(`修改課程：${name}`, (d) => {
     d.courses = d.courses.map((c) => (c.id === id ? next : c));
+    // Class 行程 still named after the course follow the new name.
+    for (const e of d.events)
+      if (e.courseId === id && e.stepId === null && e.title === current.name)
+        e.title = name;
   });
 }
 

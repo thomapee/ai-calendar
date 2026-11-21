@@ -61,3 +61,17 @@ test("slotAt snaps a y position down to the slot it falls in", () => {
   expect(slotAt(m, -40)).toBe("08:00");
   expect(slotAt(m, 1.2 * 2000)).toBe("22:30");
 });
+
+test("a grid ending at 23:59 still snaps the last row to whole slots", () => {
+  const m = {
+    dayStart: "08:00",
+    dayEnd: "23:59",
+    pxPerMin: 1.2,
+    slotMinutes: 30,
+  };
+  expect(slotAt(m, 1.2 * (15 * 60 + 40))).toBe("23:30");
+  expect(rangeFromDrag(1.2 * (15 * 60 + 35), 1.2 * (15 * 60 + 40), m)).toEqual({
+    start: "23:30",
+    end: "23:59",
+  });
+});

@@ -30,6 +30,7 @@ function setup(a: Assignment = assignment) {
       assignmentId="a1"
       onBack={onBack}
       onMessage={vi.fn()}
+      historyVersion={0}
     />,
   );
   return { api, onBack };

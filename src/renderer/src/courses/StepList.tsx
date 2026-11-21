@@ -8,6 +8,7 @@ type Props = {
   assignmentId: string;
   steps: Step[];
   onMessage: (message: string) => void;
+  historyVersion: number;
 };
 
 /** Minutes as typed: a whole number, or nothing. */
@@ -74,7 +75,12 @@ function Row({
 }
 
 /** A 作業's 步驟: tick off, rename, estimate, remove, add. */
-export function StepList({ assignmentId, steps, onMessage }: Props) {
+export function StepList({
+  assignmentId,
+  steps,
+  onMessage,
+  historyVersion,
+}: Props) {
   const [title, setTitle] = useState("");
   const [minutes, setMinutes] = useState("");
   const report = (r: Promise<Result<unknown>>) =>
@@ -86,11 +92,7 @@ export function StepList({ assignmentId, steps, onMessage }: Props) {
       {steps.length > 0 && (
         <ul className="mb-2">
           {steps.map((s) => (
-            <Row
-              key={`${s.id}-${s.title}-${s.minutes}`}
-              step={s}
-              report={report}
-            />
+            <Row key={`${s.id}-${historyVersion}`} step={s} report={report} />
           ))}
         </ul>
       )}

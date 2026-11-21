@@ -12,6 +12,7 @@ type Props = {
   assignmentId: string;
   onBack: () => void;
   onMessage: (message: string) => void;
+  historyVersion: number;
 };
 
 const END_OF_DAY = "23:59";
@@ -22,6 +23,7 @@ export function AssignmentDetail({
   assignmentId,
   onBack,
   onMessage,
+  historyVersion,
 }: Props) {
   const a = data.assignments.find((x) => x.id === assignmentId)!;
   const course = data.courses.find((c) => c.id === a.courseId)!;
@@ -150,6 +152,7 @@ export function AssignmentDetail({
         <StepList
           assignmentId={assignmentId}
           steps={a.steps}
+          historyVersion={historyVersion}
           onMessage={onMessage}
         />
 

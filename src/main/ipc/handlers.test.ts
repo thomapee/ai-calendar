@@ -2,11 +2,13 @@ import os from "node:os";
 import path from "node:path";
 import { CHANNELS } from "../../shared/api";
 import { input, openTempStore } from "../actions/test-helpers";
+import { NO_DISK } from "../courses";
 import { createFiles } from "../files";
 import type { Store } from "../store";
 import { createHandlers } from "./handlers";
 
 let store: Store;
+let picked: string | null = null;
 beforeEach(async () => {
   store = await openTempStore();
 });
@@ -17,9 +19,12 @@ function make(notice: string | null) {
     defaultRoot: path.join(os.tmpdir(), "handlers-root"),
     trashItem: () => Promise.resolve(),
     openPath: () => Promise.resolve(""),
-    pickFolder: () => Promise.resolve(null),
+    settled: () => Promise.resolve(),
   });
-  return createHandlers(store, notice, files);
+  return createHandlers(store, notice, files, {
+    disk: NO_DISK,
+    pickFolder: () => Promise.resolve(picked),
+  });
 }
 
 test("invalid input is refused with 輸入有誤 and changes nothing", async () => {
@@ -91,4 +96,32 @@ test("every channel has a handler", () => {
     if (method === "state") continue;
     expect(typeof (h as Record<string, unknown>)[method]).toBe("function");
   }
+});
+
+test("重新指定 picks the folder in the main process and skips a picked 教材 folder", async () => {
+  const h = make(null);
+  const added = await h.addCourse({ name: "微積分" });
+  if (!added.ok) throw new Error("addCourse failed");
+  picked = path.resolve("/D/課業/微積分/教材");
+  expect(await h.relinkFolder("課程", added.value)).toEqual({
+    ok: true,
+    value: true,
+  });
+  expect(h.state().data.courses[0]!.folder).toBe(
+    path.resolve("/D/課業/微積分"),
+  );
+  picked = null;
+  expect(await h.relinkFolder("課程", added.value)).toEqual({
+    ok: true,
+    value: false,
+  });
+});
+
+test("the 工作資料夾 is chosen in the main process and can be reset", async () => {
+  const h = make(null);
+  picked = path.resolve("/D/課業");
+  expect(await h.chooseWorkspaceRoot()).toEqual({ ok: true, value: true });
+  expect(h.state().data.settings.workspaceRoot).toBe(path.resolve("/D/課業"));
+  await h.resetWorkspaceRoot();
+  expect(h.state().data.settings.workspaceRoot).toBeNull();
 });

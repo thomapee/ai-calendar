@@ -82,3 +82,12 @@ test("renaming onto a folder that already exists removes neither folder", async 
   expect(existsSync(path.join(root, "數學", "b.txt"))).toBe(true);
   expect(existsSync(path.join(root, "數學", "教材"))).toBe(true);
 });
+
+test("a rename that only changes letter case renames the folder", async () => {
+  const c = await addCourse(store, { name: "calc" });
+  await idle();
+  await updateCourse(store, c, { name: "Calc" });
+  await idle();
+  const { readdir } = await import("node:fs/promises");
+  expect(await readdir(root)).toEqual(["Calc"]);
+});

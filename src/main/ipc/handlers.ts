@@ -1,4 +1,5 @@
 import type { IpcMain } from "electron";
+import path from "node:path";
 import type {
   AppState,
   AssignmentPatch,
@@ -37,6 +38,7 @@ import {
   updateSettings,
   updateStep,
 } from "../actions";
+import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
 
@@ -54,11 +56,21 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
 
 type Patch = Partial<{ name: string; color: string }>;
 
+/** Subfolder names a student may pick by mistake when asked for a 課程 or 作業 folder. */
+const SUBFOLDERS = new Set(["教材", "附件", "產出"]);
+
+export type HandlerDeps = {
+  disk: Disk;
+  /** Shows the folder dialog; null when cancelled. */
+  pickFolder: () => Promise<string | null>;
+};
+
 /** One function per `Api` invoke method, working on `store` and the course folders. */
 export function createHandlers(
   store: Store,
   notice: string | null,
   files: Files,
+  { disk, pickFolder }: HandlerDeps,
 ) {
   let pending = notice;
   const state = (): AppState => ({
@@ -89,9 +101,9 @@ export function createHandlers(
       run(() => updateSettings(store, patch)),
 
     addCourse: (input: { name: string; color?: string }) =>
-      run(() => addCourse(store, input)),
+      run(() => addCourse(store, input, disk)),
     updateCourse: (id: string, patch: Patch) =>
-      run(() => updateCourse(store, id, patch)),
+      run(() => updateCourse(store, id, patch, disk)),
     deleteCourse: (id: string) => run(() => deleteCourse(store, id)),
     addClassTime: (
       courseId: string,
@@ -100,9 +112,9 @@ export function createHandlers(
     addAssignment: (
       courseId: string,
       input: { title: string; due?: string | null; description?: string },
-    ) => run(() => addAssignment(store, courseId, input)),
+    ) => run(() => addAssignment(store, courseId, input, disk)),
     updateAssignment: (id: string, patch: AssignmentPatch) =>
-      run(() => updateAssignment(store, id, patch)),
+      run(() => updateAssignment(store, id, patch, disk)),
     deleteAssignment: (id: string) => run(() => deleteAssignment(store, id)),
     addStep: (
       assignmentId: string,
@@ -113,10 +125,24 @@ export function createHandlers(
     deleteStep: (id: string) => run(() => deleteStep(store, id)),
     scheduleStep: (id: string, input: { date: string; start: string }) =>
       run(() => scheduleStep(store, id, input)),
-    relinkFolder: (kind: "課程" | "作業", id: string, absolutePath: string) =>
-      run(() => relinkFolder(store, kind, id, absolutePath)),
-    setWorkspaceRoot: (root: string | null) =>
-      run(() => setWorkspaceRoot(store, root)),
+    relinkFolder: (kind: "課程" | "作業", id: string) =>
+      run(async () => {
+        let picked = await pickFolder();
+        if (!picked) return false;
+        // Picking the 教材 (or 附件, 產出) folder itself means its parent.
+        if (SUBFOLDERS.has(path.basename(picked)))
+          picked = path.dirname(picked);
+        await relinkFolder(store, kind, id, picked);
+        return true;
+      }),
+    chooseWorkspaceRoot: () =>
+      run(async () => {
+        const picked = await pickFolder();
+        if (!picked) return false;
+        await setWorkspaceRoot(store, picked);
+        return true;
+      }),
+    resetWorkspaceRoot: () => run(() => setWorkspaceRoot(store, null)),
 
     listFiles: (kind: FileKind, id: string) =>
       run(() => files.listFiles(kind, id)),
@@ -130,7 +156,6 @@ export function createHandlers(
       run(() => files.openFolder(kind, id)),
     ensureFolder: (kind: "課程" | "作業", id: string) =>
       run(() => files.ensureFolder(kind, id)),
-    pickFolder: () => run(() => files.pickFolder()),
 
     undo: () => run(() => store.undo()),
     redo: () => run(() => store.redo()),

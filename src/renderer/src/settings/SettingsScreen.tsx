@@ -26,16 +26,8 @@ export function SettingsScreen({
       .updateSettings(patch)
       .then((r: Result) => setError(r.ok ? null : r.error));
 
-  const setRoot = (root: string | null) =>
-    void window.api
-      .setWorkspaceRoot(root)
-      .then((r) => setError(r.ok ? null : r.error));
-
-  async function changeRoot() {
-    const picked = await window.api.pickFolder();
-    if (!picked.ok) return setError(picked.error);
-    if (picked.value) setRoot(picked.value);
-  }
+  const report = (r: Promise<Result<unknown>>) =>
+    void r.then((x) => setError(x.ok ? null : x.error));
 
   return (
     <div className="flex h-full flex-col">
@@ -123,9 +115,13 @@ export function SettingsScreen({
               <span className="min-w-0 flex-1 truncate rounded-md border border-line bg-paper px-2.5 py-2 text-[14px]">
                 {displayRoot(state.data)}
               </span>
-              <Button onClick={() => void changeRoot()}>變更</Button>
+              <Button onClick={() => report(window.api.chooseWorkspaceRoot())}>
+                變更
+              </Button>
               {settings.workspaceRoot !== null && (
-                <Button onClick={() => setRoot(null)}>還原預設</Button>
+                <Button onClick={() => report(window.api.resetWorkspaceRoot())}>
+                  還原預設
+                </Button>
               )}
             </div>
             <p className="mt-2 text-[12px] text-ink-soft">

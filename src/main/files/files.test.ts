@@ -1,5 +1,12 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { addAssignment, addCourse } from "../actions";
@@ -15,6 +22,7 @@ let assignmentId: string;
 let trashed: string[];
 let openResult: string;
 let files: ReturnType<typeof createFiles>;
+let settled: () => Promise<void>;
 
 const writable = async (p: string) => ((await stat(p)).mode & 0o200) !== 0;
 
@@ -23,6 +31,7 @@ beforeEach(async () => {
   root = path.join(dir, "AI日曆");
   store = (await Store.open(path.join(dir, "data.json"))).store;
   const { idle } = followStore(store, root);
+  settled = idle;
   courseId = await addCourse(store, { name: "微積分" });
   assignmentId = await addAssignment(store, courseId, { title: "期中報告" });
   await idle();
@@ -36,7 +45,7 @@ beforeEach(async () => {
       return Promise.resolve();
     },
     openPath: () => Promise.resolve(openResult),
-    pickFolder: () => Promise.resolve(null),
+    settled: () => settled(),
   });
 });
 
@@ -50,11 +59,10 @@ async function source(name: string, content = "x"): Promise<string> {
 }
 
 test("a missing folder is listed as missing, not as an error", async () => {
-  await store.change("move", (d) => {
-    d.courses[0]!.folder = "不見了";
-  });
+  // Moved away in File Explorer, outside the app.
+  await rename(path.join(root, "微積分"), path.join(dir, "搬走了"));
   expect(await files.listFiles("教材", courseId)).toEqual({
-    folder: path.join(root, "不見了", "教材"),
+    folder: path.join(root, "微積分", "教材"),
     missing: true,
     files: [],
   });
@@ -147,9 +155,7 @@ test("unknown ids and missing folders give the student's messages", async () => 
   await expect(files.listFiles("產出", "nope")).rejects.toThrow(
     "找不到這個作業",
   );
-  await store.change("move", (d) => {
-    d.courses[0]!.folder = "不見了";
-  });
+  await rename(path.join(root, "微積分"), path.join(dir, "搬走了"));
   await expect(
     files.addFiles("教材", courseId, [await source("a.pdf")]),
   ).rejects.toThrow("找不到資料夾");
@@ -168,4 +174,27 @@ test("ensureFolder recreates a missing folder with its subfolders", async () => 
   expect(existsSync(path.join(root, "新的", "作業", "期中報告", "產出"))).toBe(
     true,
   );
+});
+
+test("a kind or name that would leave the course folders is refused", async () => {
+  let opened = "";
+  const f = createFiles({
+    store,
+    defaultRoot: root,
+    trashItem: () => Promise.resolve(),
+    openPath: (p) => {
+      opened = p;
+      return Promise.resolve("");
+    },
+    settled: () => Promise.resolve(),
+  });
+  const escape = "..\..\..\..\Windows\System32";
+  await expect(
+    f.openFile(escape as never, assignmentId, "calc.exe"),
+  ).rejects.toThrow("輸入有誤");
+  await expect(f.listFiles(escape as never, assignmentId)).rejects.toThrow(
+    "輸入有誤",
+  );
+  await expect(f.openFolder("教材", 42 as never)).rejects.toThrow("輸入有誤");
+  expect(opened).toBe("");
 });

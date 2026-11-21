@@ -39,8 +39,12 @@ test("a missing folder offers 重新指定 and 重新建立", async () => {
       }),
   });
   const ensure = vi.spyOn(api, "ensureFolder");
-  expect(await screen.findByText("找不到資料夾")).toBeInTheDocument();
-  expect(screen.getByRole("button", { name: "重新指定" })).toBeInTheDocument();
+  const relink = vi.spyOn(api, "relinkFolder");
+  expect(await screen.findByText("找不到課程資料夾")).toBeInTheDocument();
+  // The course folder is what the student looks for, not its 教材 subfolder.
+  expect(screen.getByText("C:\\f")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "重新指定" }));
+  expect(relink).toHaveBeenCalledWith("課程", "c1");
   await userEvent.click(screen.getByRole("button", { name: "重新建立" }));
   expect(ensure).toHaveBeenCalledWith("課程", "c1");
 });
