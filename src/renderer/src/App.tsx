@@ -24,6 +24,8 @@ export function App() {
     assignmentId: null,
   });
   const [message, setMessage] = useState<string | null>(null);
+  // The page 設定 returns to.
+  const [backTo, setBackTo] = useState<Page>("week");
 
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
@@ -62,7 +64,7 @@ export function App() {
   };
 
   if (screen.page === "settings")
-    return <SettingsScreen state={state} onBack={() => go({ page: "week" })} />;
+    return <SettingsScreen state={state} onBack={() => go({ page: backTo })} />;
 
   const page = screen.page;
   const header = (controls?: ReactNode) => (
@@ -73,7 +75,10 @@ export function App() {
       canRedo={state.canRedo}
       onUndo={() => void undoRedo("undo")}
       onRedo={() => void undoRedo("redo")}
-      onSettings={() => go({ page: "settings" })}
+      onSettings={() => {
+        setBackTo(page);
+        go({ page: "settings" });
+      }}
     >
       {controls}
     </AppHeader>

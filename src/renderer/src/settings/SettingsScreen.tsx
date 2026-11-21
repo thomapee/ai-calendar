@@ -3,6 +3,7 @@ import type { AppState, Result } from "../../../shared/api";
 import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button } from "../ui/Button";
 import { Field, inputClass } from "../ui/Field";
+import { displayRoot } from "../courses/folders";
 import { CategoryList } from "./CategoryList";
 
 const HOURS = Array.from(
@@ -25,10 +26,21 @@ export function SettingsScreen({
       .updateSettings(patch)
       .then((r: Result) => setError(r.ok ? null : r.error));
 
+  const setRoot = (root: string | null) =>
+    void window.api
+      .setWorkspaceRoot(root)
+      .then((r) => setError(r.ok ? null : r.error));
+
+  async function changeRoot() {
+    const picked = await window.api.pickFolder();
+    if (!picked.ok) return setError(picked.error);
+    if (picked.value) setRoot(picked.value);
+  }
+
   return (
     <div className="flex h-full flex-col">
       <header className="flex h-14 shrink-0 items-center gap-3 border-b border-line px-5">
-        <Button onClick={onBack}>← 回到週曆</Button>
+        <Button onClick={onBack}>← 返回</Button>
         <h1 className="text-[18px] font-semibold tracking-tight">設定</h1>
       </header>
 
@@ -100,12 +112,32 @@ export function SettingsScreen({
                 </select>
               </Field>
             </div>
-            {error && (
-              <p role="alert" className="mt-3 text-[13px] text-danger">
-                {error}
-              </p>
-            )}
           </section>
+
+          <section>
+            <h2 className="mb-1 text-[15px] font-semibold">工作資料夾</h2>
+            <p className="mb-4 text-[13px] text-ink-soft">
+              每個課程的教材，和每份作業的附件、產出，都放在這裡的資料夾。
+            </p>
+            <div className="flex items-center gap-2">
+              <span className="min-w-0 flex-1 truncate rounded-md border border-line bg-paper px-2.5 py-2 text-[14px]">
+                {displayRoot(state.data)}
+              </span>
+              <Button onClick={() => void changeRoot()}>變更</Button>
+              {settings.workspaceRoot !== null && (
+                <Button onClick={() => setRoot(null)}>還原預設</Button>
+              )}
+            </div>
+            <p className="mt-2 text-[12px] text-ink-soft">
+              變更位置不會搬移檔案，請先在檔案總管把資料夾搬過去。
+            </p>
+          </section>
+
+          {error && (
+            <p role="alert" className="text-[13px] text-danger">
+              {error}
+            </p>
+          )}
         </div>
       </div>
     </div>
