@@ -11,7 +11,9 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "test": "vitest run",
-    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test"
+    "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
+    "package": "electron-vite build && electron-builder --win",
+    "package:check": "node scripts/check-packaged.mjs"
   },
   "dependencies": {
     "@earendil-works/pi-coding-agent": "1.6.0",
