@@ -3,6 +3,7 @@ import type { Result } from "../../../shared/api";
 import { Button } from "../ui/Button";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
+import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
 
 /** The AI panel beside the week and the 課程 page. */
@@ -45,26 +46,20 @@ export function AgentPanel({ onOpenSettings }: { onOpenSettings: () => void }) {
         </div>
       ) : (
         <>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-            {view.items.length === 0 && !live ? (
-              <p className="py-8 text-center text-[13px] text-ink-soft">
-                交給 AI 的事，例如：讀第1章教材整理重點
-              </p>
-            ) : (
-              [
-                ...view.items,
-                ...(live ? [{ role: "assistant" as const, ...live }] : []),
-              ].map((item) => (
-                <p key={item.id} className="whitespace-pre-wrap">
-                  {item.role === "user"
-                    ? item.text
-                    : item.parts
-                        .map((p) => (p.type === "text" ? p.text : ""))
-                        .join("")}
-                </p>
-              ))
-            )}
-          </div>
+          {view.items.length === 0 && !live ? (
+            <p className="flex-1 px-4 py-8 text-center text-[13px] text-ink-soft">
+              交給 AI 的事，例如：讀第1章教材整理重點
+            </p>
+          ) : (
+            <Transcript
+              items={view.items}
+              live={live}
+              running={view.running}
+              costUsd={view.costUsd}
+              onEdit={(id, text) => void run(window.api.agentEdit(id, text))}
+              onShowBranch={(id) => void run(window.api.agentShowBranch(id))}
+            />
+          )}
           {shownError && (
             <p role="alert" className="px-4 pb-2 text-[13px] text-danger">
               {shownError}

@@ -1,0 +1,193 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type {
+  AssistantView,
+  ChatItem,
+  ToolStepView,
+} from "../../../shared/agent";
+import { formatCost, Transcript } from "./Transcript";
+
+const step = (patch: Partial<ToolStepView>): ToolStepView => ({
+  id: "t1",
+  tool: "read",
+  summary: "微積分\\教材\\ch1.md",
+  status: "done",
+  output: "第一章內容",
+  change: null,
+  ...patch,
+});
+
+const assistant = (
+  id: string,
+  parts: AssistantView["parts"],
+  patch: Partial<AssistantView> = {},
+): ChatItem => ({
+  role: "assistant",
+  id,
+  parts,
+  error: null,
+  stopped: false,
+  ...patch,
+});
+
+function setup(
+  items: ChatItem[],
+  extra: Partial<Parameters<typeof Transcript>[0]> = {},
+) {
+  const onEdit = vi.fn();
+  const onShowBranch = vi.fn();
+  render(
+    <Transcript
+      items={items}
+      live={null}
+      running={false}
+      costUsd={0}
+      onEdit={onEdit}
+      onShowBranch={onShowBranch}
+      {...extra}
+    />,
+  );
+  return { onEdit, onShowBranch };
+}
+
+test("text keeps its line breaks and fenced blocks are code", () => {
+  setup([
+    assistant("a1", [
+      { type: "text", text: "第一行\n第二行\n```py\nprint(1)\n```\n結尾" },
+    ]),
+  ]);
+  expect(screen.getByText(/第一行/)).toBeInTheDocument();
+  const code = screen.getByText("print(1)");
+  expect(code.tagName).toBe("PRE");
+  expect(screen.getByText("結尾")).toBeInTheDocument();
+});
+
+test("a running tool shows its label and summary; thinking is folded", () => {
+  setup(
+    [
+      assistant("a1", [
+        { type: "thinking", text: "先想一想" },
+        { type: "tool", step: step({ status: "running" }) },
+      ]),
+    ],
+    { running: true },
+  );
+  expect(screen.getByText("讀取")).toBeInTheDocument();
+  expect(screen.getByText("微積分\\教材\\ch1.md")).toBeInTheDocument();
+  expect(screen.getByRole("status", { name: "進行中" })).toBeInTheDocument();
+  expect(screen.getByText("思考過程")).toBeInTheDocument();
+  expect(screen.getByText("先想一想").closest("details")).not.toHaveAttribute(
+    "open",
+  );
+});
+
+test("the live reply continues the last assistant item", () => {
+  setup([assistant("a1", [{ type: "text", text: "前面" }])], {
+    live: {
+      id: "live",
+      parts: [{ type: "thinking", text: "後面" }],
+      error: null,
+      stopped: false,
+    },
+    running: true,
+  });
+  expect(screen.getByText("前面")).toBeInTheDocument();
+  expect(screen.getByText("思考中…")).toBeInTheDocument();
+});
+
+test("an opened edit step shows removed and added lines", async () => {
+  setup([
+    assistant("a1", [
+      {
+        type: "tool",
+        step: step({
+          tool: "edit",
+          summary: "a.md",
+          change: { path: "a.md", before: "舊\n同", after: "新\n同" },
+        }),
+      },
+    ]),
+  ]);
+  await userEvent.click(screen.getByRole("button", { name: /修改/ }));
+  expect(screen.getByText("舊")).toHaveClass("text-danger");
+  expect(screen.getByText("新")).toHaveClass("text-green-800");
+  expect(screen.getByText("同")).not.toHaveClass("text-danger");
+});
+
+test("an opened step without a change shows its output", async () => {
+  setup([
+    assistant("a1", [{ type: "tool", step: step({ tool: "powershell" }) }]),
+  ]);
+  await userEvent.click(screen.getByRole("button", { name: /PowerShell/ }));
+  expect(screen.getByText("第一章內容")).toBeInTheDocument();
+});
+
+test("an assistant error shows in red", () => {
+  setup([assistant("a1", [], { error: "API 金鑰無效，請到設定檢查" })]);
+  expect(screen.getByRole("alert")).toHaveTextContent("API 金鑰無效");
+});
+
+test("編輯 changes the text and sends it with the message id", async () => {
+  const { onEdit } = setup([
+    { role: "user", id: "u1", text: "原來的", branch: null },
+  ]);
+  await userEvent.click(screen.getByRole("button", { name: "編輯" }));
+  const box = screen.getByLabelText("編輯訊息");
+  await userEvent.clear(box);
+  await userEvent.type(box, "改過的");
+  await userEvent.click(screen.getByRole("button", { name: "送出" }));
+  expect(onEdit).toHaveBeenCalledWith("u1", "改過的");
+  expect(screen.queryByLabelText("編輯訊息")).toBeNull();
+});
+
+test("取消 leaves the message as it was; 編輯 is hidden while running", async () => {
+  const items: ChatItem[] = [
+    { role: "user", id: "u1", text: "原來的", branch: null },
+  ];
+  const { onEdit } = setup(items);
+  await userEvent.click(screen.getByRole("button", { name: "編輯" }));
+  await userEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(onEdit).not.toHaveBeenCalled();
+  expect(screen.getByText("原來的")).toBeInTheDocument();
+});
+
+test("編輯 is hidden while the AI works", () => {
+  setup([{ role: "user", id: "u1", text: "嗨", branch: null }], {
+    running: true,
+  });
+  expect(screen.queryByRole("button", { name: "編輯" })).toBeNull();
+});
+
+test("‹ › flip to the neighbouring version and stop at the ends", async () => {
+  const user = (index: number): ChatItem => ({
+    role: "user",
+    id: "u" + index,
+    text: "版本",
+    branch: { index, count: 3, ids: ["u0", "u1", "u2"] },
+  });
+  const { onShowBranch } = setup([user(1)]);
+  expect(screen.getByText("2/3")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "上一個版本" }));
+  expect(onShowBranch).toHaveBeenLastCalledWith("u0");
+  await userEvent.click(screen.getByRole("button", { name: "下一個版本" }));
+  expect(onShowBranch).toHaveBeenLastCalledWith("u2");
+});
+
+test("the arrows are disabled at the first and last version", () => {
+  const first: ChatItem = {
+    role: "user",
+    id: "u0",
+    text: "甲",
+    branch: { index: 0, count: 2, ids: ["u0", "u1"] },
+  };
+  setup([first]);
+  expect(screen.getByRole("button", { name: "上一個版本" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "下一個版本" })).toBeEnabled();
+});
+
+test("the cost is shown in dollars, under a cent as < US$0.01", () => {
+  expect(formatCost(0.004)).toBe("< US$0.01");
+  expect(formatCost(0.0312)).toBe("US$0.03");
+  setup([], { costUsd: 0.0312 });
+  expect(screen.getByText("本段對話 US$0.03")).toBeInTheDocument();
+});
