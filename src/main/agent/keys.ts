@@ -3,9 +3,9 @@ import { ActionError } from "../actions";
 
 /** Electron `safeStorage` in the app; a reversible fake in tests. */
 export type Cipher = {
-  available(): boolean;
-  encrypt(text: string): Buffer;
-  decrypt(data: Buffer): string;
+  available(): Promise<boolean>;
+  encrypt(text: string): Promise<Buffer>;
+  decrypt(data: Buffer): Promise<string>;
 };
 
 export type Keys = {
@@ -62,9 +62,9 @@ export function createKeys(file: string, cipher: Cipher): Keys {
   return {
     get: async (provider) => {
       const value = (await load())[provider];
-      if (!value || !cipher.available()) return null;
+      if (!value || !(await cipher.available())) return null;
       try {
-        return cipher.decrypt(Buffer.from(value, "base64"));
+        return await cipher.decrypt(Buffer.from(value, "base64"));
       } catch {
         return null;
       }
@@ -73,10 +73,10 @@ export function createKeys(file: string, cipher: Cipher): Keys {
       serial(async () => {
         const trimmed = key.trim();
         if (!trimmed) throw new ActionError("請貼上 API 金鑰");
-        if (!cipher.available())
+        if (!(await cipher.available()))
           throw new ActionError("這台電腦無法安全保存金鑰");
         const stored = await load();
-        stored[provider] = cipher.encrypt(trimmed).toString("base64");
+        stored[provider] = (await cipher.encrypt(trimmed)).toString("base64");
         await save(stored);
       }),
     remove: (provider) =>

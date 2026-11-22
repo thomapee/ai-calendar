@@ -30,7 +30,7 @@ function make(notice: string | null) {
     agent,
     keys,
     runtime: () => Promise.resolve(runtime),
-    canStoreKeys: () => true,
+    canStoreKeys: () => Promise.resolve(true),
   });
 }
 
@@ -57,6 +57,7 @@ const agent: HandlerDeps["agent"] = {
   refresh: () => Promise.resolve(),
 };
 const runtime = {
+  getModel: () => undefined,
   getModels: (provider: string) =>
     provider === "google"
       ? [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }]

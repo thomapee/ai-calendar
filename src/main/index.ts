@@ -70,9 +70,9 @@ async function start(): Promise<void> {
   const userData = app.getPath("userData");
   const agentDir = path.join(userData, "pi");
   const keys = createKeys(path.join(userData, "keys.json"), {
-    available: () => safeStorage.isEncryptionAvailable(),
-    encrypt: (s) => safeStorage.encryptString(s),
-    decrypt: (b) => safeStorage.decryptString(b),
+    available: () => safeStorage.isAsyncEncryptionAvailable(),
+    encrypt: (s) => safeStorage.encryptStringAsync(s),
+    decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result,
   });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
@@ -97,7 +97,7 @@ async function start(): Promise<void> {
     agent,
     keys,
     runtime: getRuntime,
-    canStoreKeys: () => safeStorage.isEncryptionAvailable(),
+    canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
   });
   registerHandlers(ipcMain, handlers);
 

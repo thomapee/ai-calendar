@@ -95,7 +95,7 @@ export type HandlerDeps = {
   keys: Keys;
   runtime: () => Promise<ModelRuntime>;
   /** Whether this computer can encrypt keys (Electron safeStorage). */
-  canStoreKeys: () => boolean;
+  canStoreKeys: () => Promise<boolean>;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -223,7 +223,9 @@ export function createHandlers(
           list.unshift({
             provider: chosen.provider,
             id: chosen.model,
-            name: chosen.model,
+            name:
+              models.getModel(chosen.provider, chosen.model)?.name ??
+              chosen.model,
           });
         return {
           providers: KEY_PROVIDERS.map((p) => ({
@@ -233,7 +235,7 @@ export function createHandlers(
           })),
           models: list,
           defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
-          canStoreKeys: canStoreKeys(),
+          canStoreKeys: await canStoreKeys(),
         };
       }),
     setApiKey: (provider: string, key: string) =>

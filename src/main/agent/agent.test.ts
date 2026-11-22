@@ -18,9 +18,9 @@ import { piEnvironment } from "./pi";
 import { fakeModel, type FakeModel } from "./test-faux";
 
 const cipher: Cipher = {
-  available: () => true,
-  encrypt: (s) => Buffer.from(s),
-  decrypt: (b) => b.toString(),
+  available: () => Promise.resolve(true),
+  encrypt: (s) => Promise.resolve(Buffer.from(s)),
+  decrypt: (b) => Promise.resolve(b.toString()),
 };
 
 type Setup = {

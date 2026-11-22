@@ -4,9 +4,10 @@ import path from "node:path";
 import { createKeys, type Cipher } from "./keys";
 
 const fakeCipher = (available = true): Cipher => ({
-  available: () => available,
-  encrypt: (s) => Buffer.from([...s].reverse().join(""), "utf8"),
-  decrypt: (b) => [...b.toString("utf8")].reverse().join(""),
+  available: () => Promise.resolve(available),
+  encrypt: (s) =>
+    Promise.resolve(Buffer.from([...s].reverse().join(""), "utf8")),
+  decrypt: (b) => Promise.resolve([...b.toString("utf8")].reverse().join("")),
 });
 
 async function tempFile() {
