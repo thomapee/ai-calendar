@@ -1,0 +1,123 @@
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+} from "@earendil-works/pi-ai/providers/faux";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { guardedFileTools, insideMaterials } from "./guard";
+import { loadPi, piEnvironment } from "./pi";
+import { fakeModel } from "./test-faux";
+
+describe("insideMaterials", () => {
+  let root: string;
+  let dirs: string[];
+  beforeAll(async () => {
+    root = await mkdtemp(path.join(os.tmpdir(), "guard-"));
+    await mkdir(path.join(root, "微積分", "教材"), { recursive: true });
+    dirs = [
+      path.join(root, "微積分", "教材"),
+      path.join("D:\\別處", "統計", "教材"),
+    ];
+  });
+
+  it("blocks the folder, files and new folders inside it, in any case", () => {
+    const m = path.join(root, "微積分", "教材");
+    expect(insideMaterials(m, dirs)).toBe(true);
+    expect(insideMaterials(path.join(m, "a.md"), dirs)).toBe(true);
+    expect(insideMaterials(path.join(m, "新", "b.md"), dirs)).toBe(true);
+    expect(insideMaterials(path.join(m, "a.md").toUpperCase(), dirs)).toBe(
+      true,
+    );
+    expect(insideMaterials("D:\\別處\\統計\\教材\\x.pdf", dirs)).toBe(true);
+  });
+
+  it("allows look-alike names and other folders", () => {
+    const course = path.join(root, "微積分");
+    expect(insideMaterials(path.join(course, "教材x", "a"), dirs)).toBe(false);
+    expect(insideMaterials(path.join(course, "教材.md"), dirs)).toBe(false);
+    expect(
+      insideMaterials(path.join(course, "作業", "報告", "產出", "a"), dirs),
+    ).toBe(false);
+  });
+});
+
+describe("guarded write and edit in a Pi session", () => {
+  type Calls = (root: string) => ReturnType<typeof fauxToolCall>[];
+  /** Runs one scripted turn of tool calls, built from the temp root. */
+  async function run(calls: Calls) {
+    piEnvironment();
+    const root = await mkdtemp(path.join(os.tmpdir(), "guard-run-"));
+    const materials = path.join(root, "微積分", "教材");
+    await mkdir(materials, { recursive: true });
+    await writeFile(path.join(materials, "講義.md"), "原文", "utf8");
+    const agentDir = path.join(root, ".pi");
+    const pi = await loadPi();
+    const fake = await fakeModel(agentDir);
+    fake.respond([
+      fauxAssistantMessage(calls(root), { stopReason: "toolUse" }),
+      fauxAssistantMessage("完成"),
+    ]);
+    const settingsManager = pi.SettingsManager.inMemory({});
+    const resourceLoader = new pi.DefaultResourceLoader({
+      cwd: root,
+      agentDir,
+      settingsManager,
+      noExtensions: true,
+      noSkills: true,
+      noPromptTemplates: true,
+      noThemes: true,
+      noContextFiles: true,
+    });
+    await resourceLoader.reload();
+    const { session } = await pi.createAgentSession({
+      cwd: root,
+      agentDir,
+      model: fake.model,
+      modelRuntime: fake.runtime,
+      tools: ["write", "edit"],
+      customTools: guardedFileTools(pi, root, () => [materials]),
+      sessionManager: pi.SessionManager.inMemory(root),
+      settingsManager,
+      resourceLoader,
+    });
+    await session.prompt("寫檔");
+    const results = session.messages.filter((m) => m.role === "toolResult");
+    session.dispose();
+    return { root, materials, results };
+  }
+
+  it("blocks every spelling of a 教材 path and allows 產出", async () => {
+    const { root, materials, results } = await run((r) => {
+      const slash = r.replace(/\\/g, "/");
+      return [
+        fauxToolCall("write", { path: "微積分/教材/a.md", content: "x" }),
+        fauxToolCall("write", {
+          path: `/${slash[0]!.toLowerCase()}${slash.slice(2)}/微積分/教材/b.md`,
+          content: "x",
+        }),
+        fauxToolCall("write", {
+          path: encodeURI(`file:///${slash}/微積分/教材/c.md`),
+          content: "x",
+        }),
+        fauxToolCall("edit", {
+          path: "微積分/教材/講義.md",
+          edits: [{ oldText: "原文", newText: "改過" }],
+        }),
+        fauxToolCall("write", {
+          path: "微積分/作業/報告/產出/答.md",
+          content: "y",
+        }),
+      ];
+    });
+    for (const name of ["a.md", "b.md", "c.md"])
+      expect(existsSync(path.join(materials, name))).toBe(false);
+    expect(results.slice(0, 4).map((r) => JSON.stringify(r))).toEqual(
+      Array(4).fill(expect.stringContaining("教材不能修改")),
+    );
+    expect(
+      existsSync(path.join(root, "微積分", "作業", "報告", "產出", "答.md")),
+    ).toBe(true);
+  });
+});

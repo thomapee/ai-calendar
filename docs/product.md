@@ -54,9 +54,11 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   works. Nothing asks for confirmation.
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
   same actions the student has), all undoable.
-- It can be opened on its own, from a 作業 (already knowing it), or from the week.
+- It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), and
+  later from a 作業 (already knowing it) or a time range on the week.
 - **Conversations are editable**: the student can edit an earlier message and continue from
-  there; the earlier branch is kept.
+  there; the earlier branch is kept and ‹ 1/2 › switches between them. Each conversation shows
+  what it has cost so far.
 - One hard line, held by code: 教材 files are never changed.
 
 ## Modular and customizable

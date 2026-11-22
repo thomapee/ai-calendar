@@ -28,8 +28,7 @@ src/
     courses/     folder names and paths; folders follow the data after every change
     files/       list, copy in, open and trash files in the course folders (not undoable)
     actions/     every change the student or the AI can make, one function each, on the store
-    agent/       Pi session setup, system prompt, our tools, event bridge, conversations
-    settings/    preferences in the store; API keys in Electron safeStorage
+    agent/       Pi loading, API keys, system prompt, 教材 guard, conversation view, the Agent
     ipc/         handlers; every input validated with zod
   preload/       exposes one typed `window.api`
   renderer/
@@ -128,30 +127,42 @@ the Windows read-only attribute.
 
 ## The agent
 
-Pi is created with `createAgentSession` in the main process: in-memory settings (nothing in
-`~/.pi`), the student's chosen model and key, our system prompt, and the working directory set
-to the 工作資料夾. Spike 2026-11-21 (Pi 1.6.0, `gemini-4-hydrogen`): read a file, computed with
-PowerShell, wrote and edited a result; correct, 21 s, US$0.03.
+`main/agent/` embeds Pi (`@earendil-works/pi-coding-agent`, pinned to 1.6.0; Pi moves fast).
 
-- **Built-in tools:** `read`, `write`, `edit`, `ls`, `grep`, `find`, `powershell`. Pi's `bash` is
-  left out because it needs Git Bash.
-- **Our tools** (an inline Pi extension), each a thin adapter over `actions/`: list, add, update
-  and remove 行程; list and update 課程, 作業 and 步驟; read the week.
-- **Hard line:** a Pi tool hook refuses `write` and `edit` under any 教材 folder; the read-only
-  attribute backs it up against PowerShell.
-- **Conversations:** Pi's session tree. Editing an earlier message branches from it; the old
-  branch is kept. Stored under `userData/conversations/` until the owner decides otherwise.
-- **Models:** Pi's catalog; the default is `google/gemini-4-hydrogen`. Keys are stored per
-  provider with safeStorage.
-- Model text shown to the student goes through the OpenCC Taiwan converter (`opencc-js`).
-- Pi moves fast: pin an exact version.
+- **Loading:** Pi is ESM-only; `loadPi()` is the one dynamic `import()`, which the CommonJS
+  main bundle keeps native. `piEnvironment()` sets `PI_OFFLINE`, `PI_TELEMETRY=0` and
+  `PI_SKIP_VERSION_CHECK` first: no telemetry, update check, package install or catalog
+  refresh (the built-in catalog has the models). Nothing is read from or written to `~/.pi`.
+- **Folders** (all in `userData`): `pi/` for Pi's own files, `conversations/` for Pi session
+  files (`.jsonl`), `keys.json` for API keys, each encrypted with Electron `safeStorage`. Without
+  safeStorage a key is refused, never stored in plain text. The renderer only learns `hasKey`.
+- **The Agent** (`createAgent`) holds the open conversation. The Pi session is built on the
+  first send and rebuilt, while idle, when the provider, key, system prompt or 工作資料夾
+  changes; model and 思考程度 are applied before every send. Session: cwd = 工作資料夾, tools
+  `read`, `write`, `edit`, `ls`, `grep`, `find`, `powershell` (Pi's `bash` needs Git Bash), no
+  extensions, skills, prompt templates or context files apart from our own. One run at a time;
+  a message sent while running steers it; steering left over from a stopped run is dropped.
+- **Hard line:** `write` and `edit` are Pi's own tool definitions with our file operations,
+  which refuse any path inside a course's 教材 with 「教材不能修改」. The check sees the absolute
+  path after Pi has resolved it (`/c/…`, `file:///…`, `~`, relative), compared by real path in
+  lower case. PowerShell is not parsed: the read-only attribute and the system prompt cover it.
+- **Branches:** 編輯 navigates the tree to the message's parent and prompts again; the old
+  branch stays in the file. ‹ › moves to the newest end of a sibling branch. A reopened
+  conversation shows its newest branch.
+- **To the renderer:** one event channel, `agent:event`: a whole `view` (built from the session
+  tree by `view.ts`: user messages, assistant parts, tool steps with their changes, cost over
+  all branches) after every message and when a run ends, and `live`, the reply being written,
+  at most every 50 ms. Provider errors are shown in Traditional Chinese.
+- **Tests** drive real Pi sessions with pi-ai's faux provider (`test-faux.ts`): scripted text,
+  thinking and tool calls, no key, no network.
+- **Planned (3B):** our own tools over `actions/` (行程, 課程, 作業, 步驟), opening the AI from a
+  作業 or the week.
 
 ## Worth reusing from the old code
 
 The old code lives only in git history (`git show 2c09be3:<path>`):
 
-- `desktop/src/key-store.ts` and `key-check.ts`: key storage and the Gemini key check.
-- `src/server/ai/zh.ts`: the OpenCC wrapper.
+- `desktop/src/key-check.ts`: the Gemini key check.
 
 Old data in `%APPDATA%\AI日曆` is not migrated.
 

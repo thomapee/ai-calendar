@@ -7,8 +7,16 @@ import type {
   Result,
   StepPatch,
 } from "../../shared/api";
-import { CHANNELS } from "../../shared/api";
+import { INVOKE_CHANNELS } from "../../shared/api";
+import type { AiOptions } from "../../shared/agent";
+import {
+  agentTextSchema,
+  apiKeySchema,
+  entryIdSchema,
+  providerSchema,
+} from "../../shared/schema";
 import type {
+  AiSettings,
   EventInput,
   FileKind,
   FolderKind,
@@ -36,8 +44,17 @@ import {
   updateCourse,
   updateEvent,
   updateSettings,
+  updateAiSettings,
   updateStep,
 } from "../actions";
+import { parse } from "../actions/errors";
+import {
+  DEFAULT_SYSTEM_PROMPT,
+  KEY_PROVIDERS,
+  type Agent,
+  type Keys,
+  type ModelRuntime,
+} from "../agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
@@ -63,6 +80,22 @@ export type HandlerDeps = {
   disk: Disk;
   /** Shows the folder dialog; null when cancelled. */
   pickFolder: () => Promise<string | null>;
+  agent: Pick<
+    Agent,
+    | "view"
+    | "conversations"
+    | "newConversation"
+    | "open"
+    | "send"
+    | "edit"
+    | "showBranch"
+    | "stop"
+    | "refresh"
+  >;
+  keys: Keys;
+  runtime: () => Promise<ModelRuntime>;
+  /** Whether this computer can encrypt keys (Electron safeStorage). */
+  canStoreKeys: () => Promise<boolean>;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -70,7 +103,7 @@ export function createHandlers(
   store: Store,
   notice: string | null,
   files: Files,
-  { disk, pickFolder }: HandlerDeps,
+  { disk, pickFolder, agent, keys, runtime, canStoreKeys }: HandlerDeps,
 ) {
   let pending = notice;
   const state = (): AppState => ({
@@ -157,6 +190,73 @@ export function createHandlers(
     ensureFolder: (kind: "課程" | "作業", id: string) =>
       run(() => files.ensureFolder(kind, id)),
 
+    agentView: () => run(() => agent.view()),
+    agentConversations: () => run(() => agent.conversations()),
+    agentNew: () => run(() => agent.newConversation()),
+    agentOpen: (id: string) => run(() => agent.open(parse(entryIdSchema, id))),
+    agentSend: (text: string) =>
+      run(() => agent.send(parse(agentTextSchema, text))),
+    agentEdit: (entryId: string, text: string) =>
+      run(() =>
+        agent.edit(parse(entryIdSchema, entryId), parse(agentTextSchema, text)),
+      ),
+    agentShowBranch: (entryId: string) =>
+      run(() => agent.showBranch(parse(entryIdSchema, entryId))),
+    agentStop: () => run(() => agent.stop()),
+    getAiOptions: () =>
+      run(async (): Promise<AiOptions> => {
+        const status = await keys.status();
+        const models = await runtime();
+        const chosen = store.data.settings.ai;
+        const list: AiOptions["models"] = KEY_PROVIDERS.filter(
+          (p) => status[p.id],
+        ).flatMap((p) =>
+          models
+            .getModels(p.id)
+            .map((m) => ({ provider: p.id, id: m.id, name: m.name })),
+        );
+        if (
+          !list.some(
+            (m) => m.provider === chosen.provider && m.id === chosen.model,
+          )
+        )
+          list.unshift({
+            provider: chosen.provider,
+            id: chosen.model,
+            name:
+              models.getModel(chosen.provider, chosen.model)?.name ??
+              chosen.model,
+          });
+        return {
+          providers: KEY_PROVIDERS.map((p) => ({
+            id: p.id,
+            name: p.name,
+            hasKey: status[p.id] === true,
+          })),
+          models: list,
+          defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
+          canStoreKeys: await canStoreKeys(),
+        };
+      }),
+    setApiKey: (provider: string, key: string) =>
+      run(async () => {
+        await keys.set(
+          parse(providerSchema, provider),
+          parse(apiKeySchema, key),
+        );
+        await agent.refresh();
+      }),
+    removeApiKey: (provider: string) =>
+      run(async () => {
+        await keys.remove(parse(providerSchema, provider));
+        await agent.refresh();
+      }),
+    updateAiSettings: (patch: Partial<AiSettings>) =>
+      run(async () => {
+        await updateAiSettings(store, patch);
+        await agent.refresh();
+      }),
+
     undo: () => run(() => store.undo()),
     redo: () => run(() => store.redo()),
   } satisfies Record<InvokeMethod, (...args: never[]) => Promise<unknown>> & {
@@ -167,10 +267,9 @@ export function createHandlers(
 export type Handlers = ReturnType<typeof createHandlers>;
 
 export function registerHandlers(ipcMain: IpcMain, handlers: Handlers): void {
-  for (const method of Object.keys(CHANNELS) as (keyof typeof CHANNELS)[]) {
-    if (method === "state") continue;
+  for (const method of Object.keys(INVOKE_CHANNELS) as InvokeMethod[]) {
     const fn = handlers[method] as (...args: unknown[]) => Promise<unknown>;
-    ipcMain.handle(CHANNELS[method], (_event, ...args: unknown[]) =>
+    ipcMain.handle(INVOKE_CHANNELS[method], (_event, ...args: unknown[]) =>
       fn(...args),
     );
   }

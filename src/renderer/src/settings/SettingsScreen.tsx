@@ -4,6 +4,7 @@ import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button } from "../ui/Button";
 import { Field, inputClass } from "../ui/Field";
 import { displayRoot } from "../courses/folders";
+import { AiSettings } from "./AiSettings";
 import { CategoryList } from "./CategoryList";
 
 const HOURS = Array.from(
@@ -128,6 +129,8 @@ export function SettingsScreen({
               變更位置不會搬移檔案，請先在檔案總管把資料夾搬過去。
             </p>
           </section>
+
+          <AiSettings settings={settings.ai} />
 
           {error && (
             <p role="alert" className="text-[13px] text-danger">

@@ -1,13 +1,38 @@
+import type { AgentView, AiOptions } from "../../shared/agent";
 import type { Api, AppState, Result } from "../../shared/api";
 
 const ok = <T>(value: T): Promise<Result<T>> =>
   Promise.resolve({ ok: true, value });
+
+export const emptyAgentView: AgentView = {
+  conversationId: null,
+  title: "新對話",
+  items: [],
+  running: false,
+  costUsd: 0,
+  error: null,
+  hasKey: true,
+  provider: "Google Gemini",
+};
+
+export const testAiOptions: AiOptions = {
+  providers: [
+    { id: "google", name: "Google Gemini", hasKey: true },
+    { id: "openai", name: "OpenAI", hasKey: false },
+  ],
+  models: [
+    { provider: "google", id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
+  ],
+  defaultSystemPrompt: "預設提示詞",
+  canStoreKeys: true,
+};
 
 /** A test `window.api` where every call succeeds; pass overrides for what a test checks. */
 export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
   return {
     getState: () => Promise.resolve(state),
     onState: () => () => {},
+    onAgent: () => () => {},
     pathForFile: (file) => `C:\\dropped\\${file.name}`,
     addEvent: () => ok("id"),
     updateEvent: () => ok(undefined),
@@ -36,6 +61,18 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     openFile: () => ok(undefined),
     openFolder: () => ok(undefined),
     ensureFolder: () => ok(undefined),
+    agentView: () => ok(emptyAgentView),
+    agentConversations: () => ok([]),
+    agentNew: () => ok(undefined),
+    agentOpen: () => ok(undefined),
+    agentSend: () => ok(undefined),
+    agentEdit: () => ok(undefined),
+    agentShowBranch: () => ok(undefined),
+    agentStop: () => ok(undefined),
+    getAiOptions: () => ok(testAiOptions),
+    setApiKey: () => ok(undefined),
+    removeApiKey: () => ok(undefined),
+    updateAiSettings: () => ok(undefined),
     undo: () => ok(null),
     redo: () => ok(null),
     ...overrides,

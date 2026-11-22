@@ -11,6 +11,8 @@ type Props = {
   onUndo: () => void;
   onRedo: () => void;
   onSettings: () => void;
+  aiOpen: boolean;
+  onToggleAi: () => void;
   /** The page's own controls, between the switch and 復原. */
   children?: ReactNode;
 };
@@ -43,6 +45,13 @@ export function AppHeader(p: Props) {
       </nav>
       {p.children}
       <div className="ml-auto flex items-center gap-1">
+        <Button
+          aria-pressed={p.aiOpen}
+          onClick={p.onToggleAi}
+          className="aria-pressed:bg-ink/10 aria-pressed:font-semibold"
+        >
+          AI
+        </Button>
         <Button disabled={!p.canUndo} onClick={p.onUndo} title="Ctrl+Z">
           復原
         </Button>

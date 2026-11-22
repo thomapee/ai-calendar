@@ -1,0 +1,216 @@
+import {
+  fauxAssistantMessage,
+  fauxToolCall,
+  type FauxResponseFactory,
+} from "@earendil-works/pi-ai/providers/faux";
+import { existsSync } from "node:fs";
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { AgentEvent, ChatItem } from "../../shared/agent";
+import { updateAiSettings } from "../actions";
+import { openTempStore } from "../actions/test-helpers";
+import { setWorkspaceRoot } from "../actions";
+import type { Store } from "../store";
+import { createAgent, type Agent } from "./agent";
+import { createKeys, type Cipher } from "./keys";
+import { piEnvironment } from "./pi";
+import { fakeModel, type FakeModel } from "./test-faux";
+
+const cipher: Cipher = {
+  available: () => Promise.resolve(true),
+  encrypt: (s) => Promise.resolve(Buffer.from(s)),
+  decrypt: (b) => Promise.resolve(b.toString()),
+};
+
+type Setup = {
+  agent: Agent;
+  fake: FakeModel;
+  events: AgentEvent[];
+  make: () => Agent;
+  root: string;
+  store: Store;
+};
+
+async function setup(
+  options: { tokensPerSecond?: number; key?: boolean } = {},
+): Promise<Setup> {
+  piEnvironment();
+  const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
+  const root = path.join(dir, "ws");
+  const store = await openTempStore();
+  await setWorkspaceRoot(store, root);
+  await updateAiSettings(store, { provider: "faux", model: "faux-1" });
+  const keys = createKeys(path.join(dir, "keys.json"), cipher);
+  if (options.key !== false) await keys.set("faux", "test-key");
+  const fake = await fakeModel(path.join(dir, "pi"), options);
+  const events: AgentEvent[] = [];
+  const make = () =>
+    createAgent({
+      agentDir: path.join(dir, "pi"),
+      conversationsDir: path.join(dir, "conversations"),
+      store,
+      defaultRoot: path.join(dir, "default"),
+      keys,
+      runtime: () => Promise.resolve(fake.runtime),
+      emit: (e) => events.push(e),
+      liveInterval: 0,
+    });
+  return { agent: make(), fake, events, make, root, store };
+}
+
+async function settled(agent: Agent) {
+  await vi.waitFor(
+    async () => {
+      if ((await agent.view()).running) throw new Error("still running");
+    },
+    { timeout: 5000, interval: 10 },
+  );
+  return agent.view();
+}
+
+const texts = (item: ChatItem | undefined) =>
+  item?.role === "assistant"
+    ? item.parts.map((p) => (p.type === "text" ? p.text : "")).join("")
+    : item?.text;
+
+describe("agent", () => {
+  it("runs a conversation, streams it and saves it", async () => {
+    const { agent, fake, events } = await setup();
+    fake.respond([fauxAssistantMessage("你好，我是助理")]);
+    await agent.send("嗨");
+    const view = await settled(agent);
+
+    expect(view.items.map(texts)).toEqual(["嗨", "你好，我是助理"]);
+    expect(view.title).toBe("嗨");
+    expect(view.hasKey).toBe(true);
+    expect(events.some((e) => e.type === "live")).toBe(true);
+    expect(events.at(-1)).toMatchObject({
+      type: "view",
+      view: { running: false },
+    });
+    expect(existsSync(agent.file() ?? "")).toBe(true);
+    expect(await agent.conversations()).toMatchObject([
+      { id: view.conversationId, title: "嗨" },
+    ]);
+  });
+
+  it("shows a PowerShell step with its command and output", async () => {
+    const { agent, fake } = await setup();
+    fake.respond([
+      fauxAssistantMessage(
+        fauxToolCall("powershell", { command: "Write-Output 42" }),
+        { stopReason: "toolUse" },
+      ),
+      fauxAssistantMessage("答案是 42"),
+    ]);
+    await agent.send("算");
+    const view = await settled(agent);
+    const reply = view.items[1];
+    if (reply?.role !== "assistant") throw new Error("no reply");
+    const step = reply.parts.find((p) => p.type === "tool");
+    expect(step?.type === "tool" && step.step).toMatchObject({
+      tool: "powershell",
+      summary: "Write-Output 42",
+      status: "done",
+    });
+    expect(step?.type === "tool" && step.step.output).toContain("42");
+  });
+
+  it("branches on edit, switches back and reopens the same tree", async () => {
+    const { agent, fake, make } = await setup();
+    fake.respond([fauxAssistantMessage("一")]);
+    await agent.send("用中文");
+    const first = await settled(agent);
+    const firstId = first.items[0]!.id;
+
+    fake.respond([fauxAssistantMessage("one")]);
+    await agent.edit(firstId, "用英文");
+    const edited = await settled(agent);
+    expect(edited.items.map(texts)).toEqual(["用英文", "one"]);
+    expect(edited.items[0]).toMatchObject({
+      branch: { index: 1, count: 2 },
+    });
+
+    await agent.showBranch(firstId);
+    const back = await agent.view();
+    expect(back.items.map(texts)).toEqual(["用中文", "一"]);
+
+    const again = make();
+    await again.open(back.conversationId!);
+    // Reopened, a conversation shows its newest branch, with the switcher.
+    const reopened = await again.view();
+    expect(reopened.items.map(texts)).toEqual(["用英文", "one"]);
+    expect(reopened.items[0]).toMatchObject({ branch: { index: 1, count: 2 } });
+    expect(fake.calls()).toBe(2);
+  });
+
+  it("stops a reply and keeps what was written", async () => {
+    const { agent, fake, events } = await setup({ tokensPerSecond: 20 });
+    fake.respond([fauxAssistantMessage("這是一段很長很長的回答，".repeat(20))]);
+    await agent.send("寫長一點");
+    await vi.waitFor(() => {
+      if (!events.some((e) => e.type === "live")) throw new Error("no text");
+    });
+    await expect(agent.open("x")).rejects.toThrow("AI 還在做事，請先停止");
+    await agent.stop();
+    const view = await settled(agent);
+    expect(view.items[1]).toMatchObject({ role: "assistant", stopped: true });
+  });
+
+  it("steers a run with a message sent while it works", async () => {
+    const { agent, fake } = await setup({ tokensPerSecond: 50 });
+    let seen = "";
+    const second: FauxResponseFactory = (context) => {
+      seen = JSON.stringify(context.messages);
+      return fauxAssistantMessage("改成表格了");
+    };
+    fake.respond([
+      fauxAssistantMessage([fauxToolCall("ls", { path: "." })], {
+        stopReason: "toolUse",
+      }),
+      second,
+    ]);
+    await agent.send("整理");
+    await agent.send("用表格");
+    const view = await settled(agent);
+    expect(seen).toContain("用表格");
+    expect(view.items.map((i) => i.role)).toContain("user");
+    expect(texts(view.items.at(-1))).toContain("改成表格了");
+  });
+
+  it("stops a run still being prepared without calling the model", async () => {
+    const { agent, fake } = await setup();
+    fake.respond([fauxAssistantMessage("不該出現")]);
+    const sending = agent.send("嗨");
+    await agent.stop();
+    await sending;
+    const view = await settled(agent);
+    expect(fake.calls()).toBe(0);
+    expect(view.items).toEqual([]);
+  });
+
+  it("asks for a key when there is none", async () => {
+    const { agent } = await setup({ key: false });
+    await expect(agent.send("嗨")).rejects.toThrow(
+      "請先到 設定 → AI 貼上 faux 的 API 金鑰",
+    );
+    expect((await agent.view()).hasKey).toBe(false);
+  });
+
+  it("uses the 思考程度 set between two sends", async () => {
+    const { agent, fake, store } = await setup();
+    const seen: unknown[] = [];
+    const reply: FauxResponseFactory = (_c, options) => {
+      seen.push(options?.reasoning);
+      return fauxAssistantMessage("好");
+    };
+    fake.respond([reply, reply]);
+    await agent.send("想一想");
+    await settled(agent);
+    await updateAiSettings(store, { thinking: "high" });
+    await agent.send("再想");
+    await settled(agent);
+    expect(seen).toEqual(["low", "high"]);
+  });
+});

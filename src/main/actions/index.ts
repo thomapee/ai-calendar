@@ -13,3 +13,4 @@ export {
   updateStep,
 } from "./assignments";
 export { relinkFolder, setWorkspaceRoot } from "./workspace";
+export { updateAiSettings } from "./ai-settings";

@@ -45,11 +45,14 @@ export type Assignment = {
   steps: Step[];
 };
 
+/** Pi's thinking levels offered in 設定: 關 / 低 / 中 / 高. */
+export type ThinkingLevel = "off" | "low" | "medium" | "high";
+
 export type AiSettings = {
   provider: string;
   model: string;
   systemPrompt: string | null;
-  thinking: string;
+  thinking: ThinkingLevel;
 };
 
 export type Settings = {

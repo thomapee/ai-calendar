@@ -6,6 +6,7 @@ const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export const dateSchema = z.string().regex(DATE);
 export const timeSchema = z.string().regex(TIME);
+export const thinkingSchema = z.enum(["off", "low", "medium", "high"]);
 const id = z.string().min(1);
 
 export const categorySchema = z.object({
@@ -65,7 +66,7 @@ export const dataSchema = z.object({
       provider: z.string(),
       model: z.string(),
       systemPrompt: z.string().nullable(),
-      thinking: z.string(),
+      thinking: thinkingSchema,
     }),
     workspaceRoot: z.string().nullable(),
   }),
@@ -105,6 +106,25 @@ export const settingsPatchSchema = z
     slotMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
   })
   .partial();
+
+export const aiSettingsPatchSchema = z
+  .object({
+    provider: z.string().min(1).max(64),
+    model: z.string().min(1).max(200),
+    systemPrompt: z.string().max(20000).nullable(),
+    thinking: thinkingSchema,
+  })
+  .partial();
+
+export const providerSchema = z.enum([
+  "google",
+  "openai",
+  "anthropic",
+  "openrouter",
+]);
+export const apiKeySchema = z.string().max(1000);
+export const agentTextSchema = z.string().trim().min(1).max(20000);
+export const entryIdSchema = z.string().min(1).max(200);
 
 export const idSchema = id;
 
