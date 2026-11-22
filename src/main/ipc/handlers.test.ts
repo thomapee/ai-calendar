@@ -1,11 +1,14 @@
 import os from "node:os";
 import path from "node:path";
-import { CHANNELS } from "../../shared/api";
+import { INVOKE_CHANNELS } from "../../shared/api";
 import { input, openTempStore } from "../actions/test-helpers";
 import { NO_DISK } from "../courses";
 import { createFiles } from "../files";
 import type { Store } from "../store";
-import { createHandlers } from "./handlers";
+import type { Keys, ModelRuntime } from "../agent";
+import { KEY_PROVIDERS } from "../agent";
+import { providerSchema } from "../../shared/schema";
+import { createHandlers, type HandlerDeps } from "./handlers";
 
 let store: Store;
 let picked: string | null = null;
@@ -24,8 +27,45 @@ function make(notice: string | null) {
   return createHandlers(store, notice, files, {
     disk: NO_DISK,
     pickFolder: () => Promise.resolve(picked),
+    agent,
+    keys,
+    runtime: () => Promise.resolve(runtime),
+    canStoreKeys: () => true,
   });
 }
+
+const stored = new Map<string, string>();
+const keys: Keys = {
+  get: (p) => Promise.resolve(stored.get(p) ?? null),
+  set: (p, k) => Promise.resolve(void stored.set(p, k)),
+  remove: (p) => Promise.resolve(void stored.delete(p)),
+  status: () =>
+    Promise.resolve(
+      Object.fromEntries([...stored.keys()].map((p) => [p, true])),
+    ),
+};
+const sent: string[] = [];
+const agent: HandlerDeps["agent"] = {
+  view: () => Promise.reject(new Error("unused")),
+  conversations: () => Promise.resolve([]),
+  newConversation: () => Promise.resolve(),
+  open: () => Promise.resolve(),
+  send: (text) => Promise.resolve(void sent.push(text)),
+  edit: () => Promise.resolve(),
+  showBranch: () => Promise.resolve(),
+  stop: () => Promise.resolve(),
+  refresh: () => Promise.resolve(),
+};
+const runtime = {
+  getModels: (provider: string) =>
+    provider === "google"
+      ? [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }]
+      : [],
+} as unknown as ModelRuntime;
+beforeEach(() => {
+  stored.clear();
+  sent.length = 0;
+});
 
 test("invalid input is refused with 輸入有誤 and changes nothing", async () => {
   const h = make(null);
@@ -92,8 +132,7 @@ test("file errors come back as the student's message", async () => {
 
 test("every channel has a handler", () => {
   const h = make(null);
-  for (const method of Object.keys(CHANNELS)) {
-    if (method === "state") continue;
+  for (const method of Object.keys(INVOKE_CHANNELS)) {
     expect(typeof (h as Record<string, unknown>)[method]).toBe("function");
   }
 });
@@ -124,4 +163,49 @@ test("the 工作資料夾 is chosen in the main process and can be reset", async
   expect(h.state().data.settings.workspaceRoot).toBe(path.resolve("/D/課業"));
   await h.resetWorkspaceRoot();
   expect(h.state().data.settings.workspaceRoot).toBeNull();
+});
+
+describe("ai", () => {
+  test("a key is stored but never returned", async () => {
+    const h = make(null);
+    expect(await h.setApiKey("google", "AIza-secret")).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    const options = await h.getAiOptions();
+    expect(JSON.stringify(options)).not.toContain("AIza-secret");
+    expect(options.ok && options.value.providers[0]).toEqual({
+      id: "google",
+      name: "Google Gemini",
+      hasKey: true,
+    });
+    expect(options.ok && options.value.models).toEqual([
+      {
+        provider: "google",
+        id: "gemini-4-hydrogen",
+        name: "Gemini 4 Hydrogen",
+      },
+    ]);
+  });
+
+  test("an unknown provider or empty message is refused", async () => {
+    const h = make(null);
+    expect(await h.setApiKey("evil", "k")).toEqual({
+      ok: false,
+      error: "輸入有誤",
+    });
+    expect(await h.agentSend("   ")).toEqual({ ok: false, error: "輸入有誤" });
+    expect(sent).toEqual([]);
+  });
+
+  test("a message goes to the agent", async () => {
+    const h = make(null);
+    await h.agentSend("讀教材");
+    expect(sent).toEqual(["讀教材"]);
+  });
+
+  test("every key provider is accepted by the schema", () => {
+    for (const p of KEY_PROVIDERS)
+      expect(providerSchema.safeParse(p.id).success).toBe(true);
+  });
 });

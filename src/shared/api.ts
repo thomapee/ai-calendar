@@ -1,4 +1,11 @@
 import type {
+  AgentEvent,
+  AgentView,
+  AiOptions,
+  ConversationSummary,
+} from "./agent";
+import type {
+  AiSettings,
   Assignment,
   Data,
   EventInput,
@@ -87,14 +94,34 @@ export interface Api {
   openFolder(kind: FolderKind, id: string): Promise<Result>;
   ensureFolder(kind: "課程" | "作業", id: string): Promise<Result>;
 
+  agentView(): Promise<Result<AgentView>>;
+  agentConversations(): Promise<Result<ConversationSummary[]>>;
+  agentNew(): Promise<Result>;
+  agentOpen(id: string): Promise<Result>;
+  /** Starts a run, or steers the one in progress. */
+  agentSend(text: string): Promise<Result>;
+  /** Replaces an earlier message and answers again as a new branch. */
+  agentEdit(entryId: string, text: string): Promise<Result>;
+  /** Shows another version of a message (‹ ›). */
+  agentShowBranch(entryId: string): Promise<Result>;
+  agentStop(): Promise<Result>;
+  getAiOptions(): Promise<Result<AiOptions>>;
+  setApiKey(provider: string, key: string): Promise<Result>;
+  removeApiKey(provider: string): Promise<Result>;
+  updateAiSettings(patch: Partial<AiSettings>): Promise<Result>;
+
   undo(): Promise<Result<string | null>>;
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
+  onAgent(cb: (event: AgentEvent) => void): () => void;
   /** The disk path of a file dropped on the window. */
   pathForFile(file: File): string;
 }
 
-export type InvokeMethod = Exclude<keyof Api, "onState" | "pathForFile">;
+export type InvokeMethod = Exclude<
+  keyof Api,
+  "onState" | "onAgent" | "pathForFile"
+>;
 
 const methods = [
   "getState",
@@ -125,6 +152,18 @@ const methods = [
   "openFile",
   "openFolder",
   "ensureFolder",
+  "agentView",
+  "agentConversations",
+  "agentNew",
+  "agentOpen",
+  "agentSend",
+  "agentEdit",
+  "agentShowBranch",
+  "agentStop",
+  "getAiOptions",
+  "setApiKey",
+  "removeApiKey",
+  "updateAiSettings",
   "undo",
   "redo",
 ] as const satisfies readonly InvokeMethod[];
@@ -134,10 +173,11 @@ type Missing = Exclude<InvokeMethod, (typeof methods)[number]>;
 const complete: Missing extends never ? true : never = true;
 void complete;
 
-export const CHANNELS = {
-  ...(Object.fromEntries(methods.map((m) => [m, `app:${m}`])) as Record<
-    InvokeMethod,
-    string
-  >),
-  state: "app:state",
-};
+export const INVOKE_CHANNELS = Object.fromEntries(
+  methods.map((m) => [m, `app:${m}`]),
+) as Record<InvokeMethod, string>;
+
+/** Main-to-renderer events. */
+export const EVENT_CHANNELS = { state: "app:state", agent: "agent:event" };
+
+export const CHANNELS = { ...INVOKE_CHANNELS, ...EVENT_CHANNELS };

@@ -116,6 +116,16 @@ export const aiSettingsPatchSchema = z
   })
   .partial();
 
+export const providerSchema = z.enum([
+  "google",
+  "openai",
+  "anthropic",
+  "openrouter",
+]);
+export const apiKeySchema = z.string().max(1000);
+export const agentTextSchema = z.string().trim().min(1).max(20000);
+export const entryIdSchema = z.string().min(1).max(200);
+
 export const idSchema = id;
 
 const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);

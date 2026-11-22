@@ -1,23 +1,25 @@
 import { contextBridge, ipcRenderer, webUtils } from "electron";
+import type { AgentEvent } from "../shared/agent";
 import type { Api, AppState, InvokeMethod } from "../shared/api";
-import { CHANNELS } from "../shared/api";
+import { EVENT_CHANNELS, INVOKE_CHANNELS } from "../shared/api";
 
 const invokers = Object.fromEntries(
-  (Object.keys(CHANNELS) as (InvokeMethod | "state")[])
-    .filter((m): m is InvokeMethod => m !== "state")
-    .map((m) => [
-      m,
-      (...args: unknown[]) => ipcRenderer.invoke(CHANNELS[m], ...args),
-    ]),
+  (Object.keys(INVOKE_CHANNELS) as InvokeMethod[]).map((m) => [
+    m,
+    (...args: unknown[]) => ipcRenderer.invoke(INVOKE_CHANNELS[m], ...args),
+  ]),
 ) as Pick<Api, InvokeMethod>;
+
+function listen<T>(channel: string, cb: (value: T) => void): () => void {
+  const listener = (_event: unknown, value: T) => cb(value);
+  ipcRenderer.on(channel, listener);
+  return () => ipcRenderer.removeListener(channel, listener);
+}
 
 const api: Api = {
   ...invokers,
-  onState: (cb) => {
-    const listener = (_event: unknown, state: AppState) => cb(state);
-    ipcRenderer.on(CHANNELS.state, listener);
-    return () => ipcRenderer.removeListener(CHANNELS.state, listener);
-  },
+  onState: (cb) => listen<AppState>(EVENT_CHANNELS.state, cb),
+  onAgent: (cb) => listen<AgentEvent>(EVENT_CHANNELS.agent, cb),
   pathForFile: (file) => webUtils.getPathForFile(file),
 };
 

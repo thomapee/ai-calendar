@@ -1,6 +1,20 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from "electron";
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  ipcMain,
+  safeStorage,
+  shell,
+} from "electron";
 import path from "node:path";
-import { CHANNELS } from "../shared/api";
+import { EVENT_CHANNELS } from "../shared/api";
+import {
+  createAgent,
+  createKeys,
+  piEnvironment,
+  piRuntime,
+  type ModelRuntime,
+} from "./agent";
 import { followStore, realDisk } from "./courses";
 import { createFiles } from "./files";
 import { createHandlers, registerHandlers } from "./ipc/handlers";
@@ -52,19 +66,48 @@ async function start(): Promise<void> {
       : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   };
+  piEnvironment();
+  const userData = app.getPath("userData");
+  const agentDir = path.join(userData, "pi");
+  const keys = createKeys(path.join(userData, "keys.json"), {
+    available: () => safeStorage.isEncryptionAvailable(),
+    encrypt: (s) => safeStorage.encryptString(s),
+    decrypt: (b) => safeStorage.decryptString(b),
+  });
+  let runtime: Promise<ModelRuntime> | null = null;
+  const getRuntime = () => (runtime ??= piRuntime(agentDir));
+  let win: BrowserWindow | null = null;
+  const agent = createAgent({
+    agentDir,
+    conversationsDir: path.join(userData, "conversations"),
+    store,
+    defaultRoot,
+    keys,
+    runtime: getRuntime,
+    emit: (event) => {
+      if (win && !win.isDestroyed())
+        win.webContents.send(EVENT_CHANNELS.agent, event);
+    },
+  });
+  app.on("before-quit", () => void agent.dispose());
+
   const handlers = createHandlers(store, notice, files, {
     disk: realDisk(defaultRoot),
     pickFolder,
+    agent,
+    keys,
+    runtime: getRuntime,
+    canStoreKeys: () => safeStorage.isEncryptionAvailable(),
   });
   registerHandlers(ipcMain, handlers);
 
-  let win = createWindow();
+  win = createWindow();
   store.onChange(() => {
-    if (!win.isDestroyed())
-      win.webContents.send(CHANNELS.state, handlers.state());
+    if (win && !win.isDestroyed())
+      win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
   app.on("second-instance", () => {
-    if (win.isDestroyed()) win = createWindow();
+    if (!win || win.isDestroyed()) win = createWindow();
     if (win.isMinimized()) win.restore();
     win.focus();
   });
