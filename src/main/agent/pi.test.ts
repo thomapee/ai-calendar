@@ -17,11 +17,18 @@ describe("pi", () => {
     home = await mkdtemp(path.join(os.tmpdir(), "pi-home-"));
     process.env.HOME = home;
     process.env.USERPROFILE = home;
-    piEnvironment();
+    piEnvironment(path.join(home, "pi"));
   });
   afterAll(() => {
     process.env.HOME = saved.HOME;
     process.env.USERPROFILE = saved.USERPROFILE;
+  });
+
+  it("points Pi at the given folder instead of ~/.pi", () => {
+    const dir = path.join(home, "elsewhere");
+    piEnvironment(dir);
+    expect(process.env.PI_CODING_AGENT_DIR).toBe(dir);
+    piEnvironment(path.join(home, "pi"));
   });
 
   it("answers from a scripted model without touching the home folder", async () => {

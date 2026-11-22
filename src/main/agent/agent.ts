@@ -58,7 +58,7 @@ function messageText(
     : content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("");
 }
 
-const TOOLS = ["read", "write", "edit", "ls", "grep", "find", "powershell"];
+const TOOLS = ["read", "write", "edit", "ls", "powershell"];
 const BUSY = "AI 還在做事，請先停止";
 
 /** The open conversation and its Pi session; one run at a time. */

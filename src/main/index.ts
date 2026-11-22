@@ -15,7 +15,7 @@ import {
   piRuntime,
   type ModelRuntime,
 } from "./agent";
-import { followStore, realDisk } from "./courses";
+import { defaultRootName, followStore, realDisk } from "./courses";
 import { createFiles } from "./files";
 import { createHandlers, registerHandlers } from "./ipc/handlers";
 import { lockNavigation } from "./navigation";
@@ -49,7 +49,10 @@ async function start(): Promise<void> {
   const notice = recovered
     ? `資料檔損毀，已另存為 ${path.basename(recovered)} 並重新開始`
     : null;
-  const defaultRoot = path.join(app.getPath("documents"), "AI日曆");
+  const defaultRoot = path.join(
+    app.getPath("documents"),
+    defaultRootName(app.isPackaged),
+  );
   const { idle } = followStore(store, defaultRoot);
   const files = createFiles({
     store,
@@ -66,9 +69,9 @@ async function start(): Promise<void> {
       : await dialog.showOpenDialog(options);
     return r.canceled ? null : (r.filePaths[0] ?? null);
   };
-  piEnvironment();
   const userData = app.getPath("userData");
   const agentDir = path.join(userData, "pi");
+  piEnvironment(agentDir);
   const keys = createKeys(path.join(userData, "keys.json"), {
     available: () => safeStorage.isAsyncEncryptionAvailable(),
     encrypt: (s) => safeStorage.encryptStringAsync(s),
@@ -99,6 +102,7 @@ async function start(): Promise<void> {
     keys,
     runtime: getRuntime,
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
+    version: app.getVersion(),
   });
   registerHandlers(ipcMain, handlers);
 

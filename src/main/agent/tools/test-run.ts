@@ -17,9 +17,9 @@ export async function runTools(
   tools: ToolDefinition[],
   calls: FauxContentBlock[],
 ): Promise<{ text: string; isError: boolean }[]> {
-  piEnvironment();
-  const pi = await loadPi();
   const root = await mkdtemp(path.join(os.tmpdir(), "tools-"));
+  piEnvironment(path.join(root, "pi"));
+  const pi = await loadPi();
   const agentDir = path.join(root, "pi");
   const fake = await fakeModel(agentDir);
   fake.respond([

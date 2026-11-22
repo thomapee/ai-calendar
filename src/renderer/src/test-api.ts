@@ -31,6 +31,7 @@ export const testAiOptions: AiOptions = {
 export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
   return {
     getState: () => Promise.resolve(state),
+    appVersion: () => Promise.resolve("0.0.0"),
     onState: () => () => {},
     onAgent: () => () => {},
     pathForFile: (file) => `C:\\dropped\\${file.name}`,

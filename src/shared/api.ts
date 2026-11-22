@@ -37,6 +37,8 @@ export type StepPatch = Partial<Pick<Step, "title" | "minutes" | "done">>;
 /** Everything the renderer can ask of the main process (`window.api`). */
 export interface Api {
   getState(): Promise<AppState>;
+  /** The installed app version, such as "0.1.0". */
+  appVersion(): Promise<string>;
   addEvent(input: EventInput): Promise<Result<string>>;
   updateEvent(
     id: string,
@@ -127,6 +129,7 @@ export type InvokeMethod = Exclude<
 
 const methods = [
   "getState",
+  "appVersion",
   "addEvent",
   "updateEvent",
   "deleteEvent",

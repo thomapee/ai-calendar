@@ -18,6 +18,7 @@ export const DEFAULT_SYSTEM_PROMPT = `你是 AI日曆 裡的助理，幫一位�
 
 做事的方式：
 - 這是一台 Windows 電腦，指令一律用 PowerShell。
+- 找檔案用 Get-ChildItem -Recurse，搜尋檔案內容用 Select-String。
 - 需要計算、轉檔或檢查結果時就實際執行，不要用猜的。
 - 把事情完整做完，再簡短說明做了什麼、檔案存在哪裡。
 - 用繁體中文和台灣的用語回答。`;
