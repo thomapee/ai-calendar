@@ -8,6 +8,7 @@ import type {
   ChatItem,
   ToolStepView,
 } from "../../shared/agent";
+import { splitContext } from "./context";
 
 type Manager = Pick<
   SessionManager,
@@ -182,7 +183,7 @@ export function buildItems(
       items.push({
         role: "user",
         id: e.id,
-        text: textOf(m.content),
+        text: splitContext(textOf(m.content)).text,
         branch:
           sibs.length > 1
             ? { index, count: sibs.length, ids: sibs.map((s) => s.id) }
@@ -232,8 +233,8 @@ export function costOf(manager: Manager): number {
 /** A conversation's title: its first line, at most 30 characters. */
 export function titleOf(text: string): string {
   const line =
-    text
-      .split(/\r?\n/)
+    splitContext(text)
+      .text.split(/\r?\n/)
       .map((l) => l.trim())
       .find(Boolean) ?? "";
   if (!line) return "新對話";

@@ -8,8 +8,9 @@ import type {
   StepPatch,
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
-import type { AiOptions } from "../../shared/agent";
+import type { AiContext, AiOptions } from "../../shared/agent";
 import {
+  aiContextSchema,
   agentTextSchema,
   apiKeySchema,
   entryIdSchema,
@@ -194,8 +195,13 @@ export function createHandlers(
     agentConversations: () => run(() => agent.conversations()),
     agentNew: () => run(() => agent.newConversation()),
     agentOpen: (id: string) => run(() => agent.open(parse(entryIdSchema, id))),
-    agentSend: (text: string) =>
-      run(() => agent.send(parse(agentTextSchema, text))),
+    agentSend: (text: string, context?: AiContext) =>
+      run(() =>
+        agent.send(
+          parse(agentTextSchema, text),
+          context === undefined ? undefined : parse(aiContextSchema, context),
+        ),
+      ),
     agentEdit: (entryId: string, text: string) =>
       run(() =>
         agent.edit(parse(entryIdSchema, entryId), parse(agentTextSchema, text)),

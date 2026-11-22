@@ -11,6 +11,12 @@ export type ToolStepView = {
   change: { path: string; before: string; after: string } | null;
 };
 
+/** What the AI panel carries along with each message: what the student is looking at. */
+export type AiContext = {
+  assignmentId?: string;
+  range?: { date: string; start: string; end: string };
+};
+
 /** What the chat calls each of the AI's app tools. */
 export const APP_TOOL_LABELS: Record<string, string> = {
   read_calendar: "查看行程",

@@ -44,13 +44,14 @@ const keys: Keys = {
       Object.fromEntries([...stored.keys()].map((p) => [p, true])),
     ),
 };
-const sent: string[] = [];
+const sent: unknown[] = [];
 const agent: HandlerDeps["agent"] = {
   view: () => Promise.reject(new Error("unused")),
   conversations: () => Promise.resolve([]),
   newConversation: () => Promise.resolve(),
   open: () => Promise.resolve(),
-  send: (text) => Promise.resolve(void sent.push(text)),
+  send: (text, ctx) =>
+    Promise.resolve(void sent.push(ctx ? [text, ctx] : text)),
   edit: () => Promise.resolve(),
   showBranch: () => Promise.resolve(),
   stop: () => Promise.resolve(),
@@ -203,6 +204,20 @@ describe("ai", () => {
     const h = make(null);
     await h.agentSend("讀教材");
     expect(sent).toEqual(["讀教材"]);
+  });
+
+  test("a message carries what the student is looking at", async () => {
+    const h = make(null);
+    const range = { date: "2026-11-25", start: "14:00", end: "16:00" };
+    await h.agentSend("排", { assignmentId: "a1", range });
+    expect(sent.at(-1)).toEqual(["排", { assignmentId: "a1", range }]);
+    expect(await h.agentSend("排", { evil: 1 } as never)).toEqual({
+      ok: false,
+      error: "輸入有誤",
+    });
+    expect(
+      await h.agentSend("排", { range: { ...range, date: "11/25" } }),
+    ).toEqual({ ok: false, error: "輸入有誤" });
   });
 
   test("every key provider is accepted by the schema", () => {

@@ -7,11 +7,13 @@ import { mkdir } from "node:fs/promises";
 import type {
   AgentEvent,
   AgentView,
+  AiContext,
   ConversationSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
 import { workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
+import { contextBlock, refreshNow, splitContext, withContext } from "./context";
 import { guardedFileTools } from "./guard";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
@@ -41,9 +43,20 @@ export type AgentDeps = {
   emit: (event: AgentEvent) => void;
   /** Milliseconds between `live` events while text streams. */
   liveInterval?: number;
+  /** The clock for the 現在 line of each message. */
+  now?: () => Date;
 };
 
 export type Agent = ReturnType<typeof createAgent>;
+
+/** A user message's text. */
+function messageText(
+  content: string | readonly { type: string; text?: string }[],
+): string {
+  return typeof content === "string"
+    ? content
+    : content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("");
+}
 
 const TOOLS = ["read", "write", "edit", "ls", "grep", "find", "powershell"];
 const BUSY = "AI 還在做事，請先停止";
@@ -52,6 +65,7 @@ const BUSY = "AI 還在做事，請先停止";
 export function createAgent(deps: AgentDeps) {
   const { store, keys, emit } = deps;
   const liveInterval = deps.liveInterval ?? 50;
+  const now = deps.now ?? (() => new Date());
 
   let manager: SessionManager | null = null;
   let session: AgentSession | null = null;
@@ -78,11 +92,7 @@ export function createAgent(deps: AgentDeps) {
       .find((e) => e.type === "message" && e.message.role === "user");
     const firstText =
       first?.type === "message" && first.message.role === "user"
-        ? typeof first.message.content === "string"
-          ? first.message.content
-          : first.message.content
-              .map((c) => (c.type === "text" ? c.text : ""))
-              .join("")
+        ? messageText(first.message.content)
         : "";
     return {
       conversationId: manager?.getSessionId() ?? null,
@@ -287,22 +297,37 @@ export function createAgent(deps: AgentDeps) {
       await emitView();
     },
 
-    /** Idle: starts a run. Running: steers the current one. */
-    async send(text: string): Promise<void> {
+    /**
+     * Idle: starts a run, with what the student is looking at in front of the text. Running:
+     * steers the current one with the text alone.
+     */
+    async send(text: string, ctx: AiContext = {}): Promise<void> {
       if (running) {
         if (!started || !session) throw new ActionError("AI 還在準備，請稍候");
         await session.steer(text);
         return;
       }
-      await run(text);
+      await run(
+        withContext(
+          contextBlock(store.data, deps.defaultRoot, ctx, now()),
+          text,
+        ),
+      );
     },
 
     /** Replaces an earlier message of the student's and answers again, as a new branch. */
     async edit(userEntryId: string, text: string): Promise<void> {
       refuseWhileRunning();
-      if (!manager?.getEntry(userEntryId))
+      const entry = manager?.getEntry(userEntryId);
+      if (entry?.type !== "message" || entry.message.role !== "user")
         throw new ActionError("找不到這則訊息");
-      await run(text, (s) => s.navigateTree(userEntryId, { summarize: false }));
+      const old = splitContext(messageText(entry.message.content)).block;
+      const block = old
+        ? refreshNow(old, now())
+        : contextBlock(store.data, deps.defaultRoot, {}, now());
+      await run(withContext(block, text), (s) =>
+        s.navigateTree(userEntryId, { summarize: false }),
+      );
     },
 
     /** Shows another version of a message (‹ ›): the newest end of its branch. */
