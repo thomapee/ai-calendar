@@ -134,3 +134,6 @@ export class Store {
     for (const cb of this.#listeners) cb(this.#data);
   }
 }
+
+/** What actions need from the store: the data and a way to change it. */
+export type Changes = Pick<Store, "data" | "change">;

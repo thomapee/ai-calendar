@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   AgentView,
+  AiContext,
   AiOptions,
   ConversationSummary,
 } from "./agent";
@@ -99,7 +100,8 @@ export interface Api {
   agentNew(): Promise<Result>;
   agentOpen(id: string): Promise<Result>;
   /** Starts a run, or steers the one in progress. */
-  agentSend(text: string): Promise<Result>;
+  /** Sends a message, with what the student is looking at (a 作業, a 時段). */
+  agentSend(text: string, context?: AiContext): Promise<Result>;
   /** Replaces an earlier message and answers again as a new branch. */
   agentEdit(entryId: string, text: string): Promise<Result>;
   /** Shows another version of a message (‹ ›). */

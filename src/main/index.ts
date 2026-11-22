@@ -82,6 +82,7 @@ async function start(): Promise<void> {
     conversationsDir: path.join(userData, "conversations"),
     store,
     defaultRoot,
+    disk: realDisk(defaultRoot),
     keys,
     runtime: getRuntime,
     emit: (event) => {

@@ -1,21 +1,7 @@
-import {
-  addDays,
-  daysBetween,
-  type Occurrence,
-} from "../../../shared/calendar";
+import { shiftSeriesDate, type Occurrence } from "../../../shared/calendar";
 import type { EventInput, Scope } from "../../../shared/types";
 
-/**
- * When one occurrence of a series moves from `occurrenceDate` to `newDate` with 全部, the whole
- * series moves by the same number of days: this is its new first date.
- */
-export function shiftSeriesDate(
-  seriesDate: string,
-  occurrenceDate: string,
-  newDate: string,
-): string {
-  return addDays(seriesDate, daysBetween(occurrenceDate, newDate));
-}
+export { shiftSeriesDate };
 
 /**
  * The patch to send for an edit of one occurrence. For 全部 on a repeat, the date is turned into

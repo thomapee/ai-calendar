@@ -4,7 +4,7 @@ import {
   idSchema,
 } from "../../shared/schema";
 import type { Category, Data } from "../../shared/types";
-import type { Store } from "../store";
+import type { Changes } from "../store";
 import { ActionError, parse } from "./errors";
 
 function checkName(
@@ -24,7 +24,7 @@ function find(data: Readonly<Data>, id: string): Category {
 }
 
 export async function addCategory(
-  store: Store,
+  store: Changes,
   input: { name: string; color: string },
 ): Promise<string> {
   const value = parse(categoryInputSchema, input);
@@ -41,7 +41,7 @@ export async function addCategory(
 }
 
 export async function updateCategory(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<{ name: string; color: string }>,
 ): Promise<void> {
@@ -60,7 +60,10 @@ export async function updateCategory(
 }
 
 /** Removes a 類別; its 行程 stay, as 未分類. */
-export async function deleteCategory(store: Store, id: string): Promise<void> {
+export async function deleteCategory(
+  store: Changes,
+  id: string,
+): Promise<void> {
   parse(idSchema, id);
   const current = find(store.data, id);
   await store.change(`刪除類別：${current.name}`, (d) => {

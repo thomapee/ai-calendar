@@ -2,12 +2,14 @@ import type {
   SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import type {
-  AssistantPart,
-  AssistantView,
-  ChatItem,
-  ToolStepView,
+import {
+  APP_TOOL_LABELS,
+  type AssistantPart,
+  type AssistantView,
+  type ChatItem,
+  type ToolStepView,
 } from "../../shared/agent";
+import { splitContext } from "./context";
 
 type Manager = Pick<
   SessionManager,
@@ -68,8 +70,12 @@ function toolStep(
 ): ToolStepView {
   const tool = str(call.name);
   const args = (call.arguments ?? {}) as Record<string, unknown>;
-  const summary =
-    tool === "powershell" || tool === "bash"
+  const isAppTool = tool in APP_TOOL_LABELS;
+  const summary = isAppTool
+    ? result
+      ? (textOf(result.content).split(/\r?\n/)[0] ?? "")
+      : str(args.title)
+    : tool === "powershell" || tool === "bash"
       ? str(args.command)
       : tool === "grep" || tool === "find"
         ? str(args.pattern)
@@ -182,7 +188,7 @@ export function buildItems(
       items.push({
         role: "user",
         id: e.id,
-        text: textOf(m.content),
+        text: splitContext(textOf(m.content)).text,
         branch:
           sibs.length > 1
             ? { index, count: sibs.length, ids: sibs.map((s) => s.id) }
@@ -232,8 +238,8 @@ export function costOf(manager: Manager): number {
 /** A conversation's title: its first line, at most 30 characters. */
 export function titleOf(text: string): string {
   const line =
-    text
-      .split(/\r?\n/)
+    splitContext(text)
+      .text.split(/\r?\n/)
       .map((l) => l.trim())
       .find(Boolean) ?? "";
   if (!line) return "新對話";

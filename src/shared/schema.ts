@@ -125,6 +125,15 @@ export const providerSchema = z.enum([
 export const apiKeySchema = z.string().max(1000);
 export const agentTextSchema = z.string().trim().min(1).max(20000);
 export const entryIdSchema = z.string().min(1).max(200);
+export const aiContextSchema = z
+  .object({
+    assignmentId: z.string().min(1).max(200),
+    range: z
+      .object({ date: dateSchema, start: timeSchema, end: timeSchema })
+      .strict(),
+  })
+  .partial()
+  .strict();
 
 export const idSchema = id;
 

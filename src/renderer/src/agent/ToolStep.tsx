@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { ToolStepView } from "../../../shared/agent";
+import { APP_TOOL_LABELS, type ToolStepView } from "../../../shared/agent";
 import { lineDiff, type DiffLine } from "./line-diff";
 
 const TOOL_LABELS: Record<string, string> = {
@@ -46,7 +46,8 @@ function StatusMark({ status }: { status: ToolStepView["status"] }) {
 /** One tool call: a folded row; opened, the change as lines removed and added, or the output. */
 export function ToolStep({ step }: { step: ToolStepView }) {
   const [open, setOpen] = useState(false);
-  const label = TOOL_LABELS[step.tool] ?? step.tool;
+  const label =
+    TOOL_LABELS[step.tool] ?? APP_TOOL_LABELS[step.tool] ?? step.tool;
 
   return (
     <div className="my-1.5 rounded-md border border-line text-[13px]">

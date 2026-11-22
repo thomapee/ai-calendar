@@ -11,7 +11,7 @@ import type {
   EventInput,
   Scope,
 } from "../../shared/types";
-import type { Store } from "../store";
+import type { Changes } from "../store";
 import { ActionError, parse } from "./errors";
 
 function check(data: Readonly<Data>, e: CalendarEvent): void {
@@ -56,7 +56,7 @@ function apply(e: CalendarEvent, patch: Partial<EventInput>): CalendarEvent {
 }
 
 export async function addEvent(
-  store: Store,
+  store: Changes,
   input: EventInput,
 ): Promise<string> {
   const value = parse(eventInputSchema, input);
@@ -84,7 +84,7 @@ export async function addEvent(
 }
 
 export async function updateEvent(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<EventInput>,
   scope: Scope,
@@ -119,7 +119,7 @@ export async function updateEvent(
 }
 
 export async function deleteEvent(
-  store: Store,
+  store: Changes,
   id: string,
   scope: Scope,
 ): Promise<void> {

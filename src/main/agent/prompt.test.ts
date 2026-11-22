@@ -11,6 +11,11 @@ describe("systemPrompt", () => {
     expect(text).toContain("工作資料夾：D:\\AI日曆");
   });
 
+  it("tells the model about the app tools and the context block", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("read_calendar");
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("<context>");
+  });
+
   it("uses the student's own prompt", () => {
     const text = systemPrompt({ ...ai, systemPrompt: "只用英文" }, "D:\\x");
     expect(text).toBe("只用英文\n\n工作資料夾：D:\\x");

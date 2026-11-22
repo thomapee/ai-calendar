@@ -8,9 +8,10 @@ import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AgentEvent, ChatItem } from "../../shared/agent";
-import { updateAiSettings } from "../actions";
+import { addAssignment, addCourse, updateAiSettings } from "../actions";
 import { openTempStore } from "../actions/test-helpers";
 import { setWorkspaceRoot } from "../actions";
+import { NO_DISK } from "../courses";
 import type { Store } from "../store";
 import { createAgent, type Agent } from "./agent";
 import { createKeys, type Cipher } from "./keys";
@@ -30,6 +31,7 @@ type Setup = {
   make: () => Agent;
   root: string;
   store: Store;
+  setNow: (d: Date) => void;
 };
 
 async function setup(
@@ -45,18 +47,24 @@ async function setup(
   if (options.key !== false) await keys.set("faux", "test-key");
   const fake = await fakeModel(path.join(dir, "pi"), options);
   const events: AgentEvent[] = [];
+  let clock = new Date(2026, 10, 22, 15, 30);
   const make = () =>
     createAgent({
       agentDir: path.join(dir, "pi"),
       conversationsDir: path.join(dir, "conversations"),
       store,
       defaultRoot: path.join(dir, "default"),
+      disk: { ...NO_DISK, defaultRoot: path.join(dir, "default") },
       keys,
       runtime: () => Promise.resolve(fake.runtime),
       emit: (e) => events.push(e),
       liveInterval: 0,
+      now: () => clock,
     });
-  return { agent: make(), fake, events, make, root, store };
+  const setNow = (d: Date) => {
+    clock = d;
+  };
+  return { agent: make(), fake, events, make, root, store, setNow };
 }
 
 async function settled(agent: Agent) {
@@ -212,5 +220,49 @@ describe("agent", () => {
     await agent.send("再想");
     await settled(agent);
     expect(seen).toEqual(["low", "high"]);
+  });
+
+  it("sends what the student is looking at, but shows only their text", async () => {
+    const { agent, fake, store } = await setup();
+    const courseId = await addCourse(store, { name: "統計學" });
+    const assignmentId = await addAssignment(store, courseId, {
+      title: "期中報告",
+    });
+    let seen = "";
+    fake.respond([
+      (context) => {
+        seen = JSON.stringify(context.messages.at(-1));
+        return fauxAssistantMessage("好");
+      },
+    ]);
+    await agent.send("拆步驟", { assignmentId });
+    const view = await settled(agent);
+    expect(seen).toContain("現在：2026-11-22（日）15:30");
+    expect(seen).toContain("作業：期中報告（統計學");
+    expect(view.items[0]).toMatchObject({ role: "user", text: "拆步驟" });
+    expect(view.title).toBe("拆步驟");
+    expect((await agent.conversations())[0]?.title).toBe("拆步驟");
+  });
+
+  it("keeps a message's 作業 when it is edited, with the time brought up to date", async () => {
+    const { agent, fake, store, setNow } = await setup();
+    const courseId = await addCourse(store, { name: "統計學" });
+    const assignmentId = await addAssignment(store, courseId, {
+      title: "期中報告",
+    });
+    let seen = "";
+    const reply: FauxResponseFactory = (context) => {
+      seen = JSON.stringify(context.messages.at(-1));
+      return fauxAssistantMessage("好");
+    };
+    fake.respond([reply, reply]);
+    await agent.send("拆步驟", { assignmentId });
+    const first = await settled(agent);
+    setNow(new Date(2026, 10, 23, 9, 5));
+    await agent.edit(first.items[0]!.id, "拆成三步");
+    await settled(agent);
+    expect(seen).toContain("作業：期中報告");
+    expect(seen).toContain("現在：2026-11-23（一）09:05");
+    expect(seen).toContain("拆成三步");
   });
 });

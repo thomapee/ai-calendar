@@ -3,14 +3,14 @@ import {
   relinkInputSchema,
   workspaceRootSchema,
 } from "../../shared/schema";
-import type { Store } from "../store";
+import type { Changes } from "../store";
 import { findAssignment } from "./assignments";
 import { findCourse } from "./courses";
 import { parse } from "./errors";
 
 /** Points a 課程 or 作業 at a folder the student picked (重新指定). */
 export async function relinkFolder(
-  store: Store,
+  store: Changes,
   kind: "課程" | "作業",
   id: string,
   absolutePath: string,
@@ -32,7 +32,7 @@ export async function relinkFolder(
 
 /** Sets the 工作資料夾; null is the default. Moves nothing on disk. */
 export async function setWorkspaceRoot(
-  store: Store,
+  store: Changes,
   root: string | null,
 ): Promise<void> {
   const value = parse(workspaceRootSchema, root);

@@ -31,6 +31,7 @@ function setup(a: Assignment = assignment) {
       onBack={onBack}
       onMessage={vi.fn()}
       historyVersion={0}
+      onAskAi={vi.fn()}
     />,
   );
   return { api, onBack };

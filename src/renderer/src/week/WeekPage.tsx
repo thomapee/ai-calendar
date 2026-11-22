@@ -52,6 +52,11 @@ type Props = {
   onOpenAssignment: (assignmentId: string) => void;
   /** The AI panel, when open; it takes the place of the 作業 panel. */
   aiPanel?: ReactNode;
+  /** Opens the AI on a time range, sending the title at once when typed. */
+  onAskAi: (
+    range: { date: string; start: string; end: string },
+    text: string,
+  ) => void;
 };
 
 function toInput(occ: Occurrence): EventInput {
@@ -75,6 +80,7 @@ export function WeekPage({
   onMessage: setMessage,
   onOpenAssignment,
   aiPanel,
+  onAskAi,
 }: Props) {
   const { data } = state;
   const today = localToday();
@@ -299,6 +305,7 @@ export function WeekPage({
               : Promise.resolve({ ok: true, value: undefined })
           }
           onClose={() => setEditing(null)}
+          onAskAi={editing.kind === "new" ? onAskAi : undefined}
         />
       )}
     </div>

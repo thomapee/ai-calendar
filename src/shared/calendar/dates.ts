@@ -20,6 +20,18 @@ export function dayOfWeek(date: string): number {
   return new Date(toUtc(date)).getUTCDay();
 }
 
+/**
+ * When one occurrence of a series moves from `occurrenceDate` to `newDate` with 全部, the whole
+ * series moves by the same number of days: this is its new first date.
+ */
+export function shiftSeriesDate(
+  seriesDate: string,
+  occurrenceDate: string,
+  newDate: string,
+): string {
+  return addDays(seriesDate, daysBetween(occurrenceDate, newDate));
+}
+
 /** The first day of the week containing `date`. */
 export function weekStart(date: string, weekStartsOn: 0 | 1): string {
   const back = (dayOfWeek(date) - weekStartsOn + 7) % 7;

@@ -30,6 +30,7 @@ function setup(courses: Course[], courseId: string | null) {
       assignmentId={null}
       onSelect={onSelect}
       historyVersion={0}
+      onAskAi={vi.fn()}
     />,
   );
   return { api, onSelect, onMessage };
@@ -109,6 +110,7 @@ test("saving a field of a 作業 keeps the focus where the student moved it", ()
     assignmentId: "a1",
     onSelect: vi.fn(),
     historyVersion: 0,
+    onAskAi: vi.fn(),
   };
   const { rerender } = render(<CoursesPage state={state} {...props} />);
   const time = screen.getByLabelText("截止時間");

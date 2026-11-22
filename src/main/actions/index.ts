@@ -6,6 +6,7 @@ export { addClassTime, addCourse, deleteCourse, updateCourse } from "./courses";
 export {
   addAssignment,
   addStep,
+  addSteps,
   deleteAssignment,
   deleteStep,
   scheduleStep,

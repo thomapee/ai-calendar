@@ -17,6 +17,8 @@ type Props = {
   historyVersion: number;
   /** The AI panel, when open, at the right. */
   aiPanel?: ReactNode;
+  /** Opens the AI on a 作業, sending the text at once when given. */
+  onAskAi: (assignmentId: string, send?: string) => void;
 };
 
 /** The 課程 page: the course list, and the selected course or 作業. */
@@ -30,6 +32,7 @@ export function CoursesPage({
   onSelect,
   historyVersion,
   aiPanel,
+  onAskAi,
 }: Props) {
   const { courses } = state.data;
   // A selection that no longer exists (deleted, or undone) falls back to the first course.
@@ -56,6 +59,7 @@ export function CoursesPage({
             historyVersion={historyVersion}
             onBack={() => onSelect(selected, null)}
             onMessage={onMessage}
+            onAskAi={onAskAi}
           />
         ) : selected ? (
           <CourseDetail

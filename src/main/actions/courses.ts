@@ -14,7 +14,7 @@ import {
   workspaceRoot,
   type Disk,
 } from "../courses";
-import { DEFAULT_COLORS, type Store } from "../store";
+import { DEFAULT_COLORS, type Changes } from "../store";
 import { ActionError, parse } from "./errors";
 
 const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
@@ -76,7 +76,7 @@ function nextColor(data: Readonly<Data>): string {
 }
 
 export async function addCourse(
-  store: Store,
+  store: Changes,
   input: { name: string; color?: string },
   disk: Disk = NO_DISK,
 ): Promise<string> {
@@ -101,7 +101,7 @@ export async function addCourse(
 }
 
 export async function updateCourse(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<{ name: string; color: string }>,
   disk: Disk = NO_DISK,
@@ -138,7 +138,7 @@ export async function updateCourse(
 }
 
 /** Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. */
-export async function deleteCourse(store: Store, id: string): Promise<void> {
+export async function deleteCourse(store: Changes, id: string): Promise<void> {
   parse(idSchema, id);
   const current = findCourse(store.data, id);
   await store.change(`刪除課程：${current.name}`, (d) => {
@@ -150,7 +150,7 @@ export async function deleteCourse(store: Store, id: string): Promise<void> {
 
 /** A weekly class 行程 for a 課程, starting on `date`, with no end date. */
 export async function addClassTime(
-  store: Store,
+  store: Changes,
   courseId: string,
   input: { date: string; start: string; end: string },
 ): Promise<string> {

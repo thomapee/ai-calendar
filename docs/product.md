@@ -21,8 +21,8 @@ time, alone or with the AI.
 - **行程**: a block on the week with a title, a time range, a 類別, optional notes, and an
   optional weekly repeat (with an optional end date). Classes are repeating 行程 linked to a
   課程.
-- **Creating**: drag over a time range on the week, then either type the 行程 or tell the AI
-  what happens and let it record it. Times snap to the 時間刻度 (15, 30 or 60 minutes).
+- **Creating**: drag over a time range on the week, then either type the 行程 or press 交給 AI
+  to tell the AI what happens in that range and let it record it. Times snap to the 時間刻度 (15, 30 or 60 minutes).
 - **Editing**: click a 行程 to edit it; drag to move, drag its edge to resize; delete. For a
   repeating 行程 the student chooses 只改這次 or 全部.
 - **Navigating**: previous week, next week, 今天.
@@ -40,8 +40,9 @@ time, alone or with the AI.
   removing one sends it to the Recycle Bin. Deleting a 課程 or 作業 leaves its folder in place.
 - A **作業** belongs to a course and has a title, an optional 截止, a description, optional
   attached files (the assignment sheet, screenshots), 步驟, and a status 未完成 / 已繳交.
-- The AI breaks a 作業 into **步驟** (each with an optional estimated time), helps track them,
-  and can complete the 作業 directly as files the student can hand in.
+- The AI breaks a 作業 into **步驟** (each with an optional estimated time; 「AI 拆步驟」 on the
+  作業), helps track them, plans them on the week, and can complete the 作業 directly as files the
+  student can hand in.
 - The student can drag a 步驟 onto the week to plan when to do it; it becomes a 行程 linked to
   the 作業.
 
@@ -53,9 +54,10 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   step until the job is done. The student sees every step and can stop it or steer it while it
   works. Nothing asks for confirmation.
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
-  same actions the student has), all undoable.
-- It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), and
-  later from a 作業 (already knowing it) or a time range on the week.
+  same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
+- It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
+  作業 (「問 AI」, a new conversation already knowing it) or from a time range on the week
+  (「交給 AI」). What it was opened with shows as chips above the message box.
 - **Conversations are editable**: the student can edit an earlier message and continue from
   there; the earlier branch is kept and ‹ 1/2 › switches between them. Each conversation shows
   what it has cost so far.

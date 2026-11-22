@@ -191,3 +191,22 @@ test("the cost is shown in dollars, under a cent as < US$0.01", () => {
   setup([], { costUsd: 0.0312 });
   expect(screen.getByText("本段對話 US$0.03")).toBeInTheDocument();
 });
+
+test("an app tool step shows its Chinese name and the result line", () => {
+  setup([
+    assistant("a1", [
+      {
+        type: "tool",
+        step: step({
+          tool: "add_event",
+          summary: "已新增行程「打工」11/25 14:00–16:00",
+          output: "已新增行程「打工」11/25 14:00–16:00",
+        }),
+      },
+    ]),
+  ]);
+  expect(screen.getByText("新增行程")).toBeInTheDocument();
+  expect(
+    screen.getByText("已新增行程「打工」11/25 14:00–16:00"),
+  ).toBeInTheDocument();
+});

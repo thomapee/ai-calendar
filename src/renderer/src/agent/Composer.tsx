@@ -1,4 +1,4 @@
-import { useRef, useState, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { Button } from "../ui/Button";
 
 type Props = {
@@ -6,6 +6,8 @@ type Props = {
   /** Resolves true when the message was accepted. */
   onSend: (text: string) => Promise<boolean>;
   onStop: () => void;
+  /** Focuses the box each time this number changes (and at the start when above 0). */
+  focusKey?: number;
 };
 
 /** Enter inside an input method's candidate window confirms text; it must not send. */
@@ -13,9 +15,12 @@ const composing = (e: KeyboardEvent) =>
   e.nativeEvent.isComposing || e.keyCode === 229;
 
 /** The message box. It stays usable while the AI works: sending then steers the run. */
-export function Composer({ running, onSend, onStop }: Props) {
+export function Composer({ running, onSend, onStop, focusKey = 0 }: Props) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusKey > 0) box.current?.focus();
+  }, [focusKey]);
   // A send in flight: a second Enter must not send the message again.
   const sending = useRef(false);
 

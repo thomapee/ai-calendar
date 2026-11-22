@@ -1,4 +1,5 @@
 import path from "node:path";
+import { z } from "zod";
 import { fromMinutes, toMinutes } from "../../shared/calendar";
 import {
   assignmentInputSchema,
@@ -16,7 +17,7 @@ import {
   workspaceRoot,
   type Disk,
 } from "../courses";
-import type { Store } from "../store";
+import type { Changes } from "../store";
 import { findCourse, moveOrRefuse, newFolder } from "./courses";
 import { ActionError, parse } from "./errors";
 
@@ -68,7 +69,7 @@ function checkTitle(title: string): void {
 }
 
 export async function addAssignment(
-  store: Store,
+  store: Changes,
   courseId: string,
   input: { title: string; due?: string | null; description?: string },
   disk: Disk = NO_DISK,
@@ -95,7 +96,7 @@ export async function addAssignment(
 }
 
 export async function updateAssignment(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<Pick<Assignment, "title" | "due" | "description" | "status">>,
   disk: Disk = NO_DISK,
@@ -135,7 +136,7 @@ export async function updateAssignment(
 
 /** Removes a 作業 and the 行程 planned for it; its folder stays on disk. */
 export async function deleteAssignment(
-  store: Store,
+  store: Changes,
   id: string,
 ): Promise<void> {
   parse(idSchema, id);
@@ -151,7 +152,7 @@ function checkStepTitle(title: string): void {
 }
 
 export async function addStep(
-  store: Store,
+  store: Changes,
   assignmentId: string,
   input: { title: string; minutes?: number | null },
 ): Promise<string> {
@@ -172,8 +173,37 @@ export async function addStep(
   return step.id;
 }
 
+/** Adds 1 to 30 步驟 to a 作業 as one undo entry; returns their ids in order. */
+export async function addSteps(
+  store: Changes,
+  assignmentId: string,
+  inputs: { title: string; minutes?: number | null }[],
+): Promise<string[]> {
+  parse(idSchema, assignmentId);
+  const values = parse(z.array(stepInputSchema).min(1).max(30), inputs);
+  const assignment = findAssignment(store.data, assignmentId);
+  const steps: Step[] = values.map((v) => {
+    const title = v.title.trim();
+    checkStepTitle(title);
+    return {
+      id: crypto.randomUUID(),
+      title,
+      minutes: v.minutes ?? null,
+      done: false,
+    };
+  });
+  const label =
+    steps.length === 1
+      ? `新增步驟：${steps[0]!.title}`
+      : `新增 ${steps.length} 個步驟：${assignment.title}`;
+  await store.change(label, (d) => {
+    d.assignments.find((a) => a.id === assignmentId)!.steps.push(...steps);
+  });
+  return steps.map((s) => s.id);
+}
+
 export async function updateStep(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<Pick<Step, "title" | "minutes" | "done">>,
 ): Promise<void> {
@@ -190,7 +220,7 @@ export async function updateStep(
 }
 
 /** Removes a 步驟 and the 行程 planned for it. */
-export async function deleteStep(store: Store, id: string): Promise<void> {
+export async function deleteStep(store: Changes, id: string): Promise<void> {
   parse(idSchema, id);
   const { assignment, step } = findStep(store.data, id);
   await store.change(`刪除步驟：${step.title}`, (d) => {
@@ -205,7 +235,7 @@ export async function deleteStep(store: Store, id: string): Promise<void> {
  * 23:59.
  */
 export async function scheduleStep(
-  store: Store,
+  store: Changes,
   id: string,
   input: { date: string; start: string },
 ): Promise<string> {

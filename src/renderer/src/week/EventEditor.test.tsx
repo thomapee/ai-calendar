@@ -79,3 +79,24 @@ test("deleting a repeating 行程 offers 只刪這次 and 全部", async () => {
   await userEvent.click(screen.getByRole("button", { name: "全部" }));
   expect(onDelete).toHaveBeenCalledWith({ mode: "all" });
 });
+
+test("交給 AI hands the range and the typed title over and closes", async () => {
+  const onAskAi = vi.fn();
+  const { onClose } = setup({
+    existing: null,
+    initial: { ...initial, title: "", repeat: null },
+    onAskAi,
+  });
+  await userEvent.type(screen.getByLabelText("標題"), "打工");
+  await userEvent.click(screen.getByRole("button", { name: "交給 AI" }));
+  expect(onAskAi).toHaveBeenCalledWith(
+    { date: "2026-11-17", start: "10:00", end: "12:00" },
+    "打工",
+  );
+  expect(onClose).toHaveBeenCalled();
+});
+
+test("交給 AI is only offered for a new 行程", () => {
+  setup({ onAskAi: vi.fn() });
+  expect(screen.queryByRole("button", { name: "交給 AI" })).toBeNull();
+});

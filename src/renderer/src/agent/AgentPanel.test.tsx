@@ -8,6 +8,13 @@ import { testState } from "../test-state";
 import { AgentPanel } from "./index";
 
 const ok = { ok: true as const, value: undefined };
+const idle = {
+  data: testState().data,
+  context: {},
+  onClearContext: vi.fn(),
+  autoSend: null,
+  onAutoSent: vi.fn(),
+};
 
 function setup(overrides: Partial<Api> = {}) {
   let emit: (e: AgentEvent) => void = () => {};
@@ -53,7 +60,7 @@ test("the AI toggle shows and hides the panel on both pages, and the 作業 pane
 
 test("an empty conversation suggests what to hand over", async () => {
   setup();
-  render(<AgentPanel onOpenSettings={vi.fn()} />);
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
   expect(
     await screen.findByText("交給 AI 的事，例如：讀第1章教材整理重點"),
   ).toBeInTheDocument();
@@ -64,7 +71,7 @@ test("sending calls agentSend and shows a refusal under the composer", async () 
     .fn()
     .mockResolvedValueOnce({ ok: false, error: "請先到 設定 → AI 貼上金鑰" });
   setup({ agentSend });
-  render(<AgentPanel onOpenSettings={vi.fn()} />);
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
   await userEvent.type(
     await screen.findByLabelText("給 AI 的訊息"),
     "嗨{Enter}",
@@ -80,14 +87,14 @@ test("停止 shows while running and calls agentStop", async () => {
     agentView: () =>
       Promise.resolve({ ok: true, value: view({ running: true }) }),
   });
-  render(<AgentPanel onOpenSettings={vi.fn()} />);
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
   await userEvent.click(await screen.findByRole("button", { name: "停止" }));
   expect(agentStop).toHaveBeenCalled();
 });
 
 test("a view event re-renders the panel", async () => {
   const { emit } = setup();
-  render(<AgentPanel onOpenSettings={vi.fn()} />);
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
   await screen.findByRole("button", { name: /新對話/ });
   emit({
     type: "view",
@@ -110,13 +117,23 @@ test("the menu lists conversations when opened and 新對話 calls agentNew", as
     }),
   );
   setup({ agentNew, agentOpen, agentConversations });
-  render(<AgentPanel onOpenSettings={vi.fn()} />);
+  const onClearContext = vi.fn();
+  render(
+    <AgentPanel
+      onOpenSettings={vi.fn()}
+      {...idle}
+      onClearContext={onClearContext}
+    />,
+  );
   await userEvent.click(await screen.findByRole("button", { name: /新對話/ }));
   expect(agentConversations).toHaveBeenCalled();
   await userEvent.click(
     await screen.findByRole("menuitem", { name: "微積分作業" }),
   );
   expect(agentOpen).toHaveBeenCalledWith("c1");
+  // Another conversation is about something else: the chips go.
+  expect(onClearContext).toHaveBeenCalledWith("assignmentId");
+  expect(onClearContext).toHaveBeenCalledWith("range");
 
   await userEvent.click(screen.getByRole("button", { name: /新對話/ }));
   await userEvent.click(screen.getByRole("menuitem", { name: "新對話" }));
@@ -128,7 +145,7 @@ test("the menu is disabled while the AI works", async () => {
     agentView: () =>
       Promise.resolve({ ok: true, value: view({ running: true }) }),
   });
-  render(<AgentPanel onOpenSettings={vi.fn()} />);
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
   expect(await screen.findByRole("button", { name: /新對話/ })).toBeDisabled();
 });
 
@@ -138,7 +155,7 @@ test("without a key the panel links to 設定", async () => {
     agentView: () =>
       Promise.resolve({ ok: true, value: view({ hasKey: false }) }),
   });
-  render(<AgentPanel onOpenSettings={onOpenSettings} />);
+  render(<AgentPanel onOpenSettings={onOpenSettings} {...idle} />);
   expect(
     await screen.findByText("還沒有 Google Gemini 的 API 金鑰"),
   ).toBeInTheDocument();

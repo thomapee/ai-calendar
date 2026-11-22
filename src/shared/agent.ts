@@ -11,6 +11,32 @@ export type ToolStepView = {
   change: { path: string; before: string; after: string } | null;
 };
 
+/** What the AI panel carries along with each message: what the student is looking at. */
+export type AiContext = {
+  assignmentId?: string;
+  range?: { date: string; start: string; end: string };
+};
+
+/** What the chat calls each of the AI's app tools. */
+export const APP_TOOL_LABELS: Record<string, string> = {
+  read_calendar: "查看行程",
+  read_courses: "查看課程",
+  add_event: "新增行程",
+  update_event: "修改行程",
+  delete_event: "刪除行程",
+  add_course: "新增課程",
+  update_course: "修改課程",
+  delete_course: "刪除課程",
+  add_class_time: "新增上課時間",
+  add_assignment: "新增作業",
+  update_assignment: "修改作業",
+  delete_assignment: "刪除作業",
+  add_steps: "新增步驟",
+  update_step: "修改步驟",
+  delete_step: "刪除步驟",
+  schedule_step: "安排步驟",
+};
+
 export type AssistantPart =
   | { type: "text" | "thinking"; text: string }
   | { type: "tool"; step: ToolStepView };
