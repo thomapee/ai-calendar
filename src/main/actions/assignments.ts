@@ -16,7 +16,7 @@ import {
   workspaceRoot,
   type Disk,
 } from "../courses";
-import type { Store } from "../store";
+import type { Changes } from "../store";
 import { findCourse, moveOrRefuse, newFolder } from "./courses";
 import { ActionError, parse } from "./errors";
 
@@ -68,7 +68,7 @@ function checkTitle(title: string): void {
 }
 
 export async function addAssignment(
-  store: Store,
+  store: Changes,
   courseId: string,
   input: { title: string; due?: string | null; description?: string },
   disk: Disk = NO_DISK,
@@ -95,7 +95,7 @@ export async function addAssignment(
 }
 
 export async function updateAssignment(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<Pick<Assignment, "title" | "due" | "description" | "status">>,
   disk: Disk = NO_DISK,
@@ -135,7 +135,7 @@ export async function updateAssignment(
 
 /** Removes a 作業 and the 行程 planned for it; its folder stays on disk. */
 export async function deleteAssignment(
-  store: Store,
+  store: Changes,
   id: string,
 ): Promise<void> {
   parse(idSchema, id);
@@ -151,7 +151,7 @@ function checkStepTitle(title: string): void {
 }
 
 export async function addStep(
-  store: Store,
+  store: Changes,
   assignmentId: string,
   input: { title: string; minutes?: number | null },
 ): Promise<string> {
@@ -173,7 +173,7 @@ export async function addStep(
 }
 
 export async function updateStep(
-  store: Store,
+  store: Changes,
   id: string,
   patch: Partial<Pick<Step, "title" | "minutes" | "done">>,
 ): Promise<void> {
@@ -190,7 +190,7 @@ export async function updateStep(
 }
 
 /** Removes a 步驟 and the 行程 planned for it. */
-export async function deleteStep(store: Store, id: string): Promise<void> {
+export async function deleteStep(store: Changes, id: string): Promise<void> {
   parse(idSchema, id);
   const { assignment, step } = findStep(store.data, id);
   await store.change(`刪除步驟：${step.title}`, (d) => {
@@ -205,7 +205,7 @@ export async function deleteStep(store: Store, id: string): Promise<void> {
  * 23:59.
  */
 export async function scheduleStep(
-  store: Store,
+  store: Changes,
   id: string,
   input: { date: string; start: string },
 ): Promise<string> {

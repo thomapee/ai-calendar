@@ -10,13 +10,14 @@ import type {
   ConversationSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
-import { workspaceRoot } from "../courses";
+import { workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import { guardedFileTools } from "./guard";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
+import { appTools } from "./tools";
 import {
   assistantView,
   buildItems,
@@ -33,6 +34,8 @@ export type AgentDeps = {
   conversationsDir: string;
   store: Store;
   defaultRoot: string;
+  /** For the AI's 課程 and 作業 changes, which name and rename folders. */
+  disk: Disk;
   keys: Keys;
   runtime: () => Promise<ModelRuntime>;
   emit: (event: AgentEvent) => void;
@@ -177,16 +180,20 @@ export function createAgent(deps: AgentDeps) {
         systemPrompt: prompt,
       });
       await resourceLoader.reload();
+      const tools = [
+        ...guardedFileTools(pi, cwd, () =>
+          materialDirs(store.data, deps.defaultRoot),
+        ),
+        ...appTools({ store, disk: deps.disk }),
+      ];
       const created = await pi.createAgentSession({
         cwd,
         agentDir: deps.agentDir,
         model,
         modelRuntime: runtime,
         thinkingLevel: settings.thinking,
-        tools: TOOLS,
-        customTools: guardedFileTools(pi, cwd, () =>
-          materialDirs(store.data, deps.defaultRoot),
-        ),
+        tools: [...TOOLS, ...tools.map((t) => t.name)],
+        customTools: tools,
         sessionManager: m,
         settingsManager,
         resourceLoader,

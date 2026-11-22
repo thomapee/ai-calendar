@@ -1,0 +1,59 @@
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { z } from "zod";
+import { ActionError } from "../../actions";
+import type { Changes } from "../../store";
+
+const UNEXPECTED = "發生錯誤，請再試一次";
+
+/** The store as the AI's tools see it: every undo entry is labelled 「AI …」. */
+export function aiChanges(store: Changes): Changes {
+  return {
+    get data() {
+      return store.data;
+    },
+    change: (label, fn) => store.change(`AI ${label}`, fn),
+  };
+}
+
+export type AppToolSpec<S extends z.ZodType> = {
+  name: string;
+  /** What the chat shows for a call, in Traditional Chinese. */
+  label: string;
+  /** For the model. */
+  description: string;
+  params: S;
+  /** Returns one line for the model saying what happened. */
+  run: (args: z.infer<S>) => Promise<string>;
+};
+
+/**
+ * A Pi tool whose parameters are a zod schema, sent to the model as plain JSON Schema (Pi
+ * validates arguments with its own JSON Schema compiler). An `ActionError` reaches the model as
+ * its message; anything else as a generic error, logged here.
+ */
+export function appTool<S extends z.ZodType>(
+  spec: AppToolSpec<S>,
+): ToolDefinition {
+  const schema: Record<string, unknown> = z.toJSONSchema(spec.params, {
+    io: "input",
+  });
+  delete schema.$schema;
+  return {
+    name: spec.name,
+    label: spec.label,
+    description: spec.description,
+    parameters: schema,
+    async execute(_id, params) {
+      let text: string;
+      try {
+        text = await spec.run(spec.params.parse(params));
+      } catch (err) {
+        if (err instanceof ActionError) throw new Error(err.message);
+        if (err instanceof z.ZodError) throw new Error("輸入有誤");
+        console.error(`Tool ${spec.name} failed:`, err);
+        throw new Error(UNEXPECTED);
+      }
+      return { content: [{ type: "text", text }], details: undefined };
+    },
+  };
+}

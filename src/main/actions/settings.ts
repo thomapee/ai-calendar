@@ -1,10 +1,10 @@
 import { settingsPatchSchema } from "../../shared/schema";
 import type { WeekSettingsPatch } from "../../shared/types";
-import type { Store } from "../store";
+import type { Changes } from "../store";
 import { ActionError, parse } from "./errors";
 
 export async function updateSettings(
-  store: Store,
+  store: Changes,
   patch: WeekSettingsPatch,
 ): Promise<void> {
   const value = parse(settingsPatchSchema, patch);

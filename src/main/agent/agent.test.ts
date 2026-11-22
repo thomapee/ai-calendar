@@ -11,6 +11,7 @@ import type { AgentEvent, ChatItem } from "../../shared/agent";
 import { updateAiSettings } from "../actions";
 import { openTempStore } from "../actions/test-helpers";
 import { setWorkspaceRoot } from "../actions";
+import { NO_DISK } from "../courses";
 import type { Store } from "../store";
 import { createAgent, type Agent } from "./agent";
 import { createKeys, type Cipher } from "./keys";
@@ -51,6 +52,7 @@ async function setup(
       conversationsDir: path.join(dir, "conversations"),
       store,
       defaultRoot: path.join(dir, "default"),
+      disk: { ...NO_DISK, defaultRoot: path.join(dir, "default") },
       keys,
       runtime: () => Promise.resolve(fake.runtime),
       emit: (e) => events.push(e),

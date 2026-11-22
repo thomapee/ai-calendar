@@ -1,0 +1,76 @@
+import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { z } from "zod";
+import { ActionError, addEvent } from "../../actions";
+import { input, openTempStore } from "../../actions/test-helpers";
+import { aiChanges, appTool } from "./define";
+import { runTools } from "./test-run";
+
+describe("aiChanges", () => {
+  it("labels the undo entry as the AI's", async () => {
+    const store = await openTempStore();
+    await addEvent(aiChanges(store), { ...input, title: "打工" });
+    expect(store.data.events).toHaveLength(1);
+    expect(await store.undo()).toBe("AI 新增行程：打工");
+  });
+});
+
+describe("appTool", () => {
+  const seen: unknown[] = [];
+  const echo = appTool({
+    name: "echo_test",
+    label: "回聲",
+    description: "Echoes a title.",
+    params: z.object({ title: z.string() }),
+    run: (args) => {
+      seen.push(args);
+      return Promise.resolve(`收到 ${args.title}`);
+    },
+  });
+  const refuse = appTool({
+    name: "refuse_test",
+    label: "拒絕",
+    description: "Always refuses.",
+    params: z.object({}),
+    run: () => Promise.reject(new ActionError("找不到這個行程")),
+  });
+  const crash = appTool({
+    name: "crash_test",
+    label: "當機",
+    description: "Always fails unexpectedly.",
+    params: z.object({}),
+    run: () => Promise.reject(new Error("secret internals")),
+  });
+  beforeEach(() => {
+    seen.length = 0;
+  });
+
+  it("passes valid arguments and returns the text", async () => {
+    const results = await runTools(
+      [echo],
+      [fauxToolCall("echo_test", { title: "x" })],
+    );
+    expect(seen).toEqual([{ title: "x" }]);
+    expect(results).toEqual([{ text: "收到 x", isError: false }]);
+  });
+
+  it("refuses invalid arguments before running", async () => {
+    const results = await runTools(
+      [echo],
+      [fauxToolCall("echo_test", { title: { a: 1 } })],
+    );
+    expect(seen).toEqual([]);
+    expect(results[0]?.isError).toBe(true);
+  });
+
+  it("gives the model an action's refusal and hides other errors", async () => {
+    const results = await runTools(
+      [refuse, crash],
+      [fauxToolCall("refuse_test", {}), fauxToolCall("crash_test", {})],
+    );
+    expect(results[0]).toMatchObject({ isError: true });
+    expect(results[0]?.text).toContain("找不到這個行程");
+    expect(results[1]).toMatchObject({ isError: true });
+    expect(results[1]?.text).toContain("發生錯誤，請再試一次");
+    expect(results[1]?.text).not.toContain("secret");
+  });
+});
