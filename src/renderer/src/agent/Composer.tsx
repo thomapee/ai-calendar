@@ -16,11 +16,20 @@ const composing = (e: KeyboardEvent) =>
 export function Composer({ running, onSend, onStop }: Props) {
   const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
+  // A send in flight: a second Enter must not send the message again.
+  const sending = useRef(false);
 
   async function send() {
     const message = text.trim();
-    if (message === "") return;
-    if (await onSend(message)) setText("");
+    if (message === "" || sending.current) return;
+    sending.current = true;
+    try {
+      // Keep what was typed while waiting.
+      if (await onSend(message))
+        setText((now) => (now.trim() === message ? "" : now));
+    } finally {
+      sending.current = false;
+    }
     box.current?.focus();
   }
 

@@ -179,6 +179,17 @@ describe("agent", () => {
     expect(texts(view.items.at(-1))).toContain("改成表格了");
   });
 
+  it("stops a run still being prepared without calling the model", async () => {
+    const { agent, fake } = await setup();
+    fake.respond([fauxAssistantMessage("不該出現")]);
+    const sending = agent.send("嗨");
+    await agent.stop();
+    await sending;
+    const view = await settled(agent);
+    expect(fake.calls()).toBe(0);
+    expect(view.items).toEqual([]);
+  });
+
   it("asks for a key when there is none", async () => {
     const { agent } = await setup({ key: false });
     await expect(agent.send("嗨")).rejects.toThrow(

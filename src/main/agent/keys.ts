@@ -59,7 +59,7 @@ export function createKeys(file: string, cipher: Cipher): Keys {
     await rename(tmp, file);
   }
 
-  return {
+  const keys: Keys = {
     get: async (provider) => {
       const value = (await load())[provider];
       if (!value || !(await cipher.available())) return null;
@@ -86,7 +86,12 @@ export function createKeys(file: string, cipher: Cipher): Keys {
         delete stored[provider];
         await save(stored);
       }),
-    status: async () =>
-      Object.fromEntries(Object.keys(await load()).map((p) => [p, true])),
+    status: async () => {
+      const result: Record<string, boolean> = {};
+      for (const provider of Object.keys(await load()))
+        if (await keys.get(provider)) result[provider] = true;
+      return result;
+    },
   };
+  return keys;
 }

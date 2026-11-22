@@ -141,10 +141,11 @@ the Windows read-only attribute.
   changes; model and 思考程度 are applied before every send. Session: cwd = 工作資料夾, tools
   `read`, `write`, `edit`, `ls`, `grep`, `find`, `powershell` (Pi's `bash` needs Git Bash), no
   extensions, skills, prompt templates or context files apart from our own. One run at a time;
-  a message sent while running steers it.
-- **Hard line:** an inline extension's `tool_call` hook blocks `write` and `edit` whose path,
-  resolved as Pi resolves it and compared by real path in lower case, is inside any course's
-  教材. PowerShell is not parsed: the read-only attribute and the system prompt cover it.
+  a message sent while running steers it; steering left over from a stopped run is dropped.
+- **Hard line:** `write` and `edit` are Pi's own tool definitions with our file operations,
+  which refuse any path inside a course's 教材 with 「教材不能修改」. The check sees the absolute
+  path after Pi has resolved it (`/c/…`, `file:///…`, `~`, relative), compared by real path in
+  lower case. PowerShell is not parsed: the read-only attribute and the system prompt cover it.
 - **Branches:** 編輯 navigates the tree to the message's parent and prompts again; the old
   branch stays in the file. ‹ › moves to the newest end of a sibling branch. A reopened
   conversation shows its newest branch.

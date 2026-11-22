@@ -12,7 +12,7 @@ import type {
 import { ActionError } from "../actions";
 import { workspaceRoot } from "../courses";
 import type { Store } from "../store";
-import { materialsGuard } from "./guard";
+import { guardedFileTools } from "./guard";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, type ModelRuntime } from "./pi";
@@ -56,6 +56,10 @@ export function createAgent(deps: AgentDeps) {
   let builtWith = "";
   let unsubscribe: (() => void) | null = null;
   let running = false;
+  /** Within a run: whether Pi's prompt has been called (steering needs it). */
+  let started = false;
+  /** 停止 pressed while the session was still being prepared. */
+  let stopRequested = false;
   let error: string | null = null;
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let lastLive = 0;
@@ -85,6 +89,7 @@ export function createAgent(deps: AgentDeps) {
       costUsd: manager ? costOf(manager) : 0,
       error,
       hasKey: status[ai().provider] === true,
+      provider: providerName(ai().provider),
     };
   }
 
@@ -148,7 +153,12 @@ export function createAgent(deps: AgentDeps) {
     await mkdir(cwd, { recursive: true });
     const prompt = systemPrompt(settings, cwd);
     const want = [settings.provider, key, prompt, cwd].join("\n");
-    await runtime.setRuntimeApiKey(settings.provider, key);
+    try {
+      await runtime.setRuntimeApiKey(settings.provider, key);
+    } catch {
+      // Pi's error carries the key; never let it reach a log.
+      throw new ActionError("無法套用 API 金鑰，請再試一次");
+    }
 
     if (!session || builtWith !== want) {
       dropSession();
@@ -165,11 +175,6 @@ export function createAgent(deps: AgentDeps) {
         noThemes: true,
         noContextFiles: true,
         systemPrompt: prompt,
-        extensionFactories: [
-          materialsGuard(root, () =>
-            materialDirs(store.data, deps.defaultRoot),
-          ),
-        ],
       });
       await resourceLoader.reload();
       const created = await pi.createAgentSession({
@@ -179,6 +184,9 @@ export function createAgent(deps: AgentDeps) {
         modelRuntime: runtime,
         thinkingLevel: settings.thinking,
         tools: TOOLS,
+        customTools: guardedFileTools(pi, cwd, () =>
+          materialDirs(store.data, deps.defaultRoot),
+        ),
         sessionManager: m,
         settingsManager,
         resourceLoader,
@@ -198,15 +206,27 @@ export function createAgent(deps: AgentDeps) {
     prepare?: (s: AgentSession) => Promise<unknown>,
   ): Promise<void> {
     running = true;
+    started = false;
+    stopRequested = false;
     error = null;
+    await emitView();
     let s: AgentSession;
     try {
       s = await ready();
       await prepare?.(s);
     } catch (err) {
       running = false;
+      await emitView();
       throw err;
     }
+    if (stopRequested) {
+      running = false;
+      await emitView();
+      return;
+    }
+    // A message that arrived after the last run's final turn must not leak into this one.
+    s.clearQueue();
+    started = true;
     void s
       .prompt(text, { expandPromptTemplates: false })
       .catch((err: unknown) => {
@@ -263,7 +283,7 @@ export function createAgent(deps: AgentDeps) {
     /** Idle: starts a run. Running: steers the current one. */
     async send(text: string): Promise<void> {
       if (running) {
-        if (!session) throw new ActionError("AI 還在準備，請稍候");
+        if (!started || !session) throw new ActionError("AI 還在準備，請稍候");
         await session.steer(text);
         return;
       }
@@ -290,6 +310,13 @@ export function createAgent(deps: AgentDeps) {
     },
 
     async stop(): Promise<void> {
+      if (!running) return;
+      if (!started) {
+        stopRequested = true;
+        return;
+      }
+      // Steering not yet delivered is dropped with the run.
+      session?.clearQueue();
       await session?.abort();
     },
 

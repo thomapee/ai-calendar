@@ -47,6 +47,16 @@ describe("keys", () => {
     await expect(keys.set("google", "  ")).rejects.toThrow("請貼上 API 金鑰");
   });
 
+  it("does not count a key that can no longer be decrypted", async () => {
+    const file = await tempFile();
+    await writeFile(file, JSON.stringify({ google: "AAAA" }), "utf8");
+    const keys = createKeys(file, {
+      ...fakeCipher(),
+      decrypt: () => Promise.reject(new Error("bad")),
+    });
+    expect(await keys.status()).toEqual({});
+  });
+
   it("reads a corrupt file as no keys", async () => {
     const file = await tempFile();
     await writeFile(file, "{not json", "utf8");

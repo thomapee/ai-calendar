@@ -39,7 +39,10 @@ export function AgentPanel({ onOpenSettings }: { onOpenSettings: () => void }) {
 
       {!view.hasKey ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-          <p className="text-[15px]">還沒有 API 金鑰</p>
+          <p className="text-[15px]">還沒有 {view.provider} 的 API 金鑰</p>
+          <p className="text-[13px] text-ink-soft">
+            到設定貼上金鑰，或改選有金鑰的模型。
+          </p>
           <Button variant="primary" onClick={onOpenSettings}>
             前往設定
           </Button>

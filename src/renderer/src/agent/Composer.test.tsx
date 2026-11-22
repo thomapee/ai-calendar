@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Composer } from "./Composer";
 
@@ -50,4 +50,20 @@ test("停止 shows while running and stops", async () => {
   const { onStop } = setup(true);
   await userEvent.click(screen.getByRole("button", { name: "停止" }));
   expect(onStop).toHaveBeenCalled();
+});
+
+test("a second Enter while sending does not send again", async () => {
+  let accept: (ok: boolean) => void = () => {};
+  const onSend = vi.fn(
+    () => new Promise<boolean>((resolve) => (accept = resolve)),
+  );
+  render(<Composer running={false} onSend={onSend} onStop={vi.fn()} />);
+  const box = screen.getByLabelText("給 AI 的訊息");
+  await userEvent.type(box, "嗨{Enter}{Enter}");
+  expect(onSend).toHaveBeenCalledTimes(1);
+  await act(() => {
+    accept(true);
+    return Promise.resolve();
+  });
+  expect(box).toHaveValue("");
 });

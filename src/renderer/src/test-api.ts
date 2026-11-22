@@ -12,6 +12,7 @@ export const emptyAgentView: AgentView = {
   costUsd: 0,
   error: null,
   hasKey: true,
+  provider: "Google Gemini",
 };
 
 export const testAiOptions: AiOptions = {

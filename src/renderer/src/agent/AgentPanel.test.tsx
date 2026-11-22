@@ -139,7 +139,9 @@ test("without a key the panel links to 設定", async () => {
       Promise.resolve({ ok: true, value: view({ hasKey: false }) }),
   });
   render(<AgentPanel onOpenSettings={onOpenSettings} />);
-  expect(await screen.findByText("還沒有 API 金鑰")).toBeInTheDocument();
+  expect(
+    await screen.findByText("還沒有 Google Gemini 的 API 金鑰"),
+  ).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "前往設定" }));
   expect(onOpenSettings).toHaveBeenCalled();
 });

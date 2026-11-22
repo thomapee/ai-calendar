@@ -45,6 +45,8 @@ export type AgentView = {
   error: string | null;
   /** Whether the chosen provider has a key. */
   hasKey: boolean;
+  /** The chosen provider's name, such as Google Gemini. */
+  provider: string;
 };
 
 export type ConversationSummary = {
