@@ -1,0 +1,136 @@
+import path from "node:path";
+import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
+import { addAssignment, addClassTime, addCourse } from "../../actions";
+import { openTempStore } from "../../actions/test-helpers";
+import { NO_DISK } from "../../courses";
+import type { Data } from "../../../shared/types";
+import { readCalendar, readCourses, readTools } from "./read";
+import { runTools } from "./test-run";
+
+const ROOT = path.resolve("/work");
+
+async function sample() {
+  const store = await openTempStore();
+  const courseId = await addCourse(store, { name: "統計學" });
+  const eventId = await addClassTime(store, courseId, {
+    date: "2026-11-16",
+    start: "10:00",
+    end: "12:00",
+  });
+  return { store, courseId, eventId };
+}
+
+describe("readCalendar", () => {
+  it("lists a weekly class on both Mondays with the same id", async () => {
+    const { store, eventId } = await sample();
+    const text = readCalendar(store.data, ROOT, {
+      from: "2026-11-16",
+      days: 14,
+    });
+    const lines = text.split("\n").filter((l) => l.includes(eventId));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toContain("2026-11-16（一）");
+    expect(lines[0]).toContain("10:00–12:00");
+    expect(lines[1]).toContain("2026-11-23（一）");
+  });
+
+  it("leaves out a skipped date", async () => {
+    const { store, eventId } = await sample();
+    const data: Data = structuredClone(store.data);
+    data.events.find((e) => e.id === eventId)!.repeat!.skip = ["2026-11-23"];
+    const text = readCalendar(data, ROOT, { from: "2026-11-16", days: 14 });
+    expect(text).toContain("2026-11-16");
+    expect(text).not.toContain("2026-11-23");
+  });
+
+  it("starts mid-week and stops after the days asked for", async () => {
+    const { store } = await sample();
+    const text = readCalendar(store.data, ROOT, {
+      from: "2026-11-17",
+      days: 7,
+    });
+    expect(text).toContain("2026-11-23（一）");
+    expect(text).not.toContain("2026-11-16");
+  });
+
+  it("lists a 作業 due in range with 截止", async () => {
+    const { store, courseId } = await sample();
+    const id = await addAssignment(store, courseId, {
+      title: "期中報告",
+      due: "2026-11-20T23:59",
+    });
+    const text = readCalendar(store.data, ROOT, {
+      from: "2026-11-16",
+      days: 7,
+    });
+    expect(text).toContain("截止");
+    expect(text).toContain("2026-11-20（五）23:59");
+    expect(text).toContain("期中報告");
+    expect(text).toContain(id);
+    expect(
+      readCalendar(store.data, ROOT, { from: "2026-12-01", days: 7 }),
+    ).not.toContain("期中報告");
+  });
+
+  it("says so when nothing is in range", async () => {
+    const store = await openTempStore();
+    expect(
+      readCalendar(store.data, ROOT, { from: "2026-11-16", days: 7 }),
+    ).toContain("沒有");
+  });
+});
+
+describe("readCourses", () => {
+  it("lists courses, assignments, steps and categories with ids and paths", async () => {
+    const { store, courseId } = await sample();
+    const aId = await addAssignment(store, courseId, {
+      title: "期中報告",
+      due: "2026-11-28T23:59",
+    });
+    const data: Data = structuredClone(store.data);
+    data.assignments[0]!.steps = [
+      { id: "s1", title: "讀第三章", minutes: 90, done: true },
+      { id: "s2", title: "寫摘要", minutes: null, done: false },
+    ];
+    const text = readCourses(data, ROOT);
+    expect(text).toContain(courseId);
+    expect(text).toContain(path.join(ROOT, "統計學"));
+    expect(text).toContain(aId);
+    expect(text).toContain("未完成");
+    expect(text).toContain("2026-11-28（六）23:59");
+    expect(text).toContain(path.join(ROOT, "統計學", "作業", "期中報告"));
+    expect(text).toContain(
+      path.join(ROOT, "統計學", "作業", "期中報告", "附件"),
+    );
+    expect(text).toContain(
+      path.join(ROOT, "統計學", "作業", "期中報告", "產出"),
+    );
+    expect(text).toMatch(/✓.*讀第三章.*90 分鐘.*s1/);
+    expect(text).toMatch(/寫摘要.*s2/);
+    expect(text).not.toMatch(/✓.*寫摘要/);
+    for (const c of data.categories) {
+      expect(text).toContain(c.name);
+      expect(text).toContain(c.id);
+    }
+  });
+});
+
+describe("read tools", () => {
+  it("rejects days above 31 and returns the week otherwise", async () => {
+    const { store } = await sample();
+    const [calendar] = readTools({
+      store,
+      disk: { ...NO_DISK, defaultRoot: ROOT },
+    });
+    const results = await runTools(
+      [calendar!],
+      [
+        fauxToolCall("read_calendar", { from: "2026-11-16", days: 40 }),
+        fauxToolCall("read_calendar", { from: "2026-11-16" }),
+      ],
+    );
+    expect(results[0]!.isError).toBe(true);
+    expect(results[1]!.isError).toBe(false);
+    expect(results[1]!.text).toContain("2026-11-16（一）");
+  });
+});

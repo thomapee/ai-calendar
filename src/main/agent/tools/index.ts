@@ -4,6 +4,7 @@ import type { Store } from "../../store";
 
 export { aiChanges, appTool } from "./define";
 export type { AppToolSpec } from "./define";
+import { readTools } from "./read";
 
 export type AppToolDeps = {
   store: Store;
@@ -13,6 +14,5 @@ export type AppToolDeps = {
 
 /** The AI's tools over the app's data: reading it and every change through `actions/`. */
 export function appTools(deps: AppToolDeps): ToolDefinition[] {
-  void deps; // Tasks 2 and 3 add the tools.
-  return [];
+  return [...readTools(deps)];
 }
