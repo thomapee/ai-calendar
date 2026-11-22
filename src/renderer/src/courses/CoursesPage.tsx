@@ -15,6 +15,8 @@ type Props = {
   onSelect: (courseId: string | null, assignmentId?: string | null) => void;
   /** Counts 復原 and 重做; the forms start over from the data when it changes. */
   historyVersion: number;
+  /** The AI panel, when open, at the right. */
+  aiPanel?: ReactNode;
 };
 
 /** The 課程 page: the course list, and the selected course or 作業. */
@@ -27,6 +29,7 @@ export function CoursesPage({
   assignmentId,
   onSelect,
   historyVersion,
+  aiPanel,
 }: Props) {
   const { courses } = state.data;
   // A selection that no longer exists (deleted, or undone) falls back to the first course.
@@ -71,6 +74,7 @@ export function CoursesPage({
             </p>
           </div>
         )}
+        {aiPanel}
       </div>
       {message && <Toast message={message} onClose={() => onMessage(null)} />}
     </div>

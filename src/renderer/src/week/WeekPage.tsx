@@ -50,6 +50,8 @@ type Props = {
   message: string | null;
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
+  /** The AI panel, when open; it takes the place of the 作業 panel. */
+  aiPanel?: ReactNode;
 };
 
 function toInput(occ: Occurrence): EventInput {
@@ -72,6 +74,7 @@ export function WeekPage({
   message,
   onMessage: setMessage,
   onOpenAssignment,
+  aiPanel,
 }: Props) {
   const { data } = state;
   const today = localToday();
@@ -217,13 +220,15 @@ export function WeekPage({
             moveOrAsk(occ, { end, date: occ.occurrenceDate })
           }
         />
-        <AssignmentPanel
-          data={data}
-          onOpen={onOpenAssignment}
-          onDragStep={(step, assignment, at) =>
-            setStepDrag({ step, assignment, ...at, target: null })
-          }
-        />
+        {aiPanel ?? (
+          <AssignmentPanel
+            data={data}
+            onOpen={onOpenAssignment}
+            onDragStep={(step, assignment, at) =>
+              setStepDrag({ step, assignment, ...at, target: null })
+            }
+          />
+        )}
       </div>
 
       {stepDrag && (

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { CoursesPage } from "./courses/CoursesPage";
 import { SettingsScreen } from "./settings/SettingsScreen";
+import { AgentPanel } from "./agent";
 import { AppHeader, type Page } from "./ui/AppHeader";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week/WeekPage";
@@ -27,6 +28,8 @@ export function App() {
   const [historyVersion, setHistoryVersion] = useState(0);
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
+  // Stays open across pages.
+  const [aiOpen, setAiOpen] = useState(false);
 
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
@@ -69,6 +72,13 @@ export function App() {
     return <SettingsScreen state={state} onBack={() => go({ page: backTo })} />;
 
   const page = screen.page;
+  const openSettings = () => {
+    setBackTo(page);
+    go({ page: "settings" });
+  };
+  const aiPanel = aiOpen ? (
+    <AgentPanel onOpenSettings={openSettings} />
+  ) : undefined;
   const header = (controls?: ReactNode) => (
     <AppHeader
       page={page}
@@ -77,10 +87,9 @@ export function App() {
       canRedo={state.canRedo}
       onUndo={() => void undoRedo("undo")}
       onRedo={() => void undoRedo("redo")}
-      onSettings={() => {
-        setBackTo(page);
-        go({ page: "settings" });
-      }}
+      onSettings={openSettings}
+      aiOpen={aiOpen}
+      onToggleAi={() => setAiOpen(!aiOpen)}
     >
       {controls}
     </AppHeader>
@@ -98,6 +107,7 @@ export function App() {
         courseId={screen.courseId}
         assignmentId={screen.assignmentId}
         historyVersion={historyVersion}
+        aiPanel={aiPanel}
         onSelect={(courseId, assignmentId = null) =>
           go({ courseId, assignmentId })
         }
@@ -111,6 +121,7 @@ export function App() {
       onDismissNotice={dismissNotice}
       header={header}
       onOpenAssignment={openAssignment}
+      aiPanel={aiPanel}
       {...messageProps}
     />
   );
