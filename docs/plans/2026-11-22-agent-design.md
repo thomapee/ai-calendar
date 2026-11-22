@@ -41,8 +41,6 @@ changed by the agent's own file tools; the API key reaching the renderer.
 
 - `@earendil-works/pi-coding-agent` **1.6.0**, pinned exactly (MIT, ESM, Node ≥ 22.19; Electron
   45 qualifies).
-- `opencc-js` **1.4.2**, pinned (MIT and Apache-2.0): converts model text to Taiwan Traditional
-  Chinese for display.
 - `@earendil-works/pi-ai` **1.6.0**, pinned, **test only** (already installed with Pi): its fake
   provider (`registerFauxProvider`) scripts model replies, so tests run without a key or cost.
 
@@ -75,8 +73,8 @@ parsed; the read-only attribute and the system prompt cover it (see Rulings).
 `safeStorage`. The renderer only learns whether a key is set. Without a key for the chosen
 provider, the panel shows how to add one in 設定.
 
-**Model text:** shown through OpenCC (Simplified/HK → Taiwan Traditional, with phrases),
-converted over the whole message so far on every update; Pi keeps the original.
+**Model text:** shown as the model wrote it. The system prompt asks for Traditional Chinese with
+Taiwan wording; there is no conversion (owner, 2026-11-22).
 
 **Events to the renderer** (one IPC channel): a conversation's messages as a view model on open,
 then live updates: text and thinking deltas, tool start and end, message end, run settled,
@@ -107,7 +105,6 @@ error, and usage (tokens and cost so far).
   attribute stops ordinary writes, `-Force` can override it. The system prompt forbids it.
 - One run at a time across the app; switching conversation is allowed only while idle.
 - Conversation files stay in `userData/conversations/` (the provisional choice in product.md).
-- OpenCC converts display only; the conversation file keeps the model's original text.
 
 ## Left to the builder
 
