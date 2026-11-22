@@ -3,6 +3,7 @@ import type { Store } from "../store";
 import {
   addAssignment,
   addStep,
+  addSteps,
   deleteAssignment,
   deleteStep,
   scheduleStep,
@@ -145,4 +146,41 @@ test("deleting a step or a 作業 removes the 行程 planned for it", async () =
   await deleteAssignment(store, a);
   expect(store.data.events).toEqual([]);
   expect(store.data.assignments).toEqual([]);
+});
+
+test("addSteps adds all steps as one undo entry", async () => {
+  const a = await addAssignment(store, courseId, { title: "期中報告" });
+  const ids = await addSteps(store, a, [
+    { title: " 讀資料 ", minutes: 60 },
+    { title: "寫初稿" },
+    { title: "修改", minutes: null },
+  ]);
+  expect(ids).toHaveLength(3);
+  expect(assignment(a).steps).toEqual([
+    { id: ids[0], title: "讀資料", minutes: 60, done: false },
+    { id: ids[1], title: "寫初稿", minutes: null, done: false },
+    { id: ids[2], title: "修改", minutes: null, done: false },
+  ]);
+  expect(await store.undo()).toBe("新增 3 個步驟：期中報告");
+  expect(assignment(a).steps).toEqual([]);
+});
+
+test("addSteps labels a single step by its title", async () => {
+  const a = await addAssignment(store, courseId, { title: "期中報告" });
+  await addSteps(store, a, [{ title: "讀資料" }]);
+  expect(await store.undo()).toBe("新增步驟：讀資料");
+});
+
+test("addSteps refuses 0 or 31 steps, an empty title and an unknown 作業", async () => {
+  const a = await addAssignment(store, courseId, { title: "期中報告" });
+  await expect(addSteps(store, a, [])).rejects.toThrow("輸入有誤");
+  const many = Array.from({ length: 31 }, (_, i) => ({ title: `s${i}` }));
+  await expect(addSteps(store, a, many)).rejects.toThrow("輸入有誤");
+  await expect(addSteps(store, a, [{ title: " " }])).rejects.toThrow(
+    "請輸入步驟名稱",
+  );
+  await expect(addSteps(store, "nope", [{ title: "x" }])).rejects.toThrow(
+    "找不到這個作業",
+  );
+  expect(assignment(a).steps).toEqual([]);
 });

@@ -1,4 +1,5 @@
 import path from "node:path";
+import { z } from "zod";
 import { fromMinutes, toMinutes } from "../../shared/calendar";
 import {
   assignmentInputSchema,
@@ -170,6 +171,35 @@ export async function addStep(
     d.assignments.find((a) => a.id === assignmentId)!.steps.push(step);
   });
   return step.id;
+}
+
+/** Adds 1 to 30 步驟 to a 作業 as one undo entry; returns their ids in order. */
+export async function addSteps(
+  store: Changes,
+  assignmentId: string,
+  inputs: { title: string; minutes?: number | null }[],
+): Promise<string[]> {
+  parse(idSchema, assignmentId);
+  const values = parse(z.array(stepInputSchema).min(1).max(30), inputs);
+  const assignment = findAssignment(store.data, assignmentId);
+  const steps: Step[] = values.map((v) => {
+    const title = v.title.trim();
+    checkStepTitle(title);
+    return {
+      id: crypto.randomUUID(),
+      title,
+      minutes: v.minutes ?? null,
+      done: false,
+    };
+  });
+  const label =
+    steps.length === 1
+      ? `新增步驟：${steps[0]!.title}`
+      : `新增 ${steps.length} 個步驟：${assignment.title}`;
+  await store.change(label, (d) => {
+    d.assignments.find((a) => a.id === assignmentId)!.steps.push(...steps);
+  });
+  return steps.map((s) => s.id);
 }
 
 export async function updateStep(
