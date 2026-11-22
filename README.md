@@ -11,4 +11,8 @@ pnpm install
 pnpm dev
 ```
 
-Docs: [vision](docs/vision.md), [product](docs/product.md), [architecture](docs/architecture.md).
+`pnpm package` builds the Windows installer in `dist/`; `pnpm package:check` checks the packaged
+app.
+
+Docs: [vision](docs/vision.md), [product](docs/product.md), [architecture](docs/architecture.md),
+[install guide](docs/install.zh-TW.md) (for students).

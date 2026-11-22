@@ -130,16 +130,18 @@ the Windows read-only attribute.
 `main/agent/` embeds Pi (`@earendil-works/pi-coding-agent`, pinned to 1.6.0; Pi moves fast).
 
 - **Loading:** Pi is ESM-only; `loadPi()` is the one dynamic `import()`, which the CommonJS
-  main bundle keeps native. `piEnvironment()` sets `PI_OFFLINE`, `PI_TELEMETRY=0` and
-  `PI_SKIP_VERSION_CHECK` first: no telemetry, update check, package install or catalog
-  refresh (the built-in catalog has the models). Nothing is read from or written to `~/.pi`.
+  main bundle keeps native. `piEnvironment(agentDir)` sets `PI_CODING_AGENT_DIR` (to
+  `userData\pi`), `PI_OFFLINE`, `PI_TELEMETRY=0` and `PI_SKIP_VERSION_CHECK` first: no
+  telemetry, update check, package install or catalog refresh (the built-in catalog has the
+  models). Nothing is read from or written to `~/.pi`.
 - **Folders** (all in `userData`): `pi/` for Pi's own files, `conversations/` for Pi session
   files (`.jsonl`), `keys.json` for API keys, each encrypted with Electron `safeStorage`. Without
   safeStorage a key is refused, never stored in plain text. The renderer only learns `hasKey`.
 - **The Agent** (`createAgent`) holds the open conversation. The Pi session is built on the
   first send and rebuilt, while idle, when the provider, key, system prompt or 工作資料夾
   changes; model and 思考程度 are applied before every send. Session: cwd = 工作資料夾, tools
-  `read`, `write`, `edit`, `ls`, `grep`, `find`, `powershell` (Pi's `bash` needs Git Bash), no
+  `read`, `write`, `edit`, `ls`, `powershell` (Pi's `bash` needs Git Bash; its `grep` and `find`
+  need ripgrep and fd, which Windows lacks, so the prompt sends searches to PowerShell), no
   extensions, skills, prompt templates or context files apart from our own. One run at a time;
   a message sent while running steers it; steering left over from a stopped run is dropped.
 - **Hard line:** `write` and `edit` are Pi's own tool definitions with our file operations,
@@ -169,6 +171,30 @@ the Windows read-only attribute.
   「AI 拆步驟」 on a 作業 start a new conversation with it (the second also sends a request); 「交給
   AI」 in the new-行程 editor carries the selected range. When a run ends the renderer bumps its
   history version, so file lists and forms reload.
+
+## Packaging
+
+`pnpm package` builds `out/` and runs electron-builder (`electron-builder.yml`): an unsigned,
+per-user, one-click NSIS installer for x64, `dist/ai-calendar-setup-<version>.exe`. No admin
+rights, no code signing, no auto-update: a new version is installed over the old one.
+
+- **Contents:** `package.json`, `out/` and the runtime `node_modules` (Pi and its providers) in
+  `app.asar`; nothing needs unpacking. Electron comes from `node_modules/electron/dist`. Fuses
+  turn off `runAsNode`, `NODE_OPTIONS` and the inspect flags, and load the app only from the asar.
+- **Names and folders:** install folder `%LOCALAPPDATA%\Programs\ai-calendar`, exe
+  `ai-calendar.exe`, shortcuts AI日曆. `extraMetadata.productName` makes the installed app's
+  `userData` `%APPDATA%\AI日曆` and its default 工作資料夾 `文件\AI日曆`; `pnpm dev` keeps
+  `%APPDATA%\ai-calendar` and `文件\AI日曆-dev`, so the two never share data. Uninstall keeps both
+  data folders and removes the installer's own copy in `%LOCALAPPDATA%\ai-calendar-updater`
+  (`build/installer.nsh`).
+- **Icon and version info:** electron-builder's own exe editing needs the winCodeSign archive,
+  whose macOS symlinks do not extract without Developer Mode, so it is off and
+  `build/after-pack.cjs` writes the icon (`build/icon.ico`, drawn from `build/icon.svg`) and
+  version info with `resedit` instead.
+- **Check:** `pnpm package:check` starts the packaged exe with a temporary data folder and checks
+  over CDP that the week shows, Pi loads and the version matches. Run it after every package,
+  above all after updating Pi.
+- The student's install guide is [install.zh-TW.md](install.zh-TW.md).
 
 ## Worth reusing from the old code
 
