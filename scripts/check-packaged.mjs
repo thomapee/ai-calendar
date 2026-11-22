@@ -1,8 +1,10 @@
 // Starts a packaged AI日曆 and checks it over the Chrome DevTools Protocol.
 // Usage: node scripts/check-packaged.mjs [path to ai-calendar.exe]
 // Default: dist/win-unpacked/ai-calendar.exe. Exits non-zero on any failed check.
+// A build inside the repo runs from a temporary copy: from the repo, Node would find the
+// repo's node_modules above app.asar and load a package the asar is missing.
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -36,8 +38,22 @@ function freePort() {
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-async function findPage(port, deadline) {
+/** Windows keeps a folder locked for a moment after the processes in it die. */
+async function remove(dir) {
+  for (let i = 0; i < 20; i++) {
+    try {
+      rmSync(dir, { recursive: true, force: true });
+      return;
+    } catch {
+      await sleep(500);
+    }
+  }
+  console.log(`WARN could not remove ${dir}`);
+}
+
+async function findPage(port, deadline, hasExited) {
   while (Date.now() < deadline) {
+    if (hasExited()) throw new Error("the app exited before opening a window");
     try {
       const targets = await (
         await fetch(`http://127.0.0.1:${port}/json`)
@@ -96,11 +112,20 @@ async function check(name, run) {
 }
 
 async function main() {
+  if (!existsSync(exe)) {
+    console.log(`FAIL start: ${exe} does not exist (run pnpm package first)`);
+    process.exit(1);
+  }
   const dataDir = mkdtempSync(path.join(tmpdir(), "ai-calendar-check-"));
+  const inRepo = !path.relative(root, exe).startsWith("..");
+  const appDir = inRepo
+    ? mkdtempSync(path.join(tmpdir(), "ai-calendar-app-"))
+    : null;
+  if (appDir) cpSync(path.dirname(exe), appDir, { recursive: true });
   const port = await freePort();
   const deadline = Date.now() + TIMEOUT_MS;
   const child = spawn(
-    exe,
+    appDir ? path.join(appDir, path.basename(exe)) : exe,
     [`--user-data-dir=${dataDir}`, `--remote-debugging-port=${port}`],
     { stdio: "ignore" },
   );
@@ -120,20 +145,11 @@ async function main() {
         stdio: "ignore",
       });
     }
-    // Windows keeps the folder locked for a moment after the processes die.
-    for (let i = 0; i < 20; i++) {
-      try {
-        rmSync(dataDir, { recursive: true, force: true });
-        return;
-      } catch {
-        await sleep(500);
-      }
-    }
-    console.log(`WARN could not remove ${dataDir}`);
+    for (const dir of [dataDir, appDir]) if (dir) await remove(dir);
   }
 
   try {
-    const page = await findPage(port, deadline);
+    const page = await findPage(port, deadline, () => exited !== null);
     report(true, "window opened", page.url);
     const cdp = await connect(page);
 
