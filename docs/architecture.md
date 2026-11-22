@@ -155,8 +155,20 @@ the Windows read-only attribute.
   at most every 50 ms. Provider errors are shown in Traditional Chinese.
 - **Tests** drive real Pi sessions with pi-ai's faux provider (`test-faux.ts`): scripted text,
   thinking and tool calls, no key, no network.
-- **Planned (3B):** our own tools over `actions/` (行程, 課程, 作業, 步驟), opening the AI from a
-  作業 or the week.
+- **App tools** (`agent/tools/`): `read_calendar`, `read_courses`, and one tool per change
+  (行程, 課程, 上課時間, 作業, 步驟, 安排步驟). Parameters are zod schemas sent as plain JSON
+  Schema (`z.toJSONSchema`; Pi validates JSON Schema itself, so no `typebox`). Each calls the same
+  `actions/` as the UI through `aiChanges(store)`, which labels its undo entry 「AI …」; an
+  `ActionError` reaches the model as its message. Actions take `Changes` (the store's `data` and
+  `change`) for this. Tool names map to Chinese labels in `APP_TOOL_LABELS` for the chat.
+- **Context block:** every message the student sends goes to Pi as `<context>` lines (現在, and
+  the 作業 or 時段 the panel carries) followed by their text (`context.ts`). The view and titles
+  show only the text; 編輯 keeps the old block with a fresh 現在; steering sends the text alone.
+  Context lives in the message, not the system prompt, so it never rebuilds the session.
+- **Entry points:** the panel carries an `AiContext` (作業, 時段) shown as chips. 「問 AI」 and
+  「AI 拆步驟」 on a 作業 start a new conversation with it (the second also sends a request); 「交給
+  AI」 in the new-行程 editor carries the selected range. When a run ends the renderer bumps its
+  history version, so file lists and forms reload.
 
 ## Worth reusing from the old code
 
