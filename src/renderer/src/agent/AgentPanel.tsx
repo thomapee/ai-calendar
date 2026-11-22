@@ -1,15 +1,81 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
+import type { Data } from "../../../shared/types";
 import { Button } from "../ui/Button";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
 
+type Props = {
+  onOpenSettings: () => void;
+  /** Names for the chips. */
+  data: Readonly<Data>;
+  /** What the student is looking at; it goes along with every message. */
+  context: AiContext;
+  onClearContext: (key: "assignmentId" | "range") => void;
+  /** A message to send once, as soon as the conversation is ready. */
+  autoSend: string | null;
+  onAutoSent: () => void;
+  /** Focuses the composer each time it changes. */
+  focusKey?: number;
+};
+
+const WEEKDAYS = "日一二三四五六";
+
+/** 「11/25（三）14:00–16:00」 */
+function rangeLabel({ date, start, end }: NonNullable<AiContext["range"]>) {
+  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
+  const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()];
+  return `${m}/${d}（${weekday}）${start}–${end}`;
+}
+
+function Chip({
+  label,
+  removeLabel,
+  onRemove,
+}: {
+  label: string;
+  removeLabel: string;
+  onRemove: () => void;
+}) {
+  return (
+    <span className="flex max-w-full items-center gap-1 rounded-full border border-line-strong bg-surface py-0.5 pr-1 pl-2.5 text-[12px]">
+      <span className="truncate">{label}</span>
+      <button
+        type="button"
+        aria-label={removeLabel}
+        onClick={onRemove}
+        className="rounded-full px-1 text-ink-faint hover:bg-ink/8 hover:text-ink"
+      >
+        ×
+      </button>
+    </span>
+  );
+}
+
 /** The AI panel beside the week and the 課程 page. */
-export function AgentPanel({ onOpenSettings }: { onOpenSettings: () => void }) {
+export function AgentPanel({
+  onOpenSettings,
+  data,
+  context,
+  onClearContext,
+  autoSend,
+  onAutoSent,
+  focusKey = 0,
+}: Props) {
   const { view, live, conversations, refreshConversations } = useAgent();
   const [error, setError] = useState<string | null>(null);
+
+  // A 作業 that was deleted (or undone away) is not worth a chip or a mention.
+  const assignment = context.assignmentId
+    ? data.assignments.find((a) => a.id === context.assignmentId)
+    : undefined;
+  const sentContext: AiContext = {
+    ...(assignment && { assignmentId: assignment.id }),
+    ...(context.range && { range: context.range }),
+  };
 
   /** Runs a call, shows its error under the composer, and reports whether it worked. */
   async function run(call: Promise<Result>) {
@@ -17,6 +83,25 @@ export function AgentPanel({ onOpenSettings }: { onOpenSettings: () => void }) {
     setError(r.ok ? null : r.error);
     return r.ok;
   }
+
+  const send = (text: string) =>
+    run(
+      Object.keys(sentContext).length > 0
+        ? window.api.agentSend(text, sentContext)
+        : window.api.agentSend(text),
+    );
+
+  const ready = view !== null;
+  const hasKey = view?.hasKey ?? false;
+  useEffect(() => {
+    if (autoSend === null || !ready) return;
+    onAutoSent();
+    // Without a key the panel asks for one instead; the message is dropped.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the send resolves
+    if (hasKey) void send(autoSend);
+    // Fires once per autoSend; send reads the context of this render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSend, ready]);
 
   if (!view) return null;
   const shownError = error ?? view.error;
@@ -33,7 +118,12 @@ export function AgentPanel({ onOpenSettings }: { onOpenSettings: () => void }) {
           disabled={view.running}
           onOpenMenu={() => void refreshConversations()}
           onOpen={(id) => void run(window.api.agentOpen(id))}
-          onNew={() => void run(window.api.agentNew())}
+          onNew={() =>
+            void run(window.api.agentNew()).then(() => {
+              onClearContext("assignmentId");
+              onClearContext("range");
+            })
+          }
         />
       </div>
 
@@ -68,9 +158,28 @@ export function AgentPanel({ onOpenSettings }: { onOpenSettings: () => void }) {
               {shownError}
             </p>
           )}
+          {(assignment || context.range) && (
+            <div className="flex flex-wrap gap-1.5 px-3 pb-1">
+              {assignment && (
+                <Chip
+                  label={`作業：${assignment.title}`}
+                  removeLabel="移除作業"
+                  onRemove={() => onClearContext("assignmentId")}
+                />
+              )}
+              {context.range && (
+                <Chip
+                  label={`時段：${rangeLabel(context.range)}`}
+                  removeLabel="移除時段"
+                  onRemove={() => onClearContext("range")}
+                />
+              )}
+            </div>
+          )}
           <Composer
             running={view.running}
-            onSend={(text) => run(window.api.agentSend(text))}
+            focusKey={focusKey}
+            onSend={send}
             onStop={() => void run(window.api.agentStop())}
           />
         </>

@@ -13,9 +13,12 @@ type Props = {
   onBack: () => void;
   onMessage: (message: string) => void;
   historyVersion: number;
+  /** Opens the AI on this 作業, sending the text at once when given. */
+  onAskAi: (assignmentId: string, send?: string) => void;
 };
 
 const END_OF_DAY = "23:59";
+const SPLIT_STEPS = "把這份作業拆成步驟，每步估計需要的時間";
 
 /** One 作業: 截止, 說明, 步驟, 附件, 產出 and whether it is handed in. */
 export function AssignmentDetail({
@@ -24,6 +27,7 @@ export function AssignmentDetail({
   onBack,
   onMessage,
   historyVersion,
+  onAskAi,
 }: Props) {
   const a = data.assignments.find((x) => x.id === assignmentId)!;
   const course = data.courses.find((c) => c.id === a.courseId)!;
@@ -88,6 +92,7 @@ export function AssignmentDetail({
               />
               已繳交
             </label>
+            <Button onClick={() => onAskAi(assignmentId)}>問 AI</Button>
             <Button
               onClick={() =>
                 void window.api
@@ -154,6 +159,7 @@ export function AssignmentDetail({
           steps={a.steps}
           historyVersion={historyVersion}
           onMessage={onMessage}
+          onAskAi={() => onAskAi(assignmentId, SPLIT_STEPS)}
         />
 
         <FileList

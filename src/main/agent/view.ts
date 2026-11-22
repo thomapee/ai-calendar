@@ -2,11 +2,12 @@ import type {
   SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import type {
-  AssistantPart,
-  AssistantView,
-  ChatItem,
-  ToolStepView,
+import {
+  APP_TOOL_LABELS,
+  type AssistantPart,
+  type AssistantView,
+  type ChatItem,
+  type ToolStepView,
 } from "../../shared/agent";
 import { splitContext } from "./context";
 
@@ -69,8 +70,12 @@ function toolStep(
 ): ToolStepView {
   const tool = str(call.name);
   const args = (call.arguments ?? {}) as Record<string, unknown>;
-  const summary =
-    tool === "powershell" || tool === "bash"
+  const isAppTool = tool in APP_TOOL_LABELS;
+  const summary = isAppTool
+    ? result
+      ? (textOf(result.content).split(/\r?\n/)[0] ?? "")
+      : str(args.title)
+    : tool === "powershell" || tool === "bash"
       ? str(args.command)
       : tool === "grep" || tool === "find"
         ? str(args.pattern)

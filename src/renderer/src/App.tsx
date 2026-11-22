@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses/CoursesPage";
 import { SettingsScreen } from "./settings/SettingsScreen";
 import { AgentPanel } from "./agent";
@@ -30,6 +31,49 @@ export function App() {
   const [backTo, setBackTo] = useState<Page>("week");
   // Stays open across pages.
   const [aiOpen, setAiOpen] = useState(false);
+  // What the panel sends along with each message, and a message to send on arrival.
+  const [aiContext, setAiContext] = useState<AiContext>({});
+  const [aiAutoSend, setAiAutoSend] = useState<string | null>(null);
+  const [aiFocusKey, setAiFocusKey] = useState(0);
+  const aiRunning = useRef(false);
+
+  // Follows the conversation's running flag. When a run ends, what the AI wrote or
+  // changed must show: bump historyVersion so file lists and forms reload.
+  useEffect(() => {
+    const note = (running: boolean) => {
+      const was = aiRunning.current;
+      aiRunning.current = running;
+      if (was && !running) setHistoryVersion((v) => v + 1);
+    };
+    const off = window.api.onAgent((e) => {
+      if (e.type === "view") note(e.view.running);
+    });
+    void window.api.agentView().then((r) => {
+      if (r.ok && !aiRunning.current) aiRunning.current = r.value.running;
+    });
+    return off;
+  }, []);
+
+  /** Opens the panel; nothing is started or sent while the AI is running. */
+  async function openAi({
+    context,
+    fresh,
+    send,
+  }: {
+    context?: AiContext;
+    fresh?: boolean;
+    send?: string;
+  }) {
+    setAiOpen(true);
+    const running = aiRunning.current;
+    if (fresh && !running) {
+      const r = await window.api.agentNew();
+      if (!r.ok) return setMessage(r.error);
+      setAiContext(context ?? {});
+    } else if (context) setAiContext((c) => ({ ...c, ...context }));
+    if (send && !running) setAiAutoSend(send);
+    else if (!send) setAiFocusKey((k) => k + 1);
+  }
 
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
@@ -77,7 +121,21 @@ export function App() {
     go({ page: "settings" });
   };
   const aiPanel = aiOpen ? (
-    <AgentPanel onOpenSettings={openSettings} />
+    <AgentPanel
+      onOpenSettings={openSettings}
+      data={state.data}
+      context={aiContext}
+      onClearContext={(key) =>
+        setAiContext((c) => {
+          const next = { ...c };
+          delete next[key];
+          return next;
+        })
+      }
+      autoSend={aiAutoSend}
+      onAutoSent={() => setAiAutoSend(null)}
+      focusKey={aiFocusKey}
+    />
   ) : undefined;
   const header = (controls?: ReactNode) => (
     <AppHeader
@@ -108,6 +166,9 @@ export function App() {
         assignmentId={screen.assignmentId}
         historyVersion={historyVersion}
         aiPanel={aiPanel}
+        onAskAi={(assignmentId, send) =>
+          void openAi({ context: { assignmentId }, fresh: true, send })
+        }
         onSelect={(courseId, assignmentId = null) =>
           go({ courseId, assignmentId })
         }
@@ -122,6 +183,9 @@ export function App() {
       header={header}
       onOpenAssignment={openAssignment}
       aiPanel={aiPanel}
+      onAskAi={(range, text) =>
+        void openAi({ context: { range }, send: text || undefined })
+      }
       {...messageProps}
     />
   );

@@ -108,6 +108,28 @@ describe("buildItems", () => {
     });
   });
 
+  it("summarises an app tool by its result line, else its title", () => {
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("排打工"));
+    m.appendMessage(
+      assistant(
+        [
+          call("c1", "add_event", { title: "打工" }),
+          call("c2", "add_event", { title: "讀書" }),
+        ],
+        { stopReason: "toolUse" },
+      ),
+    );
+    m.appendMessage(toolResult("c1", "已新增行程「打工」\n其他細節"));
+    const reply = buildItems(m, { running: true })[1];
+    if (reply?.role !== "assistant") throw new Error("no reply");
+    const [done, pending] = reply.parts.map((p) =>
+      p.type === "tool" ? p.step.summary : null,
+    );
+    expect(done).toBe("已新增行程「打工」");
+    expect(pending).toBe("讀書");
+  });
+
   it("marks a tool without a result running while the run goes, stopped after", () => {
     const m = SessionManager.inMemory("C:\\");
     m.appendMessage(user("寫"));

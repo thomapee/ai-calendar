@@ -9,6 +9,8 @@ type Props = {
   steps: Step[];
   onMessage: (message: string) => void;
   historyVersion: number;
+  /** Asks the AI to split the 作業 into 步驟. */
+  onAskAi: () => void;
 };
 
 /** Minutes as typed: a whole number, or nothing. */
@@ -80,6 +82,7 @@ export function StepList({
   steps,
   onMessage,
   historyVersion,
+  onAskAi,
 }: Props) {
   const [title, setTitle] = useState("");
   const [minutes, setMinutes] = useState("");
@@ -88,7 +91,10 @@ export function StepList({
 
   return (
     <section>
-      <h2 className="mb-2 text-[15px] font-semibold">步驟</h2>
+      <div className="mb-2 flex items-center justify-between">
+        <h2 className="text-[15px] font-semibold">步驟</h2>
+        <Button onClick={onAskAi}>AI 拆步驟</Button>
+      </div>
       {steps.length > 0 && (
         <ul className="mb-2">
           {steps.map((s) => (
