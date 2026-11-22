@@ -117,13 +117,23 @@ test("the menu lists conversations when opened and 新對話 calls agentNew", as
     }),
   );
   setup({ agentNew, agentOpen, agentConversations });
-  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+  const onClearContext = vi.fn();
+  render(
+    <AgentPanel
+      onOpenSettings={vi.fn()}
+      {...idle}
+      onClearContext={onClearContext}
+    />,
+  );
   await userEvent.click(await screen.findByRole("button", { name: /新對話/ }));
   expect(agentConversations).toHaveBeenCalled();
   await userEvent.click(
     await screen.findByRole("menuitem", { name: "微積分作業" }),
   );
   expect(agentOpen).toHaveBeenCalledWith("c1");
+  // Another conversation is about something else: the chips go.
+  expect(onClearContext).toHaveBeenCalledWith("assignmentId");
+  expect(onClearContext).toHaveBeenCalledWith("range");
 
   await userEvent.click(screen.getByRole("button", { name: /新對話/ }));
   await userEvent.click(screen.getByRole("menuitem", { name: "新對話" }));

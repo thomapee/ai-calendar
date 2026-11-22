@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { AgentEvent } from "../../../shared/agent";
 import type { Api } from "../../../shared/api";
-import { fakeApi } from "../test-api";
+import { emptyAgentView, fakeApi } from "../test-api";
 import { testState } from "../test-state";
 import { FileList } from "./FileList";
 
@@ -76,4 +77,27 @@ test("a file goes to the Recycle Bin from its row", async () => {
     screen.getByRole("button", { name: "把 a.pdf 移到資源回收筒" }),
   );
   expect(trash).toHaveBeenCalledWith("教材", "c1", "a.pdf");
+});
+
+test("reloads when an AI run ends, since it may have written files", async () => {
+  let emit: (e: AgentEvent) => void = () => {};
+  const listFiles = vi.fn(() =>
+    Promise.resolve({
+      ok: true as const,
+      value: { folder: "C:\f", missing: false, files: [] },
+    }),
+  );
+  setup({
+    listFiles,
+    onAgent: (cb) => {
+      emit = cb;
+      return () => {};
+    },
+  });
+  await vi.waitFor(() => expect(listFiles).toHaveBeenCalledTimes(1));
+  act(() => emit({ type: "view", view: { ...emptyAgentView, running: true } }));
+  act(() =>
+    emit({ type: "view", view: { ...emptyAgentView, running: false } }),
+  );
+  await vi.waitFor(() => expect(listFiles).toHaveBeenCalledTimes(2));
 });

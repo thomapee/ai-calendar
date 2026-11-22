@@ -265,3 +265,61 @@ test("a faux run adds a 行程 and a 課程 end to end", async () => {
   expect(results[2]).toEqual({ isError: true, text: "找不到這個課程" });
   expect(store.data.events.map((e) => e.title)).toEqual(["打工"]);
 });
+
+test("two changes in one turn both land (tools run one at a time)", async () => {
+  const id = await repeating();
+  const results = await runTools(tools, [
+    fauxToolCall("delete_event", {
+      id,
+      scope: "single",
+      occurrenceDate: "2026-11-25",
+    }),
+    fauxToolCall("delete_event", {
+      id,
+      scope: "single",
+      occurrenceDate: "2026-12-02",
+    }),
+  ]);
+  expect(results.map((r) => r.isError)).toEqual([false, false]);
+  expect(store.data.events[0]!.repeat!.skip.sort()).toEqual([
+    "2026-11-25",
+    "2026-12-02",
+  ]);
+});
+
+test("update_event moving a whole series by one week moves its first date the same", async () => {
+  const id = await repeating();
+  await call("update_event", {
+    id,
+    scope: "all",
+    occurrenceDate: "2026-11-25",
+    date: "2026-11-26",
+  });
+  expect(store.data.events[0]!.date).toBe("2026-11-19");
+});
+
+test("update_event refuses a new date for a whole series without saying which week", async () => {
+  const id = await repeating();
+  await expect(
+    call("update_event", { id, scope: "all", date: "2026-11-26" }),
+  ).rejects.toThrow("occurrenceDate");
+  expect(store.data.events[0]!.date).toBe("2026-11-18");
+});
+
+test("a single change on a day the 行程 does not happen is refused", async () => {
+  const id = await repeating();
+  for (const occurrenceDate of ["2026-11-26", "2026-11-11"])
+    await expect(
+      call("delete_event", { id, scope: "single", occurrenceDate }),
+    ).rejects.toThrow("這天沒有這個行程");
+  await expect(
+    call("update_event", {
+      id,
+      scope: "single",
+      occurrenceDate: "2026-11-27",
+      start: "15:00",
+    }),
+  ).rejects.toThrow("這天沒有這個行程");
+  expect(store.data.events).toHaveLength(1);
+  expect(store.data.events[0]!.repeat!.skip).toEqual([]);
+});

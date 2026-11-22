@@ -17,7 +17,12 @@ import {
   updateEvent,
   updateStep,
 } from "../../actions";
-import { dayOfWeek } from "../../../shared/calendar";
+import {
+  dayOfWeek,
+  occurrencesInWeek,
+  shiftSeriesDate,
+  weekStart,
+} from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import {
   assignmentInputSchema,
@@ -75,10 +80,19 @@ function scopeOf(
   scope: "single" | "all",
   occurrenceDate: string | undefined,
 ): Scope {
-  const repeating = events.find((e) => e.id === id)?.repeat != null;
-  if (scope === "all" || !repeating) return { mode: "all" };
+  const event = events.find((e) => e.id === id);
+  if (scope === "all" || !event?.repeat) return { mode: "all" };
   if (!occurrenceDate) throw new ActionError("只改這次需要指定日期");
+  if (!happensOn(event, occurrenceDate))
+    throw new ActionError("這天沒有這個行程");
   return { mode: "single", occurrenceDate };
+}
+
+/** Whether `event` has an occurrence on `date`. */
+function happensOn(event: CalendarEvent, date: string): boolean {
+  return occurrencesInWeek([event], weekStart(date, 0)).some(
+    (o) => o.occurrenceDate === date,
+  );
 }
 
 export function changeTools(deps: AppToolDeps): ToolDefinition[] {
@@ -119,7 +133,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_event",
-      `Change an event; give only the fields to change. Ids come from read_calendar. For a repeating event use scope "single" with occurrenceDate to change one week only (date, start and end then describe the new one-off event), or scope "all" for the whole series. ${DATE_HELP}`,
+      `Change an event; give only the fields to change. Ids come from read_calendar. For a repeating event use scope "single" with occurrenceDate to change one week only (date, start and end then describe the new one-off event), or scope "all" for the whole series (when moving it to another day, also give occurrenceDate: the week you are moving from, and date: where that week goes; the whole series shifts by the same days). ${DATE_HELP}`,
       z.object({
         id: idSchema,
         scope: scopeField,
@@ -128,8 +142,29 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
       }),
       async ({ id, scope, occurrenceDate, ...fields }) => {
         const where = scopeOf(data().events, id, scope, occurrenceDate);
+        const patch = patchOf(fields);
+        const current = eventById(id);
+        // As the UI's 全部: moving one week's date moves the whole series by as many days.
+        if (
+          where.mode === "all" &&
+          current?.repeat &&
+          patch.date !== undefined &&
+          patch.repeat !== null
+        ) {
+          if (!occurrenceDate)
+            throw new ActionError(
+              "改整個重複行程的日期時，要用 occurrenceDate 說明是從哪一次移過去",
+            );
+          if (!happensOn(current, occurrenceDate))
+            throw new ActionError("這天沒有這個行程");
+          patch.date = shiftSeriesDate(
+            current.date,
+            occurrenceDate,
+            patch.date,
+          );
+        }
         const before = new Set(data().events.map((e) => e.id));
-        await updateEvent(ai, id, patchOf(fields), where);
+        await updateEvent(ai, id, patch, where);
         const e =
           data().events.find((x) => !before.has(x.id)) ?? eventById(id)!;
         return `已修改行程「${e.title}」${when(e)}（id: ${e.id}）`;

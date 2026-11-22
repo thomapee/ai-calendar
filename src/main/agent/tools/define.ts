@@ -43,6 +43,8 @@ export function appTool<S extends z.ZodType>(
     label: spec.label,
     description: spec.description,
     parameters: schema,
+    // Actions read the data before the store queues their change, so two at once would race.
+    executionMode: "sequential",
     async execute(_id, params) {
       let text: string;
       try {

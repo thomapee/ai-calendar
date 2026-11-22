@@ -84,6 +84,13 @@ export function AgentPanel({
     return r.ok;
   }
 
+  /** Another conversation is about something else: the chips go (after a successful switch). */
+  const clearContext = (switched: boolean) => {
+    if (!switched) return;
+    onClearContext("assignmentId");
+    onClearContext("range");
+  };
+
   const send = (text: string) =>
     run(
       Object.keys(sentContext).length > 0
@@ -117,13 +124,8 @@ export function AgentPanel({
           conversations={conversations}
           disabled={view.running}
           onOpenMenu={() => void refreshConversations()}
-          onOpen={(id) => void run(window.api.agentOpen(id))}
-          onNew={() =>
-            void run(window.api.agentNew()).then(() => {
-              onClearContext("assignmentId");
-              onClearContext("range");
-            })
-          }
+          onOpen={(id) => void run(window.api.agentOpen(id)).then(clearContext)}
+          onNew={() => void run(window.api.agentNew()).then(clearContext)}
         />
       </div>
 

@@ -3,6 +3,7 @@ export {
   dayOfWeek,
   daysBetween,
   fromMinutes,
+  shiftSeriesDate,
   toMinutes,
   weekDates,
   weekStart,

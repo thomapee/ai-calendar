@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentEvent, AgentView } from "../../shared/agent";
-import type { Api } from "../../shared/api";
+import type { Api, AppState } from "../../shared/api";
 import { App } from "./App";
 import { emptyAgentView, fakeApi } from "./test-api";
 import { testState } from "./test-state";
@@ -32,19 +32,31 @@ const view = (patch: Partial<AgentView>): AgentView => ({
 });
 
 function setup(overrides: Partial<Api> = {}) {
-  let emit: (e: AgentEvent) => void = () => {};
+  // App, the panel and file lists each listen.
+  const listeners = new Set<(e: AgentEvent) => void>();
+  const emit = (e: AgentEvent) => listeners.forEach((cb) => cb(e));
+  let emitState: (s: AppState) => void = () => {};
   const agentSend = vi.fn(() => Promise.resolve(ok));
   const agentNew = vi.fn(() => Promise.resolve(ok));
   window.api = fakeApi(state, {
     onAgent: (cb) => {
-      emit = cb;
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    },
+    onState: (cb) => {
+      emitState = cb;
       return () => {};
     },
     agentSend,
     agentNew,
     ...overrides,
   });
-  return { agentSend, agentNew, emit: (e: AgentEvent) => act(() => emit(e)) };
+  return {
+    agentSend,
+    agentNew,
+    emit: (e: AgentEvent) => act(() => emit(e)),
+    emitState: (s: AppState) => act(() => emitState(s)),
+  };
 }
 
 async function openAssignment() {
@@ -134,8 +146,19 @@ test("交給 AI without a title sends nothing and focuses the composer", async (
   expect(screen.getByLabelText("給 AI 的訊息")).toHaveFocus();
 });
 
-test("a view going from running to idle reloads the 作業 form", async () => {
+test("a run that changed nothing keeps what the student is typing", async () => {
   const { emit } = setup();
+  await openAssignment();
+  await userEvent.type(screen.getByLabelText("作業標題"), "改一半");
+  emit({ type: "view", view: view({ running: true }) });
+  emit({ type: "view", view: view({ running: false }) });
+  expect(screen.getByLabelText<HTMLInputElement>("作業標題").value).toBe(
+    "期中報告改一半",
+  );
+});
+
+test("a run that changed the data reloads the 作業 form", async () => {
+  const { emit, emitState } = setup();
   await openAssignment();
   const title = screen.getByLabelText("作業標題");
   await userEvent.type(title, "改一半");
@@ -146,6 +169,7 @@ test("a view going from running to idle reloads the 作業 form", async () => {
   expect(screen.getByLabelText<HTMLInputElement>("作業標題").value).toBe(
     "期中報告改一半",
   );
+  emitState({ ...state, data: { ...state.data } });
   emit({ type: "view", view: view({ running: false }) });
   expect(screen.getByLabelText<HTMLInputElement>("作業標題").value).toBe(
     "期中報告",

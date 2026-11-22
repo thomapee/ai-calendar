@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FileKind, FileListing } from "../../../shared/types";
 
 /**
- * A folder's file list, read when shown, after `reload()`, and whenever the window regains
+ * A folder's file list, read when shown, after `reload()`, when an AI run ends, and whenever the window regains
  * focus (the student may have changed the folder in File Explorer meanwhile).
  */
 export function useFiles(
@@ -27,9 +27,17 @@ export function useFiles(
     });
     const onFocus = () => void reload();
     window.addEventListener("focus", onFocus);
+    // The AI may have written files: reload when a run ends.
+    let running = false;
+    const offAgent = window.api.onAgent((e) => {
+      if (e.type !== "view") return;
+      if (running && !e.view.running) void reload();
+      running = e.view.running;
+    });
     return () => {
       alive = false;
       window.removeEventListener("focus", onFocus);
+      offAgent();
     };
   }, [kind, id, reload, onError]);
 

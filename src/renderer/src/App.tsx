@@ -36,14 +36,22 @@ export function App() {
   const [aiAutoSend, setAiAutoSend] = useState<string | null>(null);
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useRef(false);
+  const dataRef = useRef(state?.data);
+  useEffect(() => {
+    dataRef.current = state?.data;
+  });
+  const dataAtRunStart = useRef(state?.data);
 
-  // Follows the conversation's running flag. When a run ends, what the AI wrote or
-  // changed must show: bump historyVersion so file lists and forms reload.
+  // Follows the conversation's running flag. When a run that changed the data ends, bump
+  // historyVersion so open forms show the AI's changes. A run that changed nothing leaves them
+  // alone: a form may hold what the student is typing. (File lists reload on their own.)
   useEffect(() => {
     const note = (running: boolean) => {
       const was = aiRunning.current;
       aiRunning.current = running;
-      if (was && !running) setHistoryVersion((v) => v + 1);
+      if (!was && running) dataAtRunStart.current = dataRef.current;
+      if (was && !running && dataRef.current !== dataAtRunStart.current)
+        setHistoryVersion((v) => v + 1);
     };
     const off = window.api.onAgent((e) => {
       if (e.type === "view") note(e.view.running);
