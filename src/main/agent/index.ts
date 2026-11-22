@@ -4,3 +4,11 @@ export { loadPi, piEnvironment, piRuntime } from "./pi";
 export type { ModelRuntime, Pi } from "./pi";
 export { insideMaterials, MATERIALS_REFUSAL, materialsGuard } from "./guard";
 export { DEFAULT_SYSTEM_PROMPT, materialDirs, systemPrompt } from "./prompt";
+export {
+  assistantView,
+  buildItems,
+  costOf,
+  friendlyError,
+  latestLeaf,
+  titleOf,
+} from "./view";
