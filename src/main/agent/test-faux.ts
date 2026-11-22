@@ -20,6 +20,7 @@ export async function fakeModel(
   const runtime = await piRuntime(agentDir);
   const faux = fauxProvider({
     provider: "faux",
+    models: [{ id: "faux-1", reasoning: true }],
     tokensPerSecond: options.tokensPerSecond,
   });
   runtime.registerNativeProvider(faux.provider);

@@ -1,0 +1,307 @@
+import type {
+  AgentSession,
+  AgentSessionEvent,
+  SessionManager,
+} from "@earendil-works/pi-coding-agent";
+import { mkdir } from "node:fs/promises";
+import type {
+  AgentEvent,
+  AgentView,
+  ConversationSummary,
+} from "../../shared/agent";
+import { ActionError } from "../actions";
+import { workspaceRoot } from "../courses";
+import type { Store } from "../store";
+import { materialsGuard } from "./guard";
+import type { Keys } from "./keys";
+import { providerName } from "./keys";
+import { loadPi, type ModelRuntime } from "./pi";
+import { materialDirs, systemPrompt } from "./prompt";
+import {
+  assistantView,
+  buildItems,
+  costOf,
+  friendlyError,
+  latestLeaf,
+  titleOf,
+} from "./view";
+
+export type AgentDeps = {
+  /** Where Pi's own files go (`userData/pi`). */
+  agentDir: string;
+  /** Where conversation files go (`userData/conversations`). */
+  conversationsDir: string;
+  store: Store;
+  defaultRoot: string;
+  keys: Keys;
+  runtime: () => Promise<ModelRuntime>;
+  emit: (event: AgentEvent) => void;
+  /** Milliseconds between `live` events while text streams. */
+  liveInterval?: number;
+};
+
+export type Agent = ReturnType<typeof createAgent>;
+
+const TOOLS = ["read", "write", "edit", "ls", "grep", "find", "powershell"];
+const BUSY = "AI 還在做事，請先停止";
+
+/** The open conversation and its Pi session; one run at a time. */
+export function createAgent(deps: AgentDeps) {
+  const { store, keys, emit } = deps;
+  const liveInterval = deps.liveInterval ?? 50;
+
+  let manager: SessionManager | null = null;
+  let session: AgentSession | null = null;
+  /** What the session was built with; a change rebuilds it before the next send. */
+  let builtWith = "";
+  let unsubscribe: (() => void) | null = null;
+  let running = false;
+  let error: string | null = null;
+  let liveTimer: ReturnType<typeof setTimeout> | null = null;
+  let lastLive = 0;
+  let pendingLive: unknown = null;
+
+  const root = () => workspaceRoot(store.data, deps.defaultRoot);
+  const ai = () => store.data.settings.ai;
+
+  async function view(): Promise<AgentView> {
+    const status = await keys.status();
+    const first = manager
+      ?.getBranch()
+      .find((e) => e.type === "message" && e.message.role === "user");
+    const firstText =
+      first?.type === "message" && first.message.role === "user"
+        ? typeof first.message.content === "string"
+          ? first.message.content
+          : first.message.content
+              .map((c) => (c.type === "text" ? c.text : ""))
+              .join("")
+        : "";
+    return {
+      conversationId: manager?.getSessionId() ?? null,
+      title: manager ? titleOf(firstText) : "新對話",
+      items: manager ? buildItems(manager, { running }) : [],
+      running,
+      costUsd: manager ? costOf(manager) : 0,
+      error,
+      hasKey: status[ai().provider] === true,
+    };
+  }
+
+  async function emitView(): Promise<void> {
+    emit({ type: "view", view: await view() });
+  }
+
+  function sendLive(): void {
+    liveTimer = null;
+    if (!pendingLive) return;
+    lastLive = Date.now();
+    emit({ type: "live", message: assistantView("live", pendingLive) });
+  }
+
+  function onEvent(e: AgentSessionEvent): void {
+    if (e.type === "message_update" && e.message.role === "assistant") {
+      pendingLive = e.message;
+      const wait = liveInterval - (Date.now() - lastLive);
+      if (wait <= 0) sendLive();
+      else liveTimer ??= setTimeout(sendLive, wait);
+    } else if (e.type === "message_end") {
+      if (liveTimer) clearTimeout(liveTimer);
+      liveTimer = null;
+      pendingLive = null;
+      void emitView();
+    }
+  }
+
+  function dropSession(): void {
+    unsubscribe?.();
+    unsubscribe = null;
+    session?.dispose();
+    session = null;
+    builtWith = "";
+  }
+
+  function refuseWhileRunning(): void {
+    if (running) throw new ActionError(BUSY);
+  }
+
+  async function conversationManager(): Promise<SessionManager> {
+    if (manager) return manager;
+    const pi = await loadPi();
+    await mkdir(deps.conversationsDir, { recursive: true });
+    manager = pi.SessionManager.create(root(), deps.conversationsDir);
+    return manager;
+  }
+
+  /** The session for the current settings, with the key and model applied. */
+  async function ready(): Promise<AgentSession> {
+    const settings = ai();
+    const key = await keys.get(settings.provider);
+    if (!key)
+      throw new ActionError(
+        `請先到 設定 → AI 貼上 ${providerName(settings.provider)} 的 API 金鑰`,
+      );
+    const runtime = await deps.runtime();
+    const model = runtime.getModel(settings.provider, settings.model);
+    if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
+    const cwd = root();
+    await mkdir(cwd, { recursive: true });
+    const prompt = systemPrompt(settings, cwd);
+    const want = [settings.provider, key, prompt, cwd].join("\n");
+    await runtime.setRuntimeApiKey(settings.provider, key);
+
+    if (!session || builtWith !== want) {
+      dropSession();
+      const pi = await loadPi();
+      const m = await conversationManager();
+      const settingsManager = pi.SettingsManager.inMemory({});
+      const resourceLoader = new pi.DefaultResourceLoader({
+        cwd,
+        agentDir: deps.agentDir,
+        settingsManager,
+        noExtensions: true,
+        noSkills: true,
+        noPromptTemplates: true,
+        noThemes: true,
+        noContextFiles: true,
+        systemPrompt: prompt,
+        extensionFactories: [
+          materialsGuard(root, () =>
+            materialDirs(store.data, deps.defaultRoot),
+          ),
+        ],
+      });
+      await resourceLoader.reload();
+      const created = await pi.createAgentSession({
+        cwd,
+        agentDir: deps.agentDir,
+        model,
+        modelRuntime: runtime,
+        thinkingLevel: settings.thinking,
+        tools: TOOLS,
+        sessionManager: m,
+        settingsManager,
+        resourceLoader,
+      });
+      session = created.session;
+      unsubscribe = session.subscribe(onEvent);
+      builtWith = want;
+    }
+    if (session.model !== model) await session.setModel(model);
+    session.setThinkingLevel(settings.thinking);
+    return session;
+  }
+
+  /** Starts a run with `text`; resolves once it has started, not when it ends. */
+  async function run(
+    text: string,
+    prepare?: (s: AgentSession) => Promise<unknown>,
+  ): Promise<void> {
+    running = true;
+    error = null;
+    let s: AgentSession;
+    try {
+      s = await ready();
+      await prepare?.(s);
+    } catch (err) {
+      running = false;
+      throw err;
+    }
+    void s
+      .prompt(text, { expandPromptTemplates: false })
+      .catch((err: unknown) => {
+        error = friendlyError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        running = false;
+        void emitView();
+      });
+    await emitView();
+  }
+
+  return {
+    view,
+
+    async conversations(): Promise<ConversationSummary[]> {
+      const pi = await loadPi();
+      await mkdir(deps.conversationsDir, { recursive: true });
+      const list = await pi.SessionManager.listAll(deps.conversationsDir);
+      return list
+        .filter((info) => info.messageCount > 0)
+        .sort((a, b) => b.modified.getTime() - a.modified.getTime())
+        .map((info) => ({
+          id: info.id,
+          title: titleOf(info.name ?? info.firstMessage),
+          modified: info.modified.toISOString(),
+        }));
+    },
+
+    async newConversation(): Promise<void> {
+      refuseWhileRunning();
+      dropSession();
+      manager = null;
+      error = null;
+      await emitView();
+    },
+
+    async open(id: string): Promise<void> {
+      refuseWhileRunning();
+      const pi = await loadPi();
+      const list = await pi.SessionManager.listAll(deps.conversationsDir);
+      const info = list.find((i) => i.id === id);
+      if (!info) throw new ActionError("找不到這段對話");
+      dropSession();
+      manager = pi.SessionManager.open(
+        info.path,
+        deps.conversationsDir,
+        root(),
+      );
+      error = null;
+      await emitView();
+    },
+
+    /** Idle: starts a run. Running: steers the current one. */
+    async send(text: string): Promise<void> {
+      if (running) {
+        if (!session) throw new ActionError("AI 還在準備，請稍候");
+        await session.steer(text);
+        return;
+      }
+      await run(text);
+    },
+
+    /** Replaces an earlier message of the student's and answers again, as a new branch. */
+    async edit(userEntryId: string, text: string): Promise<void> {
+      refuseWhileRunning();
+      if (!manager?.getEntry(userEntryId))
+        throw new ActionError("找不到這則訊息");
+      await run(text, (s) => s.navigateTree(userEntryId, { summarize: false }));
+    },
+
+    /** Shows another version of a message (‹ ›): the newest end of its branch. */
+    async showBranch(userEntryId: string): Promise<void> {
+      refuseWhileRunning();
+      if (!manager?.getEntry(userEntryId))
+        throw new ActionError("找不到這則訊息");
+      const leaf = latestLeaf(manager, userEntryId);
+      if (session) await session.navigateTree(leaf, { summarize: false });
+      else manager.branch(leaf);
+      await emitView();
+    },
+
+    async stop(): Promise<void> {
+      await session?.abort();
+    },
+
+    /** Called when settings or keys change, so the panel shows whether a key is set. */
+    refresh: emitView,
+
+    async dispose(): Promise<void> {
+      if (running) await session?.abort();
+      dropSession();
+    },
+
+    /** For tests: the conversation file, once written. */
+    file: () => manager?.getSessionFile(),
+  };
+}

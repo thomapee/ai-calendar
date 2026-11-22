@@ -12,3 +12,5 @@ export {
   latestLeaf,
   titleOf,
 } from "./view";
+export { createAgent } from "./agent";
+export type { Agent, AgentDeps } from "./agent";
