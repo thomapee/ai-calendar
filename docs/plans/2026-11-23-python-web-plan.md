@@ -90,8 +90,8 @@ the prompt), `src/main/index.ts`, `scripts/check-packaged.mjs`.
 
 - [ ] `fetch-python.mjs` (Node 24, no dependency): download the zip to a cache, check SHA-256,
       extract (PowerShell `Expand-Archive`), write `python315._pth`, install the requirements
-      with a host Python's pip (`--require-hashes --no-deps --only-binary=:all: --platform
-    win_amd64 --python-version 3.15 --implementation cp --target`), strip as the spike did,
+      with a host Python's pip (hash-checked, binary wheels for win_amd64 cp315, into
+      `--target`), strip as the spike did,
       copy `python.exe` to `python3.exe`, copy the matplotlibrc in, then run a smoke import of
       all seven packages with the bundled `python.exe`. Clear errors when no host Python is found.
 - [ ] `pythonEnv` returns the env additions above (PATH prepended, not replaced); test it. In
