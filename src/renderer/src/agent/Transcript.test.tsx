@@ -244,7 +244,6 @@ test("sources show under the reply text, and a notice is a quiet line, not an al
       {
         type: "sources",
         sources: [{ title: "mol.gov.tw", uri: "https://g.example/r/1" }],
-        queries: [],
       },
     ]),
   ]);

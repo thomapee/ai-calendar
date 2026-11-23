@@ -5,8 +5,12 @@ import type { Grounding } from "../../shared/agent";
 export const NO_SEARCH_NOTICE =
   "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答";
 
-/** Gemini 3 and later take Google Search and URL context next to our own tools. */
-const SEARCH_MODEL_ID = /^gemini-([3-9]|\d{2,})/;
+/**
+ * Gemini 3 and later take Google Search and URL context next to our own tools; so do Pi's
+ * Google aliases (`gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-pro-latest`).
+ */
+const SEARCH_MODEL_ID =
+  /^gemini-(?:[3-9]|\d{2,}|(?:flash|flash-lite|pro)-latest$)/;
 
 /** Whether the provider and model take Google's built-in search and URL reading. */
 export function supportsGoogleTools(provider: string, modelId: string) {
@@ -49,48 +53,17 @@ export function withGoogleTools(
   };
 }
 
-const REFUSAL_STATUS =
-  /(?<![\d])(?:400|403)(?![\d])|INVALID_ARGUMENT|PERMISSION_DENIED|FAILED_PRECONDITION/;
-const BUILT_IN_TOOL =
-  /google[_ ]?search|grounding|url[_ ]?context|built-?in tools?|search tool/i;
-const NOT_ALLOWED =
-  /billing|billed|not (?:be )?(?:supported|enabled|available|allowed)|unsupported|free tier|paid|upgrade|requires?|permission|disabled/i;
+/** Pi retries an error that looks like a busy server, so the first failure is rewritten to look like one. */
+const RETRYABLE_TEXT = "service unavailable: retrying without Google search";
 
-/**
- * Whether a provider error says Google refuses the built-in tools for this key: a 400 or 403
- * (or INVALID_ARGUMENT, PERMISSION_DENIED, FAILED_PRECONDITION) that names search, grounding,
- * URL context or built-in tools and says billing, "not supported / enabled / available",
- * a free tier, a missing permission and the like. A rate limit (429) is not one, and neither
- * is a bad key, so those keep their own messages.
- */
-export function isToolsRefusal(message: string): boolean {
-  return (
-    !/\b429\b|RESOURCE_EXHAUSTED/.test(message) &&
-    REFUSAL_STATUS.test(message) &&
-    BUILT_IN_TOOL.test(message) &&
-    NOT_ALLOWED.test(message)
-  );
-}
-
-/** Pi retries an error that looks like a busy server, so the refusal is rewritten to look like one. */
-const RETRYABLE_TEXT =
-  "service unavailable: Google 搜尋沒有開通，改用不搜尋重試";
-
-/**
- * Gathers a reply's sources from the raw stream chunks: grounding chunks (one per link),
- * search queries, Google's search suggestions and the statuses of the links it read.
- */
+/** Gathers a reply's sources from the raw stream chunks: grounding chunks and Google's search suggestions. */
 export function groundingCapture() {
   let sources = new Map<string, string>();
-  let queries = new Set<string>();
   let suggestionsHtml = "";
-  let urls = new Map<string, string>();
 
   const reset = () => {
     sources = new Map();
-    queries = new Set();
     suggestionsHtml = "";
-    urls = new Map();
   };
 
   return {
@@ -98,45 +71,28 @@ export function groundingCapture() {
     add(chunk: unknown): void {
       if (!isObj(chunk)) return;
       for (const candidate of list(chunk.candidates)) {
-        if (!isObj(candidate)) continue;
-        const g = candidate.groundingMetadata;
-        if (isObj(g)) {
-          for (const q of list(g.webSearchQueries))
-            if (text(q)) queries.add(text(q));
-          for (const c of list(g.groundingChunks)) {
-            const web = isObj(c) && isObj(c.web) ? c.web : null;
-            const uri = text(web?.uri);
-            if (!/^https?:\/\//i.test(uri) || sources.has(uri)) continue;
-            sources.set(uri, text(web?.title) || uri);
-          }
-          const html = isObj(g.searchEntryPoint)
-            ? text(g.searchEntryPoint.renderedContent)
-            : "";
-          if (html) suggestionsHtml = html;
+        const g = isObj(candidate) ? candidate.groundingMetadata : undefined;
+        if (!isObj(g)) continue;
+        for (const c of list(g.groundingChunks)) {
+          const web = isObj(c) && isObj(c.web) ? c.web : null;
+          const uri = text(web?.uri);
+          if (!/^https?:\/\//i.test(uri) || sources.has(uri)) continue;
+          sources.set(uri, text(web?.title) || uri);
         }
-        const u = candidate.urlContextMetadata;
-        if (isObj(u))
-          for (const m of list(u.urlMetadata)) {
-            if (!isObj(m) || !text(m.retrievedUrl)) continue;
-            urls.set(text(m.retrievedUrl), text(m.urlRetrievalStatus));
-          }
+        const html = isObj(g.searchEntryPoint)
+          ? text(g.searchEntryPoint.renderedContent)
+          : "";
+        if (html) suggestionsHtml = html;
       }
     },
     /** What was gathered since the last `take` or `reset`, or null when there is nothing. */
     take(): Grounding | null {
       const grounding: Grounding = {
         sources: [...sources].map(([uri, title]) => ({ title, uri })),
-        queries: [...queries],
-        urls: [...urls].map(([url, status]) => ({ url, status })),
       };
       const html = suggestionsHtml;
       reset();
-      const empty =
-        !grounding.sources.length &&
-        !grounding.queries.length &&
-        !grounding.urls.length &&
-        !html;
-      if (empty) return null;
+      if (!grounding.sources.length && !html) return null;
       return html ? { ...grounding, suggestionsHtml: html } : grounding;
     },
   };
@@ -147,31 +103,55 @@ export type GoogleToolsOptions = {
   provider: string;
   /** Whether the built-in tools are on now (the model supports them and the key was not refused). */
   enabled: () => boolean;
-  /** Called when Google refused the built-in tools for this key. */
+  /** Called when a request without the tools worked after one with them failed: this key may not use them. */
   onRefused: () => void;
+  /** Whether Pi handles this failed message itself (retries it, or compacts); then it is none of ours. */
+  isTransient: (message: unknown) => boolean;
   /** Which provider and model take the tools; Gemini 3+ on Google unless a test says otherwise. */
   supports?: typeof supportsGoogleTools;
 };
 
 /**
- * The inline Pi extension: adds Google Search and URL context to each Gemini 3+ request, keeps
- * each reply's sources on the finished message (so they are saved in the conversation file),
- * and turns a "this key may not use them" error into a notice plus a retry without them.
+ * The inline Pi extension: adds Google Search and URL context to each Gemini 3+ request and
+ * keeps each reply's sources on the finished message (so they are saved in the conversation file).
+ *
+ * It never guesses Google's wording for "this key may not search". When a request that carried
+ * the tools ends in an error Pi would not retry, the turn is retried once without them, using
+ * Pi's own auto-retry (the failed message is made to look retryable; the original error stays on
+ * it as `originalError`). If that retry works, the key is marked refused and the reply gets a
+ * notice. If it fails too, the original error is shown and the tools stay on for the key.
  */
 export function googleToolsExtension(
   options: GoogleToolsOptions,
 ): ExtensionFactory {
   return (pi) => {
     const capture = groundingCapture();
+    /** Whether the latest request carried the tools. */
+    let carried = false;
+    /** Set between the failure and the retry that follows it: the error that started it. */
+    let probe: { original: string } | null = null;
+
+    pi.on("before_agent_start", () => {
+      // A retry Pi declined leaves a stale probe; a new run starts clean.
+      probe = null;
+      return undefined;
+    });
 
     pi.on("before_provider_request", (event) => {
       capture.reset();
-      if (!options.enabled()) return undefined;
-      return withGoogleTools(event.payload, options.provider, options.supports);
+      carried = false;
+      if (probe || !options.enabled()) return undefined;
+      const changed = withGoogleTools(
+        event.payload,
+        options.provider,
+        options.supports,
+      );
+      carried = changed !== undefined;
+      return changed;
     });
 
     pi.on("provider_stream_event", (event) => {
-      if (options.enabled()) capture.add(event.data);
+      if (carried) capture.add(event.data);
     });
 
     pi.on("message_end", (event) => {
@@ -179,16 +159,28 @@ export function googleToolsExtension(
       if (message.role !== "assistant") return undefined;
       if (message.stopReason === "error") {
         capture.reset();
-        if (!options.enabled() || !isToolsRefusal(message.errorMessage ?? ""))
-          return undefined;
-        options.onRefused();
+        const error = message.errorMessage ?? "";
+        if (probe) {
+          // The retry without the tools failed too: the tools were not the cause.
+          const { original } = probe;
+          probe = null;
+          return { message: { ...message, errorMessage: original } };
+        }
+        if (!carried || options.isTransient(message)) return undefined;
+        probe = { original: error };
         return {
           message: {
             ...message,
             errorMessage: RETRYABLE_TEXT,
-            notice: NO_SEARCH_NOTICE,
+            originalError: error,
           },
         };
+      }
+      if (probe) {
+        probe = null;
+        if (message.stopReason === "aborted") return undefined;
+        options.onRefused();
+        return { message: { ...message, notice: NO_SEARCH_NOTICE } };
       }
       const grounding = capture.take();
       return grounding ? { message: { ...message, grounding } } : undefined;

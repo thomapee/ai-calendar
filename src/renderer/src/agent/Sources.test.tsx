@@ -7,7 +7,7 @@ const sources = [
 ];
 
 test("shows a 來源 label and a chip per source that opens in the browser", () => {
-  render(<Sources sources={sources} queries={[]} />);
+  render(<Sources sources={sources} />);
   expect(screen.getByText("來源")).toBeInTheDocument();
   const link = screen.getByRole("link", { name: "mol.gov.tw" });
   expect(link).toHaveAttribute("href", "https://g.example/r/1");
@@ -20,7 +20,6 @@ test("shows Google's suggestions in a frame that cannot run script or navigate t
   const { container } = render(
     <Sources
       sources={sources}
-      queries={["最低工資"]}
       suggestionsHtml="<div class='c'>最低工資</div>"
     />,
   );
@@ -36,10 +35,10 @@ test("shows Google's suggestions in a frame that cannot run script or navigate t
 
 test("works with suggestions only, and with sources only", () => {
   const { container, rerender } = render(
-    <Sources sources={[]} queries={[]} suggestionsHtml="<p>x</p>" />,
+    <Sources sources={[]} suggestionsHtml="<p>x</p>" />,
   );
   expect(screen.queryByText("來源")).toBeNull();
   expect(container.querySelector("iframe")).toBeTruthy();
-  rerender(<Sources sources={sources} queries={[]} />);
+  rerender(<Sources sources={sources} />);
   expect(container.querySelector("iframe")).toBeNull();
 });

@@ -6,22 +6,23 @@ export type PdfOptions = { landscape?: boolean };
 
 const PDF_TIMEOUT_MS = 60_000;
 
-const sessions = new Map<string, Electron.Session>();
+let pdfSession: Electron.Session | undefined;
 
 /**
- * A session of its own, kept in memory: no cookies or storage shared with the app or each other.
- * Made and configured once per name (one permission setup, one will-download listener).
+ * The session of the PDF window: in memory, no cookies or storage shared with the app, every
+ * permission and download refused. Made once, so there is one permission setup and one
+ * will-download listener.
  */
-function isolatedSession(name: string): Electron.Session {
-  let s = sessions.get(name);
-  if (!s) {
-    s = electron.session.fromPartition(name);
-    s.setPermissionRequestHandler((_wc, _perm, callback) => callback(false));
-    s.setPermissionCheckHandler(() => false);
-    s.on("will-download", (_e, item) => item.cancel());
-    sessions.set(name, s);
+function exportSession(): Electron.Session {
+  if (!pdfSession) {
+    pdfSession = electron.session.fromPartition("pdf-export");
+    pdfSession.setPermissionRequestHandler((_wc, _perm, callback) =>
+      callback(false),
+    );
+    pdfSession.setPermissionCheckHandler(() => false);
+    pdfSession.on("will-download", (_e, item) => item.cancel());
   }
-  return s;
+  return pdfSession;
 }
 
 /** Prints a local HTML file to an A4 PDF in a hidden window with JavaScript off. */
@@ -40,7 +41,7 @@ export async function printToPdf(
       javascript: false,
       webSecurity: true,
       disableDialogs: true,
-      session: isolatedSession("pdf-export"),
+      session: exportSession(),
     },
   });
   try {

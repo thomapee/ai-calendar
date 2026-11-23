@@ -3,7 +3,7 @@ import { defaultData } from "../store/defaults";
 import { DEFAULT_SYSTEM_PROMPT, materialDirs, systemPrompt } from "./prompt";
 
 const SEARCH_LINE =
-  "需要最新或要查證的資訊就上網搜尋，回答附上來源；學生貼的網址可以直接讀。";
+  "有搜尋和讀取網址的能力時，需要最新或要查證的資訊就用它，回答附上來源；學生貼的網址可以直接讀。";
 
 describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;

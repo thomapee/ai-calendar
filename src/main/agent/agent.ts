@@ -18,7 +18,7 @@ import { guardedFileTools } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
-import { loadPi, type ModelRuntime } from "./pi";
+import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
 import { appTools, pdfTools, type PdfDeps } from "./tools";
 import {
@@ -191,6 +191,7 @@ export function createAgent(deps: AgentDeps) {
     if (!session || builtWith !== want) {
       dropSession();
       const pi = await loadPi();
+      const transient = await loadTransientCheck();
       const m = await conversationManager();
       const settingsManager = pi.SettingsManager.inMemory({});
       const resourceLoader = new pi.DefaultResourceLoader({
@@ -206,6 +207,12 @@ export function createAgent(deps: AgentDeps) {
               supportsSearch(settings.provider, ai().model) &&
               !refusedKeys.has(key),
             onRefused: () => refusedKeys.add(key),
+            isTransient: (message) =>
+              transient(
+                message,
+                runtime.getModel(settings.provider, ai().model)
+                  ?.contextWindow ?? 0,
+              ),
             supports: supportsSearch,
           }),
         ],

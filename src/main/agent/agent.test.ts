@@ -147,7 +147,7 @@ describe("agent", () => {
   });
 
   it.each([
-    [true, "需要最新或要查證的資訊就上網搜尋"],
+    [true, "需要最新或要查證的資訊就用它"],
     [false, ""],
   ])(
     "tells the model about searching only when the built-in tools are on (on: %s)",
@@ -167,7 +167,7 @@ describe("agent", () => {
       await agent.send("嗨");
       await settled(agent);
       if (search) expect(system).toContain(line);
-      else expect(system).not.toContain("上網搜尋");
+      else expect(system).not.toContain("需要最新或要查證");
     },
   );
 
@@ -200,52 +200,66 @@ describe("agent", () => {
       expect(await s.agent.beforeRequest(request)).toBe(request);
     });
 
-    const refusal = () =>
-      fauxAssistantMessage([], {
-        stopReason: "error",
-        errorMessage:
-          '{"error":{"code":400,"message":"google_search is not supported for this key. Enable billing.","status":"INVALID_ARGUMENT"}}',
-      });
-
-    it("retries once without search when Google refuses, and says so calmly", async () => {
-      const s = await setup({ search: true });
-      s.fake.respond([refusal(), fauxAssistantMessage("沒搜尋的答案")]);
-      await s.agent.send("今天天氣");
-      const view = await vi.waitFor(
+    const google = { model: "gemini-4-x", contents: [], config: {} };
+    const hasTools = async (s: Setup) =>
+      (
+        (await s.agent.beforeRequest(google)) as {
+          config: { tools?: unknown[] };
+        }
+      ).config.tools !== undefined;
+    /** A scripted reply that first sends a Google request through the session's extensions. */
+    const asRequest =
+      (s: Setup, carried: boolean[], message: ReturnType<typeof error>) =>
+      async () => {
+        carried.push(await hasTools(s));
+        return message;
+      };
+    const error = (errorMessage: string) =>
+      fauxAssistantMessage([], { stopReason: "error", errorMessage });
+    const limitZero = () =>
+      error(
+        '{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. limit: 0","status":"RESOURCE_EXHAUSTED"}}',
+      );
+    const wait = (s: Setup, calls: number) =>
+      vi.waitFor(
         async () => {
           const v = await settled(s.agent);
-          if (s.fake.calls() < 2) throw new Error("not retried yet");
+          if (s.fake.calls() < calls) throw new Error("not retried yet");
           return v;
         },
-        { timeout: 8000, interval: 20 },
+        { timeout: 12000, interval: 20 },
       );
-      expect(s.fake.calls()).toBe(2);
-      expect(view.error).toBeNull();
+    const partsOf = (view: Awaited<ReturnType<typeof settled>>) => {
       const reply = view.items.find((i) => i.role === "assistant");
-      expect(reply).toMatchObject({ error: null });
-      const parts = reply?.role === "assistant" ? reply.parts : [];
-      expect(parts).toContainEqual({
+      return reply?.role === "assistant" ? reply : undefined;
+    };
+
+    it("a 429 limit-0 refusal is retried once without the tools; when that works, says so calmly and keeps search off", async () => {
+      const s = await setup({ search: true });
+      const carried: boolean[] = [];
+      s.fake.respond([
+        asRequest(s, carried, limitZero()),
+        asRequest(s, carried, fauxAssistantMessage("沒搜尋的答案")),
+      ]);
+      await s.agent.send("今天天氣");
+      const view = await wait(s, 2);
+      expect(carried).toEqual([true, false]);
+      expect(view.error).toBeNull();
+      const reply = partsOf(view);
+      expect(reply?.error).toBeNull();
+      expect(reply?.parts).toContainEqual({
         type: "notice",
         text: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答",
       });
-      expect(parts).toContainEqual({ type: "text", text: "沒搜尋的答案" });
-    }, 15000);
-
-    it("keeps search off for that key afterwards, prompt line included", async () => {
-      const s = await setup({ search: true });
-      s.fake.respond([refusal(), fauxAssistantMessage("好")]);
-      await s.agent.send("一");
-      await vi.waitFor(
-        async () => {
-          await settled(s.agent);
-          if (s.fake.calls() < 2) throw new Error("not retried yet");
-        },
-        { timeout: 8000, interval: 20 },
-      );
+      expect(reply?.parts).toContainEqual({
+        type: "text",
+        text: "沒搜尋的答案",
+      });
+      // Refused: off for this key from now on, the prompt line included.
+      expect(await hasTools(s)).toBe(false);
       let system = "";
       s.fake.respond([
         (context) => {
-          // The prompt changed, so the newest system message is the one that counts.
           const last = context.messages
             .filter((m) => m.role === "system")
             .at(-1);
@@ -258,25 +272,62 @@ describe("agent", () => {
       await s.agent.send("二");
       await settled(s.agent);
       expect(system).toContain("工作資料夾");
-      expect(system).not.toContain("上網搜尋");
-      const request = { model: "gemini-4-x", contents: [], config: {} };
-      expect(await s.agent.beforeRequest(request)).toBe(request);
-    }, 15000);
+      expect(system).not.toContain("需要最新或要查證");
+    }, 20000);
 
-    it("shows an unrelated error as an error", async () => {
+    it("when the retry fails too, shows the original error and turns the tools back on", async () => {
       const s = await setup({ search: true });
+      const carried: boolean[] = [];
       s.fake.respond([
-        fauxAssistantMessage([], {
-          stopReason: "error",
-          errorMessage: "API key not valid",
-        }),
+        asRequest(s, carried, error("400 google_search is not supported")),
+        asRequest(s, carried, error("something else broke")),
       ]);
+      await s.agent.send("嗨");
+      const view = await wait(s, 2);
+      expect(carried).toEqual([true, false]);
+      expect(s.fake.calls()).toBe(2);
+      const reply = partsOf(view);
+      expect(reply?.error).toContain("google_search is not supported");
+      expect(reply?.parts.some((p) => p.type === "notice")).toBe(false);
+      expect(await hasTools(s)).toBe(true);
+    }, 20000);
+
+    it("leaves a transient 503 to Pi's own retry, tools and all", async () => {
+      const s = await setup({ search: true });
+      const carried: boolean[] = [];
+      s.fake.respond([
+        asRequest(s, carried, error("503 service unavailable")),
+        asRequest(s, carried, fauxAssistantMessage("好")),
+      ]);
+      await s.agent.send("嗨");
+      const view = await wait(s, 2);
+      expect(carried).toEqual([true, true]);
+      expect(partsOf(view)?.parts.some((p) => p.type === "notice")).toBe(false);
+      expect(partsOf(view)?.error).toBeNull();
+      expect(await hasTools(s)).toBe(true);
+    }, 20000);
+
+    it("does nothing for a model without the tools", async () => {
+      const s = await setup({ search: false });
+      s.fake.respond([limitZero()]);
       await s.agent.send("嗨");
       const view = await settled(s.agent);
       expect(s.fake.calls()).toBe(1);
-      const reply = view.items.find((i) => i.role === "assistant");
-      expect(reply).toMatchObject({ error: "API 金鑰無效，請到設定檢查" });
+      expect(partsOf(view)?.error).toBe("用量已達上限，請稍後再試");
     });
+
+    it("a bad key fails the same way without the tools, and is reported as a bad key", async () => {
+      const s = await setup({ search: true });
+      const carried: boolean[] = [];
+      s.fake.respond([
+        asRequest(s, carried, error("API key not valid")),
+        asRequest(s, carried, error("API key not valid")),
+      ]);
+      await s.agent.send("嗨");
+      const view = await wait(s, 2);
+      expect(partsOf(view)?.error).toBe("API 金鑰無效，請到設定檢查");
+      expect(await hasTools(s)).toBe(true);
+    }, 20000);
   });
 
   it("runs a conversation, streams it and saves it", async () => {

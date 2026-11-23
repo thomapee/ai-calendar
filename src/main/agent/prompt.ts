@@ -31,7 +31,7 @@ const PYTHON_PRESENT = `python 指令是內建的 Python 3.15，已裝 python-do
 - 把程式寫成 .py 檔再執行，比一長串 python -c 好。`;
 
 const SEARCH_ON =
-  "需要最新或要查證的資訊就上網搜尋，回答附上來源；學生貼的網址可以直接讀。";
+  "有搜尋和讀取網址的能力時，需要最新或要查證的資訊就用它，回答附上來源；學生貼的網址可以直接讀。";
 
 const PYTHON_MISSING = "這台電腦沒有可用的 Python。";
 

@@ -1,6 +1,5 @@
 type Props = {
   sources: { title: string; uri: string }[];
-  queries: string[];
   /** Google's search suggestions as HTML; shown as given, in a frame that cannot run script. */
   suggestionsHtml?: string;
 };

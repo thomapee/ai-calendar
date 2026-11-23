@@ -25,8 +25,10 @@ type Msg = {
   errorMessage?: string;
   /** Set by the Google tools extension: what the reply's search found. */
   grounding?: Grounding;
-  /** Set by the extension: a line to show where an error would be. */
+  /** Set by the extension on the reply that followed a retry without search: a quiet line. */
   notice?: string;
+  /** Set by the extension on a failed message it made Pi retry: the error to show if no retry follows. */
+  originalError?: string;
   toolCallId?: string;
   isError?: boolean;
   usage?: { cost?: { total?: number } };
@@ -133,22 +135,31 @@ function partsOf(
       });
   }
   if (message.notice) parts.push({ type: "notice", text: message.notice });
-  const g = message.grounding;
-  if (g && (g.sources?.length || g.suggestionsHtml))
-    parts.push({
-      type: "sources",
-      sources: g.sources ?? [],
-      queries: g.queries ?? [],
-      ...(g.suggestionsHtml ? { suggestionsHtml: g.suggestionsHtml } : {}),
-    });
   return parts;
 }
 
-/** The error line for a message; none when it only carries a notice. */
+/** The error line for a message; a message the extension had retried shows the error that started it. */
 function errorOf(m: Msg): string | null {
-  return m.stopReason === "error" && !m.notice
-    ? friendlyError(m.errorMessage)
+  return m.stopReason === "error"
+    ? friendlyError(m.originalError ?? m.errorMessage)
     : null;
+}
+
+/** One reply's sources and suggestions, merged: each link once, the last suggestions strip. */
+function sourcesPart(messages: Msg[]): AssistantPart | null {
+  const sources = new Map<string, { title: string; uri: string }>();
+  let suggestionsHtml = "";
+  for (const g of messages.map((m) => m.grounding)) {
+    for (const s of g?.sources ?? [])
+      if (!sources.has(s.uri)) sources.set(s.uri, s);
+    if (g?.suggestionsHtml) suggestionsHtml = g.suggestionsHtml;
+  }
+  if (!sources.size && !suggestionsHtml) return null;
+  return {
+    type: "sources",
+    sources: [...sources.values()],
+    ...(suggestionsHtml ? { suggestionsHtml } : {}),
+  };
 }
 
 /** A reply still being written, from Pi's partial message. */
@@ -200,10 +211,19 @@ export function buildItems(
       });
   }
   const items: ChatItem[] = [];
+  /** The assistant messages of the reply being built, for its one sources part. */
+  let reply: Msg[] = [];
+  const closeReply = () => {
+    const last = items.at(-1);
+    const sources = sourcesPart(reply);
+    if (last?.role === "assistant" && sources) last.parts.push(sources);
+    reply = [];
+  };
   for (const e of branch) {
     const m = messageOf(e);
     if (!m) continue;
     if (m.role === "user") {
+      closeReply();
       const sibs = siblings(manager, e);
       const index = sibs.findIndex((s) => s.id === e.id);
       items.push({
@@ -220,13 +240,16 @@ export function buildItems(
       const parts = partsOf(m, results, running);
       const error = errorOf(m);
       const stopped = m.stopReason === "aborted";
+      reply.push(m);
       if (last?.role === "assistant") {
         last.parts.push(...parts);
-        last.error = error ?? last.error;
+        // A later message means the run went on, so an earlier error was retried.
+        last.error = error;
         last.stopped ||= stopped;
       } else items.push({ role: "assistant", id: e.id, parts, error, stopped });
     }
   }
+  closeReply();
   return items;
 }
 

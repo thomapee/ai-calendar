@@ -153,16 +153,22 @@ copied in with File Explorer are locked too.
   the 工作資料夾, never in a 教材, in a hidden, sandboxed window (no preload, JavaScript off,
   dialogs, permissions, popups and downloads denied). 停止 destroys the window at once.
 - **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
-  Google's Gemini 3 and later, `before_provider_request` adds Google's built-in `googleSearch` and
-  `urlContext` to our function tools, with `toolConfig.includeServerSideToolInvocations` (Google
-  refuses the mix without it). Google runs the searches and fetches; Pi drops those server-side
-  parts from the history, which Gemini accepts. `provider_stream_event` collects each reply's
-  `groundingMetadata` and `urlContextMetadata`, and `message_end` stores them on the message
-  (`grounding`), so the view shows 來源 chips and Google's search suggestions (its HTML in a
-  sandboxed frame without scripts) under that reply, also after reopening. Search needs a key
-  with billing (5,000 searches a month free, then US$14 per 1,000); when Google refuses the
-  built-in tools for a key, the turn is retried without them, search stays off for that key
-  until restart, and the chat says so once.
+  Google's Gemini 3 and later (and Pi's `gemini-flash-latest`, `gemini-flash-lite-latest` and
+  `gemini-pro-latest` aliases), `before_provider_request` adds Google's built-in `googleSearch`
+  and `urlContext` to our function tools, with `toolConfig.includeServerSideToolInvocations`
+  (Google refuses the mix without it). Google runs the searches and fetches; Pi drops those
+  server-side parts from the history, which Gemini accepts. `provider_stream_event` collects each
+  message's `groundingMetadata`, and `message_end` stores it on the message (`grounding`); the
+  view merges one reply's grounding into a single 來源 part at its end (links once each, Google's
+  last search suggestions in a sandboxed frame without scripts), also after reopening. Search
+  needs a key with billing (5,000 searches a month free, then US$14 per 1,000). Google's refusal
+  wording is not guessed: when a request that carried the tools ends in an error Pi would not
+  retry itself (`isRetryableAssistantError` or context overflow, loaded from pi-ai), the message
+  is made to look retryable (original text kept as `originalError`) so Pi's auto-retry sends the
+  turn again without the tools. If that works, search stays off for the key until restart and the
+  reply carries a one-line notice; if it fails too, the original error is shown and the tools stay
+  on. The system prompt is built per run, so the retried turn still sees the search line; it is
+  worded "when you can search", and the next run drops it.
 
 ## Packaging
 

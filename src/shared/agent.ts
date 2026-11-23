@@ -38,14 +38,11 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   export_pdf: "匯出 PDF",
 };
 
-/** What Google's search and link reading gave a reply: kept on the saved message. */
+/** What Google's search gave one message of a reply: kept on the saved message. */
 export type Grounding = {
   sources: { title: string; uri: string }[];
-  queries: string[];
   /** Google's search suggestions as HTML, to be shown with the sources. */
   suggestionsHtml?: string;
-  /** The links the model read, with how each read went. */
-  urls: { url: string; status: string }[];
 };
 
 export type AssistantPart =
@@ -54,7 +51,6 @@ export type AssistantPart =
   | {
       type: "sources";
       sources: Grounding["sources"];
-      queries: string[];
       suggestionsHtml?: string;
     };
 
