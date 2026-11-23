@@ -16,12 +16,13 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
 
 **Fix** (verified true, and a student, the installer or the codebase gains):
 
-| Area                   | Items                                                                                                                                                                                           |
-| ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Data layer             | 1.1 lost updates and raw TypeErrors; 1.2 disk renamed when the data save fails; 1.3 an undone relink moving an outside folder; 1.4 save retry; 2.1/8.2 invalid dates; 2.2; 5.4 step rename; 5.8 |
-| Main process           | 3.7 a failed start leaves an invisible process, quit doesn't wait for the AI to stop; 3.6; 3.3 abort gaps and ERR_ABORTED; 3.4; the hard-coded Chrome version                                   |
-| Renderer               | 4.1 the AI panel remounts on 週曆/課程 switch and loses the draft; 4.3; 4.4; 4.5 colour drags flood 復原; 4.6; 2.3; 8.1 (three spots)                                                           |
-| Structure, build, size | 5.1 module rule enforced by lint; 5.2; 5.3 (patch schema only); 5.5; 5.7; 5.9; 7.1; 7.6; 4.7; 6.1 renderer-only packages out of app.asar, zod bundled; 6.2 minify; 6.5                          |
+| Area                   | Items                                                                                                                                                                                      |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Data layer             | 1.1 lost updates and raw TypeErrors; 1.2 disk renamed when the data save fails; 1.3 an undone relink moving an outside folder; 1.4 save retry; 2.1/8.2 invalid dates; 5.4 step rename; 5.8 |
+| Main process           | 3.7 a failed start leaves an invisible process, quit doesn't wait for the AI to stop; 3.3 abort gaps and ERR_ABORTED; 3.4                                                                  |
+| Renderer               | 4.1 the AI panel remounts on 週曆/課程 switch and loses the draft; 4.3; 4.4; EventEditor double submit (4.6); 8.1 (three spots)                                                            |
+| Structure, build, size | 5.1 module rule enforced by lint; 5.2; 5.3 (patch schema only); 5.5; 5.7; 7.1; 6.1 renderer-only packages out of app.asar, zod bundled; 6.2 minify                                         |
+| Docs                   | every Markdown file: outdated, unused or overweighted text removed or corrected (owner's request)                                                                                          |
 
 **Not fixing** (reason):
 
@@ -34,6 +35,8 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
 - 7.4 / 8.3 wholesale: the hand-written abort helpers tell 已停止 from 逾時; only 3.4 changes.
 - 7.5, `senderFrame`, the asar integrity fuse: no threat for a local, single-user, unsigned app.
 - 5.6: dev-only label. 5.3 load schema: tightening it could refuse existing `data.json` files.
+- Dropped by the owner as too minor: 4.5 (colour pickers), 2.2, 2.3, 3.6, the user-agent
+  string, 4.6 except the double submit, 4.7, 5.9, 6.5, 7.6.
 
 ## Rulings
 
@@ -46,7 +49,6 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
   unchanged, a migration test with an impossible date proves nothing crashes).
 - **One AI panel:** App renders the page and the panel side by side in one layout, so switching
   pages never remounts the panel.
-- **Colour pickers** commit once when the picker closes (the `change` event), one 復原 entry.
 - **Module rule:** every module folder has an `index.ts`; ESLint `no-restricted-imports` forbids
   reaching into another module's files. `src/shared/` stays a flat set of files, imported
   directly (documented as the exception). Test files may import internals.
@@ -72,7 +74,7 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
 - [ ] 1.3: `syncFolders` never uses an absolute (relinked) path as a rename source. Test.
 - [ ] 1.4: `writeAtomic` retries EPERM/EBUSY/EACCES a few times and removes its temp file on
       failure; `keys.ts` uses the same helper. Tests with an injected rename.
-- [ ] 2.1/8.2: input `dateSchema` = `z.iso.date()`; 2.2 dedupe `skip`; 5.4 step rename renames its
+- [ ] 2.1/8.2: input `dateSchema` = `z.iso.date()`; 5.4 step rename renames its
       scheduled 行程; 5.8 `updateEvent` returns the new event id and `change.ts` uses it.
 - [ ] Commit `fix: make every change read the data it changes`.
 
@@ -81,10 +83,8 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
 - [ ] 3.7: `start()` failure shows an error dialog (Chinese) and exits; `second-instance` and the
       single-instance lock set before `whenReady`; `before-quit` waits for `agent.dispose()` once
       (re-entry flag), then quits.
-- [ ] 3.6: `loadPi` and the runtime cache are cleared on rejection. Test.
 - [ ] 3.3: check `signal.aborted` after the session-clearing awaits; ignore `did-fail-load` -3.
-      3.4: `realUrl` uses `AbortSignal.any([outer, AbortSignal.timeout(5000)])`. User agent from
-      `process.versions.chrome` without the Electron token. Tests where pure.
+      3.4: `realUrl` uses `AbortSignal.any([outer, AbortSignal.timeout(5000)])`. Tests where pure.
 - [ ] Commit `fix: start, quit and stop cleanly`.
 
 ### Task C: Renderer
@@ -95,12 +95,7 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
       stable `onError`; App's message callback is stable.
 - [ ] 4.4: failed blur saves restore the field (AssignmentDetail, StepList); the system prompt
       draft is cleared only after a successful save.
-- [ ] 4.5: colour inputs commit on `change` (picker closed). Test: several `input` events, one
-      update.
-- [ ] 4.6: CategoryList key by id; ConversationMenu closes on Escape anywhere in it and on an
-      outside click; FileList filters empty paths and ignores drag-leave into children;
-      EventEditor ignores submit while busy, validates the range before 交給 AI, `aria-modal`;
-      WeekView Space calls `preventDefault`. 2.3: `today` follows the minute clock.
+- [ ] 4.6 (part): EventEditor ignores submit while busy (Enter twice must not add two 行程).
 - [ ] 8.1: `useEffectEvent` replaces the ref-sync effects in App and AgentPanel (not the drag
       handlers, which need refs).
 - [ ] Commit `fix: keep the ai panel and forms steady`.
@@ -110,15 +105,22 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
 - [ ] 5.1: `index.ts` for `main/ipc`, renderer `courses`, `settings`, `ui`, `week`; imports go
       through them; `parse` exported from `actions`; ESLint `no-restricted-imports` enforces it
       (shared exempt, tests exempt). 5.7: one home each for weekday names, `dueLabel`,
-      `LAST_MINUTE`, `DEFAULT_STEP_MINUTES`, the palette, the absolute-path check. 5.9
-      `isInsideDir`. 7.1 delete `CHANNELS`. 5.3 patch schema uses `providerSchema`. 5.5 教材
-      read-only set recursively on add and on sync, not on every list. 5.2 `relinkFolder` validates
-      before the dialog; architecture.md fixed (calendar location, where input is validated, the
-      module rule and its lint). 7.6 lint `.mjs`/`.cjs`. 4.7 stamp includes `matplotlibrc`.
+      `LAST_MINUTE`, `DEFAULT_STEP_MINUTES`, the palette, the absolute-path check. 7.1 delete
+      `CHANNELS`. 5.3 patch schema uses `providerSchema`. 5.5 教材 read-only set recursively on
+      add and on sync, not on every list. 5.2 `relinkFolder` validates before the dialog.
 - [ ] 6.1/6.2: renderer-only packages to `devDependencies`, zod bundled
       (`externalizeDeps.exclude`), renderer `minify: true`; measure app.asar and the installer
-      before/after. 6.5: `lineDiff` trims the common prefix and suffix, caps its table, memoized.
+      before/after.
 - [ ] Commit `refactor: enforce module boundaries and slim the package`.
+
+### Task E: Docs (after D)
+
+- [ ] Every Markdown file in the repo except `vision.md` (owner-only): README, CLAUDE.md,
+      product.md, architecture.md, install.zh-TW.md. Remove what is outdated (e.g. the
+      calendar's location, the old-code and repository-history sections), unused, or given more
+      weight than it deserves; correct what drifted; add the module rule's lint and the
+      `shared/` exception. Keep each file to what a reader of it needs.
+- [ ] Commit `docs: prune and correct the docs`.
 
 ### Final
 
