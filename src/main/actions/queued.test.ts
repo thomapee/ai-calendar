@@ -34,7 +34,7 @@ test("two updates to one 作業 issued back to back both survive", async () => {
   });
 });
 
-test("two updates to one 步驟, 行程 or 課程 back to back both survive", async () => {
+test("two updates to one 步驟 or 行程 back to back both survive", async () => {
   const c = await addCourse(store, { name: "微積分" });
   const a = await addAssignment(store, c, { title: "報告" });
   const s = await addStep(store, a, { title: "找資料" });
@@ -52,14 +52,6 @@ test("two updates to one 步驟, 行程 or 課程 back to back both survive", as
     updateEvent(store, e, { title: "t" }, { mode: "all" }),
   ]);
   expect(store.data.events[0]).toMatchObject({ notes: "n", title: "t" });
-  await Promise.all([
-    updateCourse(store, c, { color: "#112233" }),
-    updateCourse(store, c, { name: "微積分二" }),
-  ]);
-  expect(store.data.courses[0]).toMatchObject({
-    color: "#112233",
-    name: "微積分二",
-  });
 });
 
 test("steps added back to back are all kept", async () => {
@@ -80,7 +72,7 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
   const a = await addAssignment(store, c, { title: "報告" });
   const s = await addStep(store, a, { title: "找資料" });
   const e = await addEvent(store, input);
-  const cat = await addCategory(store, { name: "新", color: "#000000" });
+  const cat = await addCategory(store, { name: "新" });
 
   const gone = (p: Promise<unknown>, msg: string) =>
     expect(p).rejects.toMatchObject({ name: "ActionError", message: msg });

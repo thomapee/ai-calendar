@@ -1,3 +1,4 @@
+import { nextColor } from "../../shared/palette";
 import {
   categoryInputSchema,
   categoryPatchSchema,
@@ -25,13 +26,17 @@ function find(data: Readonly<Data>, id: string): Category {
 
 export async function addCategory(
   store: Changes,
-  input: { name: string; color: string },
+  input: { name: string },
 ): Promise<string> {
   const value = parse(categoryInputSchema, input);
   const name = value.name.trim();
   return store.change(`新增類別：${name}`, (d) => {
     checkName(d, name, null);
-    const category = { id: crypto.randomUUID(), name, color: value.color };
+    const category = {
+      id: crypto.randomUUID(),
+      name,
+      color: nextColor(d.categories.map((c) => c.color)),
+    };
     d.categories.push(category);
     return category.id;
   });
@@ -40,7 +45,7 @@ export async function addCategory(
 export async function updateCategory(
   store: Changes,
   id: string,
-  patch: Partial<{ name: string; color: string }>,
+  patch: Partial<{ name: string }>,
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(categoryPatchSchema, patch);
@@ -51,7 +56,6 @@ export async function updateCategory(
       const name = value.name === undefined ? category.name : value.name.trim();
       checkName(d, name, id);
       category.name = name;
-      if (value.color !== undefined) category.color = value.color;
       return name;
     },
   );

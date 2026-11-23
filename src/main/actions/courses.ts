@@ -1,4 +1,5 @@
 import path from "node:path";
+import { nextColor } from "../../shared/palette";
 import {
   classTimeInputSchema,
   courseInputSchema,
@@ -14,7 +15,7 @@ import {
   workspaceRoot,
   type Disk,
 } from "../courses";
-import { DEFAULT_COLORS, type Changes } from "../store";
+import type { Changes } from "../store";
 import { ActionError, parse } from "./errors";
 
 const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
@@ -96,18 +97,9 @@ function checkName(
     throw new ActionError("已有同名課程");
 }
 
-/** The first palette color no course uses, cycling once all are taken. */
-function nextColor(data: Readonly<Data>): string {
-  const used = new Set(data.courses.map((c) => c.color));
-  return (
-    DEFAULT_COLORS.find((c) => !used.has(c)) ??
-    DEFAULT_COLORS[data.courses.length % DEFAULT_COLORS.length]!
-  );
-}
-
 export async function addCourse(
   store: Changes,
-  input: { name: string; color?: string },
+  input: { name: string },
   disk: Disk = NO_DISK,
 ): Promise<string> {
   const value = parse(courseInputSchema, input);
@@ -117,7 +109,7 @@ export async function addCourse(
     const course: Course = {
       id: crypto.randomUUID(),
       name,
-      color: value.color ?? nextColor(d),
+      color: nextColor(d.courses.map((c) => c.color)),
       folder: newFolder(
         name,
         d.courses.map((c) => c.folder),
@@ -132,7 +124,7 @@ export async function addCourse(
 export async function updateCourse(
   store: Changes,
   id: string,
-  patch: Partial<{ name: string; color: string }>,
+  patch: Partial<{ name: string }>,
   disk: Disk = NO_DISK,
 ): Promise<void> {
   parse(idSchema, id);
@@ -160,7 +152,6 @@ export async function updateCourse(
         throw new ActionError(CHANGED);
       const before = course.name;
       course.name = name;
-      if (value.color !== undefined) course.color = value.color;
       if (folder !== current.folder) course.folder = folder;
       // Class 行程 still named after the course follow the new name.
       for (const e of d.events)

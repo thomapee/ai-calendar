@@ -21,7 +21,7 @@ function dueLabel(due: string | null): string {
   return `${m}/${d} ${time}`;
 }
 
-/** One course: name and color, class times, 教材 and its 作業. */
+/** One course: name, class times, 教材 and its 作業. */
 export function CourseDetail({
   data,
   courseId,
@@ -53,17 +53,6 @@ export function CourseDetail({
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[720px] flex-col gap-8 px-8 py-6">
         <div className="flex items-center gap-2">
-          <input
-            type="color"
-            aria-label="課程顏色"
-            className="size-9 shrink-0 cursor-pointer rounded-md border border-line-strong bg-surface p-1"
-            value={course.color}
-            onChange={(e) =>
-              void window.api
-                .updateCourse(courseId, { color: e.target.value })
-                .then((r) => !r.ok && onMessage(r.error))
-            }
-          />
           <input
             aria-label="課程名稱"
             className={`${inputClass} h-10 border-transparent text-[20px] font-semibold hover:border-line-strong`}

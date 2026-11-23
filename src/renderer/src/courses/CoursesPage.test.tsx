@@ -50,6 +50,7 @@ test("a selected course shows its class times, 教材 and 作業", async () => {
   expect(screen.getByLabelText<HTMLInputElement>("課程名稱").value).toBe(
     "微積分",
   );
+  expect(screen.queryByLabelText("課程顏色")).toBeNull();
   expect(screen.getByRole("heading", { name: "上課時間" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "教材" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "作業" })).toBeInTheDocument();

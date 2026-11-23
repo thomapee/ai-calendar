@@ -97,10 +97,7 @@ export const scopeSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("all") }),
 ]);
 
-export const categoryInputSchema = z.object({
-  name: z.string(),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-});
+export const categoryInputSchema = z.object({ name: z.string() });
 
 export const categoryPatchSchema = categoryInputSchema.partial();
 
@@ -143,16 +140,9 @@ export const aiContextSchema = z
 
 export const idSchema = id;
 
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const courseInputSchema = z.object({ name: z.string() });
 
-export const courseInputSchema = z.object({
-  name: z.string(),
-  color: color.optional(),
-});
-
-export const coursePatchSchema = z
-  .object({ name: z.string(), color })
-  .partial();
+export const coursePatchSchema = courseInputSchema.partial();
 
 const dueSchema = z
   .string()

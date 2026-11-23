@@ -4,22 +4,12 @@ import type { Category } from "../../../shared/types";
 import { Button } from "../ui/Button";
 import { inputClass } from "../ui/Field";
 
-const PALETTE = [
-  "#4f7cff",
-  "#a259ff",
-  "#ff8a3d",
-  "#1fb889",
-  "#e5484d",
-  "#d6a01d",
-  "#8a94a6",
-];
-
 type Props = {
   categories: Category[];
-  onAdd: (input: { name: string; color: string }) => Promise<Result<unknown>>;
+  onAdd: (input: { name: string }) => Promise<Result<unknown>>;
   onUpdate: (
     id: string,
-    patch: Partial<{ name: string; color: string }>,
+    patch: Partial<{ name: string }>,
   ) => Promise<Result<unknown>>;
   onDelete: (id: string) => Promise<Result<unknown>>;
 };
@@ -38,15 +28,6 @@ function Row({
   const [name, setName] = useState(category.name);
   return (
     <li className="flex items-center gap-2">
-      <input
-        type="color"
-        aria-label="類別顏色"
-        className="size-8 shrink-0 cursor-pointer rounded-md border border-line-strong bg-surface p-1"
-        value={category.color}
-        onChange={(e) =>
-          void onUpdate(category.id, { color: e.target.value }).then(onError)
-        }
-      />
       <input
         aria-label="類別名稱"
         className={inputClass}
@@ -74,7 +55,6 @@ export function CategoryList({ categories, onAdd, onUpdate, onDelete }: Props) {
   const [name, setName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const report = (r: Result<unknown>) => setError(r.ok ? null : r.error);
-  const nextColor = PALETTE[categories.length % PALETTE.length]!;
 
   return (
     <div>
@@ -93,18 +73,12 @@ export function CategoryList({ categories, onAdd, onUpdate, onDelete }: Props) {
         className="mt-3 flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void onAdd({ name, color: nextColor }).then((r) => {
+          void onAdd({ name }).then((r) => {
             report(r);
             if (r.ok) setName("");
           });
         }}
       >
-        <span className="size-8 shrink-0 rounded-md border border-line-strong p-1">
-          <span
-            className="block size-full rounded-sm"
-            style={{ background: nextColor }}
-          />
-        </span>
         <input
           aria-label="新類別名稱"
           placeholder="例如：家教"

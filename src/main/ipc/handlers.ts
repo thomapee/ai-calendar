@@ -72,7 +72,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-type Patch = Partial<{ name: string; color: string }>;
+type Patch = Partial<{ name: string }>;
 
 /** Subfolder names a student may pick by mistake when asked for a 課程 or 作業 folder. */
 const SUBFOLDERS = new Set(["教材", "附件", "產出"]);
@@ -139,7 +139,7 @@ export function createHandlers(
       }),
     deleteEvent: (id: string, scope: Scope) =>
       run(() => deleteEvent(store, id, scope)),
-    addCategory: (input: { name: string; color: string }) =>
+    addCategory: (input: { name: string }) =>
       run(() => addCategory(store, input)),
     updateCategory: (id: string, patch: Patch) =>
       run(() => updateCategory(store, id, patch)),
@@ -147,7 +147,7 @@ export function createHandlers(
     updateSettings: (patch: WeekSettingsPatch) =>
       run(() => updateSettings(store, patch)),
 
-    addCourse: (input: { name: string; color?: string }) =>
+    addCourse: (input: { name: string }) =>
       run(() => addCourse(store, input, disk)),
     updateCourse: (id: string, patch: Patch) =>
       run(() => updateCourse(store, id, patch, disk)),

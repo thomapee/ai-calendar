@@ -43,8 +43,8 @@ test("adds a 類別", async () => {
   const { onAdd } = setup();
   await userEvent.type(screen.getByLabelText("新類別名稱"), "家教");
   await userEvent.click(screen.getByRole("button", { name: "新增類別" }));
-  expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: "家教" }));
-  expect(onAdd.mock.calls[0]![0]).toHaveProperty("color");
+  expect(onAdd).toHaveBeenCalledWith({ name: "家教" });
+  expect(screen.queryByLabelText("類別顏色")).toBeNull();
 });
 
 test("刪除 says its 行程 become 未分類 and deletes", async () => {

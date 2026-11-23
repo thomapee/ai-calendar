@@ -186,7 +186,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "add_course",
-      "Add a course. color is an optional #RRGGBB.",
+      "Add a course. Its color is assigned automatically.",
       courseInputSchema,
       async (a) => {
         const id = await addCourse(ai, patchOf(a) as typeof a, disk);
@@ -195,7 +195,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_course",
-      "Change a course's name or color (#RRGGBB). Ids come from read_courses.",
+      "Rename a course. Ids come from read_courses.",
       z.object({ id: idSchema, ...coursePatchSchema.shape }),
       async ({ id, ...fields }) => {
         await updateCourse(ai, id, patchOf(fields), disk);
