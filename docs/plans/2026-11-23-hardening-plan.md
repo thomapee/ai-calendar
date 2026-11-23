@@ -35,8 +35,9 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
 - 7.4 / 8.3 wholesale: the hand-written abort helpers tell 已停止 from 逾時; only 3.4 changes.
 - 7.5, `senderFrame`, the asar integrity fuse: no threat for a local, single-user, unsigned app.
 - 5.6: dev-only label. 5.3 load schema: tightening it could refuse existing `data.json` files.
-- Dropped by the owner as too minor: 4.5 (colour pickers), 2.2, 2.3, 3.6, the user-agent
-  string, 4.6 except the double submit, 4.7, 5.9, 6.5, 7.6.
+- Dropped by the owner as too minor: 2.2, 2.3, 3.6, the user-agent string, 4.6 except the
+  double submit, 4.7, 5.9, 6.5, 7.6.
+- 4.5 (colour pickers flood 復原): moot, the owner removes recolouring altogether (Task D).
 
 ## Rulings
 
@@ -108,6 +109,11 @@ rule), [product.md](../product.md) "Rules". Deleted after the merge.
       `LAST_MINUTE`, `DEFAULT_STEP_MINUTES`, the palette, the absolute-path check. 7.1 delete
       `CHANNELS`. 5.3 patch schema uses `providerSchema`. 5.5 教材 read-only set recursively on
       add and on sync, not on every list. 5.2 `relinkFolder` validates before the dialog.
+- [ ] Remove recolouring completely (owner, 2026-11-23): no colour input for 課程 or 類別 in the
+      UI; `color` leaves the add/update inputs of courses and categories in actions, schema, Api,
+      IPC and the AI tools (`add_course`/`update_course` descriptions and params). Colours stay
+      in the data and on the week: a new 課程 or 類別 gets the next colour from the one shared
+      palette (the first one not in use, cycling), existing colours are kept. Tests.
 - [ ] 6.1/6.2: renderer-only packages to `devDependencies`, zod bundled
       (`externalizeDeps.exclude`), renderer `minify: true`; measure app.asar and the installer
       before/after.
