@@ -100,7 +100,9 @@ test("a view event re-renders the panel", async () => {
     type: "view",
     view: view({
       title: "整理重點",
-      items: [{ role: "user", id: "u1", text: "你好", branch: null }],
+      items: [
+        { role: "user", id: "u1", text: "你好", attachments: [], branch: null },
+      ],
     }),
   });
   expect(screen.getByText("你好")).toBeInTheDocument();

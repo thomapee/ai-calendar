@@ -95,10 +95,20 @@ export interface Api {
   agentConversations(): Promise<Result<ConversationSummary[]>>;
   agentNew(): Promise<Result>;
   agentOpen(id: string): Promise<Result>;
-  /** Starts a run, or steers the one in progress. */
-  /** Sends a message, with what the student is looking at (a 作業, a 時段). */
-  agentSend(text: string, context?: AiContext): Promise<Result>;
-  /** Replaces an earlier message and answers again as a new branch. */
+  /**
+   * Starts a run, or steers the one in progress. Goes with what the student is looking at (a
+   * 作業, a 時段) and the absolute paths of the files attached; with files the text may be empty.
+   */
+  agentSend(
+    text: string,
+    context?: AiContext,
+    attachments?: string[],
+  ): Promise<Result>;
+  /** Saves pasted data that has no file (a screenshot); the result is the saved file's path. */
+  agentSaveAttachment(bytes: Uint8Array, name: string): Promise<Result<string>>;
+  /** Opens a file in its default app; only one that the message `entryId` carries. */
+  agentOpenAttachment(entryId: string, path: string): Promise<Result>;
+  /** Replaces an earlier message (keeping its attachments) and answers again as a new branch. */
   agentEdit(entryId: string, text: string): Promise<Result>;
   /** Shows another version of a message (‹ ›). */
   agentShowBranch(entryId: string): Promise<Result>;
@@ -156,6 +166,8 @@ const methods = [
   "agentNew",
   "agentOpen",
   "agentSend",
+  "agentSaveAttachment",
+  "agentOpenAttachment",
   "agentEdit",
   "agentShowBranch",
   "agentStop",

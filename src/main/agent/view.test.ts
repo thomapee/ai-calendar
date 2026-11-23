@@ -1,8 +1,17 @@
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { buildItems, costOf, friendlyError, latestLeaf, titleOf } from "./view";
+import { defaultData } from "../store";
+import { contextBlock, withContext } from "./context";
+import {
+  buildItems,
+  costOf,
+  createThumbnails,
+  friendlyError,
+  latestLeaf,
+  titleOf,
+} from "./view";
 
 const usage = (total: number) => ({
   input: 0,
@@ -391,5 +400,95 @@ describe("helpers", () => {
     );
     expect(friendlyError("fetch failed")).toBe("連不上 AI 服務，請檢查網路");
     expect(friendlyError("boom")).toBe("AI 發生錯誤：boom");
+  });
+});
+
+describe("attachments", () => {
+  const block = (paths: string[]) =>
+    contextBlock(defaultData(), "C:\\x", {}, new Date(), paths);
+  async function files() {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "view-"));
+    const png = path.join(dir, "截圖.png");
+    const pdf = path.join(dir, "題目.pdf");
+    await writeFile(png, "pixels");
+    await writeFile(pdf, "pdf");
+    return { dir, png, pdf, gone: path.join(dir, "不見了.png") };
+  }
+  const withFiles = (paths: string[], body = "看一下") =>
+    ({
+      role: "user",
+      content: [
+        {
+          type: "text",
+          text: withContext(block(paths), body),
+        },
+        { type: "image", data: "AAAA", mimeType: "image/png" },
+      ],
+      timestamp: Date.now(),
+    }) as never;
+
+  it("lists what a message carries, with a thumbnail for an image that is there", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(withFiles([f.png, f.pdf, f.gone]));
+    const made: string[] = [];
+    const thumbnail = createThumbnails((bytes) => {
+      made.push(Buffer.from(bytes).toString());
+      return "data:image/png;base64,T";
+    });
+    const item = buildItems(m, { running: false, thumbnail })[0];
+    expect(item).toMatchObject({ role: "user", text: "看一下" });
+    expect(item?.role === "user" && item.attachments).toEqual([
+      {
+        path: f.png,
+        name: "截圖.png",
+        isImage: true,
+        missing: false,
+        thumbnail: "data:image/png;base64,T",
+      },
+      { path: f.pdf, name: "題目.pdf", isImage: false, missing: false },
+      { path: f.gone, name: "不見了.png", isImage: true, missing: true },
+    ]);
+    expect(made).toEqual(["pixels"]);
+  });
+
+  it("makes each thumbnail once per message", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(withFiles([f.png]));
+    const make = vi.fn(() => "data:image/png;base64,T");
+    const thumbnail = createThumbnails(make);
+    buildItems(m, { running: false, thumbnail });
+    buildItems(m, { running: false, thumbnail });
+    expect(make).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no thumbnail when the bytes are not an image", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(withFiles([f.png]));
+    const thumbnail = createThumbnails(() => null);
+    const item = buildItems(m, { running: false, thumbnail })[0];
+    expect(item?.role === "user" && item.attachments[0]).toEqual({
+      path: f.png,
+      name: "截圖.png",
+      isImage: true,
+      missing: false,
+    });
+  });
+
+  it("gives a plain message an empty list, and an attachment-only one an empty text", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("嗨"));
+    m.appendMessage(withFiles([f.pdf], ""));
+    const items = buildItems(m, { running: false });
+    expect(items[0]).toMatchObject({ text: "嗨", attachments: [] });
+    expect(items[1]).toMatchObject({ text: "" });
+  });
+
+  it("titles a conversation by its first attachment when there is no text", () => {
+    const message = withContext(block([path.join("C:", "a", "題目.pdf")]), "");
+    expect(titleOf(message)).toBe("題目.pdf");
   });
 });

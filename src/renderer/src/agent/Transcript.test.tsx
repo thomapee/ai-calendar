@@ -129,7 +129,7 @@ test("an assistant error shows in red", () => {
 
 test("編輯 changes the text and sends it with the message id", async () => {
   const { onEdit } = setup([
-    { role: "user", id: "u1", text: "原來的", branch: null },
+    { role: "user", id: "u1", text: "原來的", attachments: [], branch: null },
   ]);
   await userEvent.click(screen.getByRole("button", { name: "編輯" }));
   const box = screen.getByLabelText("編輯訊息");
@@ -142,7 +142,7 @@ test("編輯 changes the text and sends it with the message id", async () => {
 
 test("取消 leaves the message as it was; 編輯 is hidden while running", async () => {
   const items: ChatItem[] = [
-    { role: "user", id: "u1", text: "原來的", branch: null },
+    { role: "user", id: "u1", text: "原來的", attachments: [], branch: null },
   ];
   const { onEdit } = setup(items);
   await userEvent.click(screen.getByRole("button", { name: "編輯" }));
@@ -152,9 +152,12 @@ test("取消 leaves the message as it was; 編輯 is hidden while running", asyn
 });
 
 test("編輯 is hidden while the AI works", () => {
-  setup([{ role: "user", id: "u1", text: "嗨", branch: null }], {
-    running: true,
-  });
+  setup(
+    [{ role: "user", id: "u1", text: "嗨", attachments: [], branch: null }],
+    {
+      running: true,
+    },
+  );
   expect(screen.queryByRole("button", { name: "編輯" })).toBeNull();
 });
 
@@ -163,6 +166,7 @@ test("‹ › flip to the neighbouring version and stop at the ends", async () =
     role: "user",
     id: "u" + index,
     text: "版本",
+    attachments: [],
     branch: { index, count: 3, ids: ["u0", "u1", "u2"] },
   });
   const { onShowBranch } = setup([user(1)]);
@@ -178,6 +182,7 @@ test("the arrows are disabled at the first and last version", () => {
     role: "user",
     id: "u0",
     text: "甲",
+    attachments: [],
     branch: { index: 0, count: 2, ids: ["u0", "u1"] },
   };
   setup([first]);
@@ -213,7 +218,13 @@ test("an app tool step shows its Chinese name and the result line", () => {
 
 test("an assistant reply is formatted as markdown; the student's text is not", () => {
   setup([
-    { role: "user", id: "u1", text: "我想 **不要** 粗體", branch: null },
+    {
+      role: "user",
+      id: "u1",
+      text: "我想 **不要** 粗體",
+      attachments: [],
+      branch: null,
+    },
     assistant("a1", [{ type: "text", text: "這是 **粗體** 字" }]),
   ]);
   expect(screen.getByText("粗體").tagName).toBe("STRONG");

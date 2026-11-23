@@ -2,14 +2,18 @@ import type {
   SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import {
   APP_TOOL_LABELS,
   type AssistantPart,
   type AssistantView,
+  type AttachmentView,
   type ChatItem,
   type Grounding,
   type ToolStepView,
 } from "../../shared/agent";
+import { imageMime, MAX_IMAGE_BYTES } from "../../shared/attachments";
 import { splitContext } from "./context";
 
 type Manager = Pick<
@@ -192,13 +196,69 @@ function fileOrder(manager: Manager): Map<string, number> {
   return new Map(manager.getEntries().map((e, i) => [e.id, i]));
 }
 
+/** The preview of an attached image for a message: a data URL, or null when there is none. */
+export type Thumbnailer = (entryId: string, file: string) => string | null;
+
+/**
+ * Previews of attached images, made by `make` from the file's bytes (a data URL about 96 px
+ * high, or null when they are not an image) and kept for each message and file.
+ */
+export function createThumbnails(
+  make: (bytes: Uint8Array) => string | null,
+): Thumbnailer {
+  const made = new Map<string, string | null>();
+  return (entryId, file) => {
+    const key = `${entryId}|${file}`;
+    let url = made.get(key);
+    if (url === undefined) {
+      try {
+        url =
+          statSync(file).size > MAX_IMAGE_BYTES
+            ? null
+            : make(readFileSync(file));
+      } catch {
+        url = null;
+      }
+      made.set(key, url);
+    }
+    return url;
+  };
+}
+
+function fileThere(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
+}
+
+function attachmentViews(
+  entryId: string,
+  files: readonly string[],
+  thumbnail: Thumbnailer | undefined,
+): AttachmentView[] {
+  return files.map((file) => {
+    const isImage = imageMime(file) !== null;
+    const missing = !fileThere(file);
+    const url = isImage && !missing ? thumbnail?.(entryId, file) : null;
+    return {
+      path: file,
+      name: path.basename(file),
+      isImage,
+      missing,
+      ...(url ? { thumbnail: url } : {}),
+    };
+  });
+}
+
 /**
  * The current branch as the panel shows it: each user message, then one assistant item
  * merging the replies and tool steps until the next user message.
  */
 export function buildItems(
   manager: Manager,
-  { running }: { running: boolean },
+  { running, thumbnail }: { running: boolean; thumbnail?: Thumbnailer },
 ): ChatItem[] {
   const branch = manager.getBranch();
   const results = new Map<string, ToolResult>();
@@ -226,10 +286,12 @@ export function buildItems(
       closeReply();
       const sibs = siblings(manager, e);
       const index = sibs.findIndex((s) => s.id === e.id);
+      const { text, attachments } = splitContext(textOf(m.content));
       items.push({
         role: "user",
         id: e.id,
-        text: splitContext(textOf(m.content)).text,
+        text,
+        attachments: attachmentViews(e.id, attachments, thumbnail),
         branch:
           sibs.length > 1
             ? { index, count: sibs.length, ids: sibs.map((s) => s.id) }
@@ -278,13 +340,14 @@ export function costOf(manager: Manager): number {
   return total;
 }
 
-/** A conversation's title: its first line, at most 30 characters. */
-export function titleOf(text: string): string {
+/** A conversation's title: its first line (else the first attached file), at most 30 characters. */
+export function titleOf(message: string): string {
+  const { text, attachments } = splitContext(message);
   const line =
-    splitContext(text)
-      .text.split(/\r?\n/)
+    text
+      .split(/\r?\n/)
       .map((l) => l.trim())
-      .find(Boolean) ?? "";
+      .find(Boolean) ?? (attachments[0] ? path.basename(attachments[0]) : "");
   if (!line) return "新對話";
   return line.length > 30 ? `${line.slice(0, 30)}…` : line;
 }

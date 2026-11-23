@@ -3,7 +3,9 @@ import type {
   AgentSessionEvent,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { mkdir } from "node:fs/promises";
+import type { ImageContent } from "@earendil-works/pi-ai";
+import { mkdir, stat } from "node:fs/promises";
+import path from "node:path";
 import type {
   AgentEvent,
   AgentView,
@@ -13,6 +15,7 @@ import type {
 import { ActionError } from "../actions";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
+import { attachedImages, savePasted, uniqueAttachments } from "./attachments";
 import { contextBlock, refreshNow, splitContext, withContext } from "./context";
 import { guardedFileTools } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
@@ -25,6 +28,7 @@ import {
   assistantView,
   buildItems,
   costOf,
+  createThumbnails,
   friendlyError,
   latestLeaf,
   titleOf,
@@ -47,6 +51,10 @@ export type AgentDeps = {
   /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
   supportsSearch?: typeof supportsGoogleTools;
   runtime: () => Promise<ModelRuntime>;
+  /** A data URL about 96 px high for an attached image's bytes, or null when they are not one. */
+  thumbnail: (bytes: Uint8Array) => string | null;
+  /** Opens a file in its default app; resolves to an error text, empty when it worked. */
+  openPath: (path: string) => Promise<string>;
   emit: (event: AgentEvent) => void;
   /** Milliseconds between `live` events while text streams. */
   liveInterval?: number;
@@ -74,6 +82,7 @@ export function createAgent(deps: AgentDeps) {
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
   const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
+  const thumbnail = createThumbnails(deps.thumbnail);
   /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
   const refusedKeys = new Set<string>();
 
@@ -107,7 +116,7 @@ export function createAgent(deps: AgentDeps) {
     return {
       conversationId: manager?.getSessionId() ?? null,
       title: manager ? titleOf(firstText) : "新對話",
-      items: manager ? buildItems(manager, { running }) : [],
+      items: manager ? buildItems(manager, { running, thumbnail }) : [],
       running,
       costUsd: manager ? costOf(manager) : 0,
       error,
@@ -255,9 +264,13 @@ export function createAgent(deps: AgentDeps) {
     return session;
   }
 
-  /** Starts a run with `text`; resolves once it has started, not when it ends. */
+  /**
+   * Starts a run with `text` and the `images` it comes with; resolves once it has started, not
+   * when it ends.
+   */
   async function run(
     text: string,
+    images: () => Promise<ImageContent[]>,
     prepare?: (s: AgentSession) => Promise<unknown>,
   ): Promise<void> {
     running = true;
@@ -270,8 +283,10 @@ export function createAgent(deps: AgentDeps) {
     for (const dir of materialDirs(store.data, deps.defaultRoot))
       await setReadOnly(dir, true);
     let s: AgentSession;
+    let attached: ImageContent[];
     try {
       s = await ready();
+      attached = await images();
       await prepare?.(s);
     } catch (err) {
       running = false;
@@ -287,7 +302,7 @@ export function createAgent(deps: AgentDeps) {
     s.clearQueue();
     started = true;
     void s
-      .prompt(text, { expandPromptTemplates: false })
+      .prompt(text, { expandPromptTemplates: false, images: attached })
       .catch((err: unknown) => {
         error = friendlyError(err instanceof Error ? err.message : String(err));
       })
@@ -340,21 +355,57 @@ export function createAgent(deps: AgentDeps) {
     },
 
     /**
-     * Idle: starts a run, with what the student is looking at in front of the text. Running:
-     * steers the current one with the text alone.
+     * Idle: starts a run, with what the student is looking at and the files they attached in
+     * front of the text. Running: steers the current one with the text and the files.
      */
-    async send(text: string, ctx: AiContext = {}): Promise<void> {
+    async send(
+      text: string,
+      ctx: AiContext = {},
+      attachments: readonly string[] = [],
+    ): Promise<void> {
+      const files = uniqueAttachments(attachments);
       if (running) {
         if (!started || !session) throw new ActionError("AI 還在準備，請稍候");
-        await session.steer(text);
+        const images = await attachedImages(files);
+        const steering =
+          files.length === 0
+            ? text
+            : withContext(
+                contextBlock(store.data, deps.defaultRoot, {}, now(), files),
+                text,
+              );
+        await session.steer(steering, images);
         return;
       }
       await run(
         withContext(
-          contextBlock(store.data, deps.defaultRoot, ctx, now()),
+          contextBlock(store.data, deps.defaultRoot, ctx, now(), files),
           text,
         ),
+        () => attachedImages(files),
       );
+    },
+
+    /** Saves pasted data that has no file (a screenshot); returns the path of the saved file. */
+    saveAttachment: (bytes: Uint8Array, name: string): Promise<string> =>
+      savePasted(
+        path.join(deps.conversationsDir, "attachments"),
+        bytes,
+        name,
+        now(),
+      ),
+
+    /** Opens a file of a message; only one that message carries, never any other path. */
+    async openAttachment(userEntryId: string, file: string): Promise<void> {
+      const entry = manager?.getEntry(userEntryId);
+      const carried =
+        entry?.type === "message" && entry.message.role === "user"
+          ? splitContext(messageText(entry.message.content)).attachments
+          : [];
+      if (!carried.includes(file)) throw new ActionError("找不到這個附件");
+      if (!(await stat(file).catch(() => null))?.isFile())
+        throw new ActionError("檔案已不在");
+      if (await deps.openPath(file)) throw new ActionError("無法開啟這個檔案");
     },
 
     /** Replaces an earlier message of the student's and answers again, as a new branch. */
@@ -363,12 +414,22 @@ export function createAgent(deps: AgentDeps) {
       const entry = manager?.getEntry(userEntryId);
       if (entry?.type !== "message" || entry.message.role !== "user")
         throw new ActionError("找不到這則訊息");
-      const old = splitContext(messageText(entry.message.content)).block;
+      const { block: old, attachments } = splitContext(
+        messageText(entry.message.content),
+      );
+      if (text === "" && attachments.length === 0)
+        throw new ActionError("請輸入訊息");
       const block = old
         ? refreshNow(old, now())
         : contextBlock(store.data, deps.defaultRoot, {}, now());
-      await run(withContext(block, text), (s) =>
-        s.navigateTree(userEntryId, { summarize: false }),
+      // The images the model saw stay with the message, even if a file has gone since.
+      const images = Array.isArray(entry.message.content)
+        ? entry.message.content.filter((c) => c.type === "image")
+        : [];
+      await run(
+        withContext(block, text),
+        () => Promise.resolve(images),
+        (s) => s.navigateTree(userEntryId, { summarize: false }),
       );
     },
 

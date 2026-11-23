@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_ATTACHMENTS, MAX_PASTED_BYTES } from "./attachments";
 import { ABSOLUTE_PATH } from "./paths";
 import type { Data } from "./types";
 
@@ -128,6 +129,8 @@ export const aiSettingsPatchSchema = z
 
 export const apiKeySchema = z.string().max(1000);
 export const agentTextSchema = z.string().trim().min(1).max(20000);
+/** A message's text; it may be empty only when the message carries attachments. */
+export const agentMessageSchema = z.string().trim().max(20000);
 export const entryIdSchema = z.string().min(1).max(200);
 export const aiContextSchema = z
   .object({
@@ -183,6 +186,18 @@ export const scheduleInputSchema = z.object({
 });
 
 const absolutePath = z.string().regex(ABSOLUTE_PATH, "absolute path");
+
+export const attachmentPathSchema = absolutePath.max(1000);
+export const attachmentPathsSchema = z
+  .array(attachmentPathSchema)
+  .max(MAX_ATTACHMENTS);
+
+export const pastedInputSchema = z.object({
+  bytes: z
+    .instanceof(Uint8Array)
+    .refine((b) => b.length > 0 && b.length <= MAX_PASTED_BYTES),
+  name: z.string().max(260),
+});
 
 export const relinkInputSchema = z.object({
   kind: z.enum(["課程", "作業"]),

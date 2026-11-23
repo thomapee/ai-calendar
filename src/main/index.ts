@@ -3,6 +3,7 @@ import {
   BrowserWindow,
   dialog,
   ipcMain,
+  nativeImage,
   safeStorage,
   shell,
 } from "electron";
@@ -25,6 +26,19 @@ import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
+
+const THUMBNAIL_HEIGHT = 96;
+
+/** A preview of an image for the chat: a data URL about 96 px high, null when it is not an image. */
+function thumbnailOf(bytes: Uint8Array): string | null {
+  const image = nativeImage.createFromBuffer(Buffer.from(bytes));
+  if (image.isEmpty()) return null;
+  const small =
+    image.getSize().height > THUMBNAIL_HEIGHT
+      ? image.resize({ height: THUMBNAIL_HEIGHT })
+      : image;
+  return small.toDataURL();
+}
 
 function createWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -107,6 +121,8 @@ async function start(): Promise<void> {
     disk: realDisk(defaultRoot),
     keys,
     browser: { printToPdf },
+    thumbnail: thumbnailOf,
+    openPath: (p) => shell.openPath(p),
     runtime: getRuntime,
     emit: (event) => {
       if (win && !win.isDestroyed())

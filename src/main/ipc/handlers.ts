@@ -11,10 +11,14 @@ import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AiContext, AiOptions } from "../../shared/agent";
 import {
   aiContextSchema,
+  agentMessageSchema,
   agentTextSchema,
+  attachmentPathSchema,
+  attachmentPathsSchema,
   apiKeySchema,
   entryIdSchema,
   idSchema,
+  pastedInputSchema,
   providerSchema,
   relinkInputSchema,
 } from "../../shared/schema";
@@ -90,6 +94,8 @@ export type HandlerDeps = {
     | "newConversation"
     | "open"
     | "send"
+    | "saveAttachment"
+    | "openAttachment"
     | "edit"
     | "showBranch"
     | "stop"
@@ -212,16 +218,37 @@ export function createHandlers(
     agentConversations: () => run(() => agent.conversations()),
     agentNew: () => run(() => agent.newConversation()),
     agentOpen: (id: string) => run(() => agent.open(parse(entryIdSchema, id))),
-    agentSend: (text: string, context?: AiContext) =>
-      run(() =>
-        agent.send(
-          parse(agentTextSchema, text),
+    agentSend: (text: string, context?: AiContext, attachments?: string[]) =>
+      run(() => {
+        const files =
+          attachments === undefined
+            ? []
+            : parse(attachmentPathsSchema, attachments);
+        return agent.send(
+          parse(files.length > 0 ? agentMessageSchema : agentTextSchema, text),
           context === undefined ? undefined : parse(aiContextSchema, context),
+          files,
+        );
+      }),
+    agentSaveAttachment: (bytes: Uint8Array, name: string) =>
+      run(() => {
+        const input = parse(pastedInputSchema, { bytes, name });
+        return agent.saveAttachment(input.bytes, input.name);
+      }),
+    agentOpenAttachment: (entryId: string, file: string) =>
+      run(() =>
+        agent.openAttachment(
+          parse(entryIdSchema, entryId),
+          parse(attachmentPathSchema, file),
         ),
       ),
+    // The text may be empty; the agent refuses that when the message has no attachments.
     agentEdit: (entryId: string, text: string) =>
       run(() =>
-        agent.edit(parse(entryIdSchema, entryId), parse(agentTextSchema, text)),
+        agent.edit(
+          parse(entryIdSchema, entryId),
+          parse(agentMessageSchema, text),
+        ),
       ),
     agentShowBranch: (entryId: string) =>
       run(() => agent.showBranch(parse(entryIdSchema, entryId))),

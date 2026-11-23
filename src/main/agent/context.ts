@@ -25,12 +25,18 @@ function nowLine(now: Date): string {
   return `現在：${dayLabel(date)}${pad(now.getHours())}:${pad(now.getMinutes())}`;
 }
 
-/** The block for a message: always the time, then the 作業 and 時段 when given. */
+const ATTACHMENT = "附件：";
+
+/**
+ * The block for a message: always the time, then the 作業 and 時段 when given, then one line per
+ * attached file (its absolute path).
+ */
 export function contextBlock(
   data: Readonly<Data>,
   defaultRoot: string,
   ctx: AiContext,
   now: Date,
+  attachments: readonly string[] = [],
 ): string {
   const lines = [nowLine(now)];
   const a = ctx.assignmentId
@@ -48,6 +54,7 @@ export function contextBlock(
     const { date, start, end } = ctx.range;
     lines.push(`時段：${dayLabel(date)}${start}–${end}`);
   }
+  for (const file of attachments) lines.push(`${ATTACHMENT}${file}`);
   return `${OPEN}${lines.join("\n")}${CLOSE}`;
 }
 
@@ -55,17 +62,24 @@ export function withContext(block: string, text: string): string {
   return `${block}${GAP}${text}`;
 }
 
-/** A message's block (null when it has none) and the student's own text. */
+/** A message's block (null when it has none), the student's own text and the files attached. */
 export function splitContext(message: string): {
   block: string | null;
   text: string;
+  attachments: string[];
 } {
-  if (!message.startsWith(OPEN)) return { block: null, text: message };
+  if (!message.startsWith(OPEN))
+    return { block: null, text: message, attachments: [] };
   const end = message.indexOf(CLOSE + GAP);
-  if (end < 0) return { block: null, text: message };
+  if (end < 0) return { block: null, text: message, attachments: [] };
+  const block = message.slice(0, end + CLOSE.length);
   return {
-    block: message.slice(0, end + CLOSE.length),
+    block,
     text: message.slice(end + CLOSE.length + GAP.length),
+    attachments: block
+      .split("\n")
+      .filter((line) => line.startsWith(ATTACHMENT))
+      .map((line) => line.slice(ATTACHMENT.length)),
   };
 }
 
