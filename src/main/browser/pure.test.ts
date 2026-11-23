@@ -1,4 +1,11 @@
-import { checkWebUrl, trimText, withTimeout, MAX_PAGE_CHARS } from "./pure";
+import {
+  abortable,
+  checkWebUrl,
+  MAX_PAGE_CHARS,
+  serialQueue,
+  trimText,
+  withTimeout,
+} from "./pure";
 
 describe("checkWebUrl", () => {
   it("accepts http and https", () => {
@@ -52,5 +59,51 @@ describe("withTimeout", () => {
     await expect(
       withTimeout(Promise.reject(new Error("boom")), 100, "slow"),
     ).rejects.toThrow("boom");
+  });
+});
+
+describe("abortable", () => {
+  it("passes the value through without a signal or when not aborted", async () => {
+    await expect(abortable(Promise.resolve(1), undefined)).resolves.toBe(1);
+    const c = new AbortController();
+    await expect(abortable(Promise.resolve(2), c.signal)).resolves.toBe(2);
+  });
+
+  it("rejects with 已停止 when the signal aborts while waiting", async () => {
+    const c = new AbortController();
+    const p = abortable(new Promise(() => undefined), c.signal);
+    c.abort();
+    await expect(p).rejects.toThrow("已停止");
+  });
+
+  it("rejects at once when already aborted", async () => {
+    const c = new AbortController();
+    c.abort();
+    await expect(
+      abortable(new Promise(() => undefined), c.signal),
+    ).rejects.toThrow("已停止");
+  });
+});
+
+describe("serialQueue", () => {
+  it("runs jobs one at a time, in order, even after a failure", async () => {
+    const queue = serialQueue();
+    const log: string[] = [];
+    const job =
+      (name: string, ms: number, fail = false) =>
+      () =>
+        new Promise<string>((resolve, reject) => {
+          log.push(`start ${name}`);
+          setTimeout(() => {
+            log.push(`end ${name}`);
+            if (fail) reject(new Error(name));
+            else resolve(name);
+          }, ms);
+        });
+    const a = queue(job("a", 30, true));
+    const b = queue(job("b", 5));
+    await expect(a).rejects.toThrow("a");
+    await expect(b).resolves.toBe("b");
+    expect(log).toEqual(["start a", "end a", "start b", "end b"]);
   });
 });

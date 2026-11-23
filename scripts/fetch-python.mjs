@@ -1,5 +1,8 @@
 // Builds build/python/: a private CPython with the packages the AI needs, for the installer.
 // Usage: node scripts/fetch-python.mjs [--if-missing]
+// Builds in build/python.tmp, smoke-tests it there and only then renames it to build/python, so
+// a failed build never looks finished. build/python/.stamp (a hash of the version, the SHA, the
+// requirements and the files written here) tells --if-missing when to rebuild.
 // Downloads the CPython embeddable zip from python.org (pinned SHA-256) and installs the wheels
 // in build/python-requirements.txt from PyPI (pinned hashes) with a host Python's pip, used only
 // as a build tool: nothing is ever installed into the host Python. Windows x64 only.
@@ -45,7 +48,45 @@ const SMOKE_MODULES = [
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const buildDir = path.join(root, "build");
 const target = path.join(buildDir, "python");
-const sitePackages = path.join(target, "Lib", "site-packages");
+const work = path.join(buildDir, "python.tmp");
+const sitePackages = path.join(work, "Lib", "site-packages");
+const STAMP = ".stamp";
+
+/**
+ * The embeddable build's ._pth file makes CPython ignore the script's folder, so a script could
+ * not import a sibling module. This puts it back on sys.path the way a normal python does: the
+ * script's folder, or the current folder (as "") for -c, -m and an interactive session.
+ */
+const SITECUSTOMIZE = `import os
+import sys
+
+_script = sys.argv[0] if sys.argv else ""
+if _script and _script not in ("-c", "-m") and os.path.isfile(_script):
+    sys.path.insert(0, os.path.dirname(os.path.abspath(_script)))
+else:
+    sys.path.insert(0, "")
+del _script
+`;
+
+const PIP_MESSAGE =
+  "不能安裝套件，只能用內建的套件：python-docx、python-pptx、openpyxl、pymupdf、pandas、matplotlib、pillow";
+/** pip.cmd and pip3.cmd: a student's own pip must never run (UTF-8, so the Chinese prints). */
+const PIP_CMD = `@chcp 65001 >nul\r\n@echo ${PIP_MESSAGE}\r\n@exit /b 1\r\n`;
+
+/** Changes whenever the build's inputs do. */
+function stampOf() {
+  return createHash("sha256")
+    .update(
+      [
+        PY_VERSION,
+        PY_SHA256,
+        readFileSync(path.join(buildDir, "python-requirements.txt"), "utf8"),
+        SITECUSTOMIZE,
+        PIP_CMD,
+      ].join("\n--\n"),
+    )
+    .digest("hex");
+}
 
 function log(message) {
   console.log(`[python] ${message}`);
@@ -53,6 +94,7 @@ function log(message) {
 
 function fail(message) {
   console.error(`[python] ERROR: ${message}`);
+  rmSync(work, { recursive: true, force: true });
   process.exit(1);
 }
 
@@ -99,8 +141,8 @@ function run(command, args, options = {}) {
 }
 
 function extract(zip) {
-  rmSync(target, { recursive: true, force: true });
-  mkdirSync(target, { recursive: true });
+  rmSync(work, { recursive: true, force: true });
+  mkdirSync(work, { recursive: true });
   const result = run(
     "powershell.exe",
     [
@@ -109,7 +151,7 @@ function extract(zip) {
       "-Command",
       "Expand-Archive -LiteralPath $env:PY_ZIP -DestinationPath $env:PY_DEST -Force",
     ],
-    { env: { ...process.env, PY_ZIP: zip, PY_DEST: target } },
+    { env: { ...process.env, PY_ZIP: zip, PY_DEST: work } },
   );
   if (result.status !== 0) {
     fail(`Expand-Archive failed: ${result.stderr || result.stdout}`);
@@ -117,11 +159,14 @@ function extract(zip) {
   const major = PY_MINOR.replace(".", "");
   // Lets site-packages be found and turns site on; the zip's own file only lists the stdlib.
   writeFileSync(
-    path.join(target, `python${major}._pth`),
+    path.join(work, `python${major}._pth`),
     `python${major}.zip\n.\nLib\\site-packages\nimport site\n`,
   );
   mkdirSync(sitePackages, { recursive: true });
-  log(`extracted to ${target}`);
+  writeFileSync(path.join(work, "sitecustomize.py"), SITECUSTOMIZE);
+  for (const name of ["pip.cmd", "pip3.cmd"])
+    writeFileSync(path.join(work, name), PIP_CMD);
+  log(`extracted to ${work}`);
 }
 
 /** A host `python -m pip`, as [command, ...leading args], or null. Skips the Store alias. */
@@ -235,7 +280,7 @@ function strip() {
 }
 
 function smoke() {
-  const python = path.join(target, "python.exe");
+  const python = path.join(work, "python.exe");
   const scratch = mkdtempSync(path.join(tmpdir(), "ai-calendar-smoke-"));
   const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
   const code = [
@@ -259,6 +304,30 @@ function smoke() {
     fail(`smoke test failed:\n${result.stdout}${result.stderr}`);
   }
   log(`smoke test passed: ${result.stdout.trim()}`);
+  siblingImport(python, systemRoot);
+}
+
+/** A script must be able to import a module next to it, run from another folder. */
+function siblingImport(python, systemRoot) {
+  const dir = mkdtempSync(path.join(tmpdir(), "ai-calendar-sibling-"));
+  const elsewhere = mkdtempSync(path.join(tmpdir(), "ai-calendar-cwd-"));
+  writeFileSync(path.join(dir, "helper.py"), "X = 42\n");
+  writeFileSync(path.join(dir, "main.py"), "import helper\nprint(helper.X)\n");
+  const result = run(python, [path.join(dir, "main.py")], {
+    cwd: elsewhere,
+    env: {
+      SystemRoot: systemRoot,
+      PATH: path.join(systemRoot, "System32"),
+      PYTHONNOUSERSITE: "1",
+      PYTHONDONTWRITEBYTECODE: "1",
+    },
+  });
+  rmSync(dir, { recursive: true, force: true });
+  rmSync(elsewhere, { recursive: true, force: true });
+  if (result.status !== 0 || result.stdout.trim() !== "42") {
+    fail(`sibling import failed:\n${result.stdout}${result.stderr}`);
+  }
+  log("sibling import passed");
 }
 
 function folderSize(dir) {
@@ -270,15 +339,15 @@ function folderSize(dir) {
   return total;
 }
 
-async function main() {
-  if (process.platform !== "win32") fail("this only builds for Windows");
-  if (
-    process.argv.includes("--if-missing") &&
-    existsSync(path.join(target, "python.exe"))
-  ) {
-    log(`${target} already exists, nothing to do`);
-    return;
+function readStamp() {
+  try {
+    return readFileSync(path.join(target, STAMP), "utf8").trim();
+  } catch {
+    return null;
   }
+}
+
+async function build(stamp) {
   const zip = await fetchZip();
   extract(zip);
   installPackages();
@@ -286,17 +355,38 @@ async function main() {
   log(
     `stripped ${(freed / 1048576).toFixed(1)} MB (tests, .pyi, launchers, headers)`,
   );
-  copyFileSync(
-    path.join(target, "python.exe"),
-    path.join(target, "python3.exe"),
-  );
+  copyFileSync(path.join(work, "python.exe"), path.join(work, "python3.exe"));
   copyFileSync(
     path.join(buildDir, "matplotlibrc"),
-    path.join(target, "matplotlibrc"),
+    path.join(work, "matplotlibrc"),
   );
-  log("added python3.exe and matplotlibrc");
+  log("added python3.exe, matplotlibrc, sitecustomize.py and the pip stubs");
   smoke();
+  writeFileSync(path.join(work, STAMP), `${stamp}\n`);
+  // Only a finished, tested build takes the real name; the old one goes first.
+  rmSync(path.join(target, STAMP), { force: true });
+  rmSync(target, { recursive: true, force: true });
+  renameSync(work, target);
   log(`done: ${target} is ${(folderSize(target) / 1048576).toFixed(0)} MB`);
+}
+
+async function main() {
+  if (process.platform !== "win32") fail("this only builds for Windows");
+  const stamp = stampOf();
+  if (
+    process.argv.includes("--if-missing") &&
+    existsSync(path.join(target, "python.exe")) &&
+    readStamp() === stamp
+  ) {
+    log(`${target} is up to date, nothing to do`);
+    return;
+  }
+  try {
+    await build(stamp);
+  } catch (error) {
+    // Any failure leaves no python.tmp behind and a non-zero exit.
+    fail(error instanceof Error ? error.message : String(error));
+  }
 }
 
 await main();

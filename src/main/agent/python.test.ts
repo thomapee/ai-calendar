@@ -1,5 +1,5 @@
 import path from "node:path";
-import { pythonEnv } from "./python";
+import { hasBundledPython, pythonEnv } from "./python";
 
 describe("pythonEnv", () => {
   const py = path.join("C:\\App", "resources", "python");
@@ -38,5 +38,23 @@ describe("pythonEnv", () => {
     const env = { PATH: "C:\\Windows" };
     pythonEnv(py, data, env);
     expect(env).toEqual({ PATH: "C:\\Windows" });
+  });
+});
+
+describe("hasBundledPython", () => {
+  const dir = path.join("C:\App", "resources", "python");
+  const has = (...present: string[]) => {
+    const set = new Set(present.map((f) => path.join(dir, f)));
+    return hasBundledPython(dir, (p) => set.has(p));
+  };
+
+  it("needs python.exe and the build stamp", () => {
+    expect(has("python.exe", ".stamp")).toBe(true);
+  });
+
+  it("is not satisfied by python.exe alone (an unfinished build)", () => {
+    expect(has("python.exe")).toBe(false);
+    expect(has(".stamp")).toBe(false);
+    expect(has()).toBe(false);
   });
 });

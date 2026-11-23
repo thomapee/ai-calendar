@@ -1,6 +1,12 @@
 import electron from "electron";
 import { writeFile } from "node:fs/promises";
-import { checkWebUrl, trimText, withTimeout } from "./pure";
+import {
+  abortable,
+  checkWebUrl,
+  serialQueue,
+  trimText,
+  withTimeout,
+} from "./pure";
 
 export type PdfOptions = { landscape?: boolean };
 export type Page = { title: string; url: string; text: string };
@@ -8,21 +14,33 @@ export type Page = { title: string; url: string; text: string };
 const PDF_TIMEOUT_MS = 60_000;
 const PAGE_TIMEOUT_MS = 30_000;
 const SETTLE_MS = 1_500;
+/** Reading a rendered page can hang on a script that never ends; the read gives up after this. */
+const SCRIPT_TIMEOUT_MS = 10_000;
 /** Chrome's own user agent, without the "Electron" token some sites turn away. */
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 
-/** A session of its own, kept in memory: no cookies or storage shared with the app or each other. */
-function isolatedSession(name: string) {
-  const s = electron.session.fromPartition(name);
-  s.setPermissionRequestHandler((_wc, _perm, callback) => callback(false));
-  s.setPermissionCheckHandler(() => false);
-  s.on("will-download", (_e, item) => item.cancel());
+const sessions = new Map<string, Electron.Session>();
+
+/**
+ * A session of its own, kept in memory: no cookies or storage shared with the app or each other.
+ * Made and configured once per name (one permission setup, one will-download listener).
+ */
+function isolatedSession(name: string): Electron.Session {
+  let s = sessions.get(name);
+  if (!s) {
+    s = electron.session.fromPartition(name);
+    s.setPermissionRequestHandler((_wc, _perm, callback) => callback(false));
+    s.setPermissionCheckHandler(() => false);
+    s.on("will-download", (_e, item) => item.cancel());
+    sessions.set(name, s);
+  }
   return s;
 }
 
-/** Each page read gets a partition of its own, so cookies never carry from one page to the next. */
-let reads = 0;
+/** One reader session for every page read; it is emptied before each read instead. */
+const READER = "page-reader";
+const inQueue = serialQueue();
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -31,6 +49,7 @@ export async function printToPdf(
   htmlPath: string,
   pdfPath: string,
   opts: PdfOptions = {},
+  signal?: AbortSignal,
 ): Promise<void> {
   const win = new electron.BrowserWindow({
     show: false,
@@ -40,6 +59,7 @@ export async function printToPdf(
       nodeIntegration: false,
       javascript: false,
       webSecurity: true,
+      disableDialogs: true,
       session: isolatedSession("pdf-export"),
     },
   });
@@ -56,15 +76,24 @@ export async function printToPdf(
       });
       await writeFile(pdfPath, data);
     })();
-    await withTimeout(work, PDF_TIMEOUT_MS, "匯出 PDF 逾時");
+    await abortable(withTimeout(work, PDF_TIMEOUT_MS, "匯出 PDF 逾時"), signal);
   } finally {
     win.destroy();
   }
 }
 
 /** Loads an http(s) page in a hidden window with JavaScript on and returns its text. */
-export async function readPage(rawUrl: string): Promise<Page> {
+export function readPage(rawUrl: string, signal?: AbortSignal): Promise<Page> {
   const url = checkWebUrl(rawUrl);
+  // Reads go one at a time through the shared session.
+  return inQueue(() => abortable(readOne(url, signal), signal));
+}
+
+async function readOne(url: string, signal?: AbortSignal): Promise<Page> {
+  if (signal?.aborted) throw new Error("已停止");
+  const s = isolatedSession(READER);
+  await s.clearStorageData();
+  await s.clearCache();
   const win = new electron.BrowserWindow({
     show: false,
     webPreferences: {
@@ -72,9 +101,15 @@ export async function readPage(rawUrl: string): Promise<Page> {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
-      session: isolatedSession(`page-reader-${++reads}`),
+      disableDialogs: true,
+      session: s,
     },
   });
+  // A stopped read must not leave its window loading in the background.
+  const destroy = () => {
+    if (!win.isDestroyed()) win.destroy();
+  };
+  signal?.addEventListener("abort", destroy, { once: true });
   try {
     const wc = win.webContents;
     wc.setAudioMuted(true);
@@ -101,8 +136,12 @@ export async function readPage(rawUrl: string): Promise<Page> {
     void wc.loadURL(url).catch(() => undefined);
 
     const read = async (): Promise<Page> => {
-      const raw = (await wc.executeJavaScript(
-        "({title: document.title, url: location.href, text: document.body ? document.body.innerText : ''})",
+      const raw = (await withTimeout(
+        wc.executeJavaScript(
+          "({title: document.title, url: location.href, text: document.body ? document.body.innerText : ''})",
+        ),
+        SCRIPT_TIMEOUT_MS,
+        "網頁沒有回應",
       )) as Page;
       return { ...raw, text: trimText(raw.text).text };
     };
@@ -120,6 +159,7 @@ export async function readPage(rawUrl: string): Promise<Page> {
     await sleep(SETTLE_MS);
     return await read();
   } finally {
-    win.destroy();
+    signal?.removeEventListener("abort", destroy);
+    destroy();
   }
 }

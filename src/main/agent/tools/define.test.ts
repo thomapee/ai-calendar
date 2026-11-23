@@ -74,3 +74,44 @@ describe("appTool", () => {
     expect(results[1]?.text).not.toContain("secret");
   });
 });
+
+describe("appTool and the abort signal", () => {
+  it("hands Pi's signal to run as the context", async () => {
+    let got: AbortSignal | undefined;
+    const tool = appTool({
+      name: "signal_test",
+      label: "訊號",
+      description: "Records its signal.",
+      params: z.object({}),
+      run: (_args, ctx) => {
+        got = ctx?.signal;
+        return Promise.resolve("好");
+      },
+    });
+    const controller = new AbortController();
+    await tool.execute(
+      "1",
+      {},
+      controller.signal,
+      undefined,
+      undefined as never,
+    );
+    expect(got).toBe(controller.signal);
+  });
+
+  it("gives run a signal in a real session too", async () => {
+    let got: unknown;
+    const tool = appTool({
+      name: "signal_session_test",
+      label: "訊號",
+      description: "Records its signal.",
+      params: z.object({}),
+      run: (_args, ctx) => {
+        got = ctx?.signal;
+        return Promise.resolve("好");
+      },
+    });
+    await runTools([tool], [fauxToolCall("signal_session_test", {})]);
+    expect(got).toBeInstanceOf(AbortSignal);
+  });
+});

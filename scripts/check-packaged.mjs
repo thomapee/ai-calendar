@@ -161,6 +161,9 @@ async function main() {
         "python.exe",
       );
       if (!existsSync(python)) throw new Error(`${python} does not exist`);
+      // The app only uses the Python when the build's stamp shipped too.
+      if (!existsSync(path.join(path.dirname(python), ".stamp")))
+        throw new Error("resources\\python\\.stamp is missing");
       const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
       const result = spawnSync(
         python,

@@ -177,13 +177,20 @@ the Windows read-only attribute.
 - **Python:** a private CPython 3.15 (python.org embeddable zip) with python-docx, python-pptx,
   openpyxl, pymupdf, pandas, matplotlib and pillow, hash-pinned in
   `build/python-requirements.txt`. `pnpm python` (`scripts/fetch-python.mjs`) builds
-  `build/python/` with a host Python's pip, strips it and smoke-imports it; the installer copies
-  it to `resources\python`. When present, `pythonEnv` puts it first on `PATH` for the AI's
+  `build/python.tmp` with a host Python's pip, strips it, smoke-imports it (and checks a script
+  can import a sibling module), then renames it to `build/python` and writes `.stamp` (a hash
+  of the version, SHA, requirements and written files; `--if-missing` rebuilds when it differs).
+  A failed build leaves no `build/python`. The installer copies it to `resources\python`.
+  `sitecustomize.py` puts the script's folder on `sys.path` (the embeddable `._pth` file would
+  not). When the folder has `python.exe` and `.stamp`, `pythonEnv` puts it first on `PATH` for the AI's
   PowerShell (also as `python3`, ahead of the Store alias) and keeps `.pyc` and matplotlib caches
-  in `userData`; `build/matplotlibrc` sets Chinese fonts. No pip ships, so nothing else gets
-  installed. The system prompt says what Python offers, or that it is missing.
-- **Browser tools** (`main/browser/`): hidden, sandboxed windows without preload, each in an
-  in-memory session of its own with permissions, popups and downloads denied. `export_pdf`
+  in `userData`; `build/matplotlibrc` sets Chinese fonts. No pip ships: `pip.cmd` and
+  `pip3.cmd` only say so (in Chinese), so a student's own pip never runs. The system prompt says what Python offers, or that it is missing.
+- **Browser tools** (`main/browser/`): hidden, sandboxed windows without preload, with dialogs, permissions,
+  popups and downloads denied. One in-memory session each (`pdf-export`, `page-reader`),
+  configured once; the reader session is emptied before every read and reads are queued. Every
+  script run in a page has a 10 s timeout, and the tool's abort signal destroys the window
+  (「已停止」). `export_pdf`
   prints an HTML file the AI wrote (JavaScript off) to an A4 PDF inside the 工作資料夾, never in
   a 教材. `read_webpage` loads an http(s) page with JavaScript on and returns its text (40,000
   characters at most, 30 s).

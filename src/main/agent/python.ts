@@ -23,3 +23,17 @@ export function pythonEnv(
     MPLCONFIGDIR: path.join(userData, "matplotlib"),
   };
 }
+
+/** Written by scripts/fetch-python.mjs as its last step, so a half-built folder has none. */
+export const PYTHON_STAMP = ".stamp";
+
+/** Whether `pythonDir` holds a finished build: python.exe and the stamp. */
+export function hasBundledPython(
+  pythonDir: string,
+  exists: (file: string) => boolean,
+): boolean {
+  return (
+    exists(path.join(pythonDir, "python.exe")) &&
+    exists(path.join(pythonDir, PYTHON_STAMP))
+  );
+}

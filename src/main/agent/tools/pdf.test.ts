@@ -123,3 +123,79 @@ describe("export_pdf", () => {
     expect(r).toEqual({ text: "匯出 PDF 失敗：匯出 PDF 逾時", isError: true });
   });
 });
+
+describe("export_pdf failures and stopping", () => {
+  const exec = async (
+    s: Awaited<ReturnType<typeof setup>>,
+    printToPdf: Parameters<typeof pdfTools>[0]["printToPdf"],
+    signal?: AbortSignal,
+  ) => {
+    const tool = pdfTools({
+      root: () => s.root,
+      materialDirs: () => [],
+      printToPdf,
+    })[0]!;
+    return tool.execute(
+      "1",
+      {
+        htmlPath: path.join(s.out, "r.html"),
+        pdfPath: path.join(s.out, "r.pdf"),
+      },
+      signal,
+      undefined,
+      undefined as never,
+    );
+  };
+
+  it.each(["EBUSY", "EPERM"])(
+    "says to close the open PDF on %s",
+    async (code) => {
+      const s = await setup();
+      const failing = () =>
+        Promise.reject(
+          Object.assign(new Error(`${code}: resource busy or locked`), {
+            code,
+          }),
+        );
+      await expect(exec(s, failing)).rejects.toThrow(
+        "PDF 正在被其他程式開著，請先關掉再匯出",
+      );
+    },
+  );
+
+  it("passes the signal to the printer", async () => {
+    const s = await setup();
+    const controller = new AbortController();
+    let got: AbortSignal | undefined;
+    await exec(
+      s,
+      (_h, _p, _o, signal) => {
+        got = signal;
+        return Promise.resolve();
+      },
+      controller.signal,
+    );
+    expect(got).toBe(controller.signal);
+  });
+
+  it("answers 已停止 when stopped, whatever the printer says", async () => {
+    const s = await setup();
+    const controller = new AbortController();
+    let started!: () => void;
+    const printing = new Promise<void>((r) => (started = r));
+    const p = exec(
+      s,
+      () =>
+        new Promise((_res, rej) => {
+          controller.signal.addEventListener("abort", () =>
+            rej(new Error("Object has been destroyed")),
+          );
+          started();
+        }),
+      controller.signal,
+    );
+    await printing;
+    controller.abort();
+    await expect(p).rejects.toThrow("已停止");
+  });
+});

@@ -4,6 +4,7 @@ import path from "node:path";
 import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { ActionError } from "../../actions";
+import { STOPPED } from "../../browser";
 import { insideMaterials, MATERIALS_REFUSAL } from "../guard";
 import { appTool } from "./define";
 
@@ -17,6 +18,7 @@ export type PdfDeps = {
     htmlPath: string,
     pdfPath: string,
     opts: { landscape?: boolean },
+    signal?: AbortSignal,
   ) => Promise<void>;
 };
 
@@ -36,7 +38,7 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
         pdfPath: z.string().min(1).describe("Where to write the .pdf."),
         landscape: z.boolean().optional(),
       }),
-      run: async ({ htmlPath, pdfPath, landscape }) => {
+      run: async ({ htmlPath, pdfPath, landscape }, ctx) => {
         const root = deps.root();
         const html = path.resolve(root, htmlPath);
         const pdf = path.resolve(root, pdfPath);
@@ -55,8 +57,12 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
         }
         try {
           await mkdir(path.dirname(pdf), { recursive: true });
-          await deps.printToPdf(html, pdf, { landscape });
+          await deps.printToPdf(html, pdf, { landscape }, ctx?.signal);
         } catch (err) {
+          if (ctx?.signal?.aborted) throw new ActionError(STOPPED);
+          const code = (err as { code?: unknown } | null)?.code;
+          if (code === "EBUSY" || code === "EPERM")
+            throw new ActionError("PDF 正在被其他程式開著，請先關掉再匯出");
           const why = err instanceof Error ? err.message : String(err);
           throw new ActionError(`匯出 PDF 失敗：${why}`);
         }

@@ -12,6 +12,7 @@ import { EVENT_CHANNELS } from "../shared/api";
 import {
   createAgent,
   createKeys,
+  hasBundledPython,
   piEnvironment,
   piRuntime,
   pythonEnv,
@@ -80,7 +81,7 @@ async function start(): Promise<void> {
   const pythonDir = app.isPackaged
     ? path.join(process.resourcesPath, "python")
     : path.join(app.getAppPath(), "build", "python");
-  const hasPython = existsSync(path.join(pythonDir, "python.exe"));
+  const hasPython = hasBundledPython(pythonDir, existsSync);
   if (hasPython) {
     Object.assign(process.env, pythonEnv(pythonDir, userData, process.env));
   }

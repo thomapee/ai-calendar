@@ -2,7 +2,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { ActionError } from "../../actions";
-import { checkWebUrl, type Page } from "../../browser";
+import { checkWebUrl, STOPPED, type Page } from "../../browser";
 import { appTool } from "./define";
 
 /** The model that answers searches; it works on a free Google key. */
@@ -10,7 +10,7 @@ export const SEARCH_MODEL = "gemini-2.5-flash";
 const SEARCH_TIMEOUT_MS = 30_000;
 
 export type WebDeps = {
-  readPage: (url: string) => Promise<Page>;
+  readPage: (url: string, signal?: AbortSignal) => Promise<Page>;
   /** The saved Google key, read at each call: the student may add it later. */
   googleKey: () => Promise<string | null>;
   fetch: typeof fetch;
@@ -44,7 +44,11 @@ function formatAnswer(body: Grounded): string {
   return `${answer}\n\n來源：\n${sources.join("\n")}`;
 }
 
-async function search(deps: WebDeps, query: string): Promise<string> {
+async function search(
+  deps: WebDeps,
+  query: string,
+  outer?: AbortSignal,
+): Promise<string> {
   const key = await deps.googleKey();
   if (!key)
     throw new ActionError(
@@ -52,6 +56,12 @@ async function search(deps: WebDeps, query: string): Promise<string> {
     );
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), SEARCH_TIMEOUT_MS);
+  const stop = () => controller.abort();
+  if (outer?.aborted) stop();
+  outer?.addEventListener("abort", stop, { once: true });
+  // 已停止 when the student stopped it, 逾時 when our own timer did.
+  const aborted = () =>
+    new ActionError(outer?.aborted ? STOPPED : "搜尋失敗：逾時");
   try {
     let res: Response;
     try {
@@ -71,7 +81,7 @@ async function search(deps: WebDeps, query: string): Promise<string> {
         },
       );
     } catch (err) {
-      if (controller.signal.aborted) throw new ActionError("搜尋失敗：逾時");
+      if (controller.signal.aborted) throw aborted();
       void err;
       throw new ActionError("搜尋失敗：連不上 Google");
     }
@@ -87,9 +97,19 @@ async function search(deps: WebDeps, query: string): Promise<string> {
         `搜尋失敗：${[`${res.status}`, detail].filter(Boolean).join(" ")}${limit}`,
       );
     }
-    return formatAnswer((await res.json()) as Grounded);
+    let body: Grounded;
+    try {
+      body = (await res.json()) as Grounded;
+    } catch (err) {
+      // The timer (or 停止) can fire while the body is still arriving.
+      if (controller.signal.aborted || (err as Error)?.name === "AbortError")
+        throw aborted();
+      throw err;
+    }
+    return formatAnswer(body);
   } finally {
     clearTimeout(timer);
+    outer?.removeEventListener("abort", stop);
   }
 }
 
@@ -102,7 +122,7 @@ export function webTools(deps: WebDeps, withSearch: boolean): ToolDefinition[] {
       description:
         "Open an http(s) web page in a hidden browser (JavaScript runs) and return its title, final URL and visible text, at most 40,000 characters. Use it for links the student pastes.",
       params: z.object({ url: z.string().min(1) }),
-      run: async ({ url }) => {
+      run: async ({ url }, ctx) => {
         let checked: string;
         try {
           checked = checkWebUrl(url);
@@ -112,9 +132,10 @@ export function webTools(deps: WebDeps, withSearch: boolean): ToolDefinition[] {
           );
         }
         try {
-          const page = await deps.readPage(checked);
+          const page = await deps.readPage(checked, ctx?.signal);
           return `標題：${page.title}\n網址：${page.url}\n\n${page.text}`;
         } catch (err) {
+          if (ctx?.signal?.aborted) throw new ActionError(STOPPED);
           const why = err instanceof Error ? err.message : String(err);
           throw new ActionError(`讀取網頁失敗：${why}`);
         }
@@ -129,7 +150,7 @@ export function webTools(deps: WebDeps, withSearch: boolean): ToolDefinition[] {
         description:
           "Search the web with Google and return an answer with numbered source URLs. Use it for recent or fact-checked information; cite the sources in your reply.",
         params: z.object({ query: z.string().min(1) }),
-        run: ({ query }) => search(deps, query),
+        run: ({ query }, ctx) => search(deps, query, ctx?.signal),
       }),
     );
   return tools;

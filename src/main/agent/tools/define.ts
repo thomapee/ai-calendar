@@ -15,6 +15,12 @@ export function aiChanges(store: Changes): Changes {
   };
 }
 
+/** What Pi gives a running tool besides its arguments. */
+export type ToolContext = {
+  /** Aborts when the student presses 停止. */
+  signal?: AbortSignal;
+};
+
 export type AppToolSpec<S extends z.ZodType> = {
   name: string;
   /** What the chat shows for a call, in Traditional Chinese. */
@@ -23,7 +29,7 @@ export type AppToolSpec<S extends z.ZodType> = {
   description: string;
   params: S;
   /** Returns one line for the model saying what happened. */
-  run: (args: z.infer<S>) => Promise<string>;
+  run: (args: z.infer<S>, ctx?: ToolContext) => Promise<string>;
 };
 
 /**
@@ -45,10 +51,10 @@ export function appTool<S extends z.ZodType>(
     parameters: schema,
     // Actions read the data before the store queues their change, so two at once would race.
     executionMode: "sequential",
-    async execute(_id, params) {
+    async execute(_id, params, signal) {
       let text: string;
       try {
-        text = await spec.run(spec.params.parse(params));
+        text = await spec.run(spec.params.parse(params), { signal });
       } catch (err) {
         if (err instanceof ActionError) throw new Error(err.message);
         if (err instanceof z.ZodError) throw new Error("輸入有誤");

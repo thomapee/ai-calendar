@@ -176,9 +176,9 @@ export function createAgent(deps: AgentDeps) {
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
-    const prompt = systemPrompt(settings, cwd, deps.hasPython);
     // web_search is offered only with a Google key, so the key appearing or going rebuilds.
     const googleKey = (await keys.get("google")) !== null;
+    const prompt = systemPrompt(settings, cwd, deps.hasPython, googleKey);
     const want = [settings.provider, key, prompt, cwd, googleKey].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);

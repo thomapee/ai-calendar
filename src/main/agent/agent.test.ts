@@ -158,6 +158,31 @@ describe("agent", () => {
     expect(system).toContain(line);
   });
 
+  it.each([
+    [true, "web_search"],
+    [false, "要上網搜尋，請學生到 設定 → AI 貼上 Google Gemini 的金鑰"],
+  ])(
+    "tells the model about search (Google key: %s)",
+    async (googleKey, line) => {
+      const { agent, fake } = await setup({ googleKey });
+      let system = "";
+      fake.respond([
+        (context) => {
+          system = context.messages
+            .flatMap((m) =>
+              m.role === "system" ? Object.values(m.sections ?? {}) : [],
+            )
+            .join(" ");
+          return fauxAssistantMessage("好");
+        },
+      ]);
+      await agent.send("嗨");
+      await settled(agent);
+      expect(system).toContain(line);
+      if (!googleKey) expect(system).not.toContain("web_search");
+    },
+  );
+
   it("runs a conversation, streams it and saves it", async () => {
     const { agent, fake, events } = await setup();
     fake.respond([fauxAssistantMessage("你好，我是助理")]);

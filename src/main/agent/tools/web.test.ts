@@ -208,3 +208,68 @@ describe("web_search", () => {
     expect(webTools(deps, false).map((t) => t.name)).toEqual(["read_webpage"]);
   });
 });
+
+describe("web tools: stopping and body timeouts", () => {
+  const exec = (
+    deps: WebDeps,
+    name: string,
+    args: Record<string, string>,
+    signal?: AbortSignal,
+  ) =>
+    webTools(deps, true)
+      .find((t) => t.name === name)!
+      .execute("1", args, signal, undefined, undefined as never);
+
+  it("says 逾時 when the timeout cuts the response body", async () => {
+    const { run } = setup({
+      respond: () =>
+        Promise.resolve({
+          ok: true,
+          json: () => Promise.reject(new DOMException("a", "AbortError")),
+        } as unknown as Response),
+    });
+    expect(await run("web_search", { query: "q" })).toEqual({
+      text: "搜尋失敗：逾時",
+      isError: true,
+    });
+  });
+
+  it("aborts the fetch and answers 已停止 when stopped", async () => {
+    const controller = new AbortController();
+    const { deps } = setup({
+      fetch: (_u, init) =>
+        new Promise((_res, rej) => {
+          init!.signal!.addEventListener("abort", () =>
+            rej(new DOMException("a", "AbortError")),
+          );
+        }),
+    });
+    const p = exec(deps, "web_search", { query: "q" }, controller.signal);
+    await new Promise((r) => setTimeout(r, 5));
+    controller.abort();
+    await expect(p).rejects.toThrow("已停止");
+  });
+
+  it("passes the signal to readPage and answers 已停止 when stopped", async () => {
+    const controller = new AbortController();
+    let got: AbortSignal | undefined;
+    const { deps } = setup({
+      readPage: (_url, signal) => {
+        got = signal;
+        return new Promise((_res, rej) => {
+          signal!.addEventListener("abort", () => rej(new Error("destroyed")));
+        });
+      },
+    });
+    const p = exec(
+      deps,
+      "read_webpage",
+      { url: "https://x.test/" },
+      controller.signal,
+    );
+    await new Promise((r) => setTimeout(r, 5));
+    expect(got).toBe(controller.signal);
+    controller.abort();
+    await expect(p).rejects.toThrow("已停止");
+  });
+});
