@@ -62,7 +62,7 @@ the Gemini app; the model sees images at once and can work on any file with its 
       provider (images reach the request; edit keeps them).
 - [ ] `view.ts`: `UserView.attachments: { path, name, isImage, thumbnail?, missing }[]` from the
       block and the message's images (thumbnail dep injected). `api`: `agentSend(text, ctx,
-    attachments)`, `agentSaveAttachment(bytes, name)`, `agentOpenAttachment(entryId, path)`.
+attachments)`, `agentSaveAttachment(bytes, name)`, `agentOpenAttachment(entryId, path)`.
       Tests.
 - [ ] Prompt line. Commit `feat: attach files and images to ai messages`.
 
