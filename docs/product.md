@@ -56,6 +56,11 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
 - It reads and edits files and runs programs (PowerShell) on the student's computer, step by
   step until the job is done. The student sees every step and can stop it or steer it while it
   works. Nothing asks for confirmation.
+- It reads PDF, Word and PowerPoint 教材 (as text, or as page images for slides and scans) and
+  makes Word, PowerPoint, Excel and PDF files with Chinese text and charts, with a Python that
+  comes with the app: the student installs nothing.
+- It searches the web (with the student's Google key) and cites its sources, and reads links the
+  student pastes.
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
   same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
