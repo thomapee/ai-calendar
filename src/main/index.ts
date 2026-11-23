@@ -6,6 +6,7 @@ import {
   safeStorage,
   shell,
 } from "electron";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { EVENT_CHANNELS } from "../shared/api";
 import {
@@ -13,6 +14,7 @@ import {
   createKeys,
   piEnvironment,
   piRuntime,
+  pythonEnv,
   type ModelRuntime,
 } from "./agent";
 import { defaultRootName, followStore, realDisk } from "./courses";
@@ -72,6 +74,15 @@ async function start(): Promise<void> {
   const userData = app.getPath("userData");
   const agentDir = path.join(userData, "pi");
   piEnvironment(agentDir);
+  // The bundled Python (see scripts/fetch-python.mjs) goes first on PATH for the AI's
+  // PowerShell. Pi's shell inherits process.env, so this is set before the agent is created.
+  const pythonDir = app.isPackaged
+    ? path.join(process.resourcesPath, "python")
+    : path.join(app.getAppPath(), "build", "python");
+  const hasPython = existsSync(path.join(pythonDir, "python.exe"));
+  if (hasPython) {
+    Object.assign(process.env, pythonEnv(pythonDir, userData, process.env));
+  }
   const keys = createKeys(path.join(userData, "keys.json"), {
     available: () => safeStorage.isAsyncEncryptionAvailable(),
     encrypt: (s) => safeStorage.encryptStringAsync(s),
@@ -85,6 +96,7 @@ async function start(): Promise<void> {
     conversationsDir: path.join(userData, "conversations"),
     store,
     defaultRoot,
+    hasPython,
     disk: realDisk(defaultRoot),
     keys,
     runtime: getRuntime,

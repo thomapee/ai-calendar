@@ -6,7 +6,11 @@ describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;
 
   it("uses the default and adds the 工作資料夾", () => {
-    const text = systemPrompt({ ...ai, systemPrompt: null }, "D:\\AI日曆");
+    const text = systemPrompt(
+      { ...ai, systemPrompt: null },
+      "D:\\AI日曆",
+      true,
+    );
     expect(text.startsWith(DEFAULT_SYSTEM_PROMPT)).toBe(true);
     expect(text).toContain("工作資料夾：D:\\AI日曆");
   });
@@ -21,8 +25,47 @@ describe("systemPrompt", () => {
   });
 
   it("uses the student's own prompt", () => {
-    const text = systemPrompt({ ...ai, systemPrompt: "只用英文" }, "D:\\x");
-    expect(text).toBe("只用英文\n\n工作資料夾：D:\\x");
+    const own = { ...ai, systemPrompt: "只用英文" };
+    const text = systemPrompt(own, "D:\\x", false);
+    expect(text).toBe(
+      "只用英文\n\n這台電腦沒有可用的 Python。\n\n工作資料夾：D:\\x",
+    );
+  });
+});
+
+describe("systemPrompt and Python", () => {
+  const ai = defaultData().settings.ai;
+
+  it("tells the model about the bundled Python after the base prompt", () => {
+    const text = systemPrompt({ ...ai, systemPrompt: null }, "D:\\x", true);
+    expect(text.startsWith(DEFAULT_SYSTEM_PROMPT)).toBe(true);
+    expect(text).toContain("Python 3.15");
+    for (const name of [
+      "python-docx",
+      "python-pptx",
+      "openpyxl",
+      "pymupdf",
+      "pandas",
+      "matplotlib",
+      "pillow",
+    ])
+      expect(text).toContain(name);
+    expect(text).toContain("不能再安裝其他套件");
+    expect(text).toContain("工作資料夾：D:\\x");
+  });
+
+  it("adds it to a student's own prompt too", () => {
+    const own = { ...ai, systemPrompt: "只用英文" };
+    const text = systemPrompt(own, "D:\\x", true);
+    expect(text.startsWith("只用英文\n\n")).toBe(true);
+    expect(text).toContain("pymupdf");
+  });
+
+  it("says Python is missing in one line when it is", () => {
+    const own = { ...ai, systemPrompt: "只用英文" };
+    const text = systemPrompt(own, "D:\\x", false);
+    expect(text).toContain("這台電腦沒有可用的 Python");
+    expect(text).not.toContain("pymupdf");
   });
 });
 

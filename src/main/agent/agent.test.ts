@@ -35,7 +35,11 @@ type Setup = {
 };
 
 async function setup(
-  options: { tokensPerSecond?: number; key?: boolean } = {},
+  options: {
+    tokensPerSecond?: number;
+    key?: boolean;
+    hasPython?: boolean;
+  } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
   piEnvironment(path.join(dir, "pi"));
@@ -58,6 +62,7 @@ async function setup(
       keys,
       runtime: () => Promise.resolve(fake.runtime),
       emit: (e) => events.push(e),
+      hasPython: options.hasPython ?? true,
       liveInterval: 0,
       now: () => clock,
     });
@@ -83,6 +88,28 @@ const texts = (item: ChatItem | undefined) =>
     : item?.text;
 
 describe("agent", () => {
+  it.each([
+    [true, "Python 3.15"],
+    [false, "這台電腦沒有可用的 Python"],
+  ])("tells the model about Python (present: %s)", async (hasPython, line) => {
+    const { agent, fake } = await setup({ hasPython });
+    let system = "";
+    fake.respond([
+      (context) => {
+        // The prompt travels in the system messages' named sections.
+        system = context.messages
+          .flatMap((m) =>
+            m.role === "system" ? Object.values(m.sections ?? {}) : [],
+          )
+          .join(" ");
+        return fauxAssistantMessage("好");
+      },
+    ]);
+    await agent.send("嗨");
+    await settled(agent);
+    expect(system).toContain(line);
+  });
+
   it("runs a conversation, streams it and saves it", async () => {
     const { agent, fake, events } = await setup();
     fake.respond([fauxAssistantMessage("你好，我是助理")]);

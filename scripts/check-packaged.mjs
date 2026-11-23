@@ -153,6 +153,38 @@ async function main() {
     report(true, "window opened", page.url);
     const cdp = await connect(page);
 
+    await check("bundled python imports", () => {
+      const python = path.join(
+        appDir ?? path.dirname(exe),
+        "resources",
+        "python",
+        "python.exe",
+      );
+      if (!existsSync(python)) throw new Error(`${python} does not exist`);
+      const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
+      const result = spawnSync(
+        python,
+        [
+          "-c",
+          "import docx, pptx, openpyxl, pymupdf, pandas, matplotlib, PIL; import sys; print(sys.version.split()[0])",
+        ],
+        {
+          encoding: "utf8",
+          // A minimal env, and no bytecode written into the folder being checked.
+          env: {
+            SystemRoot: systemRoot,
+            PATH: path.join(systemRoot, "System32"),
+            PYTHONNOUSERSITE: "1",
+            PYTHONDONTWRITEBYTECODE: "1",
+            MPLCONFIGDIR: path.join(dataDir, "matplotlib"),
+          },
+        },
+      );
+      if (result.status !== 0) {
+        throw new Error(`${result.stderr || result.stdout}`.trim());
+      }
+      return `python ${result.stdout.trim()}`;
+    });
     await check("week page rendered", async () => {
       // The weekday headers appear once the app has loaded its data.
       for (let i = 0; i < 100; i++) {

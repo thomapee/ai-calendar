@@ -11,6 +11,10 @@ files:
   - package.json
   - out/**
 npmRebuild: false
+# The private Python for the AI (made by `pnpm python`), copied as is to resources/python in the install folder.
+extraResources:
+  - from: build/python
+    to: python
 extraMetadata:
   # Names the installed app's userData folder %APPDATA%\AI日曆. package.json keeps no
   # productName, so `pnpm dev` stays on %APPDATA%\ai-calendar and the two never share data.

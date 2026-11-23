@@ -1,6 +1,8 @@
 /node_modules
 /out/
 /dist/
+# the bundled Python, made by `pnpm python`
+/build/python/
 *.tsbuildinfo
 .DS_Store
 

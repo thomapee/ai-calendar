@@ -23,10 +23,26 @@ export const DEFAULT_SYSTEM_PROMPT = `你是 AI日曆 裡的助理，幫一位�
 - 把事情完整做完，再簡短說明做了什麼、檔案存在哪裡。
 - 用繁體中文和台灣的用語回答。`;
 
-/** The prompt Pi gets: the student's own or the default, then where the 工作資料夾 is. */
-export function systemPrompt(settings: AiSettings, root: string): string {
+const PYTHON_PRESENT = `python 指令是內建的 Python 3.15，已裝 python-docx、python-pptx、openpyxl、pymupdf、pandas、matplotlib、pillow，不能再安裝其他套件。
+- 讀 PDF 用 pymupdf；文字很少或是投影片、掃描檔時，把頁面轉成 PNG 存到暫存或產出資料夾，再用 read 看。
+- Word、簡報、Excel 用 python-docx、python-pptx、openpyxl 做。
+- 圖表用 matplotlib，中文字型已設定好，存成 PNG 再放進文件。
+- 把程式寫成 .py 檔再執行，比一長串 python -c 好。`;
+
+const PYTHON_MISSING = "這台電腦沒有可用的 Python。";
+
+/**
+ * The prompt Pi gets: the student's own or the default, what Python offers (or that it is
+ * missing), then where the 工作資料夾 is.
+ */
+export function systemPrompt(
+  settings: AiSettings,
+  root: string,
+  hasPython: boolean,
+): string {
   const base = settings.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
-  return `${base}\n\n工作資料夾：${root}`;
+  const python = hasPython ? PYTHON_PRESENT : PYTHON_MISSING;
+  return `${base}\n\n${python}\n\n工作資料夾：${root}`;
 }
 
 /** Every course's 教材 folder, as absolute paths. */

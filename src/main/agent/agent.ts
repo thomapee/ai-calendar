@@ -36,6 +36,8 @@ export type AgentDeps = {
   conversationsDir: string;
   store: Store;
   defaultRoot: string;
+  /** Whether the bundled Python is there; the prompt says so either way. */
+  hasPython: boolean;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
@@ -164,7 +166,7 @@ export function createAgent(deps: AgentDeps) {
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
-    const prompt = systemPrompt(settings, cwd);
+    const prompt = systemPrompt(settings, cwd, deps.hasPython);
     const want = [settings.provider, key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);
