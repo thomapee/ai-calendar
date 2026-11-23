@@ -40,7 +40,8 @@ async function setup(
     tokensPerSecond?: number;
     key?: boolean;
     hasPython?: boolean;
-    googleKey?: boolean;
+    /** Treat the test model like a Gemini 3+ on Google: the built-in tools are on. */
+    search?: boolean;
   } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
@@ -54,7 +55,6 @@ async function setup(
   });
   const keys = createKeys(path.join(dir, "keys.json"), cipher);
   if (options.key !== false) await keys.set("faux", "test-key");
-  if (options.googleKey) await keys.set("google", "g-key");
   const fake = await fakeModel(path.join(dir, "pi"), options);
   const events: AgentEvent[] = [];
   let clock = new Date(2026, 10, 22, 15, 30);
@@ -69,11 +69,8 @@ async function setup(
       runtime: () => Promise.resolve(fake.runtime),
       emit: (e) => events.push(e),
       hasPython: options.hasPython ?? true,
-      browser: {
-        printToPdf: () => Promise.resolve(),
-        readPage: () => Promise.reject(new Error("no page")),
-      },
-      fetch: () => Promise.reject(new Error("offline")),
+      browser: { printToPdf: () => Promise.resolve() },
+      supportsSearch: () => options.search === true,
       liveInterval: 0,
       now: () => clock,
     });
@@ -120,23 +117,11 @@ describe("agent", () => {
     return names;
   }
 
-  it("offers export_pdf and read_webpage always, web_search only with a Google key", async () => {
-    const without = await offered(await setup());
-    expect(without).toEqual(
-      expect.arrayContaining(["export_pdf", "read_webpage"]),
-    );
-    expect(without).not.toContain("web_search");
-    const withKey = await offered(await setup({ googleKey: true }));
-    expect(withKey).toContain("web_search");
-  });
-
-  it("adds web_search once a Google key is saved", async () => {
-    const s = await setup();
-    expect(await offered(s)).not.toContain("web_search");
-    await s.keys.set("google", "later");
-    expect(await offered(s)).toContain("web_search");
-    await s.keys.remove("google");
-    expect(await offered(s)).not.toContain("web_search");
+  it("offers export_pdf and no web tools of our own", async () => {
+    const names = await offered(await setup());
+    expect(names).toContain("export_pdf");
+    expect(names).not.toContain("web_search");
+    expect(names).not.toContain("read_webpage");
   });
 
   it.each([
@@ -162,12 +147,12 @@ describe("agent", () => {
   });
 
   it.each([
-    [true, "web_search"],
-    [false, "要上網搜尋，請學生到 設定 → AI 貼上 Google Gemini 的金鑰"],
+    [true, "需要最新或要查證的資訊就上網搜尋"],
+    [false, ""],
   ])(
-    "tells the model about search (Google key: %s)",
-    async (googleKey, line) => {
-      const { agent, fake } = await setup({ googleKey });
+    "tells the model about searching only when the built-in tools are on (on: %s)",
+    async (search, line) => {
+      const { agent, fake } = await setup({ search });
       let system = "";
       fake.respond([
         (context) => {
@@ -181,10 +166,118 @@ describe("agent", () => {
       ]);
       await agent.send("嗨");
       await settled(agent);
-      expect(system).toContain(line);
-      if (!googleKey) expect(system).not.toContain("web_search");
+      if (search) expect(system).toContain(line);
+      else expect(system).not.toContain("上網搜尋");
     },
   );
+
+  describe("Google's built-in tools", () => {
+    it("loads as an inline extension that changes a Gemini 3+ request", async () => {
+      const s = await setup({ search: true });
+      s.fake.respond([fauxAssistantMessage("好")]);
+      await s.agent.send("嗨");
+      await settled(s.agent);
+      const out = (await s.agent.beforeRequest({
+        model: "gemini-4-hydrogen",
+        contents: [],
+        config: { tools: [] },
+      })) as { config: { tools: unknown[]; toolConfig: unknown } };
+      expect(out.config.tools).toEqual([
+        { googleSearch: {} },
+        { urlContext: {} },
+      ]);
+      expect(out.config.toolConfig).toEqual({
+        includeServerSideToolInvocations: true,
+      });
+    });
+
+    it("leaves requests alone when the model does not take them", async () => {
+      const s = await setup({ search: false });
+      s.fake.respond([fauxAssistantMessage("好")]);
+      await s.agent.send("嗨");
+      await settled(s.agent);
+      const request = { model: "gemini-2.5-flash", contents: [], config: {} };
+      expect(await s.agent.beforeRequest(request)).toBe(request);
+    });
+
+    const refusal = () =>
+      fauxAssistantMessage([], {
+        stopReason: "error",
+        errorMessage:
+          '{"error":{"code":400,"message":"google_search is not supported for this key. Enable billing.","status":"INVALID_ARGUMENT"}}',
+      });
+
+    it("retries once without search when Google refuses, and says so calmly", async () => {
+      const s = await setup({ search: true });
+      s.fake.respond([refusal(), fauxAssistantMessage("沒搜尋的答案")]);
+      await s.agent.send("今天天氣");
+      const view = await vi.waitFor(
+        async () => {
+          const v = await settled(s.agent);
+          if (s.fake.calls() < 2) throw new Error("not retried yet");
+          return v;
+        },
+        { timeout: 8000, interval: 20 },
+      );
+      expect(s.fake.calls()).toBe(2);
+      expect(view.error).toBeNull();
+      const reply = view.items.find((i) => i.role === "assistant");
+      expect(reply).toMatchObject({ error: null });
+      const parts = reply?.role === "assistant" ? reply.parts : [];
+      expect(parts).toContainEqual({
+        type: "notice",
+        text: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答",
+      });
+      expect(parts).toContainEqual({ type: "text", text: "沒搜尋的答案" });
+    }, 15000);
+
+    it("keeps search off for that key afterwards, prompt line included", async () => {
+      const s = await setup({ search: true });
+      s.fake.respond([refusal(), fauxAssistantMessage("好")]);
+      await s.agent.send("一");
+      await vi.waitFor(
+        async () => {
+          await settled(s.agent);
+          if (s.fake.calls() < 2) throw new Error("not retried yet");
+        },
+        { timeout: 8000, interval: 20 },
+      );
+      let system = "";
+      s.fake.respond([
+        (context) => {
+          // The prompt changed, so the newest system message is the one that counts.
+          const last = context.messages
+            .filter((m) => m.role === "system")
+            .at(-1);
+          system = Object.values(
+            last?.role === "system" ? (last.sections ?? {}) : {},
+          ).join(" ");
+          return fauxAssistantMessage("二");
+        },
+      ]);
+      await s.agent.send("二");
+      await settled(s.agent);
+      expect(system).toContain("工作資料夾");
+      expect(system).not.toContain("上網搜尋");
+      const request = { model: "gemini-4-x", contents: [], config: {} };
+      expect(await s.agent.beforeRequest(request)).toBe(request);
+    }, 15000);
+
+    it("shows an unrelated error as an error", async () => {
+      const s = await setup({ search: true });
+      s.fake.respond([
+        fauxAssistantMessage([], {
+          stopReason: "error",
+          errorMessage: "API key not valid",
+        }),
+      ]);
+      await s.agent.send("嗨");
+      const view = await settled(s.agent);
+      expect(s.fake.calls()).toBe(1);
+      const reply = view.items.find((i) => i.role === "assistant");
+      expect(reply).toMatchObject({ error: "API 金鑰無效，請到設定檢查" });
+    });
+  });
 
   it("runs a conversation, streams it and saves it", async () => {
     const { agent, fake, events } = await setup();

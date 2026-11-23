@@ -7,6 +7,7 @@ import {
   type AssistantPart,
   type AssistantView,
   type ChatItem,
+  type Grounding,
   type ToolStepView,
 } from "../../shared/agent";
 import { splitContext } from "./context";
@@ -22,6 +23,10 @@ type Msg = {
   content?: string | Content[];
   stopReason?: string;
   errorMessage?: string;
+  /** Set by the Google tools extension: what the reply's search found. */
+  grounding?: Grounding;
+  /** Set by the extension: a line to show where an error would be. */
+  notice?: string;
   toolCallId?: string;
   isError?: boolean;
   usage?: { cost?: { total?: number } };
@@ -127,7 +132,23 @@ function partsOf(
         step: toolStep(c, results.get(str(c.id)), running),
       });
   }
+  if (message.notice) parts.push({ type: "notice", text: message.notice });
+  const g = message.grounding;
+  if (g && (g.sources?.length || g.suggestionsHtml))
+    parts.push({
+      type: "sources",
+      sources: g.sources ?? [],
+      queries: g.queries ?? [],
+      ...(g.suggestionsHtml ? { suggestionsHtml: g.suggestionsHtml } : {}),
+    });
   return parts;
+}
+
+/** The error line for a message; none when it only carries a notice. */
+function errorOf(m: Msg): string | null {
+  return m.stopReason === "error" && !m.notice
+    ? friendlyError(m.errorMessage)
+    : null;
 }
 
 /** A reply still being written, from Pi's partial message. */
@@ -140,7 +161,7 @@ export function assistantView(
   return {
     id,
     parts: partsOf(m, results, true),
-    error: m.stopReason === "error" ? friendlyError(m.errorMessage) : null,
+    error: errorOf(m),
     stopped: m.stopReason === "aborted",
   };
 }
@@ -197,8 +218,7 @@ export function buildItems(
     } else if (m.role === "assistant") {
       const last = items.at(-1);
       const parts = partsOf(m, results, running);
-      const error =
-        m.stopReason === "error" ? friendlyError(m.errorMessage) : null;
+      const error = errorOf(m);
       const stopped = m.stopReason === "aborted";
       if (last?.role === "assistant") {
         last.parts.push(...parts);

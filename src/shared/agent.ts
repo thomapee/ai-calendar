@@ -36,13 +36,27 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   delete_step: "刪除步驟",
   schedule_step: "安排步驟",
   export_pdf: "匯出 PDF",
-  read_webpage: "讀取網頁",
-  web_search: "搜尋網路",
+};
+
+/** What Google's search and link reading gave a reply: kept on the saved message. */
+export type Grounding = {
+  sources: { title: string; uri: string }[];
+  queries: string[];
+  /** Google's search suggestions as HTML, to be shown with the sources. */
+  suggestionsHtml?: string;
+  /** The links the model read, with how each read went. */
+  urls: { url: string; status: string }[];
 };
 
 export type AssistantPart =
-  | { type: "text" | "thinking"; text: string }
-  | { type: "tool"; step: ToolStepView };
+  | { type: "text" | "thinking" | "notice"; text: string }
+  | { type: "tool"; step: ToolStepView }
+  | {
+      type: "sources";
+      sources: Grounding["sources"];
+      queries: string[];
+      suggestionsHtml?: string;
+    };
 
 export type AssistantView = {
   id: string;

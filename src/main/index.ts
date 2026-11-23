@@ -19,7 +19,7 @@ import {
   type ModelRuntime,
 } from "./agent";
 import { defaultRootName, followStore, realDisk } from "./courses";
-import { printToPdf, readPage } from "./browser";
+import { printToPdf } from "./browser";
 import { createFiles } from "./files";
 import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
@@ -106,7 +106,7 @@ async function start(): Promise<void> {
     hasPython,
     disk: realDisk(defaultRoot),
     keys,
-    browser: { printToPdf, readPage },
+    browser: { printToPdf },
     runtime: getRuntime,
     emit: (event) => {
       if (win && !win.isDestroyed())

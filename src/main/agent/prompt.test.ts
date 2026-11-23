@@ -2,7 +2,8 @@ import path from "node:path";
 import { defaultData } from "../store/defaults";
 import { DEFAULT_SYSTEM_PROMPT, materialDirs, systemPrompt } from "./prompt";
 
-const NO_KEY = "要上網搜尋，請學生到 設定 → AI 貼上 Google Gemini 的金鑰";
+const SEARCH_LINE =
+  "需要最新或要查證的資訊就上網搜尋，回答附上來源；學生貼的網址可以直接讀。";
 
 describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;
@@ -23,14 +24,11 @@ describe("systemPrompt", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("<context>");
   });
 
-  it("always tells the model to read pasted pages and export PDF", () => {
-    for (const name of ["read_webpage", "export_pdf"])
-      expect(DEFAULT_SYSTEM_PROMPT).toContain(name);
+  it("always tells the model to export PDF, and names no web tools", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("export_pdf");
     expect(DEFAULT_SYSTEM_PROMPT).toContain("Microsoft JhengHei");
-  });
-
-  it("keeps web_search out of the base prompt", () => {
     expect(DEFAULT_SYSTEM_PROMPT).not.toContain("web_search");
+    expect(DEFAULT_SYSTEM_PROMPT).not.toContain("read_webpage");
   });
 
   it("sends searches to PowerShell", () => {
@@ -41,7 +39,7 @@ describe("systemPrompt", () => {
     const own = { ...ai, systemPrompt: "只用英文" };
     const text = systemPrompt(own, "D:\\x", false, false);
     expect(text).toBe(
-      `只用英文\n\n這台電腦沒有可用的 Python。\n\n${NO_KEY}\n\n工作資料夾：D:\\x`,
+      `只用英文\n\n這台電腦沒有可用的 Python。\n\n工作資料夾：D:\\x`,
     );
   });
 });
@@ -87,31 +85,29 @@ describe("systemPrompt and Python", () => {
   });
 });
 
-describe("systemPrompt and web search", () => {
+describe("systemPrompt and search", () => {
   const ai = defaultData().settings.ai;
 
-  it("tells the model to use web_search and cite sources when a key exists", () => {
+  it("tells the model to search, cite and read pasted links when the built-in tools are on", () => {
     const text = systemPrompt(
       { ...ai, systemPrompt: null },
       "D:\\x",
       true,
       true,
     );
-    expect(text).toContain("web_search");
-    expect(text).toContain("來源網址");
-    expect(text).not.toContain(NO_KEY);
+    expect(text).toContain(SEARCH_LINE);
+    expect(text).not.toContain("web_search");
   });
 
-  it("names no web_search and says where to paste the key without one", () => {
+  it("says nothing about searching when they are off", () => {
     const text = systemPrompt(
       { ...ai, systemPrompt: null },
       "D:\\x",
       true,
       false,
     );
-    expect(text).not.toContain("web_search");
-    expect(text).toContain(NO_KEY);
-    expect(text).toContain("read_webpage");
+    expect(text).not.toContain("上網");
+    expect(text).not.toContain("設定 → AI 貼上 Google");
     expect(text).toContain("export_pdf");
   });
 });
