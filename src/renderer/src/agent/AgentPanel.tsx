@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import type { Data } from "../../../shared/types";
@@ -109,10 +109,7 @@ export function AgentPanel({
 
   const ready = view !== null;
   const hasKey = view?.hasKey ?? false;
-  const sendRef = useRef(send);
-  useEffect(() => {
-    sendRef.current = send;
-  });
+  const sendHandover = useEffectEvent((text: string) => void send(text));
   useEffect(() => {
     if (!handover || !ready) return;
     if (!hasKey) {
@@ -123,7 +120,8 @@ export function AgentPanel({
     // With a key a draft is already in the box (the Composer mounted in this same commit and
     // took its text), so only a message to send still has to go out.
     onHandover(null);
-    if (handover.mode === "send") void sendRef.current(handover.text);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- send sets state only after its reply.
+    if (handover.mode === "send") sendHandover(handover.text);
   }, [handover, ready, hasKey, onHandover]);
 
   if (!view) return null;

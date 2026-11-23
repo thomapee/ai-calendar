@@ -52,8 +52,8 @@ type Props = {
   /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
-  /** The AI panel, when open; it takes the place of the 作業 panel. */
-  aiPanel?: ReactNode;
+  /** Whether the 作業 panel is shown (it makes room when the AI panel is open). */
+  showAssignments: boolean;
   /** Opens the AI on a time range, sending the title at once when typed. */
   onAskAi: (
     range: { date: string; start: string; end: string },
@@ -81,7 +81,7 @@ export function WeekPage({
   toast,
   onMessage: setMessage,
   onOpenAssignment,
-  aiPanel,
+  showAssignments,
   onAskAi,
 }: Props) {
   const { data } = state;
@@ -228,7 +228,7 @@ export function WeekPage({
             moveOrAsk(occ, { end, date: occ.occurrenceDate })
           }
         />
-        {aiPanel ?? (
+        {showAssignments && (
           <AssignmentPanel
             data={data}
             onOpen={onOpenAssignment}

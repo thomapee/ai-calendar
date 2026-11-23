@@ -17,8 +17,6 @@ type Props = {
   onSelect: (courseId: string | null, assignmentId?: string | null) => void;
   /** Counts 復原 and 重做; the forms start over from the data when it changes. */
   historyVersion: number;
-  /** The AI panel, when open, at the right. */
-  aiPanel?: ReactNode;
   /** Opens the AI on a 作業, sending the text at once when given. */
   onAskAi: (assignmentId: string, send?: string) => void;
 };
@@ -33,7 +31,6 @@ export function CoursesPage({
   assignmentId,
   onSelect,
   historyVersion,
-  aiPanel,
   onAskAi,
 }: Props) {
   const { courses } = state.data;
@@ -80,7 +77,6 @@ export function CoursesPage({
             </p>
           </div>
         )}
-        {aiPanel}
       </div>
       {toast && (
         <Toast

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { Category, EventInput } from "../../../shared/types";
 import { EventEditor } from "./EventEditor";
@@ -99,4 +99,13 @@ test("交給 AI hands the range and the typed title over and closes", async () =
 test("交給 AI is only offered for a new 行程", () => {
   setup({ onAskAi: vi.fn() });
   expect(screen.queryByRole("button", { name: "交給 AI" })).toBeNull();
+});
+
+test("submitting twice while the first save is pending saves once", () => {
+  const onSave = vi.fn(() => new Promise<never>(() => {}));
+  setup({ onSave, existing: null });
+  const form = screen.getByRole("dialog");
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(onSave).toHaveBeenCalledTimes(1);
 });

@@ -257,3 +257,14 @@ test("switching conversation drops a handed-over text that is still waiting", as
   expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue("");
   expect(agentSend).not.toHaveBeenCalled();
 });
+
+test("switching 課程 and 週曆 keeps the draft in the AI box", async () => {
+  setup();
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "AI" }));
+  await userEvent.type(await screen.findByLabelText("給 AI 的訊息"), "寫一半");
+  await userEvent.click(screen.getByRole("button", { name: "課程" }));
+  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
+  await userEvent.click(screen.getByRole("button", { name: "週曆" }));
+  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
+});

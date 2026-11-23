@@ -105,3 +105,20 @@ test("without safe storage the key inputs are disabled", async () => {
   expect(await screen.findByLabelText("OpenAI API 金鑰")).toBeDisabled();
   expect(screen.getByText("這台電腦無法安全保存金鑰")).toBeInTheDocument();
 });
+
+test("a failed prompt save keeps the draft and shows the error", async () => {
+  const updateAiSettings = vi.fn(() =>
+    Promise.resolve({ ok: false as const, error: "存不了" }),
+  );
+  setup(
+    testAiOptions,
+    { updateAiSettings },
+    { ...settings, systemPrompt: "舊的" },
+  );
+  const box = await screen.findByLabelText("系統提示詞");
+  await userEvent.clear(box);
+  await userEvent.type(box, "新的");
+  await userEvent.tab();
+  expect(await screen.findByRole("alert")).toHaveTextContent("存不了");
+  expect(box).toHaveValue("新的");
+});

@@ -36,7 +36,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
   async function run<T>(r: Promise<Result<T>>): Promise<void> {
     const result = await r;
     if (!result.ok) onMessage(result.error);
-    await reload();
+    reload();
   }
 
   const add = (files: FileList | File[]) => {
