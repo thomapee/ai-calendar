@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button } from "../ui/Button";
@@ -21,6 +21,10 @@ export function SettingsScreen({
 }) {
   const { categories, settings } = state.data;
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState<string | null>(null);
+  useEffect(() => {
+    void window.api.appVersion().then(setVersion);
+  }, []);
 
   const update = (patch: WeekSettingsPatch) =>
     void window.api
@@ -135,6 +139,12 @@ export function SettingsScreen({
           {error && (
             <p role="alert" className="text-[13px] text-danger">
               {error}
+            </p>
+          )}
+
+          {version !== null && (
+            <p className="text-center text-[12px] text-ink-soft">
+              AI日曆 {version}
             </p>
           )}
         </div>

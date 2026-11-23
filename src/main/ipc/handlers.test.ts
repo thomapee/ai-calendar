@@ -31,6 +31,7 @@ function make(notice: string | null) {
     keys,
     runtime: () => Promise.resolve(runtime),
     canStoreKeys: () => Promise.resolve(true),
+    version: "1.2.3",
   });
 }
 
@@ -130,6 +131,10 @@ test("file errors come back as the student's message", async () => {
     ok: false,
     error: "找不到這個檔案",
   });
+});
+
+test("appVersion reports the app version", async () => {
+  expect(await make(null).appVersion()).toBe("1.2.3");
 });
 
 test("every channel has a handler", () => {

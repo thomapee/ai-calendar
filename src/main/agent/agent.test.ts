@@ -37,8 +37,8 @@ type Setup = {
 async function setup(
   options: { tokensPerSecond?: number; key?: boolean } = {},
 ): Promise<Setup> {
-  piEnvironment();
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
+  piEnvironment(path.join(dir, "pi"));
   const root = path.join(dir, "ws");
   const store = await openTempStore();
   await setWorkspaceRoot(store, root);
@@ -101,6 +101,25 @@ describe("agent", () => {
     expect(await agent.conversations()).toMatchObject([
       { id: view.conversationId, title: "嗨" },
     ]);
+  });
+
+  it("offers no grep or find, which need ripgrep and fd", async () => {
+    const { agent, fake } = await setup();
+    let names: string[] = [];
+    fake.respond([
+      (context) => {
+        // The tool declarations travel in the transcript's system messages.
+        names = context.messages.flatMap((m) =>
+          m.role === "system" ? (m.toolsAdded ?? []).map((t) => t.name) : [],
+        );
+        return fauxAssistantMessage("好");
+      },
+    ]);
+    await agent.send("嗨");
+    await settled(agent);
+    expect(names).toContain("powershell");
+    expect(names).not.toContain("grep");
+    expect(names).not.toContain("find");
   });
 
   it("shows a PowerShell step with its command and output", async () => {

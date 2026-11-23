@@ -16,6 +16,10 @@ describe("systemPrompt", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("<context>");
   });
 
+  it("sends searches to PowerShell", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("Select-String");
+  });
+
   it("uses the student's own prompt", () => {
     const text = systemPrompt({ ...ai, systemPrompt: "只用英文" }, "D:\\x");
     expect(text).toBe("只用英文\n\n工作資料夾：D:\\x");

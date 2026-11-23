@@ -47,8 +47,8 @@ describe("guarded write and edit in a Pi session", () => {
   type Calls = (root: string) => ReturnType<typeof fauxToolCall>[];
   /** Runs one scripted turn of tool calls, built from the temp root. */
   async function run(calls: Calls) {
-    piEnvironment();
     const root = await mkdtemp(path.join(os.tmpdir(), "guard-run-"));
+    piEnvironment(path.join(root, ".pi"));
     const materials = path.join(root, "微積分", "教材");
     await mkdir(materials, { recursive: true });
     await writeFile(path.join(materials, "講義.md"), "原文", "utf8");

@@ -8,6 +8,9 @@ A Windows desktop app for Taiwanese university students. Working name: AI日曆.
 ## Users and constraints
 
 - The owner and a few classmates (closed trial). Windows 10/11.
+- Installed from one installer without admin rights ([install guide](install.zh-TW.md)). It is
+  unsigned, so SmartScreen asks once. A new version installs over the old one; uninstalling
+  keeps the student's data and folders. 設定 shows the version.
 - Single user, local only: no accounts, no cloud sync. Each student enters their own model API
   key.
 - Everything the student reads is Traditional Chinese (zh-Hant-TW). Times are local time

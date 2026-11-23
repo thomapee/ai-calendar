@@ -27,3 +27,10 @@ test("a chosen 工作資料夾 can go back to the default", async () => {
   await userEvent.click(screen.getByRole("button", { name: "還原預設" }));
   expect(reset).toHaveBeenCalled();
 });
+
+test("the version of the app shows at the bottom", async () => {
+  const state = testState();
+  window.api = fakeApi(state, { appVersion: () => Promise.resolve("0.1.0") });
+  render(<SettingsScreen state={state} onBack={vi.fn()} />);
+  expect(await screen.findByText("AI日曆 0.1.0")).toBeInTheDocument();
+});

@@ -97,6 +97,8 @@ export type HandlerDeps = {
   runtime: () => Promise<ModelRuntime>;
   /** Whether this computer can encrypt keys (Electron safeStorage). */
   canStoreKeys: () => Promise<boolean>;
+  /** The app version (`app.getVersion()`). */
+  version: string;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -104,7 +106,15 @@ export function createHandlers(
   store: Store,
   notice: string | null,
   files: Files,
-  { disk, pickFolder, agent, keys, runtime, canStoreKeys }: HandlerDeps,
+  {
+    disk,
+    pickFolder,
+    agent,
+    keys,
+    runtime,
+    canStoreKeys,
+    version,
+  }: HandlerDeps,
 ) {
   let pending = notice;
   const state = (): AppState => ({
@@ -121,6 +131,7 @@ export function createHandlers(
       pending = null;
       return Promise.resolve(s);
     },
+    appVersion: (): Promise<string> => Promise.resolve(version),
     addEvent: (input: EventInput) => run(() => addEvent(store, input)),
     updateEvent: (id: string, patch: Partial<EventInput>, scope: Scope) =>
       run(() => updateEvent(store, id, patch, scope)),

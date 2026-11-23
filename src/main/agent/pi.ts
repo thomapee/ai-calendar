@@ -6,10 +6,12 @@ export type ModelRuntime = PiModule.ModelRuntime;
 
 /**
  * Turns off what Pi does on its own over the network or in the home folder: install
- * telemetry, the version check, package installs and the model catalog refresh. Model calls
- * are unaffected. Call before `loadPi`.
+ * telemetry, the version check, package installs and the model catalog refresh, and keeps
+ * its files in `agentDir` instead of `~/.pi` (Pi reads `PI_CODING_AGENT_DIR` when it loads).
+ * Model calls are unaffected. Call before `loadPi`.
  */
-export function piEnvironment(): void {
+export function piEnvironment(agentDir: string): void {
+  process.env.PI_CODING_AGENT_DIR = agentDir;
   process.env.PI_OFFLINE = "1";
   process.env.PI_TELEMETRY = "0";
   process.env.PI_SKIP_VERSION_CHECK = "1";
