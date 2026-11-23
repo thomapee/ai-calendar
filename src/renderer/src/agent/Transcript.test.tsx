@@ -50,7 +50,7 @@ function setup(
   return { onEdit, onShowBranch };
 }
 
-test("text keeps its line breaks and fenced blocks are code", () => {
+test("text keeps its words and fenced blocks are code", () => {
   setup([
     assistant("a1", [
       { type: "text", text: "第一行\n第二行\n```py\nprint(1)\n```\n結尾" },
@@ -58,7 +58,7 @@ test("text keeps its line breaks and fenced blocks are code", () => {
   ]);
   expect(screen.getByText(/第一行/)).toBeInTheDocument();
   const code = screen.getByText("print(1)");
-  expect(code.tagName).toBe("PRE");
+  expect(code.closest("pre")).not.toBeNull();
   expect(screen.getByText("結尾")).toBeInTheDocument();
 });
 
@@ -209,4 +209,26 @@ test("an app tool step shows its Chinese name and the result line", () => {
   expect(
     screen.getByText("已新增行程「打工」11/25 14:00–16:00"),
   ).toBeInTheDocument();
+});
+
+test("an assistant reply is formatted as markdown; the student's text is not", () => {
+  setup([
+    { role: "user", id: "u1", text: "我想 **不要** 粗體", branch: null },
+    assistant("a1", [{ type: "text", text: "這是 **粗體** 字" }]),
+  ]);
+  expect(screen.getByText("粗體").tagName).toBe("STRONG");
+  expect(screen.getByText(/我想 \*\*不要\*\* 粗體/)).toBeInTheDocument();
+});
+
+test("the live reply is formatted too", () => {
+  setup([], {
+    live: {
+      id: "l1",
+      parts: [{ type: "text", text: "## 標題\n\n| a | b" }],
+      error: null,
+      stopped: false,
+    },
+    running: true,
+  });
+  expect(screen.getByRole("heading", { name: "標題" })).toBeInTheDocument();
 });

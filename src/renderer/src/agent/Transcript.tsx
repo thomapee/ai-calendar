@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { AssistantView, ChatItem } from "../../../shared/agent";
-import { MessageText } from "./MessageText";
+import { Markdown } from "./Markdown";
 import { ToolStep } from "./ToolStep";
 import { UserMessage } from "./UserMessage";
 
@@ -33,8 +33,7 @@ function Assistant({
     <div className="my-3 text-[14px] leading-relaxed">
       {message.parts.map((part, i) => {
         if (part.type === "tool") return <ToolStep key={i} step={part.step} />;
-        if (part.type === "text")
-          return <MessageText key={i} text={part.text} />;
+        if (part.type === "text") return <Markdown key={i} text={part.text} />;
         return (
           <details key={i} className="my-1 text-[13px] text-ink-soft">
             <summary className="cursor-pointer select-none">
