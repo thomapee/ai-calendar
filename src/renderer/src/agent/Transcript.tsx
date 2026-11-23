@@ -13,6 +13,7 @@ type Props = {
   costUsd: number;
   onEdit: (entryId: string, text: string) => void;
   onShowBranch: (entryId: string) => void;
+  onOpenAttachment: (entryId: string, path: string) => void;
 };
 
 /** How close to the bottom still counts as following it. */
@@ -106,6 +107,7 @@ export function Transcript(p: Props) {
               running={p.running}
               onEdit={p.onEdit}
               onShowBranch={p.onShowBranch}
+              onOpenAttachment={p.onOpenAttachment}
             />
           ) : (
             <Assistant

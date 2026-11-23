@@ -1,13 +1,15 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useState, type DragEvent } from "react";
 import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import { WEEKDAYS } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button } from "../ui";
+import { MAX_ATTACHMENTS } from "../../../shared/attachments";
+import { Button, Toast } from "../ui";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
+import { useAttachments, type Pending } from "./use-attachments";
 
 /**
  * A message handed to the AI from elsewhere (交給 AI, AI 拆步驟). It belongs to the app, not
@@ -30,6 +32,9 @@ type Props = {
   /** Focuses the composer each time it changes. */
   focusKey?: number;
 };
+
+/** A drag that carries files (not text or a link). */
+const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
 
 /** 「11/25（三）14:00–16:00」 */
 function rangeLabel({ date, start, end }: NonNullable<AiContext["range"]>) {
@@ -74,6 +79,16 @@ export function AgentPanel({
 }: Props) {
   const { view, live, conversations, refreshConversations } = useAgent();
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ text: string; key: number } | null>(
+    null,
+  );
+  const [dragging, setDragging] = useState(false);
+  const attachments = useAttachments(() =>
+    setToast((t) => ({
+      text: `一則訊息最多附上 ${MAX_ATTACHMENTS} 個檔案`,
+      key: (t?.key ?? 0) + 1,
+    })),
+  );
 
   // A 作業 that was deleted (or undone away) is not worth a chip or a mention.
   const assignment = context.assignmentId
@@ -99,12 +114,39 @@ export function AgentPanel({
     onHandover(null);
   };
 
-  const send = (text: string) =>
-    run(
-      Object.keys(sentContext).length > 0
-        ? window.api.agentSend(text, sentContext)
-        : window.api.agentSend(text),
+  /**
+   * Sends a message with the files picked for it. Pasted data has no file yet, so main saves it
+   * first; the picked files leave the box only once the message has been accepted.
+   */
+  async function send(text: string, picked: Pending[] = []) {
+    const paths: string[] = [];
+    for (const p of picked) {
+      if (p.path) {
+        paths.push(p.path);
+        continue;
+      }
+      const saved = await window.api.agentSaveAttachment(
+        new Uint8Array(await p.file.arrayBuffer()),
+        p.name,
+      );
+      if (!saved.ok) {
+        setError(saved.error);
+        return false;
+      }
+      paths.push(saved.value);
+    }
+    const context =
+      Object.keys(sentContext).length > 0 ? sentContext : undefined;
+    const sent = await run(
+      paths.length > 0
+        ? window.api.agentSend(text, context, paths)
+        : context
+          ? window.api.agentSend(text, context)
+          : window.api.agentSend(text),
     );
+    if (sent) attachments.remove(picked.map((p) => p.id));
+    return sent;
+  }
 
   const ready = view !== null;
   const hasKey = view?.hasKey ?? false;
@@ -129,7 +171,22 @@ export function AgentPanel({
   return (
     <aside
       aria-label="AI"
-      className="flex w-[420px] shrink-0 flex-col border-l border-line bg-surface"
+      onDragOver={(e) => {
+        if (!carriesFiles(e)) return;
+        e.preventDefault();
+        if (view.hasKey) setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
+          setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!carriesFiles(e)) return;
+        e.preventDefault();
+        setDragging(false);
+        if (view.hasKey) attachments.add(Array.from(e.dataTransfer.files));
+      }}
+      className={`relative flex w-[420px] shrink-0 flex-col border-l border-line bg-surface ${dragging ? "outline-2 -outline-offset-2 outline-ink outline-dashed" : ""}`}
     >
       <div className="flex h-14 shrink-0 items-center border-b border-line px-2">
         <ConversationMenu
@@ -166,6 +223,9 @@ export function AgentPanel({
               costUsd={view.costUsd}
               onEdit={(id, text) => void run(window.api.agentEdit(id, text))}
               onShowBranch={(id) => void run(window.api.agentShowBranch(id))}
+              onOpenAttachment={(id, path) =>
+                void run(window.api.agentOpenAttachment(id, path))
+              }
             />
           )}
           {shownError && (
@@ -195,10 +255,20 @@ export function AgentPanel({
             initialText={handover?.mode === "draft" ? handover.text : undefined}
             running={view.running}
             focusKey={focusKey}
-            onSend={send}
+            onSend={(text) => send(text, attachments.items)}
+            attachments={attachments.items}
+            onAttach={attachments.add}
+            onRemoveAttachment={(id) => attachments.remove([id])}
             onStop={() => void run(window.api.agentStop())}
           />
         </>
+      )}
+      {toast && (
+        <Toast
+          key={toast.key}
+          text={toast.text}
+          onClose={() => setToast(null)}
+        />
       )}
     </aside>
   );
