@@ -382,6 +382,10 @@ export function createAgent(deps: AgentDeps) {
     /** Called when settings or keys change, so the panel shows whether a key is set. */
     refresh: emitView,
 
+    /** Whether a run or a session is alive, that is, whether `dispose` has work to do. */
+    active: () => running || session !== null,
+
+    /** Aborts a running run (Pi kills its PowerShell tree on abort) and drops the session. */
     async dispose(): Promise<void> {
       if (running) await session?.abort();
       dropSession();

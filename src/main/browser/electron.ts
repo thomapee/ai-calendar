@@ -3,7 +3,9 @@ import { writeFile } from "node:fs/promises";
 import {
   abortable,
   checkWebUrl,
+  isRealLoadFailure,
   serialQueue,
+  STOPPED,
   trimText,
   withTimeout,
 } from "./pure";
@@ -90,10 +92,12 @@ export function readPage(rawUrl: string, signal?: AbortSignal): Promise<Page> {
 }
 
 async function readOne(url: string, signal?: AbortSignal): Promise<Page> {
-  if (signal?.aborted) throw new Error("已停止");
+  if (signal?.aborted) throw new Error(STOPPED);
   const s = isolatedSession(READER);
   await s.clearStorageData();
   await s.clearCache();
+  // 停止 may have come while the session was clearing.
+  if (signal?.aborted) throw new Error(STOPPED);
   const win = new electron.BrowserWindow({
     show: false,
     webPreferences: {
@@ -128,8 +132,9 @@ async function readOne(url: string, signal?: AbortSignal): Promise<Page> {
 
     const loaded = new Promise<void>((resolve, reject) => {
       wc.once("did-finish-load", () => resolve());
-      wc.on("did-fail-load", (_e, _code, description, _url, isMainFrame) => {
-        if (isMainFrame) reject(new Error(description));
+      wc.on("did-fail-load", (_e, code, description, _url, isMainFrame) => {
+        if (isRealLoadFailure(code, isMainFrame))
+          reject(new Error(description));
       });
     });
     void loaded.catch(() => undefined);

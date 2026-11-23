@@ -1,6 +1,6 @@
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { runTools } from "./test-run";
-import { SEARCH_MODEL, webTools, type WebDeps } from "./web";
+import { realUrl, SEARCH_MODEL, webTools, type WebDeps } from "./web";
 
 type Call = { url: string; init: RequestInit };
 
@@ -321,5 +321,35 @@ describe("web tools: stopping and body timeouts", () => {
     expect(got).toBe(controller.signal);
     controller.abort();
     await expect(p).rejects.toThrow("已停止");
+  });
+});
+
+describe("realUrl", () => {
+  const REDIRECT =
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC";
+  // A fetch that never answers but rejects when its signal aborts, like the real one.
+  const hanging = ((_url: unknown, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      const fail = () => reject(new DOMException("aborted", "AbortError"));
+      if (init?.signal?.aborted) fail();
+      init?.signal?.addEventListener("abort", fail);
+    })) as typeof fetch;
+  const deps = (): WebDeps => ({
+    readPage: () => Promise.reject(new Error("unused")),
+    googleKey: () => Promise.resolve("k"),
+    fetch: hanging,
+  });
+
+  it("returns at once, keeping the link, when the outer signal aborts", async () => {
+    const outer = new AbortController();
+    const pending = realUrl(deps(), REDIRECT, outer.signal);
+    outer.abort();
+    expect(await pending).toBe(REDIRECT);
+  });
+
+  it("does not call out when already aborted", async () => {
+    const outer = new AbortController();
+    outer.abort();
+    expect(await realUrl(deps(), REDIRECT, outer.signal)).toBe(REDIRECT);
   });
 });
