@@ -5,8 +5,12 @@ import { ActionError } from "../../actions";
 import { checkWebUrl, STOPPED, type Page } from "../../browser";
 import { appTool } from "./define";
 
-/** The model that answers searches; it works on a free Google key. */
-export const SEARCH_MODEL = "gemini-2.5-flash";
+/**
+ * The model that answers searches. Google stopped offering gemini-2.5-flash to new keys
+ * (2026-11) and names this one instead; Google Search grounding on Gemini 3+ needs a key with
+ * billing (5,000 searches a month free, then paid).
+ */
+export const SEARCH_MODEL = "gemini-3.8-flash";
 const SEARCH_TIMEOUT_MS = 30_000;
 
 export type WebDeps = {
@@ -25,22 +29,47 @@ type Grounded = {
   }[];
 };
 
+const REDIRECT_PREFIX =
+  "https://vertexaisearch.cloud.google.com/grounding-api-redirect/";
+const RESOLVE_TIMEOUT_MS = 5_000;
+
+/**
+ * Google returns its own long redirect links as sources; the page behind one is where it
+ * points (its Location header). Any failure keeps the redirect link.
+ */
+async function realUrl(deps: WebDeps, uri: string): Promise<string> {
+  if (!uri.startsWith(REDIRECT_PREFIX)) return uri;
+  try {
+    const res = await deps.fetch(uri, {
+      method: "HEAD",
+      redirect: "manual",
+      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+    });
+    const location = res.headers.get("location");
+    return location && /^https?:\/\//.test(location) ? location : uri;
+  } catch {
+    return uri;
+  }
+}
+
 /** The answer and its numbered sources from a grounded `generateContent` response. */
-function formatAnswer(body: Grounded): string {
+async function formatAnswer(deps: WebDeps, body: Grounded): Promise<string> {
   const candidate = body.candidates?.[0];
   const answer = (candidate?.content?.parts ?? [])
     .map((p) => p.text ?? "")
     .join("")
     .trim();
   const seen = new Set<string>();
-  const sources: string[] = [];
+  const chunks: { title: string; uri: string }[] = [];
   for (const chunk of candidate?.groundingMetadata?.groundingChunks ?? []) {
     const uri = chunk.web?.uri;
     if (!uri || seen.has(uri)) continue;
     seen.add(uri);
-    sources.push(`${sources.length + 1}. ${chunk.web?.title || uri} — ${uri}`);
+    chunks.push({ title: chunk.web?.title || uri, uri });
   }
-  if (sources.length === 0) return answer || "沒有找到結果";
+  if (chunks.length === 0) return answer || "沒有找到結果";
+  const urls = await Promise.all(chunks.map((c) => realUrl(deps, c.uri)));
+  const sources = chunks.map((c, i) => `${i + 1}. ${c.title} — ${urls[i]}`);
   return `${answer}\n\n來源：\n${sources.join("\n")}`;
 }
 
@@ -106,7 +135,7 @@ async function search(
         throw aborted();
       throw err;
     }
-    return formatAnswer(body);
+    return await formatAnswer(deps, body);
   } finally {
     clearTimeout(timer);
     outer?.removeEventListener("abort", stop);

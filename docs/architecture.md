@@ -194,8 +194,10 @@ the Windows read-only attribute.
   prints an HTML file the AI wrote (JavaScript off) to an A4 PDF inside the 工作資料夾, never in
   a 教材. `read_webpage` loads an http(s) page with JavaScript on and returns its text (40,000
   characters at most, 30 s).
-- **Search:** `web_search` calls Gemini 2.5 Flash with Google Search grounding using the saved
-  Google key (a free key gets 500 searches a day) and returns the answer with numbered sources.
+- **Search:** `web_search` calls Gemini 3.8 Flash with Google Search grounding using the saved
+  Google key and returns the answer with numbered sources. Google grounds Gemini 3+ only for keys
+  with billing (5,000 searches a month free, then US$14 per 1,000); a free key gets an error the
+  AI works around by reading pages. Gemini 2.5 Flash is closed to new keys.
   It is offered only while a Google key is saved; the session is rebuilt when that changes.
 
 ## Packaging

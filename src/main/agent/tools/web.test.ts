@@ -77,6 +77,56 @@ describe("read_webpage", () => {
   });
 });
 
+describe("web_search sources", () => {
+  const REDIRECT =
+    "https://vertexaisearch.cloud.google.com/grounding-api-redirect/AbC";
+  const withRedirects = (location: (url: string) => Promise<Response>) =>
+    setup({
+      fetch: (url, init) => {
+        const u = url as string;
+        if (u.startsWith("https://generativelanguage"))
+          return Promise.resolve(
+            Response.json({
+              candidates: [
+                {
+                  content: { parts: [{ text: "答案" }] },
+                  groundingMetadata: {
+                    groundingChunks: [
+                      { web: { title: "ey.gov.tw", uri: REDIRECT } },
+                      { web: { title: "直接", uri: "https://c.test/3" } },
+                    ],
+                  },
+                },
+              ],
+            }),
+          );
+        expect(init?.redirect).toBe("manual");
+        return location(u);
+      },
+    });
+
+  it("replaces Google's redirect links with the real page", async () => {
+    const { run } = withRedirects(() =>
+      Promise.resolve(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://www.ey.gov.tw/Page/1" },
+        }),
+      ),
+    );
+    expect((await run("web_search", { query: "q" })).text).toBe(
+      "答案\n\n來源：\n1. ey.gov.tw — https://www.ey.gov.tw/Page/1\n2. 直接 — https://c.test/3",
+    );
+  });
+
+  it("keeps the redirect link when it cannot be resolved", async () => {
+    const { run } = withRedirects(() => Promise.reject(new Error("offline")));
+    expect((await run("web_search", { query: "q" })).text).toBe(
+      `答案\n\n來源：\n1. ey.gov.tw — ${REDIRECT}\n2. 直接 — https://c.test/3`,
+    );
+  });
+});
+
 describe("web_search", () => {
   it("posts the query with grounding and lists unique sources", async () => {
     const { run, calls } = setup({
@@ -91,7 +141,7 @@ describe("web_search", () => {
     expect(calls[0]!.url).toBe(
       `https://generativelanguage.googleapis.com/v1beta/models/${SEARCH_MODEL}:generateContent`,
     );
-    expect(SEARCH_MODEL).toBe("gemini-2.5-flash");
+    expect(SEARCH_MODEL).toBe("gemini-3.8-flash");
     expect(calls[0]!.init.method).toBe("POST");
     expect(header(calls[0])).toBe("k-123");
     expect(JSON.parse(calls[0]!.init.body as string)).toEqual({
