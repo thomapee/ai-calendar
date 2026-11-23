@@ -21,7 +21,7 @@ import {
 import { defaultRootName, followStore, realDisk } from "./courses";
 import { printToPdf, readPage } from "./browser";
 import { createFiles } from "./files";
-import { createHandlers, registerHandlers } from "./ipc/handlers";
+import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";

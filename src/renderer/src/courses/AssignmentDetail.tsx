@@ -1,8 +1,7 @@
 import { useState } from "react";
 import type { AssignmentPatch } from "../../../shared/api";
 import type { Data } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Field, inputClass } from "../ui/Field";
+import { Button, Field, inputClass } from "../ui";
 import { FileList } from "./FileList";
 import { displayAssignmentFolder } from "./folders";
 import { StepList } from "./StepList";

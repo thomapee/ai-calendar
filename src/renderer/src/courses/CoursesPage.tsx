@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { AppState } from "../../../shared/api";
-import { Toast } from "../ui/Toast";
+import { Toast } from "../ui";
 import { AssignmentDetail } from "./AssignmentDetail";
 import { CourseDetail } from "./CourseDetail";
 import { CourseList } from "./CourseList";

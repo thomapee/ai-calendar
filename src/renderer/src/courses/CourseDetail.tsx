@@ -1,7 +1,7 @@
 import { useState } from "react";
+import { dueLabel } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { inputClass } from "../ui/Field";
+import { Button, inputClass } from "../ui";
 import { ClassTimes } from "./ClassTimes";
 import { FileList } from "./FileList";
 import { displayCourseFolder } from "./folders";
@@ -13,13 +13,6 @@ type Props = {
   onDeleted: () => void;
   onMessage: (message: string) => void;
 };
-
-function dueLabel(due: string | null): string {
-  if (!due) return "沒有截止";
-  const [date, time] = due.split("T") as [string, string];
-  const [, m, d] = date.split("-").map(Number);
-  return `${m}/${d} ${time}`;
-}
 
 /** One course: name, class times, 教材 and its 作業. */
 export function CourseDetail({

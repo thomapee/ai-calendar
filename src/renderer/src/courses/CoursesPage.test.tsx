@@ -4,7 +4,7 @@ import { weekStart } from "../../../shared/calendar";
 import type { Course } from "../../../shared/types";
 import { fakeApi } from "../test-api";
 import { testState } from "../test-state";
-import { localToday } from "../week/today";
+import { localToday } from "../../../shared/calendar";
 import { CoursesPage } from "./CoursesPage";
 
 const course: Course = {

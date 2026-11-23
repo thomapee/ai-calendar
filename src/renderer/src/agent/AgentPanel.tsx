@@ -1,8 +1,9 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
+import { WEEKDAYS } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
@@ -29,8 +30,6 @@ type Props = {
   /** Focuses the composer each time it changes. */
   focusKey?: number;
 };
-
-const WEEKDAYS = "日一二三四五六";
 
 /** 「11/25（三）14:00–16:00」 */
 function rangeLabel({ date, start, end }: NonNullable<AiContext["range"]>) {

@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AiOptions } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import type { AiSettings as AiSettingsData } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Field, inputClass } from "../ui/Field";
+import { Button, Field, inputClass } from "../ui";
 
 const THINKING: [AiSettingsData["thinking"], string][] = [
   ["off", "關"],

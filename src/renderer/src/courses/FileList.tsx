@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import type { Result } from "../../../shared/api";
 import type { FileKind } from "../../../shared/types";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 import { useFiles } from "./use-files";
 
 type Props = {

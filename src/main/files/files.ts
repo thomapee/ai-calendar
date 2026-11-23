@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { chmod, cp, lstat, mkdir, readdir } from "node:fs/promises";
+import { cp, lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { idSchema } from "../../shared/schema";
@@ -10,11 +10,8 @@ import type {
   FolderKind,
 } from "../../shared/types";
 import { ActionError, BAD_INPUT } from "../actions";
-import { folderOf, uniqueName } from "../courses";
+import { folderOf, setReadOnly, uniqueName } from "../courses";
 import type { Store } from "../store";
-
-const READ_ONLY = 0o444;
-const WRITABLE = 0o666;
 
 const fileKind = z.enum(["教材", "附件", "產出"]);
 const folderKind = z.enum(["課程", "作業", "教材", "附件", "產出"]);
@@ -44,27 +41,6 @@ const isCourseKind = (kind: FolderKind) => kind === "課程" || kind === "教材
 function inside(dir: string, target: string): boolean {
   const rel = path.relative(dir, target);
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-}
-
-/**
- * Sets or clears the read-only attribute on a file, or on every file inside a folder. Links are
- * not followed, and an entry Windows refuses is skipped rather than failing the rest.
- */
-async function setReadOnly(target: string, readOnly: boolean): Promise<void> {
-  try {
-    const info = await lstat(target);
-    if (info.isSymbolicLink()) return;
-    if (info.isDirectory()) {
-      for (const name of await readdir(target))
-        await setReadOnly(path.join(target, name), readOnly);
-      return;
-    }
-    const isReadOnly = (info.mode & 0o200) === 0;
-    if (isReadOnly !== readOnly)
-      await chmod(target, readOnly ? READ_ONLY : WRITABLE);
-  } catch (err) {
-    console.error("Could not change read-only:", target, err);
-  }
 }
 
 /** `講義.pdf` → `講義 (2).pdf` when taken; folders are numbered on their whole name. */
@@ -132,7 +108,6 @@ export function createFiles(deps: FileDeps) {
       for (const entry of await readdir(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
         try {
-          if (kind === "教材" && entry.isFile()) await setReadOnly(full, true);
           const info = await lstat(full);
           files.push({
             name: entry.name,

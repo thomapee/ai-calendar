@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -55,6 +55,18 @@ test("renaming a course renames its folder with its files, and undo renames it b
   await idle();
   expect(await readFile(file, "utf8")).toBe("pdf");
   expect(existsSync(path.join(root, "微積分二"))).toBe(false);
+});
+
+test("syncing a course folder makes its 教材 read-only, files inside folders too", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  await idle();
+  const deep = path.join(root, "微積分", "教材", "講義");
+  await mkdir(deep);
+  await writeFile(path.join(deep, "1.txt"), "1");
+  await updateCourse(store, c, { name: "微積分二" });
+  await idle();
+  const moved = path.join(root, "微積分二", "教材", "講義", "1.txt");
+  expect((await stat(moved)).mode & 0o200).toBe(0);
 });
 
 test("deleting a course leaves its folder, and undo finds it again", async () => {

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { dueLabel } from "../../../shared/calendar";
 import type { Assignment, Data, Step } from "../../../shared/types";
 import { unfinishedAssignments } from "./due";
 
@@ -28,13 +29,6 @@ function writeOpen(open: boolean): void {
   } catch {
     // Storage may be unavailable; the panel just forgets its state.
   }
-}
-
-function dueLabel(due: string | null): string {
-  if (!due) return "沒有截止";
-  const [date, time] = due.split("T") as [string, string];
-  const [, m, d] = date.split("-").map(Number);
-  return `${m}/${d} ${time}`;
 }
 
 /** The 作業 still to do, beside the week; their 步驟 are dragged onto the grid. */

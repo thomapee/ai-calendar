@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 
 type Props = {
   running: boolean;

@@ -112,12 +112,18 @@ test("addFiles copies a folder with its contents", async () => {
   expect(await readFile(copied, "utf8")).toBe("1");
 });
 
-test("教材 are read-only, including files put there outside the app", async () => {
+test("教材 added through the app are read-only; listing does not touch the files", async () => {
   await files.addFiles("教材", courseId, [await source("第1章.pdf")]);
   expect(await writable(path.join(教材(), "第1章.pdf"))).toBe(false);
   await writeFile(path.join(教材(), "外面.pdf"), "x");
   await files.listFiles("教材", courseId);
-  expect(await writable(path.join(教材(), "外面.pdf"))).toBe(false);
+  expect(await writable(path.join(教材(), "外面.pdf"))).toBe(true);
+});
+
+test("教材 added as a folder are read-only all the way down", async () => {
+  await source(path.join("講義", "深", "1.txt"), "1");
+  await files.addFiles("教材", courseId, [path.join(dir, "src", "講義")]);
+  expect(await writable(path.join(教材(), "講義", "深", "1.txt"))).toBe(false);
 });
 
 test("trashing a read-only 教材 clears the attribute first", async () => {

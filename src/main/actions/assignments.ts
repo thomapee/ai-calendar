@@ -1,6 +1,11 @@
 import path from "node:path";
 import { z } from "zod";
-import { fromMinutes, toMinutes } from "../../shared/calendar";
+import {
+  DEFAULT_STEP_MINUTES,
+  fromMinutes,
+  LAST_MINUTE,
+  toMinutes,
+} from "../../shared/calendar";
 import {
   assignmentInputSchema,
   assignmentPatchSchema,
@@ -24,8 +29,6 @@ import { ActionError, parse } from "./errors";
 const CHANGED = "資料剛剛有變動，請再試一次";
 
 const ASSIGNMENTS = "作業";
-const LAST_MINUTE = 23 * 60 + 59;
-const DEFAULT_STEP_MINUTES = 60;
 
 export function findAssignment(data: Readonly<Data>, id: string): Assignment {
   const a = data.assignments.find((x) => x.id === id);

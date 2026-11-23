@@ -14,7 +14,9 @@ import {
   agentTextSchema,
   apiKeySchema,
   entryIdSchema,
+  idSchema,
   providerSchema,
+  relinkInputSchema,
 } from "../../shared/schema";
 import type {
   AiSettings,
@@ -46,9 +48,9 @@ import {
   updateEvent,
   updateSettings,
   updateAiSettings,
+  parse,
   updateStep,
 } from "../actions";
-import { parse } from "../actions/errors";
 import {
   DEFAULT_SYSTEM_PROMPT,
   KEY_PROVIDERS,
@@ -174,6 +176,8 @@ export function createHandlers(
       run(() => scheduleStep(store, id, input)),
     relinkFolder: (kind: "課程" | "作業", id: string) =>
       run(async () => {
+        parse(relinkInputSchema.shape.kind, kind);
+        parse(idSchema, id);
         let picked = await pickFolder();
         if (!picked) return false;
         // Picking the 教材 (or 附件, 產出) folder itself means its parent.

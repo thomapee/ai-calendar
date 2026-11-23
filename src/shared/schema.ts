@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { ABSOLUTE_PATH } from "./paths";
 import type { Data } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -110,21 +111,21 @@ export const settingsPatchSchema = z
   })
   .partial();
 
-export const aiSettingsPatchSchema = z
-  .object({
-    provider: z.string().min(1).max(64),
-    model: z.string().min(1).max(200),
-    systemPrompt: z.string().max(20000).nullable(),
-    thinking: thinkingSchema,
-  })
-  .partial();
-
 export const providerSchema = z.enum([
   "google",
   "openai",
   "anthropic",
   "openrouter",
 ]);
+export const aiSettingsPatchSchema = z
+  .object({
+    provider: providerSchema,
+    model: z.string().min(1).max(200),
+    systemPrompt: z.string().max(20000).nullable(),
+    thinking: thinkingSchema,
+  })
+  .partial();
+
 export const apiKeySchema = z.string().max(1000);
 export const agentTextSchema = z.string().trim().min(1).max(20000);
 export const entryIdSchema = z.string().min(1).max(200);
@@ -179,9 +180,7 @@ export const scheduleInputSchema = z.object({
   start: timeSchema,
 });
 
-const absolutePath = z
-  .string()
-  .regex(/^([A-Za-z]:[\\/]|\\\\|\/)/, "absolute path");
+const absolutePath = z.string().regex(ABSOLUTE_PATH, "absolute path");
 
 export const relinkInputSchema = z.object({
   kind: z.enum(["課程", "作業"]),

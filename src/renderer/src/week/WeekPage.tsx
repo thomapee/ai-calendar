@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import {
+  DEFAULT_STEP_MINUTES,
   fromMinutes,
+  LAST_MINUTE,
+  localToday,
   toMinutes,
   weekStart as startOfWeek,
   type Occurrence,
@@ -12,13 +15,11 @@ import type {
   Scope,
   Step,
 } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Toast } from "../ui/Toast";
+import { Button, Toast } from "../ui";
 import { AssignmentPanel } from "./AssignmentPanel";
 import { occurrenceColor } from "./colors";
 import { EventEditor } from "./EventEditor";
 import { patchForScope } from "./scope";
-import { localToday } from "./today";
 import { WeekHeader } from "./WeekHeader";
 import { WeekView, type GridHandle } from "./WeekView";
 
@@ -34,9 +35,6 @@ type StepDrag = {
   y: number;
   target: { date: string; start: string } | null;
 };
-
-const LAST_MINUTE = 23 * 60 + 59;
-const DEFAULT_STEP_MINUTES = 60;
 
 /** A drag of a repeating 行程, waiting for 只改這次 or 全部. */
 type PendingMove = { occ: Occurrence; patch: Partial<EventInput> };

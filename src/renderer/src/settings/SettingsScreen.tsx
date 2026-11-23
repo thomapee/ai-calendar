@@ -1,9 +1,8 @@
 import { useEffect, useState } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import type { WeekSettingsPatch } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Field, inputClass } from "../ui/Field";
-import { displayRoot } from "../courses/folders";
+import { Button, Field, inputClass } from "../ui";
+import { displayRoot } from "../courses";
 import { AiSettings } from "./AiSettings";
 import { CategoryList } from "./CategoryList";
 

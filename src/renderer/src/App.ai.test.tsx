@@ -5,7 +5,7 @@ import type { Api, AppState } from "../../shared/api";
 import { App } from "./App";
 import { emptyAgentView, fakeApi } from "./test-api";
 import { testState } from "./test-state";
-import { localToday } from "./week/today";
+import { localToday } from "../../shared/calendar";
 
 const ok = { ok: true as const, value: undefined };
 const SPLIT = "把這份作業拆成步驟，每步估計需要的時間";

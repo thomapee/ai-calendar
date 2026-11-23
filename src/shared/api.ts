@@ -178,5 +178,3 @@ export const INVOKE_CHANNELS = Object.fromEntries(
 
 /** Main-to-renderer events. */
 export const EVENT_CHANNELS = { state: "app:state", agent: "agent:event" };
-
-export const CHANNELS = { ...INVOKE_CHANNELS, ...EVENT_CHANNELS };

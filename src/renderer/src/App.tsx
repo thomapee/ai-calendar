@@ -7,12 +7,12 @@ import {
   type ReactNode,
 } from "react";
 import type { AiContext } from "../../shared/agent";
-import { CoursesPage } from "./courses/CoursesPage";
-import { SettingsScreen } from "./settings/SettingsScreen";
+import { CoursesPage } from "./courses";
+import { SettingsScreen } from "./settings";
 import { AgentPanel, type Handover } from "./agent";
-import { AppHeader, type Page } from "./ui/AppHeader";
+import { AppHeader, type Page } from "./ui";
 import { useAppState } from "./use-app-state";
-import { WeekPage } from "./week/WeekPage";
+import { WeekPage } from "./week";
 
 /** Where the student is: a page, and on the 課程 page the course and 作業 open. */
 export type Screen = {

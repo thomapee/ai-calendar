@@ -12,8 +12,10 @@ import { createHandlers, type HandlerDeps } from "./handlers";
 
 let store: Store;
 let picked: string | null = null;
+let dialogs = 0;
 beforeEach(async () => {
   store = await openTempStore();
+  dialogs = 0;
 });
 
 function make(notice: string | null) {
@@ -26,7 +28,10 @@ function make(notice: string | null) {
   });
   return createHandlers(store, notice, files, {
     disk: NO_DISK,
-    pickFolder: () => Promise.resolve(picked),
+    pickFolder: () => {
+      dialogs++;
+      return Promise.resolve(picked);
+    },
     agent,
     keys,
     runtime: () => Promise.resolve(runtime),
@@ -161,6 +166,15 @@ test("重新指定 picks the folder in the main process and skips a picked 教�
     ok: true,
     value: false,
   });
+});
+
+test("重新指定 refuses a bad kind or id before opening the dialog", async () => {
+  const h = make(null);
+  picked = path.resolve("/D/課業/微積分");
+  const bad = await h.relinkFolder("教材" as "課程", "x");
+  expect(bad.ok).toBe(false);
+  expect((await h.relinkFolder("課程", "")).ok).toBe(false);
+  expect(dialogs).toBe(0);
 });
 
 test("the 工作資料夾 is chosen in the main process and can be reset", async () => {

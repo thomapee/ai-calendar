@@ -1,8 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Result } from "../../../shared/api";
 import type { Category, EventInput, Scope } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Field, inputClass } from "../ui/Field";
+import { Button, Field, inputClass } from "../ui";
 
 type Props = {
   categories: Category[];

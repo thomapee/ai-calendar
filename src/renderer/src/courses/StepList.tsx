@@ -1,8 +1,7 @@
 import { useState } from "react";
 import type { Result } from "../../../shared/api";
 import type { Step } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { inputClass } from "../ui/Field";
+import { Button, inputClass } from "../ui";
 
 type Props = {
   assignmentId: string;

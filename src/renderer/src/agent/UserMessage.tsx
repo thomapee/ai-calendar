@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { UserView } from "../../../shared/agent";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 import { MessageText } from "./MessageText";
 
 type Props = {
