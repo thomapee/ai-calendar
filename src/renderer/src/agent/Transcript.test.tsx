@@ -50,13 +50,13 @@ function setup(
   return { onEdit, onShowBranch };
 }
 
-test("text keeps its words and fenced blocks are code", () => {
+test("text keeps its line breaks and fenced blocks are code", () => {
   setup([
     assistant("a1", [
       { type: "text", text: "第一行\n第二行\n```py\nprint(1)\n```\n結尾" },
     ]),
   ]);
-  expect(screen.getByText(/第一行/)).toBeInTheDocument();
+  expect(screen.getByText(/第一行/)).toHaveClass("whitespace-pre-line");
   const code = screen.getByText("print(1)");
   expect(code.closest("pre")).not.toBeNull();
   expect(screen.getByText("結尾")).toBeInTheDocument();

@@ -12,8 +12,8 @@ const idle = {
   data: testState().data,
   context: {},
   onClearContext: vi.fn(),
-  autoSend: null,
-  onAutoSent: vi.fn(),
+  handover: null,
+  onHandover: vi.fn(),
 };
 
 function setup(overrides: Partial<Api> = {}) {
@@ -182,9 +182,36 @@ test("前往設定 opens 設定 and 返回 comes back to the same page", async (
   );
 });
 
-test("without a key the handed-over message waits, then lands in the box unsent", async () => {
+const waiting = (mode: "send" | "draft") => ({
+  text: "這週三下午打工",
+  mode,
+  id: 1,
+});
+
+test("without a key a handed-over message to send becomes a draft and is not sent", async () => {
   const agentSend = vi.fn(() => Promise.resolve(ok));
-  const onAutoSent = vi.fn();
+  const onHandover = vi.fn();
+  setup({
+    agentSend,
+    agentView: () =>
+      Promise.resolve({ ok: true, value: view({ hasKey: false }) }),
+  });
+  render(
+    <AgentPanel
+      onOpenSettings={vi.fn()}
+      {...idle}
+      handover={waiting("send")}
+      onHandover={onHandover}
+    />,
+  );
+  await screen.findByText("還沒有 Google Gemini 的 API 金鑰");
+  expect(onHandover).toHaveBeenCalledWith(waiting("draft"));
+  expect(agentSend).not.toHaveBeenCalled();
+});
+
+test("a drafted hand-over lands in the box unsent once there is a key, and is cleared", async () => {
+  const agentSend = vi.fn(() => Promise.resolve(ok));
+  const onHandover = vi.fn();
   const { emit } = setup({
     agentSend,
     agentView: () =>
@@ -194,34 +221,34 @@ test("without a key the handed-over message waits, then lands in the box unsent"
     <AgentPanel
       onOpenSettings={vi.fn()}
       {...idle}
-      autoSend="這週三下午打工"
-      onAutoSent={onAutoSent}
+      handover={waiting("draft")}
+      onHandover={onHandover}
     />,
   );
   await screen.findByText("還沒有 Google Gemini 的 API 金鑰");
-  expect(onAutoSent).not.toHaveBeenCalled();
+  expect(onHandover).not.toHaveBeenCalled();
 
   emit({ type: "view", view: view({ hasKey: true }) });
-  expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue(
-    "這週三下午打工",
-  );
-  expect(onAutoSent).toHaveBeenCalledTimes(1);
+  const box = await screen.findByLabelText("給 AI 的訊息");
+  expect(box).toHaveValue("這週三下午打工");
+  expect(box).toHaveFocus();
+  expect(onHandover).toHaveBeenCalledWith(null);
   expect(agentSend).not.toHaveBeenCalled();
 });
 
-test("with a key the handed-over message is sent, not drafted", async () => {
+test("with a key a handed-over message is sent and cleared, not drafted", async () => {
   const agentSend = vi.fn(() => Promise.resolve(ok));
-  const onAutoSent = vi.fn();
+  const onHandover = vi.fn();
   setup({ agentSend });
   render(
     <AgentPanel
       onOpenSettings={vi.fn()}
       {...idle}
-      autoSend="嗨"
-      onAutoSent={onAutoSent}
+      handover={{ text: "嗨", mode: "send", id: 1 }}
+      onHandover={onHandover}
     />,
   );
   await waitFor(() => expect(agentSend).toHaveBeenCalledWith("嗨"));
-  expect(onAutoSent).toHaveBeenCalledTimes(1);
+  expect(onHandover).toHaveBeenCalledWith(null);
   expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("");
 });

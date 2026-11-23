@@ -8,9 +8,9 @@ import { CourseList } from "./CourseList";
 type Props = {
   state: AppState;
   header: (controls?: ReactNode) => ReactNode;
-  message: string | null;
+  /** A message to show; a new `id` shows it again with a fresh timer. */
+  toast: { text: string; id: number } | null;
   /** Tells two toasts with the same text apart. */
-  messageId?: number;
   onMessage: (message: string | null) => void;
   courseId: string | null;
   assignmentId: string | null;
@@ -27,8 +27,7 @@ type Props = {
 export function CoursesPage({
   state,
   header,
-  message,
-  messageId,
+  toast,
   onMessage,
   courseId,
   assignmentId,
@@ -83,10 +82,10 @@ export function CoursesPage({
         )}
         {aiPanel}
       </div>
-      {message && (
+      {toast && (
         <Toast
-          message={message}
-          id={messageId}
+          key={toast.id}
+          text={toast.text}
           onClose={() => onMessage(null)}
         />
       )}

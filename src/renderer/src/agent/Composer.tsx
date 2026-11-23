@@ -8,8 +8,8 @@ type Props = {
   onStop: () => void;
   /** Focuses the box each time this number changes (and at the start when above 0). */
   focusKey?: number;
-  /** Replaces the box's text and focuses it whenever `id` changes (so equal text can come twice). */
-  draft?: { text: string; id: number };
+  /** The box starts with this text and focus (a message handed over while there was no key). */
+  initialText?: string;
 };
 
 /** Enter inside an input method's candidate window confirms text; it must not send. */
@@ -22,23 +22,13 @@ export function Composer({
   onSend,
   onStop,
   focusKey = 0,
-  draft,
+  initialText = "",
 }: Props) {
-  const [text, setText] = useState(draft?.text ?? "");
-  // A new draft replaces the text (set during render, so the box never shows the old one).
-  const [draftId, setDraftId] = useState(draft?.id);
-  if (draft && draft.id !== draftId) {
-    setDraftId(draft.id);
-    setText(draft.text);
-  }
+  const [text, setText] = useState(initialText);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (focusKey > 0) box.current?.focus();
   }, [focusKey]);
-  const draftKey = draft?.id;
-  useEffect(() => {
-    if (draftKey !== undefined) box.current?.focus();
-  }, [draftKey]);
   // A send in flight: a second Enter must not send the message again.
   const sending = useRef(false);
 
@@ -60,6 +50,7 @@ export function Composer({
     <div className="flex items-end gap-2 border-t border-line p-3">
       <textarea
         ref={box}
+        autoFocus={initialText !== ""}
         aria-label="給 AI 的訊息"
         rows={2}
         value={text}

@@ -25,11 +25,15 @@ function isWebUrl(url: string): boolean {
  */
 export function lockNavigation(
   contents: NavigableContents,
-  openExternal: (url: string) => void,
+  openExternal: (url: string) => void | Promise<void>,
 ): void {
   contents.on("will-navigate", (e) => e.preventDefault());
   contents.setWindowOpenHandler(({ url }) => {
-    if (isWebUrl(url)) openExternal(url);
+    if (isWebUrl(url))
+      // A missing browser must not become an unhandled rejection in the main process.
+      void Promise.resolve(openExternal(url)).catch((error: unknown) =>
+        console.error("Could not open a link in the browser:", error),
+      );
     return { action: "deny" };
   });
 }

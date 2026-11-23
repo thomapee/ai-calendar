@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses/CoursesPage";
 import { SettingsScreen } from "./settings/SettingsScreen";
-import { AgentPanel } from "./agent";
+import { AgentPanel, type Handover } from "./agent";
 import { AppHeader, type Page } from "./ui/AppHeader";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week/WeekPage";
@@ -34,9 +34,11 @@ export function App() {
   const [backTo, setBackTo] = useState<Page>("week");
   // Stays open across pages.
   const [aiOpen, setAiOpen] = useState(false);
-  // What the panel sends along with each message, and a message to send on arrival.
+  // What the panel sends along with each message, and a message handed over for the panel to
+  // send (or, without a key, draft). Kept here so it outlives the panel, which 設定 unmounts.
   const [aiContext, setAiContext] = useState<AiContext>({});
-  const [aiAutoSend, setAiAutoSend] = useState<string | null>(null);
+  const [handover, setHandover] = useState<Handover | null>(null);
+  const handoverId = useRef(0);
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useRef(false);
   const aiOpening = useRef(false);
@@ -87,7 +89,8 @@ export function App() {
         if (!r.ok) return showMessage(r.error);
         setAiContext(context ?? {});
       } else if (context) setAiContext((c) => ({ ...c, ...context }));
-      if (send && !running) setAiAutoSend(send);
+      if (send && !running)
+        setHandover({ text: send, mode: "send", id: ++handoverId.current });
       else if (!send) setAiFocusKey((k) => k + 1);
     } finally {
       aiOpening.current = false;
@@ -151,8 +154,8 @@ export function App() {
           return next;
         })
       }
-      autoSend={aiAutoSend}
-      onAutoSent={() => setAiAutoSend(null)}
+      handover={handover}
+      onHandover={setHandover}
       focusKey={aiFocusKey}
     />
   ) : undefined;
@@ -171,11 +174,6 @@ export function App() {
       {controls}
     </AppHeader>
   );
-  const messageProps = {
-    message: toast?.text ?? null,
-    messageId: toast?.id,
-    onMessage: showMessage,
-  };
 
   if (page === "courses")
     return (
@@ -192,7 +190,8 @@ export function App() {
         onSelect={(courseId, assignmentId = null) =>
           go({ courseId, assignmentId })
         }
-        {...messageProps}
+        toast={toast}
+        onMessage={showMessage}
       />
     );
   return (
@@ -206,7 +205,8 @@ export function App() {
       onAskAi={(range, text) =>
         void openAi({ context: { range }, send: text || undefined })
       }
-      {...messageProps}
+      toast={toast}
+      onMessage={showMessage}
     />
   );
 }

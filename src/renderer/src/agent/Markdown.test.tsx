@@ -1,5 +1,5 @@
 import { render, screen } from "@testing-library/react";
-import { Markdown } from "./Markdown";
+import { Markdown, escapeCurrency } from "./Markdown";
 
 test("headings, bold and lists become elements", () => {
   render(
@@ -25,7 +25,10 @@ test("inline and block math are typeset", () => {
   expect(container.querySelectorAll(".katex").length).toBe(2);
   const display = container.querySelector(".katex-display");
   expect(display).not.toBeNull();
-  expect(display?.parentElement).toHaveClass("overflow-x-auto");
+  // One rule on the wrapper keeps wide formulas from widening the panel.
+  expect(container.firstElementChild).toHaveClass(
+    "[&_.katex-display]:overflow-x-auto",
+  );
 });
 
 test("broken math does not throw", () => {
@@ -39,6 +42,62 @@ test("fenced and inline code", () => {
   );
   expect(screen.getByText("x").tagName).toBe("CODE");
   expect(container.querySelector("pre")).toHaveTextContent("print(1)");
+});
+
+test("a fence without a language has no inline-code styling on its code", () => {
+  const { container } = render(<Markdown text={"```\nplain\n```"} />);
+  const code = container.querySelector("pre code");
+  expect(code).toHaveTextContent("plain");
+  expect(code?.className ?? "").not.toMatch(/bg-paper|rounded|px-1/);
+});
+
+test("currency such as NT$ is not math; real math still is", () => {
+  const { container, rerender } = render(
+    <Markdown text={"每小時 NT$190，週薪約 NT$3,800"} />,
+  );
+  expect(container.querySelector(".katex")).toBeNull();
+  expect(container).toHaveTextContent("每小時 NT$190，週薪約 NT$3,800");
+  rerender(<Markdown text={"$Q_3 - Q_1$ 與 $x$ 和 NT$5"} />);
+  expect(container.querySelectorAll(".katex")).toHaveLength(2);
+  expect(container).toHaveTextContent(/NT\$5/);
+});
+
+test("code keeps NT$ as written", () => {
+  const { container } = render(
+    <Markdown text={"`NT$190` 與\n\n```\nNT$190 NT$3,800\n```"} />,
+  );
+  expect(container.querySelector("pre")).toHaveTextContent("NT$190 NT$3,800");
+  expect(container.querySelector("p code")).toHaveTextContent("NT$190");
+});
+
+test.each([
+  ["NT$190 and US$5", "NT\\$190 and US\\$5"],
+  ["$x$ and $a+b$", "$x$ and $a+b$"],
+  ["`NT$1` NT$2", "`NT$1` NT\\$2"],
+  ["```\nNT$1\n```\nNT$2", "```\nNT$1\n```\nNT\\$2"],
+  ["```\nNT$1", "```\nNT$1"],
+])("escapeCurrency(%j)", (input, expected) => {
+  expect(escapeCurrency(input)).toBe(expected);
+});
+
+test("links other than http(s) are plain text", () => {
+  render(
+    <Markdown
+      text={
+        "[a](#x) [b](/rel) [c](mailto:x@y.z) [d](https://e.com) [e](HTTP://F.com) 註[^1]\n\n[^1]: 說明"
+      }
+    />,
+  );
+  for (const name of ["a", "b", "c"])
+    expect(screen.getByText(name).closest("a")).toBeNull();
+  expect(screen.getByText("d")).toHaveAttribute("href", "https://e.com");
+  expect(screen.getByText("e")).toHaveAttribute("href", "HTTP://F.com");
+  expect(document.querySelectorAll("a[href^='#']")).toHaveLength(0);
+});
+
+test("paragraphs keep single line breaks", () => {
+  render(<Markdown text={"第一行\n第二行"} />);
+  expect(screen.getByText(/第一行/)).toHaveClass("whitespace-pre-line");
 });
 
 test("raw html is shown as text, not made into elements", () => {

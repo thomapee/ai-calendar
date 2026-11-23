@@ -47,3 +47,13 @@ test.each([
   expect(open(url)).toEqual({ action: "deny" });
   expect(openExternal).not.toHaveBeenCalled();
 });
+
+test("an external open that fails is logged, not thrown or left unhandled", async () => {
+  const { contents, open } = fakeContents();
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  const openExternal = vi.fn(() => Promise.reject(new Error("no browser")));
+  lockNavigation(contents, openExternal);
+  expect(open("https://example.com")).toEqual({ action: "deny" });
+  await vi.waitFor(() => expect(error).toHaveBeenCalledTimes(1));
+  error.mockRestore();
+});
