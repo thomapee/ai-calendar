@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { AppState } from "../../shared/api";
 import { App } from "./App";
 import { fakeApi } from "./test-api";
@@ -85,4 +85,30 @@ test("Ctrl+Z also undoes on the course page", async () => {
   await screen.findByText("還沒有課程");
   fireEvent.keyDown(window, { key: "z", ctrlKey: true });
   expect(undo).toHaveBeenCalledTimes(1);
+});
+
+test("two undos with the same text: the second toast gets its own 4 seconds", async () => {
+  window.api = fakeApi(
+    { ...state, notice: null, canUndo: true },
+    { undo: () => Promise.resolve({ ok: true, value: "新增行程" }) },
+  );
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    const undo = async () => {
+      fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+      await act(async () => {});
+    };
+    await undo();
+    expect(screen.getByRole("status")).toHaveTextContent("已復原：新增行程");
+    act(() => void vi.advanceTimersByTime(3000));
+    await undo();
+    act(() => void vi.advanceTimersByTime(3000));
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(screen.queryByRole("status")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

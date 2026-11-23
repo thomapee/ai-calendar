@@ -65,7 +65,10 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
   作業 (「問 AI」, a new conversation already knowing it) or from a time range on the week
-  (「交給 AI」). What it was opened with shows as chips above the message box.
+  (「交給 AI」). What it was opened with shows as chips above the message box. Without a key,
+  what was handed over waits in the message box.
+- Its replies are formatted (headings, lists, tables, code, math); links open in the browser.
+  The student's own messages show exactly as typed.
 - **Conversations are editable**: the student can edit an earlier message and continue from
   there; the earlier branch is kept and ‹ 1/2 › switches between them. Each conversation shows
   what it has cost so far.

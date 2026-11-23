@@ -47,7 +47,9 @@ type Props = {
   onDismissNotice: () => void;
   /** The app header, with this page's controls inside. */
   header: (controls?: ReactNode) => ReactNode;
-  message: string | null;
+  /** A message to show; a new `id` shows it again with a fresh timer. */
+  toast: { text: string; id: number } | null;
+  /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
   /** The AI panel, when open; it takes the place of the 作業 panel. */
@@ -76,7 +78,7 @@ export function WeekPage({
   notice,
   onDismissNotice,
   header,
-  message,
+  toast,
   onMessage: setMessage,
   onOpenAssignment,
   aiPanel,
@@ -275,8 +277,12 @@ export function WeekPage({
         </div>
       )}
 
-      {message && !pending && (
-        <Toast message={message} onClose={() => setMessage(null)} />
+      {toast && !pending && (
+        <Toast
+          key={toast.id}
+          text={toast.text}
+          onClose={() => setMessage(null)}
+        />
       )}
 
       {editing && (

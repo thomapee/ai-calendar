@@ -1,1 +1,1 @@
-export { AgentPanel } from "./AgentPanel";
+export { AgentPanel, type Handover } from "./AgentPanel";

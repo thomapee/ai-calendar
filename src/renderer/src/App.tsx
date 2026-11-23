@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses/CoursesPage";
 import { SettingsScreen } from "./settings/SettingsScreen";
-import { AgentPanel } from "./agent";
+import { AgentPanel, type Handover } from "./agent";
 import { AppHeader, type Page } from "./ui/AppHeader";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week/WeekPage";
@@ -25,17 +25,23 @@ export function App() {
     courseId: null,
     assignmentId: null,
   });
-  const [message, setMessage] = useState<string | null>(null);
+  // The id tells two toasts with the same text apart, so each gets its full time.
+  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
+  const showMessage = (text: string | null) =>
+    setToast((t) => (text === null ? null : { text, id: (t?.id ?? 0) + 1 }));
   const [historyVersion, setHistoryVersion] = useState(0);
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
   // Stays open across pages.
   const [aiOpen, setAiOpen] = useState(false);
-  // What the panel sends along with each message, and a message to send on arrival.
+  // What the panel sends along with each message, and a message handed over for the panel to
+  // send (or, without a key, draft). Kept here so it outlives the panel, which 設定 unmounts.
   const [aiContext, setAiContext] = useState<AiContext>({});
-  const [aiAutoSend, setAiAutoSend] = useState<string | null>(null);
+  const [handover, setHandover] = useState<Handover | null>(null);
+  const handoverId = useRef(0);
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useRef(false);
+  const aiOpening = useRef(false);
   const dataRef = useRef(state?.data);
   useEffect(() => {
     dataRef.current = state?.data;
@@ -72,23 +78,31 @@ export function App() {
     fresh?: boolean;
     send?: string;
   }) {
-    setAiOpen(true);
-    const running = aiRunning.current;
-    if (fresh && !running) {
-      const r = await window.api.agentNew();
-      if (!r.ok) return setMessage(r.error);
-      setAiContext(context ?? {});
-    } else if (context) setAiContext((c) => ({ ...c, ...context }));
-    if (send && !running) setAiAutoSend(send);
-    else if (!send) setAiFocusKey((k) => k + 1);
+    // A second click while the first is still opening the conversation does nothing.
+    if (aiOpening.current) return;
+    aiOpening.current = true;
+    try {
+      setAiOpen(true);
+      const running = aiRunning.current;
+      if (fresh && !running) {
+        const r = await window.api.agentNew();
+        if (!r.ok) return showMessage(r.error);
+        setAiContext(context ?? {});
+      } else if (context) setAiContext((c) => ({ ...c, ...context }));
+      if (send && !running)
+        setHandover({ text: send, mode: "send", id: ++handoverId.current });
+      else if (!send) setAiFocusKey((k) => k + 1);
+    } finally {
+      aiOpening.current = false;
+    }
   }
 
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
     if (r.ok && r.value) {
       setHistoryVersion((v) => v + 1);
-      setMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
-    } else if (!r.ok) setMessage(r.error);
+      showMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
+    } else if (!r.ok) showMessage(r.error);
   }
 
   // Bound once at mount; reads the latest undoRedo through the ref.
@@ -140,8 +154,8 @@ export function App() {
           return next;
         })
       }
-      autoSend={aiAutoSend}
-      onAutoSent={() => setAiAutoSend(null)}
+      handover={handover}
+      onHandover={setHandover}
       focusKey={aiFocusKey}
     />
   ) : undefined;
@@ -160,10 +174,6 @@ export function App() {
       {controls}
     </AppHeader>
   );
-  const messageProps = {
-    message,
-    onMessage: setMessage,
-  };
 
   if (page === "courses")
     return (
@@ -180,7 +190,8 @@ export function App() {
         onSelect={(courseId, assignmentId = null) =>
           go({ courseId, assignmentId })
         }
-        {...messageProps}
+        toast={toast}
+        onMessage={showMessage}
       />
     );
   return (
@@ -194,7 +205,8 @@ export function App() {
       onAskAi={(range, text) =>
         void openAi({ context: { range }, send: text || undefined })
       }
-      {...messageProps}
+      toast={toast}
+      onMessage={showMessage}
     />
   );
 }

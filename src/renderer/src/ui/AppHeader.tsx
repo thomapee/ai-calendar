@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { Button } from "./Button";
+import { RedoIcon, UndoIcon } from "./icons";
 
 export type Page = "week" | "courses";
 
@@ -52,11 +53,23 @@ export function AppHeader(p: Props) {
         >
           AI
         </Button>
-        <Button disabled={!p.canUndo} onClick={p.onUndo} title="Ctrl+Z">
-          復原
+        <Button
+          icon
+          aria-label="復原"
+          title="復原（Ctrl+Z）"
+          disabled={!p.canUndo}
+          onClick={p.onUndo}
+        >
+          <UndoIcon />
         </Button>
-        <Button disabled={!p.canRedo} onClick={p.onRedo} title="Ctrl+Y">
-          重做
+        <Button
+          icon
+          aria-label="重做"
+          title="重做（Ctrl+Y）"
+          disabled={!p.canRedo}
+          onClick={p.onRedo}
+        >
+          <RedoIcon />
         </Button>
         <Button onClick={p.onSettings}>設定</Button>
       </div>

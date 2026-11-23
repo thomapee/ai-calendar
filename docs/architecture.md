@@ -36,7 +36,8 @@ src/
   renderer/
     week/        the 週曆: grid, drag-select, move and resize, 行程 editor
     courses/     課程 and 作業 screens
-    agent/       chat: streamed text, folded steps with diffs, stop, steer, edit-and-branch
+    agent/       chat: streamed replies as Markdown (react-markdown, GFM, KaTeX), folded steps
+                 with diffs, stop, steer, edit-and-branch
     settings/    類別, week options, AI options
     ui/          shared components
 ```
@@ -48,6 +49,9 @@ Rules that keep it modular:
 - All changes go through `actions/`. The UI and the agent call the same functions, so the agent
   can do exactly what the student can, and every change is undoable the same way.
 - The renderer talks to the main process only through `window.api`.
+- The window never navigates away from the app (`main/navigation.ts`): a link that would open a
+  new window goes to the default browser if it is http(s), and nowhere otherwise. Replies render
+  no raw HTML and load no remote images (the CSP blocks them).
 
 ## Data
 

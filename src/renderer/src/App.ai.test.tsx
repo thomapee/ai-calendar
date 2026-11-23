@@ -175,3 +175,85 @@ test("a run that changed the data reloads the 作業 form", async () => {
     "期中報告",
   );
 });
+
+test("two quick AI 拆步驟 clicks start one conversation and send once", async () => {
+  let release: () => void = () => {};
+  const agentNew = vi.fn(
+    () =>
+      new Promise<typeof ok>((resolve) => {
+        release = () => resolve(ok);
+      }),
+  );
+  const { agentSend } = setup({ agentNew });
+  await openAssignment();
+  const button = screen.getByRole("button", { name: "AI 拆步驟" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  act(() => release());
+  await screen.findByText("作業：期中報告");
+  expect(agentNew).toHaveBeenCalledTimes(1);
+  expect(agentSend).toHaveBeenCalledTimes(1);
+});
+
+/** A fake with no key until `addKey()`: the main process reports it on each view read. */
+function keyless() {
+  let hasKey = false;
+  const t = setup({
+    agentView: () => Promise.resolve({ ok: true, value: view({ hasKey }) }),
+  });
+  return {
+    ...t,
+    addKey: () => {
+      hasKey = true;
+    },
+  };
+}
+
+async function handOverWithoutKey() {
+  await dragSelect();
+  await userEvent.type(screen.getByLabelText("標題"), "這週三下午打工");
+  await userEvent.click(screen.getByRole("button", { name: "交給 AI" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "前往設定" }),
+  );
+}
+
+test("without a key, a trip to 設定 and back puts the handed-over text in the box, unsent", async () => {
+  const { agentSend, addKey } = keyless();
+  await handOverWithoutKey();
+  expect(await screen.findByRole("heading", { name: "設定" })).toBeVisible();
+  addKey();
+  await userEvent.click(screen.getByRole("button", { name: "← 返回" }));
+  expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue(
+    "這週三下午打工",
+  );
+  expect(agentSend).not.toHaveBeenCalled();
+});
+
+test("without a key, closing and reopening the panel after adding one drafts the text", async () => {
+  const { agentSend, addKey } = keyless();
+  await dragSelect();
+  await userEvent.type(screen.getByLabelText("標題"), "這週三下午打工");
+  await userEvent.click(screen.getByRole("button", { name: "交給 AI" }));
+  await screen.findByRole("button", { name: "前往設定" });
+  addKey();
+  await userEvent.click(screen.getByRole("button", { name: "AI" }));
+  await userEvent.click(screen.getByRole("button", { name: "AI" }));
+  expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue(
+    "這週三下午打工",
+  );
+  expect(agentSend).not.toHaveBeenCalled();
+});
+
+test("switching conversation drops a handed-over text that is still waiting", async () => {
+  const { agentSend, emit } = keyless();
+  await dragSelect();
+  await userEvent.type(screen.getByLabelText("標題"), "這週三下午打工");
+  await userEvent.click(screen.getByRole("button", { name: "交給 AI" }));
+  await screen.findByRole("button", { name: "前往設定" });
+  await userEvent.click(screen.getByRole("button", { name: /新對話/ }));
+  await userEvent.click(screen.getByRole("menuitem", { name: "新對話" }));
+  emit({ type: "view", view: view({ hasKey: true }) });
+  expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue("");
+  expect(agentSend).not.toHaveBeenCalled();
+});

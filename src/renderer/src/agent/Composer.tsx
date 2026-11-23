@@ -8,6 +8,8 @@ type Props = {
   onStop: () => void;
   /** Focuses the box each time this number changes (and at the start when above 0). */
   focusKey?: number;
+  /** The box starts with this text and focus (a message handed over while there was no key). */
+  initialText?: string;
 };
 
 /** Enter inside an input method's candidate window confirms text; it must not send. */
@@ -15,8 +17,14 @@ const composing = (e: KeyboardEvent) =>
   e.nativeEvent.isComposing || e.keyCode === 229;
 
 /** The message box. It stays usable while the AI works: sending then steers the run. */
-export function Composer({ running, onSend, onStop, focusKey = 0 }: Props) {
-  const [text, setText] = useState("");
+export function Composer({
+  running,
+  onSend,
+  onStop,
+  focusKey = 0,
+  initialText = "",
+}: Props) {
+  const [text, setText] = useState(initialText);
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (focusKey > 0) box.current?.focus();
@@ -42,6 +50,7 @@ export function Composer({ running, onSend, onStop, focusKey = 0 }: Props) {
     <div className="flex items-end gap-2 border-t border-line p-3">
       <textarea
         ref={box}
+        autoFocus={initialText !== ""}
         aria-label="給 AI 的訊息"
         rows={2}
         value={text}

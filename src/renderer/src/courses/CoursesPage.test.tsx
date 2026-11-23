@@ -24,7 +24,7 @@ function setup(courses: Course[], courseId: string | null) {
     <CoursesPage
       state={state}
       header={() => null}
-      message={null}
+      toast={null}
       onMessage={onMessage}
       courseId={courseId}
       assignmentId={null}
@@ -104,7 +104,7 @@ test("saving a field of a 作業 keeps the focus where the student moved it", ()
   window.api = fakeApi(state);
   const props = {
     header: () => null,
-    message: null,
+    toast: null,
     onMessage: vi.fn(),
     courseId: "c1",
     assignmentId: "a1",

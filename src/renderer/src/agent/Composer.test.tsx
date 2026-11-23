@@ -67,3 +67,17 @@ test("a second Enter while sending does not send again", async () => {
   });
   expect(box).toHaveValue("");
 });
+
+test("it can start with text, focused", () => {
+  render(
+    <Composer
+      running={false}
+      onSend={vi.fn()}
+      onStop={vi.fn()}
+      initialText="草稿"
+    />,
+  );
+  const box = screen.getByLabelText("給 AI 的訊息");
+  expect(box).toHaveValue("草稿");
+  expect(box).toHaveFocus();
+});

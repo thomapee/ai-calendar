@@ -39,7 +39,7 @@ function createWindow(): BrowserWindow {
       nodeIntegration: false,
     },
   });
-  lockNavigation(win.webContents);
+  lockNavigation(win.webContents, (url) => shell.openExternal(url));
   win.once("ready-to-show", () => win.show());
   const devUrl = process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void win.loadURL(devUrl);
@@ -136,6 +136,8 @@ async function start(): Promise<void> {
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
+  // Group the window with the installed shortcut (appId in electron-builder.yml).
+  if (app.isPackaged) app.setAppUserModelId("tw.ai-calendar.app");
   void app.whenReady().then(start);
   app.on("window-all-closed", () => app.quit());
 }

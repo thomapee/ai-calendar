@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import type { Data } from "../../../shared/types";
@@ -8,6 +8,14 @@ import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
 
+/**
+ * A message handed to the AI from elsewhere (交給 AI, AI 拆步驟). It belongs to the app, not
+ * to the panel, so it survives the panel closing and a trip to 設定. `send` goes out as soon as
+ * the conversation is ready; with no key it becomes a `draft`, which waits for a key and then
+ * lands in the message box unsent. `id` tells two hand-overs with equal text apart.
+ */
+export type Handover = { text: string; mode: "send" | "draft"; id: number };
+
 type Props = {
   onOpenSettings: () => void;
   /** Names for the chips. */
@@ -15,9 +23,9 @@ type Props = {
   /** What the student is looking at; it goes along with every message. */
   context: AiContext;
   onClearContext: (key: "assignmentId" | "range") => void;
-  /** A message to send once, as soon as the conversation is ready. */
-  autoSend: string | null;
-  onAutoSent: () => void;
+  /** A message handed over by the page; the panel sends it or drafts it, then clears it. */
+  handover: Handover | null;
+  onHandover: (next: Handover | null) => void;
   /** Focuses the composer each time it changes. */
   focusKey?: number;
 };
@@ -61,8 +69,8 @@ export function AgentPanel({
   data,
   context,
   onClearContext,
-  autoSend,
-  onAutoSent,
+  handover,
+  onHandover,
   focusKey = 0,
 }: Props) {
   const { view, live, conversations, refreshConversations } = useAgent();
@@ -84,11 +92,12 @@ export function AgentPanel({
     return r.ok;
   }
 
-  /** Another conversation is about something else: the chips go (after a successful switch). */
-  const clearContext = (switched: boolean) => {
+  /** Another conversation is about something else: the chips and a waiting hand-over go. */
+  const afterSwitch = (switched: boolean) => {
     if (!switched) return;
     onClearContext("assignmentId");
     onClearContext("range");
+    onHandover(null);
   };
 
   const send = (text: string) =>
@@ -100,15 +109,22 @@ export function AgentPanel({
 
   const ready = view !== null;
   const hasKey = view?.hasKey ?? false;
+  const sendRef = useRef(send);
   useEffect(() => {
-    if (autoSend === null || !ready) return;
-    onAutoSent();
-    // Without a key the panel asks for one instead; the message is dropped.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the send resolves
-    if (hasKey) void send(autoSend);
-    // Fires once per autoSend; send reads the context of this render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSend, ready]);
+    sendRef.current = send;
+  });
+  useEffect(() => {
+    if (!handover || !ready) return;
+    if (!hasKey) {
+      // The panel asks for a key meanwhile; the text keeps waiting as a draft.
+      if (handover.mode === "send") onHandover({ ...handover, mode: "draft" });
+      return;
+    }
+    // With a key a draft is already in the box (the Composer mounted in this same commit and
+    // took its text), so only a message to send still has to go out.
+    onHandover(null);
+    if (handover.mode === "send") void sendRef.current(handover.text);
+  }, [handover, ready, hasKey, onHandover]);
 
   if (!view) return null;
   const shownError = error ?? view.error;
@@ -124,8 +140,8 @@ export function AgentPanel({
           conversations={conversations}
           disabled={view.running}
           onOpenMenu={() => void refreshConversations()}
-          onOpen={(id) => void run(window.api.agentOpen(id)).then(clearContext)}
-          onNew={() => void run(window.api.agentNew()).then(clearContext)}
+          onOpen={(id) => void run(window.api.agentOpen(id)).then(afterSwitch)}
+          onNew={() => void run(window.api.agentNew()).then(afterSwitch)}
         />
       </div>
 
@@ -179,6 +195,7 @@ export function AgentPanel({
             </div>
           )}
           <Composer
+            initialText={handover?.mode === "draft" ? handover.text : undefined}
             running={view.running}
             focusKey={focusKey}
             onSend={send}
