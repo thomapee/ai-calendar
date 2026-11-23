@@ -14,7 +14,10 @@ test("a table is a table inside a scrolling wrapper", () => {
   render(<Markdown text={"| 甲 | 乙 |\n| --- | --- |\n| 1 | 2 |"} />);
   const table = screen.getByRole("table");
   expect(table.parentElement).toHaveClass("overflow-x-auto");
-  expect(screen.getByRole("columnheader", { name: "甲" })).toBeInTheDocument();
+  // Headers never break character by character in the narrow panel; the table scrolls instead.
+  expect(screen.getByRole("columnheader", { name: "甲" })).toHaveClass(
+    "whitespace-nowrap",
+  );
   expect(screen.getByRole("cell", { name: "2" })).toBeInTheDocument();
 });
 

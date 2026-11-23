@@ -77,7 +77,7 @@ const components: Components = {
   ),
   th: (p) => (
     <th
-      className="border border-line bg-paper px-2 py-1 text-left font-semibold"
+      className="border border-line bg-paper px-2 py-1 text-left font-semibold whitespace-nowrap"
       {...dom(p)}
     />
   ),
