@@ -31,6 +31,7 @@ type Setup = {
   make: () => Agent;
   root: string;
   store: Store;
+  keys: ReturnType<typeof createKeys>;
   setNow: (d: Date) => void;
 };
 
@@ -39,6 +40,7 @@ async function setup(
     tokensPerSecond?: number;
     key?: boolean;
     hasPython?: boolean;
+    googleKey?: boolean;
   } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
@@ -49,6 +51,7 @@ async function setup(
   await updateAiSettings(store, { provider: "faux", model: "faux-1" });
   const keys = createKeys(path.join(dir, "keys.json"), cipher);
   if (options.key !== false) await keys.set("faux", "test-key");
+  if (options.googleKey) await keys.set("google", "g-key");
   const fake = await fakeModel(path.join(dir, "pi"), options);
   const events: AgentEvent[] = [];
   let clock = new Date(2026, 10, 22, 15, 30);
@@ -63,13 +66,18 @@ async function setup(
       runtime: () => Promise.resolve(fake.runtime),
       emit: (e) => events.push(e),
       hasPython: options.hasPython ?? true,
+      browser: {
+        printToPdf: () => Promise.resolve(),
+        readPage: () => Promise.reject(new Error("no page")),
+      },
+      fetch: () => Promise.reject(new Error("offline")),
       liveInterval: 0,
       now: () => clock,
     });
   const setNow = (d: Date) => {
     clock = d;
   };
-  return { agent: make(), fake, events, make, root, store, setNow };
+  return { agent: make(), fake, events, make, root, store, keys, setNow };
 }
 
 async function settled(agent: Agent) {
@@ -88,6 +96,46 @@ const texts = (item: ChatItem | undefined) =>
     : item?.text;
 
 describe("agent", () => {
+  /** The tool names the model was offered on its next call. */
+  async function offered(s: Setup): Promise<string[]> {
+    let names: string[] = [];
+    s.fake.respond([
+      (context) => {
+        // Replaying the system messages in order gives the current tool set.
+        const tools = new Set<string>();
+        for (const m of context.messages) {
+          if (m.role !== "system") continue;
+          for (const t of m.toolsAdded ?? []) tools.add(t.name);
+          for (const t of m.toolsRemoved ?? []) tools.delete(t.name);
+        }
+        names = [...tools];
+        return fauxAssistantMessage("好");
+      },
+    ]);
+    await s.agent.send("嗨");
+    await settled(s.agent);
+    return names;
+  }
+
+  it("offers export_pdf and read_webpage always, web_search only with a Google key", async () => {
+    const without = await offered(await setup());
+    expect(without).toEqual(
+      expect.arrayContaining(["export_pdf", "read_webpage"]),
+    );
+    expect(without).not.toContain("web_search");
+    const withKey = await offered(await setup({ googleKey: true }));
+    expect(withKey).toContain("web_search");
+  });
+
+  it("adds web_search once a Google key is saved", async () => {
+    const s = await setup();
+    expect(await offered(s)).not.toContain("web_search");
+    await s.keys.set("google", "later");
+    expect(await offered(s)).toContain("web_search");
+    await s.keys.remove("google");
+    expect(await offered(s)).not.toContain("web_search");
+  });
+
   it.each([
     [true, "Python 3.15"],
     [false, "這台電腦沒有可用的 Python"],

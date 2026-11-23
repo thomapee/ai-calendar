@@ -35,6 +35,9 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   update_step: "修改步驟",
   delete_step: "刪除步驟",
   schedule_step: "安排步驟",
+  export_pdf: "匯出 PDF",
+  read_webpage: "讀取網頁",
+  web_search: "搜尋網路",
 };
 
 export type AssistantPart =

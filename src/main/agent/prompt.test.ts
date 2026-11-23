@@ -20,6 +20,13 @@ describe("systemPrompt", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("<context>");
   });
 
+  it("tells the model when to search, read pages and export PDF", () => {
+    for (const name of ["web_search", "read_webpage", "export_pdf"])
+      expect(DEFAULT_SYSTEM_PROMPT).toContain(name);
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("來源網址");
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("Microsoft JhengHei");
+  });
+
   it("sends searches to PowerShell", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("Select-String");
   });
