@@ -11,7 +11,7 @@ import type {
   ConversationSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
-import { workspaceRoot, type Disk } from "../courses";
+import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import { contextBlock, refreshNow, splitContext, withContext } from "./context";
 import { guardedFileTools } from "./guard";
@@ -254,6 +254,10 @@ export function createAgent(deps: AgentDeps) {
     stopRequested = false;
     error = null;
     await emitView();
+    // The read-only attribute is what keeps PowerShell out of 教材; files a student copied in
+    // with File Explorer are locked here, before the AI can touch them.
+    for (const dir of materialDirs(store.data, deps.defaultRoot))
+      await setReadOnly(dir, true);
     let s: AgentSession;
     try {
       s = await ready();

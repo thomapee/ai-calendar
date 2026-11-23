@@ -116,3 +116,22 @@ test("a failed step save puts the 步驟 field back", async () => {
   await userEvent.tab();
   await vi.waitFor(() => expect(minutes.value).toBe("60"));
 });
+
+test("a refused rename resets only the title, not a 說明 being typed", async () => {
+  let refuse: () => void = () => undefined;
+  const refused = new Promise<void>((resolve) => (refuse = resolve));
+  setup(assignment, {
+    updateAssignment: (_id, patch) =>
+      patch.title === undefined
+        ? Promise.resolve({ ok: true as const, value: undefined })
+        : refused.then(() => ({ ok: false as const, error: "已有同名" })),
+  });
+  const title = screen.getByLabelText<HTMLInputElement>("作業標題");
+  await userEvent.type(title, "改了");
+  await userEvent.tab();
+  const note = screen.getByLabelText<HTMLTextAreaElement>("說明");
+  await userEvent.type(note, "寫到一半");
+  refuse();
+  await vi.waitFor(() => expect(title.value).toBe("期中報告"));
+  expect(note.value).toBe("寫到一半");
+});

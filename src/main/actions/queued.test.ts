@@ -243,3 +243,37 @@ test("updateEvent returns the new id for a split occurrence, else the edited id"
   expect(store.data.events.find((x) => x.id === split)!.title).toBe("只這次");
   expect(await updateEvent(store, e, { notes: "n" }, { mode: "all" })).toBe(e);
 });
+
+/** Lets queued microtasks run, but no file I/O finish. */
+async function ticks(): Promise<void> {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
+
+test("a status-only update queued behind a rename keeps the new title and 行程 names", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  const a = await addAssignment(store, c, { title: "報告" });
+  const s = await addStep(store, a, { title: "找資料" });
+  await scheduleStep(store, s, { date: "2026-11-25", start: "14:00" });
+  const rename = updateAssignment(store, a, { title: "期中報告" });
+  await ticks(); // the rename's change is queued, its save not finished
+  await Promise.all([rename, updateAssignment(store, a, { status: "已繳交" })]);
+  expect(store.data.assignments[0]).toMatchObject({
+    title: "期中報告",
+    status: "已繳交",
+  });
+  expect(store.data.events[0]!.title).toBe("期中報告：找資料");
+});
+
+test("a patch without a name queued behind a 課程 rename keeps the new name", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  await addClassTime(store, c, {
+    date: "2026-11-23",
+    start: "10:00",
+    end: "11:00",
+  });
+  const rename = updateCourse(store, c, { name: "微積分二" });
+  await ticks();
+  await Promise.all([rename, updateCourse(store, c, {})]);
+  expect(store.data.courses[0]!.name).toBe("微積分二");
+  expect(store.data.events[0]!.title).toBe("微積分二");
+});

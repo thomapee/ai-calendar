@@ -21,6 +21,7 @@ const insideOther = (regex) => ({
     calendarInternals,
   ],
 });
+const moduleRoots = ["src/main", "src/renderer/src"];
 const notTests = ["**/*.test.{ts,tsx}", "**/test-*.{ts,tsx}"];
 
 export default defineConfig([
@@ -44,30 +45,21 @@ export default defineConfig([
     files: ["src/renderer/**/*.{ts,tsx}"],
     extends: [reactHooks.configs.flat.recommended],
   },
+  // A file `depth` folders inside a module may not import `../`×depth + another module's file.
+  ...moduleRoots.flatMap((root) =>
+    [1, 2, 3].map((depth) => ({
+      files: [`${root}/*${"/*".repeat(depth)}.{ts,tsx}`],
+      ignores: notTests,
+      rules: {
+        "no-restricted-imports": [
+          "error",
+          insideOther(`^([.][.]/){${depth}}[^./][^/]*/[^/]+`),
+        ],
+      },
+    })),
+  ),
   {
-    // Files directly in a module folder: `../other/file` reaches into another module.
-    files: ["src/main/*/*.ts", "src/renderer/src/*/*.{ts,tsx}"],
-    ignores: notTests,
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        insideOther("^[.][.]/[^./][^/]*/[^/]+"),
-      ],
-    },
-  },
-  {
-    // Files in a sub-folder of a module (agent/tools): `../../other/file`.
-    files: ["src/main/*/*/*.ts"],
-    ignores: notTests,
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        insideOther("^[.][.]/[.][.]/[^./][^/]*/[^/]+"),
-      ],
-    },
-  },
-  {
-    // Files beside the modules: `./module/file`.
+    // Files beside the modules may not import `./module/file`.
     files: ["src/main/*.ts", "src/renderer/src/*.{ts,tsx}", "src/preload/*.ts"],
     ignores: notTests,
     rules: {

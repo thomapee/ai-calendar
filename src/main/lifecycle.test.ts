@@ -2,12 +2,27 @@ import { quitGuard, startFailureMessage } from "./lifecycle";
 
 const event = () => ({ preventDefault: vi.fn() });
 
+const coded = (code: string, message: string) =>
+  Object.assign(new Error(message), { code });
+
 describe("startFailureMessage", () => {
-  it("names the app, the reason and what to try", () => {
-    const m = startFailureMessage(new Error("EBUSY: resource busy"));
-    expect(m).toContain("AI日曆 無法啟動");
-    expect(m).toContain("EBUSY: resource busy");
-    expect(m).toContain("重新開啟");
+  it("does not repeat the dialog title", () => {
+    expect(startFailureMessage(new Error("x"))).not.toContain("無法啟動");
+  });
+
+  it("blames a locked data file only for EBUSY, EPERM and EACCES", () => {
+    for (const code of ["EBUSY", "EPERM", "EACCES"]) {
+      const m = startFailureMessage(coded(code, `${code}: nope`));
+      expect(m).toContain(`${code}: nope`);
+      expect(m).toContain("鎖住");
+    }
+  });
+
+  it("shows any other reason plainly", () => {
+    const m = startFailureMessage(coded("ENOSPC", "ENOSPC: disk full"));
+    expect(m).toContain("ENOSPC: disk full");
+    expect(m).not.toContain("鎖住");
+    expect(startFailureMessage("boom")).toContain("boom");
   });
 });
 
@@ -70,5 +85,28 @@ describe("quitGuard", () => {
       timeoutMs: 1000,
     })(event());
     await vi.waitFor(() => expect(quit).toHaveBeenCalledTimes(1));
+  });
+
+  it("does not quit when the student reopened a window meanwhile, and can hold again", async () => {
+    let open = false;
+    const cleanup = vi.fn(() => Promise.resolve());
+    const quit = vi.fn();
+    const guard = quitGuard({
+      needsCleanup: () => true,
+      cleanup,
+      quit,
+      keepRunning: () => open,
+      timeoutMs: 1000,
+    });
+    open = true;
+    guard(event());
+    await vi.waitFor(() => expect(cleanup).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(quit).not.toHaveBeenCalled();
+    expect(guard.exiting()).toBe(false);
+    open = false;
+    guard(event()); // the next quit is held and cleaned up again
+    await vi.waitFor(() => expect(quit).toHaveBeenCalledTimes(1));
+    expect(guard.exiting()).toBe(true);
   });
 });

@@ -108,30 +108,39 @@ export async function updateAssignment(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(assignmentPatchSchema, patch);
-  // Plan from the data as it is now; the change below checks it again on the data it gets.
+  // The folder move is planned from the data as it is now, and checked again on the data the
+  // change gets; the title and everything else are computed there.
   const current = findAssignment(store.data, id);
-  const title = value.title === undefined ? current.title : value.title.trim();
-  checkTitle(title);
-  const renamed = title !== current.title && !path.isAbsolute(current.folder);
+  const newTitle = (a: Assignment) =>
+    value.title === undefined ? a.title : value.title.trim();
+  const planned = newTitle(current);
+  checkTitle(planned);
+  const renamed = planned !== current.title && !path.isAbsolute(current.folder);
   const folder = renamed
-    ? assignmentFolder(store.data, disk, current.courseId, title, current)
+    ? assignmentFolder(store.data, disk, current.courseId, planned, current)
     : current.folder;
 
   const commit = () =>
-    store.change(`修改作業：${title}`, (d) => {
-      const a = findAssignment(d, id);
-      if (folder !== current.folder && a.folder !== current.folder)
-        throw new ActionError(CHANGED);
-      const before = a.title;
-      Object.assign(a, value, { title });
-      if (folder !== current.folder) a.folder = folder;
-      // Step 行程 named 「作業：步驟」 follow the new title.
-      const oldPrefix = `${before}：`;
-      for (const e of d.events)
-        if (e.assignmentId === id && e.title.startsWith(oldPrefix))
-          e.title = `${title}：${e.title.slice(oldPrefix.length)}`;
-    });
-  if (folder === current.folder) return commit();
+    store.change(
+      (title: string) => `修改作業：${title}`,
+      (d) => {
+        const a = findAssignment(d, id);
+        if (folder !== current.folder && a.folder !== current.folder)
+          throw new ActionError(CHANGED);
+        const title = newTitle(a);
+        checkTitle(title);
+        const before = a.title;
+        Object.assign(a, value, { title });
+        if (folder !== current.folder) a.folder = folder;
+        // Step 行程 named 「作業：步驟」 follow the new title.
+        const oldPrefix = `${before}：`;
+        for (const e of d.events)
+          if (e.assignmentId === id && e.title.startsWith(oldPrefix))
+            e.title = `${title}：${e.title.slice(oldPrefix.length)}`;
+        return title;
+      },
+    );
+  if (folder === current.folder) return commit().then(() => undefined);
   const root = workspaceRoot(store.data, disk.defaultRoot);
   const course = findCourse(store.data, current.courseId);
   return moveThen(
@@ -139,7 +148,7 @@ export async function updateAssignment(
     assignmentDir(root, course, current),
     assignmentDir(root, course, { ...current, folder }),
     commit,
-  );
+  ).then(() => undefined);
 }
 
 /** Removes a 作業 and the 行程 planned for it; its folder stays on disk. */

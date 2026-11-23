@@ -70,3 +70,11 @@ test("an error from the api is shown", async () => {
   await userEvent.click(screen.getByRole("button", { name: "新增類別" }));
   expect(await screen.findByText("已有同名類別")).toBeInTheDocument();
 });
+
+test("each 類別 shows its colour as a swatch, not an input", () => {
+  setup();
+  const swatches = screen.getAllByTestId("category-color");
+  expect(swatches).toHaveLength(5);
+  expect(swatches[0]).toHaveStyle({ backgroundColor: "#4f7cff" });
+  expect(document.querySelector('input[type="color"]')).toBeNull();
+});

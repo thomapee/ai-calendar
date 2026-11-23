@@ -66,8 +66,10 @@ Taiwan has no daylight saving, so there is nothing to convert.
 
 **Changes:** `store.change(label, fn)` runs changes one at a time; `fn` gets the data as the
 changes before it left it, looks up, checks and edits, and its result is the change's result. A
-thrown `ActionError` (「找不到作業」) saves nothing. Actions never compute from `store.data`
-outside `fn`, so a student's change and the AI's cannot overwrite each other.
+thrown `ActionError` (「找不到作業」) saves nothing. Actions compute inside `fn`, so a student's
+change and the AI's cannot overwrite each other. The actions that rename a folder (課程, 作業)
+plan the folder move from `store.data` before the change and re-check it inside `fn` (「資料剛剛有變動，請再試一次」);
+the move is undone when the change fails.
 
 **Undo:** `store/` keeps the last 50 states in memory. Every action records one entry, labelled
 with what it did (「新增行程：打工」). 復原 and 重做 work for student and AI changes alike.
@@ -90,7 +92,8 @@ A 工作資料夾, default `文件\AI日曆\`, with one folder per 課程 (`教�
 `產出\`). The data file stores each folder's path, relative to its parent, and the folders follow
 the data: after every change, including 復原 and 重做, a changed path is renamed on disk and a
 missing one is created; nothing is deleted. File lists are read from the folders. 教材 files get
-the Windows read-only attribute.
+the Windows read-only attribute when the app adds them and again before every AI run, so files
+copied in with File Explorer are locked too.
 
 ## The agent
 

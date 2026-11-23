@@ -2,8 +2,8 @@ import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import type { FileKind, FileListing } from "../../../shared/types";
 
 /**
- * A folder's file list, read when shown, after `reload()`, when an AI run ends, and whenever the window regains
- * focus (the student may have changed the folder in File Explorer meanwhile). A reply that is
+ * A folder's file list, read when shown, after `reload()`, when an AI run ends, and whenever the window regains focus
+ * (the student may have changed the folder in File Explorer meanwhile). A reply that is
  * overtaken by a newer read, or arrives after the list is gone, is ignored.
  */
 export function useFiles(
@@ -16,17 +16,15 @@ export function useFiles(
   const [reads, setReads] = useState(0);
   const reload = useCallback(() => setReads((n) => n + 1), []);
   // Reads the latest onError without making a new one restart the effect.
-  const read = useEffectEvent(async (isCurrent: () => boolean) => {
-    const r = await window.api.listFiles(kind, id);
-    if (!isCurrent()) return;
-    if (r.ok) setListing(r.value);
-    else onError(r.error);
-  });
+  const reportError = useEffectEvent(onError);
 
   useEffect(() => {
     let current = true;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- sets state only after the reply.
-    void read(() => current);
+    void window.api.listFiles(kind, id).then((r) => {
+      if (!current) return;
+      if (r.ok) setListing(r.value);
+      else reportError(r.error);
+    });
     return () => {
       current = false;
     };

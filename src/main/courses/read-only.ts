@@ -6,7 +6,8 @@ const WRITABLE = 0o666;
 
 /**
  * Sets or clears the read-only attribute on a file, or on every file inside a folder. Links are
- * not followed, and an entry Windows refuses is skipped rather than failing the rest.
+ * not followed, a missing target is ignored, and an entry Windows refuses is logged and skipped
+ * rather than failing the rest.
  */
 export async function setReadOnly(
   target: string,
@@ -24,6 +25,8 @@ export async function setReadOnly(
     if (isReadOnly !== readOnly)
       await chmod(target, readOnly ? READ_ONLY : WRITABLE);
   } catch (err) {
+    // A folder that is not there yet has nothing to lock.
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return;
     console.error("Could not change read-only:", target, err);
   }
 }

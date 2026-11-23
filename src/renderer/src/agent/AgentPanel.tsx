@@ -131,7 +131,7 @@ export function AgentPanel({
       aria-label="AI"
       className="flex w-[420px] shrink-0 flex-col border-l border-line bg-surface"
     >
-      <div className="flex h-11 shrink-0 items-center border-b border-line px-2">
+      <div className="flex h-14 shrink-0 items-center border-b border-line px-2">
         <ConversationMenu
           title={view.title}
           conversations={conversations}

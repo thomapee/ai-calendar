@@ -36,14 +36,16 @@ export function AssignmentDetail({
   const [description, setDescription] = useState(a.description);
   const [confirming, setConfirming] = useState(false);
 
-  /** Saves a change; when it fails the fields go back to what is saved. */
+  /** Saves a change; when it fails, the fields it carried go back to what is saved. */
   const update = (patch: AssignmentPatch) =>
     void window.api.updateAssignment(assignmentId, patch).then((r) => {
       if (r.ok) return;
-      setTitle(a.title);
-      setDate(a.due?.slice(0, 10) ?? "");
-      setTime(a.due?.slice(11) ?? "");
-      setDescription(a.description);
+      if (patch.title !== undefined) setTitle(a.title);
+      if (patch.due !== undefined) {
+        setDate(a.due?.slice(0, 10) ?? "");
+        setTime(a.due?.slice(11) ?? "");
+      }
+      if (patch.description !== undefined) setDescription(a.description);
       onMessage(r.error);
     });
 

@@ -27,6 +27,11 @@ function Row({
   const [name, setName] = useState(category.name);
   return (
     <li className="flex items-center gap-2">
+      <span
+        data-testid="category-color"
+        className="size-3 shrink-0 rounded-full"
+        style={{ backgroundColor: category.color }}
+      />
       <input
         aria-label="類別名稱"
         className={inputClass}

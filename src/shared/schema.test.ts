@@ -1,4 +1,10 @@
-import { dateSchema, dataSchema, eventInputSchema } from "./schema";
+import {
+  assignmentInputSchema,
+  assignmentPatchSchema,
+  dateSchema,
+  dataSchema,
+  eventInputSchema,
+} from "./schema";
 
 test("input dates must exist on the calendar", () => {
   expect(dateSchema.safeParse("2024-02-29").success).toBe(true);
@@ -48,4 +54,17 @@ test("saved data with an impossible date still loads", () => {
     },
   };
   expect(dataSchema.safeParse(data).success).toBe(true);
+});
+
+test("a 作業 deadline must be a real date and time", () => {
+  const ok = (due: string | null) =>
+    assignmentInputSchema.safeParse({ title: "a", due }).success;
+  expect(ok("2026-11-28T23:59")).toBe(true);
+  expect(ok(null)).toBe(true);
+  expect(ok("2026-02-31T23:59")).toBe(false);
+  expect(ok("2026-11-28T24:00")).toBe(false);
+  expect(ok("2026-11-28")).toBe(false);
+  expect(
+    assignmentPatchSchema.safeParse({ due: "2026-02-31T10:00" }).success,
+  ).toBe(false);
 });

@@ -129,15 +129,18 @@ export async function updateCourse(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(coursePatchSchema, patch);
-  // Plan from the data as it is now; the change below checks it again on the data it gets.
+  // The folder move is planned from the data as it is now, and checked again on the data the
+  // change gets; the name and everything else are computed there.
   const current = findCourse(store.data, id);
-  const name = value.name === undefined ? current.name : value.name.trim();
-  checkName(store.data, name, id);
+  const newName = (c: Course) =>
+    value.name === undefined ? c.name : value.name.trim();
+  const planned = newName(current);
+  checkName(store.data, planned, id);
   const root = workspaceRoot(store.data, disk.defaultRoot);
-  const renamed = name !== current.name && !path.isAbsolute(current.folder);
+  const renamed = planned !== current.name && !path.isAbsolute(current.folder);
   const folder = renamed
     ? newFolder(
-        name,
+        planned,
         store.data.courses.filter((c) => c.id !== id).map((c) => c.folder),
         disk.entries(root),
         current.folder,
@@ -145,26 +148,31 @@ export async function updateCourse(
     : current.folder;
 
   const commit = () =>
-    store.change(`修改課程：${name}`, (d) => {
-      const course = findCourse(d, id);
-      checkName(d, name, id);
-      if (folder !== current.folder && course.folder !== current.folder)
-        throw new ActionError(CHANGED);
-      const before = course.name;
-      course.name = name;
-      if (folder !== current.folder) course.folder = folder;
-      // Class 行程 still named after the course follow the new name.
-      for (const e of d.events)
-        if (e.courseId === id && e.stepId === null && e.title === before)
-          e.title = name;
-    });
-  if (folder === current.folder) return commit();
+    store.change(
+      (name: string) => `修改課程：${name}`,
+      (d) => {
+        const course = findCourse(d, id);
+        const name = newName(course);
+        checkName(d, name, id);
+        if (folder !== current.folder && course.folder !== current.folder)
+          throw new ActionError(CHANGED);
+        const before = course.name;
+        course.name = name;
+        if (folder !== current.folder) course.folder = folder;
+        // Class 行程 still named after the course follow the new name.
+        for (const e of d.events)
+          if (e.courseId === id && e.stepId === null && e.title === before)
+            e.title = name;
+        return name;
+      },
+    );
+  if (folder === current.folder) return commit().then(() => undefined);
   return moveThen(
     disk,
     courseDir(root, current),
     courseDir(root, { ...current, folder }),
     commit,
-  );
+  ).then(() => undefined);
 }
 
 /** Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. */

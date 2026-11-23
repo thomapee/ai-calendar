@@ -3,7 +3,6 @@ import path from "node:path";
 import type { Data } from "../../shared/types";
 import type { Store } from "../store";
 import { moveFolder } from "./disk";
-import { setReadOnly } from "./read-only";
 import { assignmentDir, courseDir, workspaceRoot } from "./paths";
 
 const COURSE_SUBFOLDERS = ["教材"];
@@ -48,10 +47,7 @@ export async function syncFolders(
     // A relinked (absolute) folder is the student's own; it is never a rename source.
     const from =
       old && !path.isAbsolute(old.folder) ? courseDir(prevRoot, old) : null;
-    const dir = courseDir(root, course);
-    await follow(from, dir, COURSE_SUBFOLDERS);
-    // 教材 are read-only; files put there outside the app are locked when the folder syncs.
-    await setReadOnly(path.join(dir, "教材"), true);
+    await follow(from, courseDir(root, course), COURSE_SUBFOLDERS);
   }
 
   for (const a of next.assignments) {

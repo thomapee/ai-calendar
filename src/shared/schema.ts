@@ -145,9 +145,11 @@ export const courseInputSchema = z.object({ name: z.string() });
 
 export const coursePatchSchema = courseInputSchema.partial();
 
+/** `YYYY-MM-DDTHH:MM` with a date that exists on the calendar. */
 const dueSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
+  .refine((due) => dateSchema.safeParse(due.slice(0, 10)).success)
   .nullable();
 const minutesSchema = z.number().int().min(1).max(1440).nullable();
 

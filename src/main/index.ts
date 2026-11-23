@@ -50,6 +50,8 @@ function createWindow(): BrowserWindow {
 
 /** The main window, once `start` has made it. */
 let win: BrowserWindow | null = null;
+/** The `before-quit` listener, once `start` has made it. */
+let guard: ReturnType<typeof quitGuard> | null = null;
 
 async function start(): Promise<void> {
   const file = path.join(app.getPath("userData"), "data.json");
@@ -111,15 +113,14 @@ async function start(): Promise<void> {
         win.webContents.send(EVENT_CHANNELS.agent, event);
     },
   });
-  app.on(
-    "before-quit",
-    quitGuard({
-      needsCleanup: () => agent.active(),
-      cleanup: () => agent.dispose(),
-      quit: () => app.quit(),
-      timeoutMs: 4000,
-    }),
-  );
+  guard = quitGuard({
+    needsCleanup: () => agent.active(),
+    cleanup: () => agent.dispose(),
+    quit: () => app.quit(),
+    keepRunning: () => win !== null && !win.isDestroyed(),
+    timeoutMs: 4000,
+  });
+  app.on("before-quit", guard);
 
   const handlers = createHandlers(store, notice, files, {
     disk: realDisk(defaultRoot),
@@ -140,7 +141,12 @@ async function start(): Promise<void> {
 }
 
 function focusWindow(): void {
-  if (!win || win.isDestroyed()) return;
+  if (!win || win.isDestroyed()) {
+    // The window was closed while the quit waits for the AI to stop: bring one back.
+    if (!guard || guard.exiting()) return;
+    win = createWindow();
+    return;
+  }
   if (win.isMinimized()) win.restore();
   win.focus();
 }
