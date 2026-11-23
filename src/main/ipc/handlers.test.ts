@@ -279,6 +279,20 @@ describe("ai", () => {
     expect(sent).toEqual([]);
   });
 
+  test("network (UNC) paths are refused as attachments", async () => {
+    const h = make(null);
+    const bad = { ok: false, error: "輸入有誤" };
+    for (const p of [
+      "\\\\server\\share\\a.pdf",
+      "\\\\?\\UNC\\server\\share\\a.pdf",
+      "//server/share/a.pdf",
+    ]) {
+      expect(await h.agentSend("看", undefined, [p])).toEqual(bad);
+      expect(await h.agentOpenAttachment("e1", p)).toEqual(bad);
+    }
+    expect(sent).toEqual([]);
+  });
+
   test("an edit may leave the text empty (the agent checks the attachments)", async () => {
     const h = make(null);
     await h.agentEdit("e1", "  ");

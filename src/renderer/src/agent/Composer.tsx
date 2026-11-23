@@ -106,6 +106,14 @@ export function Composer({
             // A screenshot or a copied file; plain text pastes as usual.
             const files = Array.from(e.clipboardData.files);
             if (files.length === 0) return;
+            // Office and web pages put a picture of the text beside the text: the text wins,
+            // unless a file on disk was copied (Explorer adds the names as text too).
+            const text = e.clipboardData.getData("text/plain");
+            if (
+              text !== "" &&
+              !files.some((f) => window.api.pathForFile(f) !== "")
+            )
+              return;
             e.preventDefault();
             onAttach(files);
           }}

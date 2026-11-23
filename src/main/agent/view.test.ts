@@ -7,7 +7,7 @@ import { contextBlock, withContext } from "./context";
 import {
   buildItems,
   costOf,
-  createThumbnails,
+  createAttachmentCache,
   friendlyError,
   latestLeaf,
   titleOf,
@@ -405,7 +405,7 @@ describe("helpers", () => {
 
 describe("attachments", () => {
   const block = (paths: string[]) =>
-    contextBlock(defaultData(), "C:\\x", {}, new Date(), paths);
+    contextBlock(defaultData(), "C:/x", {}, new Date(), paths);
   async function files() {
     const dir = await mkdtemp(path.join(os.tmpdir(), "view-"));
     const png = path.join(dir, "截圖.png");
@@ -414,37 +414,54 @@ describe("attachments", () => {
     await writeFile(pdf, "pdf");
     return { dir, png, pdf, gone: path.join(dir, "不見了.png") };
   }
-  const withFiles = (paths: string[], body = "看一下") =>
+  /** A user message; `images` are the inline images it was sent with (base64). */
+  const withFiles = (paths: string[], body = "看一下", images: string[] = []) =>
     ({
       role: "user",
       content: [
-        {
-          type: "text",
-          text: withContext(block(paths), body),
-        },
-        { type: "image", data: "AAAA", mimeType: "image/png" },
+        { type: "text", text: withContext(block(paths), body) },
+        ...images.map((data) => ({
+          type: "image",
+          data,
+          mimeType: "image/webp",
+        })),
       ],
       timestamp: Date.now(),
     }) as never;
+  const THUMB = "data:image/png;base64,T";
 
-  it("lists what a message carries, with a thumbnail for an image that is there", async () => {
+  it("lists what a message carries; what is on disk follows once it is looked up", async () => {
     const f = await files();
     const m = SessionManager.inMemory("C:\\");
     m.appendMessage(withFiles([f.png, f.pdf, f.gone]));
     const made: string[] = [];
-    const thumbnail = createThumbnails((bytes) => {
+    const cache = createAttachmentCache((bytes) => {
       made.push(Buffer.from(bytes).toString());
-      return "data:image/png;base64,T";
+      return THUMB;
     });
-    const item = buildItems(m, { running: false, thumbnail })[0];
-    expect(item).toMatchObject({ role: "user", text: "看一下" });
-    expect(item?.role === "user" && item.attachments).toEqual([
+    const first = buildItems(m, {
+      running: false,
+      attachments: cache.lookup,
+    })[0];
+    expect(first).toMatchObject({ role: "user", text: "看一下" });
+    // Nothing is read while the view is built.
+    expect(first?.role === "user" && first.attachments).toEqual([
+      { path: f.png, name: "截圖.png", isImage: true, missing: false },
+      { path: f.pdf, name: "題目.pdf", isImage: false, missing: false },
+      { path: f.gone, name: "不見了.png", isImage: true, missing: false },
+    ]);
+    expect(await cache.resolve(m)).toBe(true);
+    const later = buildItems(m, {
+      running: false,
+      attachments: cache.lookup,
+    })[0];
+    expect(later?.role === "user" && later.attachments).toEqual([
       {
         path: f.png,
         name: "截圖.png",
         isImage: true,
         missing: false,
-        thumbnail: "data:image/png;base64,T",
+        thumbnail: THUMB,
       },
       { path: f.pdf, name: "題目.pdf", isImage: false, missing: false },
       { path: f.gone, name: "不見了.png", isImage: true, missing: true },
@@ -452,23 +469,56 @@ describe("attachments", () => {
     expect(made).toEqual(["pixels"]);
   });
 
-  it("makes each thumbnail once per message", async () => {
+  it("makes the thumbnail from the inline image the message was sent with", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    const inline = Buffer.from("resized webp").toString("base64");
+    m.appendMessage(withFiles([f.png, f.pdf], "看", [inline]));
+    m.appendMessage(withFiles([f.gone], "只剩圖", [inline]));
+    const made: string[] = [];
+    const cache = createAttachmentCache((bytes) => {
+      made.push(Buffer.from(bytes).toString());
+      return THUMB;
+    });
+    await cache.resolve(m);
+    expect(made).toEqual(["resized webp", "resized webp"]);
+    const items = buildItems(m, { running: false, attachments: cache.lookup });
+    // The one inline image belongs to the one image the message had.
+    expect(items[1]?.role === "user" && items[1].attachments).toEqual([
+      {
+        path: f.gone,
+        name: "不見了.png",
+        isImage: true,
+        missing: true,
+        thumbnail: THUMB,
+      },
+    ]);
+  });
+
+  it("looks each message and file up once, and again after a reset", async () => {
     const f = await files();
     const m = SessionManager.inMemory("C:\\");
     m.appendMessage(withFiles([f.png]));
-    const make = vi.fn(() => "data:image/png;base64,T");
-    const thumbnail = createThumbnails(make);
-    buildItems(m, { running: false, thumbnail });
-    buildItems(m, { running: false, thumbnail });
+    const make = vi.fn(() => THUMB);
+    const cache = createAttachmentCache(make);
+    expect(await cache.resolve(m)).toBe(true);
+    expect(await cache.resolve(m)).toBe(false);
     expect(make).toHaveBeenCalledTimes(1);
+    cache.reset();
+    expect(await cache.resolve(m)).toBe(true);
+    expect(make).toHaveBeenCalledTimes(2);
   });
 
   it("shows no thumbnail when the bytes are not an image", async () => {
     const f = await files();
     const m = SessionManager.inMemory("C:\\");
     m.appendMessage(withFiles([f.png]));
-    const thumbnail = createThumbnails(() => null);
-    const item = buildItems(m, { running: false, thumbnail })[0];
+    const cache = createAttachmentCache(() => null);
+    await cache.resolve(m);
+    const item = buildItems(m, {
+      running: false,
+      attachments: cache.lookup,
+    })[0];
     expect(item?.role === "user" && item.attachments[0]).toEqual({
       path: f.png,
       name: "截圖.png",

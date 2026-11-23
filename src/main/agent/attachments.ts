@@ -18,32 +18,61 @@ export function uniqueAttachments(files: readonly string[]): string[] {
   return unique;
 }
 
+/** Each inline image is at most this long and wide, in pixels. */
+const MAX_SIDE = 2048;
+/** Each inline image is at most this much base64. */
+const MAX_IMAGE_BASE64 = 1024 * 1024;
+/** All the inline images of one message together are at most this much base64. */
+const MAX_TOTAL_BASE64 = 8 * 1024 * 1024;
+
 /**
  * The images the model sees with a message: every attached png, jpeg or webp up to 20 MB, resized
- * the way Pi's `read` tool resizes. Any other file, a larger image and one that cannot be
- * decoded go by path only. A file that is not there is refused.
+ * with Pi's `resizeImage` to at most 2048 px and 1 MB each. When the images of a message would
+ * pass `totalBytes` (8 MB), those that no longer fit go by path only, as do any other file, a
+ * larger image and one that cannot be decoded. A file that is not there is refused.
  */
 export async function attachedImages(
   files: readonly string[],
+  { totalBytes = MAX_TOTAL_BASE64 }: { totalBytes?: number } = {},
 ): Promise<ImageContent[]> {
   const { resizeImage } = await loadPi();
   const images: ImageContent[] = [];
+  let total = 0;
+  let full = false;
   for (const file of files) {
     const info = await stat(file).catch(() => null);
     if (!info?.isFile())
       throw new ActionError(`找不到檔案：${path.basename(file)}`);
     const mimeType = imageMime(file);
-    if (!mimeType || info.size > MAX_IMAGE_BYTES) continue;
-    const resized = await resizeImage(await readFile(file), mimeType);
-    if (resized)
+    if (!mimeType || info.size > MAX_IMAGE_BYTES || full) continue;
+    const resized = await resizeImage(await readFile(file), mimeType, {
+      maxWidth: MAX_SIDE,
+      maxHeight: MAX_SIDE,
+      maxBytes: MAX_IMAGE_BASE64,
+    });
+    if (!resized) continue;
+    if (total + resized.data.length > totalBytes) full = true;
+    else {
+      total += resized.data.length;
       images.push({
         type: "image",
         data: resized.data,
         mimeType: resized.mimeType,
       });
+    }
   }
   return images;
 }
+
+/** Files that would run, not open, when double-clicked; they are shown in Explorer instead. */
+const RUNS_WHEN_OPENED = new Set(
+  "exe bat cmd com msi ps1 vbs vbe js jse wsf wsh hta lnk py pyw scr reg jar".split(
+    " ",
+  ),
+);
+
+export const runsWhenOpened = (file: string): boolean =>
+  RUNS_WHEN_OPENED.has(extensionOf(file));
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

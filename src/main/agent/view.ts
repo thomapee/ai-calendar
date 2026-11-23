@@ -2,7 +2,7 @@ import type {
   SessionEntry,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import { readFileSync, statSync } from "node:fs";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   APP_TOOL_LABELS,
@@ -196,58 +196,96 @@ function fileOrder(manager: Manager): Map<string, number> {
   return new Map(manager.getEntries().map((e, i) => [e.id, i]));
 }
 
-/** The preview of an attached image for a message: a data URL, or null when there is none. */
-export type Thumbnailer = (entryId: string, file: string) => string | null;
+/** What is known of an attached file from the disk and the message's inline images. */
+export type AttachmentState = { missing: boolean; thumbnail?: string };
+export type AttachmentLookup = (
+  entryId: string,
+  file: string,
+) => AttachmentState | undefined;
 
-/**
- * Previews of attached images, made by `make` from the file's bytes (a data URL about 96 px
- * high, or null when they are not an image) and kept for each message and file.
- */
-export function createThumbnails(
-  make: (bytes: Uint8Array) => string | null,
-): Thumbnailer {
-  const made = new Map<string, string | null>();
-  return (entryId, file) => {
-    const key = `${entryId}|${file}`;
-    let url = made.get(key);
-    if (url === undefined) {
-      try {
-        url =
-          statSync(file).size > MAX_IMAGE_BYTES
-            ? null
-            : make(readFileSync(file));
-      } catch {
-        url = null;
-      }
-      made.set(key, url);
-    }
-    return url;
-  };
+/** The user messages of the current branch, with the files and inline images they carry. */
+function userMessages(manager: Manager) {
+  const found: { entryId: string; files: string[]; inline: string[] }[] = [];
+  for (const e of manager.getBranch()) {
+    const m = messageOf(e);
+    if (m?.role !== "user") continue;
+    const parts = Array.isArray(m.content) ? m.content : [];
+    found.push({
+      entryId: e.id,
+      files: splitContext(textOf(m.content)).attachments,
+      inline: parts.filter((c) => c.type === "image").map((c) => str(c.data)),
+    });
+  }
+  return found;
 }
 
-function fileThere(file: string): boolean {
-  try {
-    return statSync(file).isFile();
-  } catch {
-    return false;
+/**
+ * What the disk says about attached files, found out in the background and kept for each
+ * message and file: whether the file is still there and a preview of an image (`make` turns image
+ * bytes into a data URL about 96 px high, or null when they are not an image). The preview comes
+ * from the already resized inline image the message was sent with when that can be matched to
+ * the file (as many inline images as image files, in order), else from the file itself.
+ */
+export function createAttachmentCache(
+  make: (bytes: Uint8Array) => string | null,
+) {
+  const states = new Map<string, AttachmentState>();
+  const key = (entryId: string, file: string) => `${entryId}|${file}`;
+
+  async function look(file: string, inline: string | undefined) {
+    const info = await stat(file).catch(() => null);
+    const missing = !info?.isFile();
+    let url: string | null = null;
+    try {
+      if (inline !== undefined) url = make(Buffer.from(inline, "base64"));
+      else if (
+        imageMime(file) &&
+        info?.isFile() &&
+        info.size <= MAX_IMAGE_BYTES
+      )
+        url = make(await readFile(file));
+    } catch {
+      url = null;
+    }
+    return { missing, ...(url ? { thumbnail: url } : {}) };
   }
+
+  return {
+    lookup: ((entryId, file) =>
+      states.get(key(entryId, file))) as AttachmentLookup,
+    /** Forgets everything, so files that could not be read are tried again. */
+    reset: () => states.clear(),
+    /** Looks up what is not known yet on the branch; true when it learned something. */
+    async resolve(manager: Manager): Promise<boolean> {
+      let learned = false;
+      for (const { entryId, files, inline } of userMessages(manager)) {
+        const images = files.filter((f) => imageMime(f));
+        const matched = images.length > 0 && images.length === inline.length;
+        for (const file of files) {
+          if (states.has(key(entryId, file))) continue;
+          const at = matched ? images.indexOf(file) : -1;
+          states.set(key(entryId, file), await look(file, inline[at]));
+          learned = true;
+        }
+      }
+      return learned;
+    },
+  };
 }
 
 function attachmentViews(
   entryId: string,
   files: readonly string[],
-  thumbnail: Thumbnailer | undefined,
+  lookup: AttachmentLookup | undefined,
 ): AttachmentView[] {
   return files.map((file) => {
-    const isImage = imageMime(file) !== null;
-    const missing = !fileThere(file);
-    const url = isImage && !missing ? thumbnail?.(entryId, file) : null;
+    const state = lookup?.(entryId, file);
     return {
       path: file,
       name: path.basename(file),
-      isImage,
-      missing,
-      ...(url ? { thumbnail: url } : {}),
+      isImage: imageMime(file) !== null,
+      missing: state?.missing ?? false,
+      ...(state?.thumbnail ? { thumbnail: state.thumbnail } : {}),
     };
   });
 }
@@ -258,7 +296,10 @@ function attachmentViews(
  */
 export function buildItems(
   manager: Manager,
-  { running, thumbnail }: { running: boolean; thumbnail?: Thumbnailer },
+  {
+    running,
+    attachments: lookup,
+  }: { running: boolean; attachments?: AttachmentLookup },
 ): ChatItem[] {
   const branch = manager.getBranch();
   const results = new Map<string, ToolResult>();
@@ -291,7 +332,7 @@ export function buildItems(
         role: "user",
         id: e.id,
         text,
-        attachments: attachmentViews(e.id, attachments, thumbnail),
+        attachments: attachmentViews(e.id, attachments, lookup),
         branch:
           sibs.length > 1
             ? { index, count: sibs.length, ids: sibs.map((s) => s.id) }

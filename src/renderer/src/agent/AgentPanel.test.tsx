@@ -317,6 +317,7 @@ describe("attachments", () => {
     const box = await screen.findByLabelText("給 AI 的訊息");
     fireEvent.paste(box, {
       clipboardData: {
+        getData: () => "",
         files: [new File(["pixels"], "image.png", { type: "image/png" })],
       },
     });
@@ -342,7 +343,10 @@ describe("attachments", () => {
     render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
     const box = await screen.findByLabelText("給 AI 的訊息");
     fireEvent.paste(box, {
-      clipboardData: { files: [new File(["p"], "image.png")] },
+      clipboardData: {
+        files: [new File(["p"], "image.png")],
+        getData: () => "",
+      },
     });
     await userEvent.type(box, "嗨{Enter}");
     expect(await screen.findByRole("alert")).toHaveTextContent("存不下");

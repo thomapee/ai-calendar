@@ -187,7 +187,10 @@ export const scheduleInputSchema = z.object({
 
 const absolutePath = z.string().regex(ABSOLUTE_PATH, "absolute path");
 
-export const attachmentPathSchema = absolutePath.max(1000);
+/** A local file: network (UNC) paths are refused, so a file never leaves for a stranger's share. */
+export const attachmentPathSchema = absolutePath
+  .max(1000)
+  .refine((p) => !/^(\\\\|\/\/)/.test(p), "local path");
 export const attachmentPathsSchema = z
   .array(attachmentPathSchema)
   .max(MAX_ATTACHMENTS);

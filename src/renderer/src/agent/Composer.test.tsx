@@ -1,5 +1,7 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { fakeApi } from "../test-api";
+import { testState } from "../test-state";
 import { Composer } from "./Composer";
 import type { Pending } from "./use-attachments";
 
@@ -149,7 +151,9 @@ test("the paper clip picks files to attach", async () => {
 test("pasting files attaches them, pasting text does not", () => {
   const { onAttach, box } = setup();
   const image = new File(["p"], "image.png", { type: "image/png" });
-  const pasted = fireEvent.paste(box, { clipboardData: { files: [image] } });
+  const pasted = fireEvent.paste(box, {
+    clipboardData: { files: [image], getData: () => "" },
+  });
   expect(pasted).toBe(false);
   expect(onAttach).toHaveBeenCalledWith([image]);
   onAttach.mockClear();
@@ -158,6 +162,29 @@ test("pasting files attaches them, pasting text does not", () => {
   });
   expect(typed).toBe(true);
   expect(onAttach).not.toHaveBeenCalled();
+});
+
+test("pasting from Office gives the text, not the picture of it", () => {
+  window.api = fakeApi(testState(), { pathForFile: () => "" });
+  const { onAttach, box } = setup();
+  const picture = new File(["p"], "image.png", { type: "image/png" });
+  const pasted = fireEvent.paste(box, {
+    clipboardData: { files: [picture], getData: () => "表格裡的文字" },
+  });
+  // Not prevented: the box inserts the text itself.
+  expect(pasted).toBe(true);
+  expect(onAttach).not.toHaveBeenCalled();
+});
+
+test("copied files attach even though Explorer also puts their names on the clipboard", () => {
+  window.api = fakeApi(testState(), { pathForFile: (f) => `C:/a/${f.name}` });
+  const { onAttach, box } = setup();
+  const doc = new File(["d"], "題目.pdf");
+  const pasted = fireEvent.paste(box, {
+    clipboardData: { files: [doc], getData: () => "題目.pdf" },
+  });
+  expect(pasted).toBe(false);
+  expect(onAttach).toHaveBeenCalledWith([doc]);
 });
 
 test("each attachment is a chip with its name and a way to remove it", async () => {

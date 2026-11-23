@@ -15,7 +15,12 @@ import type {
 import { ActionError } from "../actions";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
-import { attachedImages, savePasted, uniqueAttachments } from "./attachments";
+import {
+  attachedImages,
+  runsWhenOpened,
+  savePasted,
+  uniqueAttachments,
+} from "./attachments";
 import { contextBlock, refreshNow, splitContext, withContext } from "./context";
 import { guardedFileTools } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
@@ -28,7 +33,7 @@ import {
   assistantView,
   buildItems,
   costOf,
-  createThumbnails,
+  createAttachmentCache,
   friendlyError,
   latestLeaf,
   titleOf,
@@ -55,6 +60,10 @@ export type AgentDeps = {
   thumbnail: (bytes: Uint8Array) => string | null;
   /** Opens a file in its default app; resolves to an error text, empty when it worked. */
   openPath: (path: string) => Promise<string>;
+  /** Shows a file in Explorer; for one that would run if it were opened. */
+  reveal: (path: string) => void;
+  /** Reads and resizes the images among the attached files (`attachedImages` by default). */
+  loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
   /** Milliseconds between `live` events while text streams. */
   liveInterval?: number;
@@ -82,7 +91,8 @@ export function createAgent(deps: AgentDeps) {
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
   const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
-  const thumbnail = createThumbnails(deps.thumbnail);
+  const attachmentCache = createAttachmentCache(deps.thumbnail);
+  const loadImages = deps.loadImages ?? attachedImages;
   /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
   const refusedKeys = new Set<string>();
 
@@ -116,7 +126,9 @@ export function createAgent(deps: AgentDeps) {
     return {
       conversationId: manager?.getSessionId() ?? null,
       title: manager ? titleOf(firstText) : "新對話",
-      items: manager ? buildItems(manager, { running, thumbnail }) : [],
+      items: manager
+        ? buildItems(manager, { running, attachments: attachmentCache.lookup })
+        : [],
       running,
       costUsd: manager ? costOf(manager) : 0,
       error,
@@ -125,8 +137,12 @@ export function createAgent(deps: AgentDeps) {
     };
   }
 
+  /** Sends the view at once; what the disk says about attached files follows in a second one. */
   async function emitView(): Promise<void> {
     emit({ type: "view", view: await view() });
+    const open = manager;
+    if (open && (await attachmentCache.resolve(open)) && open === manager)
+      emit({ type: "view", view: await view() });
   }
 
   function sendLive(): void {
@@ -345,6 +361,8 @@ export function createAgent(deps: AgentDeps) {
       const info = list.find((i) => i.id === id);
       if (!info) throw new ActionError("找不到這段對話");
       dropSession();
+      // Files that could not be read before are tried again.
+      attachmentCache.reset();
       manager = pi.SessionManager.open(
         info.path,
         deps.conversationsDir,
@@ -366,15 +384,27 @@ export function createAgent(deps: AgentDeps) {
       const files = uniqueAttachments(attachments);
       if (running) {
         if (!started || !session) throw new ActionError("AI 還在準備，請稍候");
-        const images = await attachedImages(files);
-        const steering =
-          files.length === 0
-            ? text
-            : withContext(
-                contextBlock(store.data, deps.defaultRoot, {}, now(), files),
-                text,
-              );
-        await session.steer(steering, images);
+        const images = await loadImages(files);
+        // The run may have ended while the images were read; then this starts the next one
+        // instead of queueing a message nobody would deliver.
+        if (running && session) {
+          // Always behind a block of our own, so what the student typed is never read as one.
+          await session.steer(
+            withContext(
+              contextBlock(store.data, deps.defaultRoot, {}, now(), files),
+              text,
+            ),
+            images,
+          );
+          return;
+        }
+        await run(
+          withContext(
+            contextBlock(store.data, deps.defaultRoot, ctx, now(), files),
+            text,
+          ),
+          () => Promise.resolve(images),
+        );
         return;
       }
       await run(
@@ -382,7 +412,7 @@ export function createAgent(deps: AgentDeps) {
           contextBlock(store.data, deps.defaultRoot, ctx, now(), files),
           text,
         ),
-        () => attachedImages(files),
+        () => loadImages(files),
       );
     },
 
@@ -405,7 +435,10 @@ export function createAgent(deps: AgentDeps) {
       if (!carried.includes(file)) throw new ActionError("找不到這個附件");
       if (!(await stat(file).catch(() => null))?.isFile())
         throw new ActionError("檔案已不在");
-      if (await deps.openPath(file)) throw new ActionError("無法開啟這個檔案");
+      // A program or script would run, not open: the student sees where it is instead.
+      if (runsWhenOpened(file)) deps.reveal(file);
+      else if (await deps.openPath(file))
+        throw new ActionError("無法開啟這個檔案");
     },
 
     /** Replaces an earlier message of the student's and answers again, as a new branch. */

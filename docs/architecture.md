@@ -135,21 +135,24 @@ copied in with File Explorer are locked too.
   `change`) for this. Tool names map to Chinese labels in `APP_TOOL_LABELS` for the chat.
 - **Context block:** every message the student sends goes to Pi as `<context>` lines (現在, and
   the 作業 or 時段 the panel carries) followed by their text (`context.ts`). The view and titles
-  show only the text; 編輯 keeps the old block with a fresh 現在; steering sends the text alone
-  (with a block of its own when it carries attachments). Context lives in the message, not the
+  show only the text; 編輯 keeps the old block with a fresh 現在; a steering message always gets a block of its own, so
+  typed text is never read as one (names are put on one line for the same reason). Context lives in the message, not the
   system prompt, so it never rebuilds the session.
 - **Attachments** (`attachments.ts`): the box sends absolute paths (`agentSend(text, ctx, paths)`,
   at most 10; the renderer has them from `pathForFile`). The block gains one `附件：<path>` line
   per file, and `splitContext` reads them back for the view. Files are referenced where they are,
   never copied; pasted data without a path goes through `agentSaveAttachment` to
   `userData/conversations/attachments/<yyyyMMdd-HHmmss>-<n>.<ext>` first. png, jpeg and webp up
-  to 20 MB are also sent inline as Pi `ImageContent` (read, then Pi's `resizeImage`, loaded via
-  `loadPi`); anything else, a larger image or one that cannot be decoded goes by path only, and
+  to 20 MB are also sent inline as Pi `ImageContent` (Pi's `resizeImage`, loaded via `loadPi`,
+  at most 2048 px and 1 MB each, 8 MB per message; later images go by path only); anything else, a larger image or one that cannot be decoded goes by path only, and
   the model reads it with its tools (教材 stay read-only through the guard). 編輯 reuses the old
   message's image parts, so a file deleted since still reaches the model. The view's
-  `UserView.attachments` carries name, `missing` and a thumbnail (Electron `nativeImage`, about
-  96 px high, injected as `AgentDeps.thumbnail` and cached per message and file);
-  `agentOpenAttachment(entryId, path)` opens a path only if that message's block carries it.
+  `UserView.attachments` carries name, `missing` and a thumbnail, found out in the background
+  (`createAttachmentCache`: `fs.promises`, then a second `view` event; from the inline image when
+  the message has one, Electron `nativeImage` about 96 px high, injected as
+  `AgentDeps.thumbnail`). `agentOpenAttachment(entryId, path)` opens a path only if that
+  message's block carries it; programs and scripts are shown in Explorer instead. UNC paths are
+  refused.
 - **Entry points:** the panel carries an `AiContext` (作業, 時段) shown as chips. 「問 AI」 and
   「AI 拆步驟」 on a 作業 start a new conversation with it (the second also sends a request); 「交給
   AI」 in the new-行程 editor carries the selected range. When a run ends the renderer bumps its

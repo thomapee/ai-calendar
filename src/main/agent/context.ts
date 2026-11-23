@@ -27,6 +27,9 @@ function nowLine(now: Date): string {
 
 const ATTACHMENT = "附件：";
 
+/** A name the student typed, on one line: a newline in it must not make a line of its own. */
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
+
 /**
  * The block for a message: always the time, then the 作業 and 時段 when given, then one line per
  * attached file (its absolute path).
@@ -47,7 +50,7 @@ export function contextBlock(
     const due = a.due ? `截止 ${a.due.replace("T", " ")}` : "沒有截止";
     const dir = assignmentDir(workspaceRoot(data, defaultRoot), course, a);
     lines.push(
-      `作業：${a.title}（${course.name}，${due}，id: ${a.id}，資料夾：${dir}）`,
+      `作業：${oneLine(a.title)}（${oneLine(course.name)}，${due}，id: ${a.id}，資料夾：${dir}）`,
     );
   }
   if (ctx.range) {

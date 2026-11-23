@@ -123,6 +123,7 @@ async function start(): Promise<void> {
     browser: { printToPdf },
     thumbnail: thumbnailOf,
     openPath: (p) => shell.openPath(p),
+    reveal: (p) => shell.showItemInFolder(p),
     runtime: getRuntime,
     emit: (event) => {
       if (win && !win.isDestroyed())
