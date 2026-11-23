@@ -232,3 +232,29 @@ test("the live reply is formatted too", () => {
   });
   expect(screen.getByRole("heading", { name: "標題" })).toBeInTheDocument();
 });
+
+test("sources show under the reply text, and a notice is a quiet line, not an alert", () => {
+  setup([
+    assistant("a1", [
+      {
+        type: "notice",
+        text: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答",
+      },
+      { type: "text", text: "答案" },
+      {
+        type: "sources",
+        sources: [{ title: "mol.gov.tw", uri: "https://g.example/r/1" }],
+      },
+    ]),
+  ]);
+  const answer = screen.getByText("答案");
+  const label = screen.getByText("來源");
+  expect(
+    answer.compareDocumentPosition(label) & Node.DOCUMENT_POSITION_FOLLOWING,
+  ).toBeTruthy();
+  expect(screen.getByRole("link", { name: "mol.gov.tw" })).toBeVisible();
+  expect(
+    screen.getByText("這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答"),
+  ).not.toHaveAttribute("role", "alert");
+  expect(screen.queryByRole("alert")).toBeNull();
+});

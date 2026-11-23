@@ -60,8 +60,9 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
 - It reads PDF, Word and PowerPoint 教材 (as text, or as page images for slides and scans) and
   makes Word, PowerPoint, Excel and PDF files with Chinese text and charts, with a Python that
   comes with the app: the student installs nothing.
-- It reads links the student pastes, and can search the web (with a Google key that has
-  billing; to be redesigned).
+- Like the Gemini app, a Gemini model searches Google and reads links the student pastes by
+  itself; each answer that used the web shows its 來源 and Google's search suggestions. Search
+  needs a Google key with billing; without it the AI answers without searching and says so once.
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
   same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a

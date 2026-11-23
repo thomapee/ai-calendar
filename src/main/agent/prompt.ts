@@ -20,7 +20,6 @@ export const DEFAULT_SYSTEM_PROMPT = `你是 AI日曆 裡的助理，幫一位�
 - 這是一台 Windows 電腦，指令一律用 PowerShell。
 - 找檔案用 Get-ChildItem -Recurse，搜尋檔案內容用 Select-String。
 - 需要計算、轉檔或檢查結果時就實際執行，不要用猜的。
-- 學生貼上的網址用 read_webpage 讀。
 - 要交 PDF 時，先把內容寫成 HTML（圖表存成 PNG，用 <img> 引用，中文字型用 "Microsoft JhengHei"），再用 export_pdf 匯出到產出資料夾。
 - 把事情完整做完，再簡短說明做了什麼、檔案存在哪裡。
 - 用繁體中文和台灣的用語回答。`;
@@ -31,17 +30,15 @@ const PYTHON_PRESENT = `python 指令是內建的 Python 3.15，已裝 python-do
 - 圖表用 matplotlib，中文字型已設定好，存成 PNG 再放進文件。
 - 把程式寫成 .py 檔再執行，比一長串 python -c 好。`;
 
-const SEARCH_PRESENT =
-  "需要最新或要查證的資料時用 web_search，回答時附上來源網址。";
-const SEARCH_MISSING =
-  "要上網搜尋，請學生到 設定 → AI 貼上 Google Gemini 的金鑰";
+const SEARCH_ON =
+  "有搜尋和讀取網址的能力時，需要最新或要查證的資訊就用它，回答附上來源；學生貼的網址可以直接讀。";
 
 const PYTHON_MISSING = "這台電腦沒有可用的 Python。";
 
 /**
  * The prompt Pi gets: the student's own or the default, what Python offers (or that it is
- * missing), whether web_search is there (a Google key exists) or how to get it, then where the
- * 工作資料夾 is.
+ * missing), a line about searching and reading links when Google's built-in tools are on for
+ * this session (nothing otherwise), then where the 工作資料夾 is.
  */
 export function systemPrompt(
   settings: AiSettings,
@@ -51,8 +48,9 @@ export function systemPrompt(
 ): string {
   const base = settings.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
   const python = hasPython ? PYTHON_PRESENT : PYTHON_MISSING;
-  const search = hasSearch ? SEARCH_PRESENT : SEARCH_MISSING;
-  return `${base}\n\n${python}\n\n${search}\n\n工作資料夾：${root}`;
+  return [base, python, hasSearch ? SEARCH_ON : "", `工作資料夾：${root}`]
+    .filter(Boolean)
+    .join("\n\n");
 }
 
 /** Every course's 教材 folder, as absolute paths. */

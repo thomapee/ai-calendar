@@ -27,7 +27,7 @@ src/
     files/       list, copy in, open and trash files in the course folders (not undoable)
     actions/     every change the student or the AI can make, one function each, on the store
     agent/       Pi, API keys, system prompt, 教材 guard, conversation view, app tools, Python env
-    browser/     hidden windows: HTML to PDF, reading web pages
+    browser/     a hidden window that prints HTML to PDF
     ipc/         handlers: renderer arguments checked with zod (here or in the action)
   preload/       exposes one typed `window.api`
   renderer/
@@ -149,14 +149,26 @@ copied in with File Explorer are locked too.
   PowerShell (also as `python3`) and keeps its caches in `userData`; `build/matplotlibrc` sets
   Chinese fonts. No pip ships (`pip` only says so), so nothing else gets installed and a
   student's own Python is never touched.
-- **Browser tools** (`main/browser/`): hidden, sandboxed windows without preload; dialogs,
-  permissions, popups and downloads denied; one in-memory session each, the reader's emptied
-  before every read. `export_pdf` prints an HTML file the AI wrote (JavaScript off) to an A4 PDF
-  inside the 工作資料夾, never in a 教材. `read_webpage` returns an http(s) page's text. 停止
-  destroys the window at once.
-- **Search (interim):** `web_search` asks Gemini 3.8 Flash with Google Search grounding, using
-  the saved Google key, and returns the answer with sources; it needs a key with billing. It is
-  a stopgap until search gets its own design.
+- **PDF** (`main/browser/`): `export_pdf` prints an HTML file the AI wrote to an A4 PDF inside
+  the 工作資料夾, never in a 教材, in a hidden, sandboxed window (no preload, JavaScript off,
+  dialogs, permissions, popups and downloads denied). 停止 destroys the window at once.
+- **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
+  Google's Gemini 3 and later (and Pi's `gemini-flash-latest`, `gemini-flash-lite-latest` and
+  `gemini-pro-latest` aliases), `before_provider_request` adds Google's built-in `googleSearch`
+  and `urlContext` to our function tools, with `toolConfig.includeServerSideToolInvocations`
+  (Google refuses the mix without it). Google runs the searches and fetches; Pi drops those
+  server-side parts from the history, which Gemini accepts. `provider_stream_event` collects each
+  message's `groundingMetadata`, and `message_end` stores it on the message (`grounding`); the
+  view merges one reply's grounding into a single 來源 part at its end (links once each, Google's
+  last search suggestions in a sandboxed frame without scripts), also after reopening. Search
+  needs a key with billing (5,000 searches a month free, then US$14 per 1,000). Google's refusal
+  wording is not guessed: when a request that carried the tools ends in an error Pi would not
+  retry itself (`isRetryableAssistantError` or context overflow, loaded from pi-ai), the message
+  is made to look retryable (original text kept as `originalError`) so Pi's auto-retry sends the
+  turn again without the tools. If that works, search stays off for the key until restart and the
+  reply carries a one-line notice; if it fails too, the original error is shown and the tools stay
+  on. The system prompt is built per run, so the retried turn still sees the search line; it is
+  worded "when you can search", and the next run drops it.
 
 ## Packaging
 

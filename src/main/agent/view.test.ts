@@ -1,4 +1,7 @@
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { mkdtemp } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import { buildItems, costOf, friendlyError, latestLeaf, titleOf } from "./view";
 
 const usage = (total: number) => ({
@@ -45,6 +48,194 @@ const call = (id: string, name: string, args: object) => ({
   id,
   name,
   arguments: args,
+});
+
+describe("grounding", () => {
+  const grounding = {
+    sources: [{ title: "mol.gov.tw", uri: "https://g.example/r/1" }],
+    suggestionsHtml: "<div>chips</div>",
+  };
+  const grounded = (extra: object = {}) =>
+    ({ ...(assistant([text("答案")]) as object), ...extra }) as never;
+
+  it("puts the sources after the reply text", () => {
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("查"));
+    m.appendMessage(grounded({ grounding }));
+    const item = buildItems(m, { running: false })[1];
+    expect(item).toMatchObject({
+      role: "assistant",
+      parts: [
+        { type: "text", text: "答案" },
+        {
+          type: "sources",
+          sources: grounding.sources,
+          suggestionsHtml: "<div>chips</div>",
+        },
+      ],
+    });
+  });
+
+  it("adds no part for a reply without sources", () => {
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("查"));
+    m.appendMessage(grounded());
+    m.appendMessage(grounded({ grounding: { sources: [] } }));
+    const parts = buildItems(m, { running: false })[1];
+    expect(
+      parts?.role === "assistant" && parts.parts.map((p) => p.type),
+    ).toEqual(["text", "text"]);
+  });
+
+  it("merges the grounding of a whole reply into one sources part at its end", () => {
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("查"));
+    m.appendMessage(
+      grounded({
+        grounding: {
+          sources: [
+            { title: "a", uri: "https://a/" },
+            { title: "b", uri: "https://b/" },
+          ],
+          suggestionsHtml: "<i>first</i>",
+        },
+      }),
+    );
+    m.appendMessage(
+      grounded({
+        grounding: {
+          sources: [
+            { title: "b again", uri: "https://b/" },
+            { title: "c", uri: "https://c/" },
+          ],
+        },
+      }),
+    );
+    m.appendMessage(
+      grounded({
+        grounding: { sources: [], suggestionsHtml: "<i>last</i>" },
+      }),
+    );
+    m.appendMessage(grounded());
+    m.appendMessage(user("再查"));
+    m.appendMessage(
+      grounded({
+        grounding: { sources: [{ title: "d", uri: "https://d/" }] },
+      }),
+    );
+    const items = buildItems(m, { running: false });
+    const parts = (i: number) => {
+      const item = items[i];
+      return item?.role === "assistant" ? item.parts : [];
+    };
+    expect(parts(1).map((p) => p.type)).toEqual([
+      "text",
+      "text",
+      "text",
+      "text",
+      "sources",
+    ]);
+    expect(parts(1).at(-1)).toEqual({
+      type: "sources",
+      sources: [
+        { title: "a", uri: "https://a/" },
+        { title: "b", uri: "https://b/" },
+        { title: "c", uri: "https://c/" },
+      ],
+      suggestionsHtml: "<i>last</i>",
+    });
+    expect(parts(3).filter((p) => p.type === "sources")).toEqual([
+      {
+        type: "sources",
+        sources: [{ title: "d", uri: "https://d/" }],
+      },
+    ]);
+  });
+
+  it("survives the conversation file and keeps each branch's own sources", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "grounding-"));
+    const m = SessionManager.create("C:\\", dir);
+    const u1 = m.appendMessage(user("甲"));
+    m.appendMessage(
+      grounded({
+        grounding: {
+          ...grounding,
+          sources: [{ title: "a", uri: "https://a/" }],
+        },
+      }),
+    );
+    m.branch(u1);
+    m.appendMessage(user("甲改"));
+    m.appendMessage(
+      grounded({
+        grounding: {
+          ...grounding,
+          sources: [{ title: "b", uri: "https://b/" }],
+        },
+      }),
+    );
+    const reopened = SessionManager.open(m.getSessionFile()!, dir, "C:\\");
+    const sourcesOf = (id: string) => {
+      reopened.branch(id);
+      const item = buildItems(reopened, { running: false }).find(
+        (i) => i.role === "assistant",
+      );
+      return item?.role === "assistant"
+        ? item.parts.flatMap((p) => (p.type === "sources" ? p.sources : []))
+        : [];
+    };
+    const second = reopened
+      .getEntries()
+      .filter((e) => e.type === "message" && e.message.role === "assistant");
+    expect(sourcesOf(second[0]!.id)).toEqual([
+      { title: "a", uri: "https://a/" },
+    ]);
+    expect(sourcesOf(second[1]!.id)).toEqual([
+      { title: "b", uri: "https://b/" },
+    ]);
+  });
+
+  it("shows the no-search notice as a line in the reply that followed the retry", () => {
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("查"));
+    m.appendMessage(
+      grounded({
+        content: [],
+        stopReason: "error",
+        errorMessage: "service unavailable: retry",
+        originalError: "400 google_search is not supported",
+      }),
+    );
+    m.appendMessage(
+      grounded({ notice: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答" }),
+    );
+    expect(buildItems(m, { running: false })[1]).toMatchObject({
+      parts: [
+        { type: "text", text: "答案" },
+        {
+          type: "notice",
+          text: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答",
+        },
+      ],
+      error: null,
+    });
+  });
+
+  it("shows the original error when the retry never came", () => {
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("查"));
+    m.appendMessage(
+      grounded({
+        content: [],
+        stopReason: "error",
+        errorMessage: "service unavailable: retry",
+        originalError: "400 google_search is not supported",
+      }),
+    );
+    expect(buildItems(m, { running: false })[1]).toMatchObject({
+      error: "AI 發生錯誤：400 google_search is not supported",
+    });
+  });
 });
 
 describe("buildItems", () => {

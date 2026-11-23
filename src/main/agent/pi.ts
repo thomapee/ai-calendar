@@ -36,3 +36,22 @@ export async function piRuntime(agentDir: string): Promise<ModelRuntime> {
     refreshOnCreate: false,
   });
 }
+
+/**
+ * Whether Pi deals with a failed reply itself: it retries it (a busy server, a network drop,
+ * an ordinary rate limit) or compacts the conversation (context overflow). The same two checks
+ * Pi's session makes, loaded from pi-ai like `loadPi` loads Pi.
+ */
+export async function loadTransientCheck(): Promise<
+  (message: unknown, contextWindow: number) => boolean
+> {
+  const [{ isRetryableAssistantError }, { isContextOverflow }] =
+    await Promise.all([
+      import("@earendil-works/pi-ai/utils/retry"),
+      import("@earendil-works/pi-ai/utils/overflow"),
+    ]);
+  return (message, contextWindow) => {
+    const m = message as Parameters<typeof isRetryableAssistantError>[0];
+    return isContextOverflow(m, contextWindow) || isRetryableAssistantError(m);
+  };
+}

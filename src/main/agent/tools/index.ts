@@ -9,8 +9,6 @@ import { readTools } from "./read";
 
 export { pdfTools } from "./pdf";
 export type { PdfDeps } from "./pdf";
-export { SEARCH_MODEL, webTools } from "./web";
-export type { WebDeps } from "./web";
 
 export type AppToolDeps = {
   store: Store;

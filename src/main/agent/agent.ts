@@ -15,17 +15,12 @@ import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import { contextBlock, refreshNow, splitContext, withContext } from "./context";
 import { guardedFileTools } from "./guard";
+import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
-import { loadPi, type ModelRuntime } from "./pi";
+import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
-import {
-  appTools,
-  pdfTools,
-  webTools,
-  type PdfDeps,
-  type WebDeps,
-} from "./tools";
+import { appTools, pdfTools, type PdfDeps } from "./tools";
 import {
   assistantView,
   buildItems,
@@ -47,10 +42,10 @@ export type AgentDeps = {
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
-  /** The hidden-window helpers behind export_pdf and read_webpage (`main/browser`). */
-  browser: Pick<PdfDeps, "printToPdf"> & Pick<WebDeps, "readPage">;
-  /** For web_search; the global `fetch` when left out. */
-  fetch?: typeof fetch;
+  /** The hidden-window helper behind export_pdf (`main/browser`). */
+  browser: Pick<PdfDeps, "printToPdf">;
+  /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
+  supportsSearch?: typeof supportsGoogleTools;
   runtime: () => Promise<ModelRuntime>;
   emit: (event: AgentEvent) => void;
   /** Milliseconds between `live` events while text streams. */
@@ -78,6 +73,9 @@ export function createAgent(deps: AgentDeps) {
   const { store, keys, emit } = deps;
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
+  const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
+  /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
+  const refusedKeys = new Set<string>();
 
   let manager: SessionManager | null = null;
   let session: AgentSession | null = null;
@@ -176,10 +174,13 @@ export function createAgent(deps: AgentDeps) {
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
-    // web_search is offered only with a Google key, so the key appearing or going rebuilds.
-    const googleKey = (await keys.get("google")) !== null;
-    const prompt = systemPrompt(settings, cwd, deps.hasPython, googleKey);
-    const want = [settings.provider, key, prompt, cwd, googleKey].join("\n");
+    // The built-in tools go with the model and the key, so the prompt line (and with it the
+    // session) changes when either does.
+    const searchOn =
+      supportsSearch(settings.provider, settings.model) &&
+      !refusedKeys.has(key);
+    const prompt = systemPrompt(settings, cwd, deps.hasPython, searchOn);
+    const want = [settings.provider, key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);
     } catch {
@@ -190,6 +191,7 @@ export function createAgent(deps: AgentDeps) {
     if (!session || builtWith !== want) {
       dropSession();
       const pi = await loadPi();
+      const transient = await loadTransientCheck();
       const m = await conversationManager();
       const settingsManager = pi.SettingsManager.inMemory({});
       const resourceLoader = new pi.DefaultResourceLoader({
@@ -197,6 +199,23 @@ export function createAgent(deps: AgentDeps) {
         agentDir: deps.agentDir,
         settingsManager,
         noExtensions: true,
+        extensionFactories: [
+          googleToolsExtension({
+            provider: settings.provider,
+            // The model may change without a rebuild, so this is asked at each request.
+            enabled: () =>
+              supportsSearch(settings.provider, ai().model) &&
+              !refusedKeys.has(key),
+            onRefused: () => refusedKeys.add(key),
+            isTransient: (message) =>
+              transient(
+                message,
+                runtime.getModel(settings.provider, ai().model)
+                  ?.contextWindow ?? 0,
+              ),
+            supports: supportsSearch,
+          }),
+        ],
         noSkills: true,
         noPromptTemplates: true,
         noThemes: true,
@@ -214,14 +233,6 @@ export function createAgent(deps: AgentDeps) {
           materialDirs: () => materialDirs(store.data, deps.defaultRoot),
           printToPdf: deps.browser.printToPdf,
         }),
-        ...webTools(
-          {
-            readPage: deps.browser.readPage,
-            googleKey: () => keys.get("google"),
-            fetch: deps.fetch ?? fetch,
-          },
-          googleKey,
-        ),
       ];
       const created = await pi.createAgentSession({
         cwd,
@@ -397,5 +408,9 @@ export function createAgent(deps: AgentDeps) {
 
     /** For tests: the conversation file, once written. */
     file: () => manager?.getSessionFile(),
+
+    /** For tests: a request payload as the session's extensions would change it. */
+    beforeRequest: (payload: unknown) =>
+      session?.extensionRunner.emitBeforeProviderRequest(payload),
   };
 }
