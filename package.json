@@ -12,7 +12,8 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm lint && pnpm format:check && pnpm test",
-    "package": "electron-vite build && electron-builder --win",
+    "python": "node scripts/fetch-python.mjs",
+    "package": "node scripts/fetch-python.mjs --if-missing && electron-vite build && electron-builder --win",
     "package:check": "node scripts/check-packaged.mjs"
   },
   "dependencies": {

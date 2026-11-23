@@ -29,6 +29,7 @@ export default defineConfig([
   globalIgnores([
     "out/**",
     "dist/**",
+    "build/python/**",
     ".superpowers/**",
     ".claude/worktrees/**",
   ]),

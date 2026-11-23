@@ -19,7 +19,13 @@ import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
-import { appTools } from "./tools";
+import {
+  appTools,
+  pdfTools,
+  webTools,
+  type PdfDeps,
+  type WebDeps,
+} from "./tools";
 import {
   assistantView,
   buildItems,
@@ -36,9 +42,15 @@ export type AgentDeps = {
   conversationsDir: string;
   store: Store;
   defaultRoot: string;
+  /** Whether the bundled Python is there; the prompt says so either way. */
+  hasPython: boolean;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
+  /** The hidden-window helpers behind export_pdf and read_webpage (`main/browser`). */
+  browser: Pick<PdfDeps, "printToPdf"> & Pick<WebDeps, "readPage">;
+  /** For web_search; the global `fetch` when left out. */
+  fetch?: typeof fetch;
   runtime: () => Promise<ModelRuntime>;
   emit: (event: AgentEvent) => void;
   /** Milliseconds between `live` events while text streams. */
@@ -164,8 +176,10 @@ export function createAgent(deps: AgentDeps) {
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
-    const prompt = systemPrompt(settings, cwd);
-    const want = [settings.provider, key, prompt, cwd].join("\n");
+    // web_search is offered only with a Google key, so the key appearing or going rebuilds.
+    const googleKey = (await keys.get("google")) !== null;
+    const prompt = systemPrompt(settings, cwd, deps.hasPython, googleKey);
+    const want = [settings.provider, key, prompt, cwd, googleKey].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);
     } catch {
@@ -195,6 +209,19 @@ export function createAgent(deps: AgentDeps) {
           materialDirs(store.data, deps.defaultRoot),
         ),
         ...appTools({ store, disk: deps.disk }),
+        ...pdfTools({
+          root: () => cwd,
+          materialDirs: () => materialDirs(store.data, deps.defaultRoot),
+          printToPdf: deps.browser.printToPdf,
+        }),
+        ...webTools(
+          {
+            readPage: deps.browser.readPage,
+            googleKey: () => keys.get("google"),
+            fetch: deps.fetch ?? fetch,
+          },
+          googleKey,
+        ),
       ];
       const created = await pi.createAgentSession({
         cwd,

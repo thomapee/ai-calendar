@@ -28,7 +28,9 @@ src/
     courses/     folder names and paths; folders follow the data after every change
     files/       list, copy in, open and trash files in the course folders (not undoable)
     actions/     every change the student or the AI can make, one function each, on the store
-    agent/       Pi loading, API keys, system prompt, 教材 guard, conversation view, the Agent
+    agent/       Pi loading, API keys, system prompt, 教材 guard, conversation view, the Agent,
+                 app tools, bundled Python's environment
+    browser/     hidden windows: HTML to PDF, reading web pages
     ipc/         handlers; every input validated with zod
   preload/       exposes one typed `window.api`
   renderer/
@@ -172,6 +174,32 @@ the Windows read-only attribute.
   AI」 in the new-行程 editor carries the selected range. When a run ends the renderer bumps its
   history version, so file lists and forms reload.
 
+- **Python:** a private CPython 3.15 (python.org embeddable zip) with python-docx, python-pptx,
+  openpyxl, pymupdf, pandas, matplotlib and pillow, hash-pinned in
+  `build/python-requirements.txt`. `pnpm python` (`scripts/fetch-python.mjs`) builds
+  `build/python.tmp` with a host Python's pip, strips it, smoke-imports it (and checks a script
+  can import a sibling module), then renames it to `build/python` and writes `.stamp` (a hash
+  of the version, SHA, requirements and written files; `--if-missing` rebuilds when it differs).
+  A failed build leaves no `build/python`. The installer copies it to `resources\python`.
+  `sitecustomize.py` puts the script's folder on `sys.path` (the embeddable `._pth` file would
+  not). When the folder has `python.exe` and `.stamp`, `pythonEnv` puts it first on `PATH` for the AI's
+  PowerShell (also as `python3`, ahead of the Store alias) and keeps `.pyc` and matplotlib caches
+  in `userData`; `build/matplotlibrc` sets Chinese fonts. No pip ships: `pip.cmd` and
+  `pip3.cmd` only say so (in Chinese), so a student's own pip never runs. The system prompt says what Python offers, or that it is missing.
+- **Browser tools** (`main/browser/`): hidden, sandboxed windows without preload, with dialogs, permissions,
+  popups and downloads denied. One in-memory session each (`pdf-export`, `page-reader`),
+  configured once; the reader session is emptied before every read and reads are queued. Every
+  script run in a page has a 10 s timeout, and the tool's abort signal destroys the window
+  (「已停止」). `export_pdf`
+  prints an HTML file the AI wrote (JavaScript off) to an A4 PDF inside the 工作資料夾, never in
+  a 教材. `read_webpage` loads an http(s) page with JavaScript on and returns its text (40,000
+  characters at most, 30 s).
+- **Search:** `web_search` calls Gemini 3.8 Flash with Google Search grounding using the saved
+  Google key and returns the answer with numbered sources. Google grounds Gemini 3+ only for keys
+  with billing (5,000 searches a month free, then US$14 per 1,000); a free key gets an error the
+  AI works around by reading pages. Gemini 2.5 Flash is closed to new keys.
+  It is offered only while a Google key is saved; the session is rebuilt when that changes.
+
 ## Packaging
 
 `pnpm package` builds `out/` and runs electron-builder (`electron-builder.yml`): an unsigned,
@@ -179,7 +207,8 @@ per-user, one-click NSIS installer for x64, `dist/ai-calendar-setup-<version>.ex
 rights, no code signing, no auto-update: a new version is installed over the old one.
 
 - **Contents:** `package.json`, `out/` and the runtime `node_modules` (Pi and its providers) in
-  `app.asar`; nothing needs unpacking. Electron comes from `node_modules/electron/dist`. Fuses
+  `app.asar`; nothing needs unpacking. `build/python` goes beside it as `resources\python`
+  (about +50 MB to the installer). Electron comes from `node_modules/electron/dist`. Fuses
   turn off `runAsNode`, `NODE_OPTIONS` and the inspect flags, and load the app only from the asar.
 - **Names and folders:** install folder `%LOCALAPPDATA%\Programs\ai-calendar`, exe
   `ai-calendar.exe`, shortcuts AI日曆. `extraMetadata.productName` makes the installed app's

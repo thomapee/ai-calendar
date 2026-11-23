@@ -7,6 +7,11 @@ export type { AppToolSpec } from "./define";
 import { changeTools } from "./change";
 import { readTools } from "./read";
 
+export { pdfTools } from "./pdf";
+export type { PdfDeps } from "./pdf";
+export { SEARCH_MODEL, webTools } from "./web";
+export type { WebDeps } from "./web";
+
 export type AppToolDeps = {
   store: Store;
   /** Folder names and renames for 課程 and 作業; `disk.defaultRoot` is the default 工作資料夾. */

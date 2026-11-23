@@ -1,0 +1,3 @@
+font.sans-serif: Microsoft JhengHei, Microsoft YaHei, SimHei, DejaVu Sans
+font.family: sans-serif
+axes.unicode_minus: False
