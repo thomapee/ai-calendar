@@ -28,16 +28,13 @@ export async function addCategory(
   input: { name: string; color: string },
 ): Promise<string> {
   const value = parse(categoryInputSchema, input);
-  const category = {
-    id: crypto.randomUUID(),
-    name: value.name.trim(),
-    color: value.color,
-  };
-  checkName(store.data, category.name, null);
-  await store.change(`新增類別：${category.name}`, (d) => {
+  const name = value.name.trim();
+  return store.change(`新增類別：${name}`, (d) => {
+    checkName(d, name, null);
+    const category = { id: crypto.randomUUID(), name, color: value.color };
     d.categories.push(category);
+    return category.id;
   });
-  return category.id;
 }
 
 export async function updateCategory(
@@ -47,16 +44,17 @@ export async function updateCategory(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(categoryPatchSchema, patch);
-  const current = find(store.data, id);
-  const next = {
-    ...current,
-    ...value,
-    name: value.name === undefined ? current.name : value.name.trim(),
-  };
-  checkName(store.data, next.name, id);
-  await store.change(`修改類別：${next.name}`, (d) => {
-    d.categories = d.categories.map((c) => (c.id === id ? next : c));
-  });
+  await store.change(
+    (name: string) => `修改類別：${name}`,
+    (d) => {
+      const category = find(d, id);
+      const name = value.name === undefined ? category.name : value.name.trim();
+      checkName(d, name, id);
+      category.name = name;
+      if (value.color !== undefined) category.color = value.color;
+      return name;
+    },
+  );
 }
 
 /** Removes a 類別; its 行程 stay, as 未分類. */
@@ -65,9 +63,13 @@ export async function deleteCategory(
   id: string,
 ): Promise<void> {
   parse(idSchema, id);
-  const current = find(store.data, id);
-  await store.change(`刪除類別：${current.name}`, (d) => {
-    d.categories = d.categories.filter((c) => c.id !== id);
-    for (const e of d.events) if (e.categoryId === id) e.categoryId = null;
-  });
+  await store.change(
+    (name: string) => `刪除類別：${name}`,
+    (d) => {
+      const category = find(d, id);
+      d.categories = d.categories.filter((c) => c.id !== id);
+      for (const e of d.events) if (e.categoryId === id) e.categoryId = null;
+      return category.name;
+    },
+  );
 }

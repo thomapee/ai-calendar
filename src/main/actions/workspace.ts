@@ -17,17 +17,19 @@ export async function relinkFolder(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(relinkInputSchema, { kind, path: absolutePath });
-  if (value.kind === "課程") {
-    const course = findCourse(store.data, id);
-    await store.change(`重新指定資料夾：${course.name}`, (d) => {
-      d.courses.find((c) => c.id === id)!.folder = value.path;
-    });
-  } else {
-    const a = findAssignment(store.data, id);
-    await store.change(`重新指定資料夾：${a.title}`, (d) => {
-      d.assignments.find((x) => x.id === id)!.folder = value.path;
-    });
-  }
+  await store.change(
+    (name: string) => `重新指定資料夾：${name}`,
+    (d) => {
+      if (value.kind === "課程") {
+        const course = findCourse(d, id);
+        course.folder = value.path;
+        return course.name;
+      }
+      const a = findAssignment(d, id);
+      a.folder = value.path;
+      return a.title;
+    },
+  );
 }
 
 /** Sets the 工作資料夾; null is the default. Moves nothing on disk. */

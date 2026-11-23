@@ -1,19 +1,14 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
+import { writeAtomic } from "./atomic";
 import { defaultData } from "./defaults";
 import { migrate } from "./migrate";
 
 const HISTORY_LIMIT = 50;
 
 type Entry = { label: string; data: Data };
-
-async function writeAtomic(file: string, text: string): Promise<void> {
-  const tmp = `${file}.${crypto.randomUUID()}.tmp`;
-  await writeFile(tmp, text, "utf8");
-  await rename(tmp, file);
-}
 
 function stamp(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
@@ -89,17 +84,30 @@ export class Store {
     return run;
   }
 
-  /** Applies a change to a copy, validates and saves it, then records one undo entry. */
-  change(label: string, fn: (draft: Data) => void): Promise<void> {
+  /**
+   * Applies a change to a copy, validates and saves it, then records one undo entry. `fn` runs
+   * when the change's turn comes, on the data every earlier change left, so it must look up,
+   * validate and compute there; whatever it throws rejects the change and saves nothing. The
+   * promise resolves to what `fn` returns (a new id, say). `label` may be a function of that
+   * result, for a name only `fn` knows (the title of what it deleted).
+   */
+  change<T = void>(
+    label: string | ((result: T) => string),
+    fn: (draft: Data) => T,
+  ): Promise<T> {
     return this.#serial(async () => {
       const draft = structuredClone(this.#data);
-      fn(draft);
+      const result = fn(draft);
       const next = dataSchema.parse(draft);
       const previous = await this.#commit(next);
-      this.#past.push({ label, data: previous });
+      this.#past.push({
+        label: typeof label === "function" ? label(result) : label,
+        data: previous,
+      });
       if (this.#past.length > HISTORY_LIMIT) this.#past.shift();
       this.#future = [];
       this.#notify();
+      return result;
     });
   }
 

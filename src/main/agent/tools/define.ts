@@ -11,7 +11,13 @@ export function aiChanges(store: Changes): Changes {
     get data() {
       return store.data;
     },
-    change: (label, fn) => store.change(`AI ${label}`, fn),
+    change: (label, fn) =>
+      store.change(
+        typeof label === "function"
+          ? (result) => `AI ${label(result)}`
+          : `AI ${label}`,
+        fn,
+      ),
   };
 }
 

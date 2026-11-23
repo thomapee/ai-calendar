@@ -163,10 +163,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
             patch.date,
           );
         }
-        const before = new Set(data().events.map((e) => e.id));
-        await updateEvent(ai, id, patch, where);
-        const e =
-          data().events.find((x) => !before.has(x.id)) ?? eventById(id)!;
+        const e = eventById(await updateEvent(ai, id, patch, where))!;
         return `已修改行程「${e.title}」${when(e)}（id: ${e.id}）`;
       },
     ),

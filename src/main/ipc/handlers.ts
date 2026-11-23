@@ -134,7 +134,9 @@ export function createHandlers(
     appVersion: (): Promise<string> => Promise.resolve(version),
     addEvent: (input: EventInput) => run(() => addEvent(store, input)),
     updateEvent: (id: string, patch: Partial<EventInput>, scope: Scope) =>
-      run(() => updateEvent(store, id, patch, scope)),
+      run(async () => {
+        await updateEvent(store, id, patch, scope);
+      }),
     deleteEvent: (id: string, scope: Scope) =>
       run(() => deleteEvent(store, id, scope)),
     addCategory: (input: { name: string; color: string }) =>

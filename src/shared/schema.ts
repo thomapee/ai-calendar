@@ -4,7 +4,10 @@ import type { Data } from "./types";
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const dateSchema = z.string().regex(DATE);
+/** Input dates must exist on the calendar (2026-02-31 is refused). */
+export const dateSchema = z.iso.date();
+/** Saved dates only need the shape, so a file written before the check still loads. */
+const savedDateSchema = z.string().regex(DATE);
 export const timeSchema = z.string().regex(TIME);
 export const thinkingSchema = z.enum(["off", "low", "medium", "high"]);
 const id = z.string().min(1);
@@ -20,11 +23,14 @@ export const eventSchema = z.object({
   title: z.string(),
   categoryId: id.nullable(),
   notes: z.string(),
-  date: dateSchema,
+  date: savedDateSchema,
   start: timeSchema,
   end: timeSchema,
   repeat: z
-    .object({ until: dateSchema.nullable(), skip: z.array(dateSchema) })
+    .object({
+      until: savedDateSchema.nullable(),
+      skip: z.array(savedDateSchema),
+    })
     .nullable(),
   courseId: id.nullable(),
   assignmentId: id.nullable(),
