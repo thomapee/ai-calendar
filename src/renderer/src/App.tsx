@@ -25,7 +25,10 @@ export function App() {
     courseId: null,
     assignmentId: null,
   });
-  const [message, setMessage] = useState<string | null>(null);
+  // The id tells two toasts with the same text apart, so each gets its full time.
+  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
+  const showMessage = (text: string | null) =>
+    setToast((t) => (text === null ? null : { text, id: (t?.id ?? 0) + 1 }));
   const [historyVersion, setHistoryVersion] = useState(0);
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
@@ -36,6 +39,7 @@ export function App() {
   const [aiAutoSend, setAiAutoSend] = useState<string | null>(null);
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useRef(false);
+  const aiOpening = useRef(false);
   const dataRef = useRef(state?.data);
   useEffect(() => {
     dataRef.current = state?.data;
@@ -72,23 +76,30 @@ export function App() {
     fresh?: boolean;
     send?: string;
   }) {
-    setAiOpen(true);
-    const running = aiRunning.current;
-    if (fresh && !running) {
-      const r = await window.api.agentNew();
-      if (!r.ok) return setMessage(r.error);
-      setAiContext(context ?? {});
-    } else if (context) setAiContext((c) => ({ ...c, ...context }));
-    if (send && !running) setAiAutoSend(send);
-    else if (!send) setAiFocusKey((k) => k + 1);
+    // A second click while the first is still opening the conversation does nothing.
+    if (aiOpening.current) return;
+    aiOpening.current = true;
+    try {
+      setAiOpen(true);
+      const running = aiRunning.current;
+      if (fresh && !running) {
+        const r = await window.api.agentNew();
+        if (!r.ok) return showMessage(r.error);
+        setAiContext(context ?? {});
+      } else if (context) setAiContext((c) => ({ ...c, ...context }));
+      if (send && !running) setAiAutoSend(send);
+      else if (!send) setAiFocusKey((k) => k + 1);
+    } finally {
+      aiOpening.current = false;
+    }
   }
 
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
     if (r.ok && r.value) {
       setHistoryVersion((v) => v + 1);
-      setMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
-    } else if (!r.ok) setMessage(r.error);
+      showMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
+    } else if (!r.ok) showMessage(r.error);
   }
 
   // Bound once at mount; reads the latest undoRedo through the ref.
@@ -161,8 +172,9 @@ export function App() {
     </AppHeader>
   );
   const messageProps = {
-    message,
-    onMessage: setMessage,
+    message: toast?.text ?? null,
+    messageId: toast?.id,
+    onMessage: showMessage,
   };
 
   if (page === "courses")

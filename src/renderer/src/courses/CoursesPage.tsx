@@ -9,6 +9,8 @@ type Props = {
   state: AppState;
   header: (controls?: ReactNode) => ReactNode;
   message: string | null;
+  /** Tells two toasts with the same text apart. */
+  messageId?: number;
   onMessage: (message: string | null) => void;
   courseId: string | null;
   assignmentId: string | null;
@@ -26,6 +28,7 @@ export function CoursesPage({
   state,
   header,
   message,
+  messageId,
   onMessage,
   courseId,
   assignmentId,
@@ -80,7 +83,13 @@ export function CoursesPage({
         )}
         {aiPanel}
       </div>
-      {message && <Toast message={message} onClose={() => onMessage(null)} />}
+      {message && (
+        <Toast
+          message={message}
+          id={messageId}
+          onClose={() => onMessage(null)}
+        />
+      )}
     </div>
   );
 }

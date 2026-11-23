@@ -1,4 +1,4 @@
-import { act, render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentEvent, AgentView } from "../../../shared/agent";
 import type { Api } from "../../../shared/api";
@@ -180,4 +180,48 @@ test("前往設定 opens 設定 and 返回 comes back to the same page", async (
     "aria-pressed",
     "true",
   );
+});
+
+test("without a key the handed-over message waits, then lands in the box unsent", async () => {
+  const agentSend = vi.fn(() => Promise.resolve(ok));
+  const onAutoSent = vi.fn();
+  const { emit } = setup({
+    agentSend,
+    agentView: () =>
+      Promise.resolve({ ok: true, value: view({ hasKey: false }) }),
+  });
+  render(
+    <AgentPanel
+      onOpenSettings={vi.fn()}
+      {...idle}
+      autoSend="這週三下午打工"
+      onAutoSent={onAutoSent}
+    />,
+  );
+  await screen.findByText("還沒有 Google Gemini 的 API 金鑰");
+  expect(onAutoSent).not.toHaveBeenCalled();
+
+  emit({ type: "view", view: view({ hasKey: true }) });
+  expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue(
+    "這週三下午打工",
+  );
+  expect(onAutoSent).toHaveBeenCalledTimes(1);
+  expect(agentSend).not.toHaveBeenCalled();
+});
+
+test("with a key the handed-over message is sent, not drafted", async () => {
+  const agentSend = vi.fn(() => Promise.resolve(ok));
+  const onAutoSent = vi.fn();
+  setup({ agentSend });
+  render(
+    <AgentPanel
+      onOpenSettings={vi.fn()}
+      {...idle}
+      autoSend="嗨"
+      onAutoSent={onAutoSent}
+    />,
+  );
+  await waitFor(() => expect(agentSend).toHaveBeenCalledWith("嗨"));
+  expect(onAutoSent).toHaveBeenCalledTimes(1);
+  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("");
 });

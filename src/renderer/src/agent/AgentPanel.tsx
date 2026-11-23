@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import type { Data } from "../../../shared/types";
@@ -100,15 +100,25 @@ export function AgentPanel({
 
   const ready = view !== null;
   const hasKey = view?.hasKey ?? false;
+  // A message that arrived while there was no key: once there is one it becomes the draft.
+  const [draft, setDraft] = useState<{ text: string; id: number }>();
+  const waitedForKey = useRef(false);
+  const sendRef = useRef(send);
+  useEffect(() => {
+    sendRef.current = send;
+  });
   useEffect(() => {
     if (autoSend === null || !ready) return;
+    if (!hasKey) {
+      waitedForKey.current = true; // stays pending; the panel asks for a key meanwhile
+      return;
+    }
     onAutoSent();
-    // Without a key the panel asks for one instead; the message is dropped.
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the state is set after the send resolves
-    if (hasKey) void send(autoSend);
-    // Fires once per autoSend; send reads the context of this render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSend, ready]);
+    if (waitedForKey.current) {
+      waitedForKey.current = false;
+      setDraft((d) => ({ text: autoSend, id: (d?.id ?? 0) + 1 }));
+    } else void sendRef.current(autoSend);
+  }, [autoSend, ready, hasKey, onAutoSent]);
 
   if (!view) return null;
   const shownError = error ?? view.error;
@@ -181,6 +191,7 @@ export function AgentPanel({
           <Composer
             running={view.running}
             focusKey={focusKey}
+            draft={draft}
             onSend={send}
             onStop={() => void run(window.api.agentStop())}
           />

@@ -175,3 +175,22 @@ test("a run that changed the data reloads the 作業 form", async () => {
     "期中報告",
   );
 });
+
+test("two quick AI 拆步驟 clicks start one conversation and send once", async () => {
+  let release: () => void = () => {};
+  const agentNew = vi.fn(
+    () =>
+      new Promise<typeof ok>((resolve) => {
+        release = () => resolve(ok);
+      }),
+  );
+  const { agentSend } = setup({ agentNew });
+  await openAssignment();
+  const button = screen.getByRole("button", { name: "AI 拆步驟" });
+  fireEvent.click(button);
+  fireEvent.click(button);
+  act(() => release());
+  await screen.findByText("作業：期中報告");
+  expect(agentNew).toHaveBeenCalledTimes(1);
+  expect(agentSend).toHaveBeenCalledTimes(1);
+});

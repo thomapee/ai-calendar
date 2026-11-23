@@ -8,6 +8,8 @@ type Props = {
   onStop: () => void;
   /** Focuses the box each time this number changes (and at the start when above 0). */
   focusKey?: number;
+  /** Replaces the box's text and focuses it whenever `id` changes (so equal text can come twice). */
+  draft?: { text: string; id: number };
 };
 
 /** Enter inside an input method's candidate window confirms text; it must not send. */
@@ -15,12 +17,28 @@ const composing = (e: KeyboardEvent) =>
   e.nativeEvent.isComposing || e.keyCode === 229;
 
 /** The message box. It stays usable while the AI works: sending then steers the run. */
-export function Composer({ running, onSend, onStop, focusKey = 0 }: Props) {
-  const [text, setText] = useState("");
+export function Composer({
+  running,
+  onSend,
+  onStop,
+  focusKey = 0,
+  draft,
+}: Props) {
+  const [text, setText] = useState(draft?.text ?? "");
+  // A new draft replaces the text (set during render, so the box never shows the old one).
+  const [draftId, setDraftId] = useState(draft?.id);
+  if (draft && draft.id !== draftId) {
+    setDraftId(draft.id);
+    setText(draft.text);
+  }
   const box = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (focusKey > 0) box.current?.focus();
   }, [focusKey]);
+  const draftKey = draft?.id;
+  useEffect(() => {
+    if (draftKey !== undefined) box.current?.focus();
+  }, [draftKey]);
   // A send in flight: a second Enter must not send the message again.
   const sending = useRef(false);
 

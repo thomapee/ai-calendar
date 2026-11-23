@@ -67,3 +67,19 @@ test("a second Enter while sending does not send again", async () => {
   });
   expect(box).toHaveValue("");
 });
+
+test("a draft replaces the text and focuses the box; the same text again works with a new id", () => {
+  const props = { running: false, onSend: vi.fn(), onStop: vi.fn() };
+  const { rerender } = render(
+    <Composer {...props} draft={{ text: "草稿", id: 1 }} />,
+  );
+  const box = screen.getByLabelText("給 AI 的訊息");
+  expect(box).toHaveValue("草稿");
+  expect(box).toHaveFocus();
+
+  fireEvent.change(box, { target: { value: "改過了" } });
+  rerender(<Composer {...props} draft={{ text: "草稿", id: 1 }} />);
+  expect(box).toHaveValue("改過了");
+  rerender(<Composer {...props} draft={{ text: "草稿", id: 2 }} />);
+  expect(box).toHaveValue("草稿");
+});
