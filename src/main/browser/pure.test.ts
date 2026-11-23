@@ -1,6 +1,7 @@
 import {
   abortable,
   checkWebUrl,
+  isRealLoadFailure,
   MAX_PAGE_CHARS,
   serialQueue,
   trimText,
@@ -105,5 +106,17 @@ describe("serialQueue", () => {
     await expect(a).rejects.toThrow("a");
     await expect(b).resolves.toBe("b");
     expect(log).toEqual(["start a", "end a", "start b", "end b"]);
+  });
+});
+
+describe("isRealLoadFailure", () => {
+  it("counts a main-frame failure", () => {
+    expect(isRealLoadFailure(-105, true)).toBe(true);
+  });
+  it("ignores ERR_ABORTED, which redirects and prevented navigations raise", () => {
+    expect(isRealLoadFailure(-3, true)).toBe(false);
+  });
+  it("ignores sub-frames", () => {
+    expect(isRealLoadFailure(-105, false)).toBe(false);
   });
 });

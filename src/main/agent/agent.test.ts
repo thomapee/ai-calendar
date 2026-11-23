@@ -4,7 +4,7 @@ import {
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
 import { existsSync } from "node:fs";
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { AgentEvent, ChatItem } from "../../shared/agent";
@@ -48,7 +48,10 @@ async function setup(
   const root = path.join(dir, "ws");
   const store = await openTempStore();
   await setWorkspaceRoot(store, root);
-  await updateAiSettings(store, { provider: "faux", model: "faux-1" });
+  // The test provider is not one a student can pick, so it goes in past the settings action.
+  await store.change("test model", (d) => {
+    d.settings.ai = { ...d.settings.ai, provider: "faux", model: "faux-1" };
+  });
   const keys = createKeys(path.join(dir, "keys.json"), cipher);
   if (options.key !== false) await keys.set("faux", "test-key");
   if (options.googleKey) await keys.set("google", "g-key");
@@ -201,6 +204,21 @@ describe("agent", () => {
     expect(await agent.conversations()).toMatchObject([
       { id: view.conversationId, title: "嗨" },
     ]);
+  });
+
+  it("locks every 教材 file before a run, also files put there outside the app", async () => {
+    const s = await setup();
+    await addCourse(s.store, { name: "微積分" });
+    await addCourse(s.store, { name: "線代" }); // no folder on disk: must not block the run
+    const deep = path.join(s.root, "微積分", "教材", "講義");
+    await mkdir(deep, { recursive: true });
+    const file = path.join(deep, "a.txt");
+    await writeFile(file, "x");
+    expect((await stat(file)).mode & 0o200).not.toBe(0);
+    s.fake.respond([fauxAssistantMessage("好")]);
+    await s.agent.send("嗨");
+    await settled(s.agent);
+    expect((await stat(file)).mode & 0o200).toBe(0);
   });
 
   it("offers no grep or find, which need ripgrep and fd", async () => {

@@ -37,13 +37,20 @@ const RESOLVE_TIMEOUT_MS = 5_000;
  * Google returns its own long redirect links as sources; the page behind one is where it
  * points (its Location header). Any failure keeps the redirect link.
  */
-async function realUrl(deps: WebDeps, uri: string): Promise<string> {
+export async function realUrl(
+  deps: WebDeps,
+  uri: string,
+  outer?: AbortSignal,
+): Promise<string> {
   if (!uri.startsWith(REDIRECT_PREFIX)) return uri;
+  const timeout = AbortSignal.timeout(RESOLVE_TIMEOUT_MS);
+  // 停止 must not wait for the lookup.
+  const signal = outer ? AbortSignal.any([outer, timeout]) : timeout;
   try {
     const res = await deps.fetch(uri, {
       method: "HEAD",
       redirect: "manual",
-      signal: AbortSignal.timeout(RESOLVE_TIMEOUT_MS),
+      signal,
     });
     const location = res.headers.get("location");
     return location && /^https?:\/\//.test(location) ? location : uri;
@@ -53,7 +60,11 @@ async function realUrl(deps: WebDeps, uri: string): Promise<string> {
 }
 
 /** The answer and its numbered sources from a grounded `generateContent` response. */
-async function formatAnswer(deps: WebDeps, body: Grounded): Promise<string> {
+async function formatAnswer(
+  deps: WebDeps,
+  body: Grounded,
+  outer?: AbortSignal,
+): Promise<string> {
   const candidate = body.candidates?.[0];
   const answer = (candidate?.content?.parts ?? [])
     .map((p) => p.text ?? "")
@@ -68,7 +79,10 @@ async function formatAnswer(deps: WebDeps, body: Grounded): Promise<string> {
     chunks.push({ title: chunk.web?.title || uri, uri });
   }
   if (chunks.length === 0) return answer || "沒有找到結果";
-  const urls = await Promise.all(chunks.map((c) => realUrl(deps, c.uri)));
+  const urls = await Promise.all(
+    chunks.map((c) => realUrl(deps, c.uri, outer)),
+  );
+  if (outer?.aborted) throw new ActionError(STOPPED);
   const sources = chunks.map((c, i) => `${i + 1}. ${c.title} — ${urls[i]}`);
   return `${answer}\n\n來源：\n${sources.join("\n")}`;
 }
@@ -135,7 +149,7 @@ async function search(
         throw aborted();
       throw err;
     }
-    return await formatAnswer(deps, body);
+    return await formatAnswer(deps, body, outer);
   } finally {
     clearTimeout(timer);
     outer?.removeEventListener("abort", stop);

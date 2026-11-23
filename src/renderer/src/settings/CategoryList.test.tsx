@@ -43,8 +43,8 @@ test("adds a 類別", async () => {
   const { onAdd } = setup();
   await userEvent.type(screen.getByLabelText("新類別名稱"), "家教");
   await userEvent.click(screen.getByRole("button", { name: "新增類別" }));
-  expect(onAdd).toHaveBeenCalledWith(expect.objectContaining({ name: "家教" }));
-  expect(onAdd.mock.calls[0]![0]).toHaveProperty("color");
+  expect(onAdd).toHaveBeenCalledWith({ name: "家教" });
+  expect(screen.queryByLabelText("類別顏色")).toBeNull();
 });
 
 test("刪除 says its 行程 become 未分類 and deletes", async () => {
@@ -69,4 +69,12 @@ test("an error from the api is shown", async () => {
   await userEvent.type(screen.getByLabelText("新類別名稱"), "打工");
   await userEvent.click(screen.getByRole("button", { name: "新增類別" }));
   expect(await screen.findByText("已有同名類別")).toBeInTheDocument();
+});
+
+test("each 類別 shows its colour as a swatch, not an input", () => {
+  setup();
+  const swatches = screen.getAllByTestId("category-color");
+  expect(swatches).toHaveLength(5);
+  expect(swatches[0]).toHaveStyle({ backgroundColor: "#4f7cff" });
+  expect(document.querySelector('input[type="color"]')).toBeNull();
 });

@@ -14,6 +14,13 @@ describe("updateAiSettings", () => {
     expect(store.data.settings.ai).toEqual(before);
   });
 
+  it("refuses a provider that is not one of the four", async () => {
+    const store = await openTempStore();
+    await expect(updateAiSettings(store, { provider: "nope" })).rejects.toThrow(
+      "輸入有誤",
+    );
+  });
+
   it("accepts null as the default system prompt", async () => {
     const store = await openTempStore();
     await updateAiSettings(store, { systemPrompt: "自訂" });

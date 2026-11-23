@@ -76,46 +76,51 @@ export async function addEvent(
     },
     value,
   );
-  check(store.data, event);
-  await store.change(`新增行程：${event.title}`, (d) => {
+  return store.change(`新增行程：${event.title}`, (d) => {
+    check(d, event);
     d.events.push(event);
+    return event.id;
   });
-  return event.id;
 }
 
+/**
+ * Edits an event. Returns the id of the event the edit left: a new one when a single
+ * occurrence of a repeat was split off, else `id`.
+ */
 export async function updateEvent(
   store: Changes,
   id: string,
   patch: Partial<EventInput>,
   scope: Scope,
-): Promise<void> {
+): Promise<string> {
   parse(idSchema, id);
   const value = parse(eventPatchSchema, patch);
   const where = parse(scopeSchema, scope);
-  const current = find(store.data, id);
-
-  if (where.mode === "single" && current.repeat) {
-    // splitOccurrence gives the copy its own id and no repeat.
-    const fields = apply(current, value);
-    const { series, single } = splitOccurrence(
-      current,
-      where.occurrenceDate,
-      { ...fields, date: value.date ?? where.occurrenceDate },
-      crypto.randomUUID(),
-    );
-    check(store.data, single);
-    await store.change(`修改行程：${single.title}`, (d) => {
-      d.events = d.events.map((e) => (e.id === id ? series : e));
-      d.events.push(single);
-    });
-    return;
-  }
-
-  const next = apply(current, value);
-  check(store.data, next);
-  await store.change(`修改行程：${next.title}`, (d) => {
-    d.events = d.events.map((e) => (e.id === id ? next : e));
-  });
+  const done = await store.change(
+    (r: { title: string }) => `修改行程：${r.title}`,
+    (d) => {
+      const current = find(d, id);
+      if (where.mode === "single" && current.repeat) {
+        // splitOccurrence gives the copy its own id and no repeat.
+        const fields = apply(current, value);
+        const { series, single } = splitOccurrence(
+          current,
+          where.occurrenceDate,
+          { ...fields, date: value.date ?? where.occurrenceDate },
+          crypto.randomUUID(),
+        );
+        check(d, single);
+        d.events = d.events.map((e) => (e.id === id ? series : e));
+        d.events.push(single);
+        return { id: single.id, title: single.title };
+      }
+      const next = apply(current, value);
+      check(d, next);
+      d.events = d.events.map((e) => (e.id === id ? next : e));
+      return { id, title: next.title };
+    },
+  );
+  return done.id;
 }
 
 export async function deleteEvent(
@@ -125,15 +130,19 @@ export async function deleteEvent(
 ): Promise<void> {
   parse(idSchema, id);
   const where = parse(scopeSchema, scope);
-  const current = find(store.data, id);
-  await store.change(`刪除行程：${current.title}`, (d) => {
-    if (where.mode === "single" && current.repeat) {
-      const skip = [...current.repeat.skip, where.occurrenceDate];
-      d.events = d.events.map((e) =>
-        e.id === id ? { ...e, repeat: { ...current.repeat!, skip } } : e,
-      );
-    } else {
-      d.events = d.events.filter((e) => e.id !== id);
-    }
-  });
+  await store.change(
+    (title: string) => `刪除行程：${title}`,
+    (d) => {
+      const current = find(d, id);
+      if (where.mode === "single" && current.repeat) {
+        const skip = [...current.repeat.skip, where.occurrenceDate];
+        d.events = d.events.map((e) =>
+          e.id === id ? { ...e, repeat: { ...current.repeat!, skip } } : e,
+        );
+      } else {
+        d.events = d.events.filter((e) => e.id !== id);
+      }
+      return current.title;
+    },
+  );
 }

@@ -46,19 +46,13 @@ export interface Api {
     scope: Scope,
   ): Promise<Result>;
   deleteEvent(id: string, scope: Scope): Promise<Result>;
-  addCategory(input: { name: string; color: string }): Promise<Result<string>>;
-  updateCategory(
-    id: string,
-    patch: Partial<{ name: string; color: string }>,
-  ): Promise<Result>;
+  addCategory(input: { name: string }): Promise<Result<string>>;
+  updateCategory(id: string, patch: Partial<{ name: string }>): Promise<Result>;
   deleteCategory(id: string): Promise<Result>;
   updateSettings(patch: WeekSettingsPatch): Promise<Result>;
 
-  addCourse(input: { name: string; color?: string }): Promise<Result<string>>;
-  updateCourse(
-    id: string,
-    patch: Partial<{ name: string; color: string }>,
-  ): Promise<Result>;
+  addCourse(input: { name: string }): Promise<Result<string>>;
+  updateCourse(id: string, patch: Partial<{ name: string }>): Promise<Result>;
   deleteCourse(id: string): Promise<Result>;
   addClassTime(
     courseId: string,
@@ -184,5 +178,3 @@ export const INVOKE_CHANNELS = Object.fromEntries(
 
 /** Main-to-renderer events. */
 export const EVENT_CHANNELS = { state: "app:state", agent: "agent:event" };
-
-export const CHANNELS = { ...INVOKE_CHANNELS, ...EVENT_CHANNELS };

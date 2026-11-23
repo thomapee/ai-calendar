@@ -171,3 +171,44 @@ test("a corrupt file is moved aside, so the next start opens cleanly", async () 
   const { recovered } = await Store.open(file);
   expect(recovered).toBeNull();
 });
+
+test("change returns what its callback returns", async () => {
+  const { store } = await Store.open(file);
+  const e = ev("a");
+  const id = await store.change("x", (d) => {
+    d.events.push(e);
+    return e.id;
+  });
+  expect(id).toBe(e.id);
+});
+
+test("a change queued behind another runs on the data the first one made", async () => {
+  const { store } = await Store.open(file);
+  const e = ev("a");
+  await store.change("add", (d) => {
+    d.events.push(e);
+  });
+  await Promise.all([
+    store.change("title", (d) => {
+      d.events[0]!.title = "b";
+    }),
+    store.change("notes", (d) => {
+      d.events[0]!.notes = "n";
+    }),
+  ]);
+  expect(store.data.events[0]).toMatchObject({ title: "b", notes: "n" });
+});
+
+test("a data.json holding an impossible date still loads and can change", async () => {
+  const { store: first } = await Store.open(file);
+  await first.change("add", (d) => {
+    d.events.push({ ...ev("odd"), date: "2026-02-31" });
+  });
+  const { store, recovered } = await Store.open(file);
+  expect(recovered).toBeNull();
+  expect(store.data.events[0]!.date).toBe("2026-02-31");
+  await store.change("more", (d) => {
+    d.events.push(ev("b"));
+  });
+  expect(store.data.events).toHaveLength(2);
+});

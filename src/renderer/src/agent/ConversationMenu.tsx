@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { ConversationSummary } from "../../../shared/agent";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 
 type Props = {
   title: string;

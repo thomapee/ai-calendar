@@ -1,4 +1,5 @@
 import path from "node:path";
+import { PALETTE } from "../../shared/palette";
 import type { Store } from "../store";
 import { addClassTime, addCourse, deleteCourse, updateCourse } from "./courses";
 import { input, openTempStore } from "./test-helpers";
@@ -16,10 +17,26 @@ test("addCourse stores the name, a folder named after it and a default color", a
   expect(course(id).color).toMatch(/^#[0-9a-f]{6}$/);
 });
 
-test("default course colors differ until the palette runs out", async () => {
-  const a = await addCourse(store, { name: "A" });
-  const b = await addCourse(store, { name: "B" });
-  expect(course(a).color).not.toBe(course(b).color);
+test("a new course gets the first palette colour no course uses, cycling when all are used", async () => {
+  const ids: string[] = [];
+  for (let i = 0; i < PALETTE.length; i++)
+    ids.push(await addCourse(store, { name: `課${i}` }));
+  expect(ids.map((id) => course(id).color)).toEqual([...PALETTE]);
+  const again = await addCourse(store, { name: "再一門" });
+  expect(course(again).color).toBe(PALETTE[0]);
+});
+
+test("addCourse and updateCourse ignore a colour key", async () => {
+  const id = await addCourse(store, {
+    name: "微積分",
+    color: "#123456",
+  } as { name: string });
+  const color = course(id).color;
+  expect(color).not.toBe("#123456");
+  await updateCourse(store, id, { color: "#123456" } as unknown as {
+    name: string;
+  });
+  expect(course(id).color).toBe(color);
 });
 
 test("addCourse refuses an empty or taken name", async () => {
@@ -51,8 +68,8 @@ test("a course with a relinked absolute folder keeps it on rename", async () => 
   await store.change("relink", (d) => {
     d.courses[0]!.folder = abs;
   });
-  await updateCourse(store, id, { name: "微積分二", color: "#123456" });
-  expect(course(id)).toMatchObject({ folder: abs, color: "#123456" });
+  await updateCourse(store, id, { name: "微積分二" });
+  expect(course(id)).toMatchObject({ folder: abs });
 });
 
 test("updateCourse refuses a name another course has", async () => {

@@ -4,7 +4,7 @@ import { weekStart } from "../../../shared/calendar";
 import type { Course } from "../../../shared/types";
 import { fakeApi } from "../test-api";
 import { testState } from "../test-state";
-import { localToday } from "../week/today";
+import { localToday } from "../../../shared/calendar";
 import { CoursesPage } from "./CoursesPage";
 
 const course: Course = {
@@ -50,6 +50,7 @@ test("a selected course shows its class times, 教材 and 作業", async () => {
   expect(screen.getByLabelText<HTMLInputElement>("課程名稱").value).toBe(
     "微積分",
   );
+  expect(screen.queryByLabelText("課程顏色")).toBeNull();
   expect(screen.getByRole("heading", { name: "上課時間" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "教材" })).toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "作業" })).toBeInTheDocument();

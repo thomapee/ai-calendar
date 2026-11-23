@@ -14,7 +14,9 @@ import {
   agentTextSchema,
   apiKeySchema,
   entryIdSchema,
+  idSchema,
   providerSchema,
+  relinkInputSchema,
 } from "../../shared/schema";
 import type {
   AiSettings,
@@ -46,9 +48,9 @@ import {
   updateEvent,
   updateSettings,
   updateAiSettings,
+  parse,
   updateStep,
 } from "../actions";
-import { parse } from "../actions/errors";
 import {
   DEFAULT_SYSTEM_PROMPT,
   KEY_PROVIDERS,
@@ -72,7 +74,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
   }
 }
 
-type Patch = Partial<{ name: string; color: string }>;
+type Patch = Partial<{ name: string }>;
 
 /** Subfolder names a student may pick by mistake when asked for a 課程 or 作業 folder. */
 const SUBFOLDERS = new Set(["教材", "附件", "產出"]);
@@ -134,10 +136,12 @@ export function createHandlers(
     appVersion: (): Promise<string> => Promise.resolve(version),
     addEvent: (input: EventInput) => run(() => addEvent(store, input)),
     updateEvent: (id: string, patch: Partial<EventInput>, scope: Scope) =>
-      run(() => updateEvent(store, id, patch, scope)),
+      run(async () => {
+        await updateEvent(store, id, patch, scope);
+      }),
     deleteEvent: (id: string, scope: Scope) =>
       run(() => deleteEvent(store, id, scope)),
-    addCategory: (input: { name: string; color: string }) =>
+    addCategory: (input: { name: string }) =>
       run(() => addCategory(store, input)),
     updateCategory: (id: string, patch: Patch) =>
       run(() => updateCategory(store, id, patch)),
@@ -145,7 +149,7 @@ export function createHandlers(
     updateSettings: (patch: WeekSettingsPatch) =>
       run(() => updateSettings(store, patch)),
 
-    addCourse: (input: { name: string; color?: string }) =>
+    addCourse: (input: { name: string }) =>
       run(() => addCourse(store, input, disk)),
     updateCourse: (id: string, patch: Patch) =>
       run(() => updateCourse(store, id, patch, disk)),
@@ -172,6 +176,8 @@ export function createHandlers(
       run(() => scheduleStep(store, id, input)),
     relinkFolder: (kind: "課程" | "作業", id: string) =>
       run(async () => {
+        parse(relinkInputSchema.shape.kind, kind);
+        parse(idSchema, id);
         let picked = await pickFolder();
         if (!picked) return false;
         // Picking the 教材 (or 附件, 產出) folder itself means its parent.

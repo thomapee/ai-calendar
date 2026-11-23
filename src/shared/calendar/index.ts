@@ -1,10 +1,16 @@
 export {
   addDays,
   dayOfWeek,
+  DEFAULT_STEP_MINUTES,
   daysBetween,
+  dueLabel,
   fromMinutes,
+  LAST_MINUTE,
+  localMinutes,
+  localToday,
   shiftSeriesDate,
   toMinutes,
+  WEEKDAYS,
   weekDates,
   weekStart,
 } from "./dates";

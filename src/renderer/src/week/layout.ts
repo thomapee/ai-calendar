@@ -1,10 +1,9 @@
 import {
   fromMinutes,
+  LAST_MINUTE,
   toMinutes,
   type Occurrence,
 } from "../../../shared/calendar";
-
-const LAST_MINUTE = 23 * 60 + 59;
 
 /**
  * The hours the grid shows: the 顯示時間 setting, widened to whole hours so that every

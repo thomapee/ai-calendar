@@ -7,8 +7,10 @@ import {
   type Ref,
 } from "react";
 import {
+  localMinutes,
   occurrencesInWeek,
   toMinutes,
+  WEEKDAYS,
   weekDates,
   type Occurrence,
 } from "../../../shared/calendar";
@@ -23,10 +25,8 @@ import {
 } from "./drag";
 import { dueMarkers } from "./due";
 import { layoutDay, visibleHours } from "./layout";
-import { localMinutes } from "./today";
 
 export const PX_PER_MIN = 1.2;
-const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 const CLICK_PX = 4;
 
 type Range = { start: string; end: string };

@@ -1,8 +1,6 @@
 # Architecture
 
-How [product.md](product.md) is built. This is a rebuild: the old code (Next.js server, SQLite,
-Gemini CLI over ACP, MCP endpoint, .ics, evals) is removed, and the few pieces worth keeping are
-ported.
+How [product.md](product.md) is built.
 
 ## Stack
 
@@ -21,31 +19,32 @@ adds about 110 MB while working. Tauri would need a separate Node process for Pi
 
 ```
 src/
-  shared/        types, zod schemas and the Api interface used across IPC
+  shared/        types, zod schemas, the Api interface, palette, path checks (flat files)
+    calendar/    pure: dates, weekday names, week math, repeat expansion, 只改這次 / 全部
   main/
     store/       the data file: load, validate, migrate, save, undo history, change events
-    calendar/    pure: week math, repeat expansion, 只改這次 / 全部 edits
     courses/     folder names and paths; folders follow the data after every change
     files/       list, copy in, open and trash files in the course folders (not undoable)
     actions/     every change the student or the AI can make, one function each, on the store
-    agent/       Pi loading, API keys, system prompt, 教材 guard, conversation view, the Agent,
-                 app tools, bundled Python's environment
+    agent/       Pi, API keys, system prompt, 教材 guard, conversation view, app tools, Python env
     browser/     hidden windows: HTML to PDF, reading web pages
-    ipc/         handlers; every input validated with zod
+    ipc/         handlers: renderer arguments checked with zod (here or in the action)
   preload/       exposes one typed `window.api`
   renderer/
     week/        the 週曆: grid, drag-select, move and resize, 行程 editor
     courses/     課程 and 作業 screens
-    agent/       chat: streamed replies as Markdown (react-markdown, GFM, KaTeX), folded steps
-                 with diffs, stop, steer, edit-and-branch
+    agent/       chat: replies as Markdown (react-markdown, GFM, KaTeX), steps with diffs
     settings/    類別, week options, AI options
-    ui/          shared components
+    ui/          shared components and icons
 ```
 
 Rules that keep it modular:
 
-- Each module has an `index.ts`; other modules import only from it.
-- `calendar/` and the renderer's layout helpers are pure and tested with plain values.
+- Each module has an `index.ts`; other modules import only from it. ESLint
+  (`no-restricted-imports` in `eslint.config.mjs`) fails `pnpm check` on an import into another
+  module's files. `src/shared/` is a flat set of files imported directly; its `calendar/` is a
+  module. Tests may import internals.
+- `shared/calendar/` and the renderer's layout helpers are pure and tested with plain values.
 - All changes go through `actions/`. The UI and the agent call the same functions, so the agent
   can do exactly what the student can, and every change is undoable the same way.
 - The renderer talks to the main process only through `window.api`.
@@ -55,71 +54,35 @@ Rules that keep it modular:
 
 ## Data
 
-One JSON file, `userData/data.json`, validated with zod on load and written with
-temp-file-and-rename. It holds a schema version, and `store/` migrates older versions on load.
-The data is small (hundreds of 行程 per semester), so it lives in memory and every change saves
-the whole file.
+One JSON file, `userData/data.json`: 類別, 行程, 課程, 作業 with 步驟, and settings. Its shape is
+`dataSchema` in `src/shared/schema.ts` (the types follow from it). It holds a schema version;
+`store/` migrates older versions on load and writes with temp-file-and-rename, retrying when
+Windows briefly locks the file. The data is small (hundreds of 行程 per semester), so it lives in
+memory and every change saves the whole file. The load schema is deliberately looser than the
+input schemas, so an older file never fails to open.
 
-```ts
-type Data = {
-  version: 1;
-  categories: { id: string; name: string; color: string }[];
-  events: {
-    id: string;
-    title: string;
-    categoryId: string | null;
-    notes: string;
-    date: string;
-    start: string;
-    end: string; // "2026-11-25", "14:00", "16:00"
-    repeat: { until: string | null; skip: string[] } | null; // weekly
-    courseId: string | null;
-    assignmentId: string | null;
-    stepId: string | null;
-  }[];
-  courses: { id: string; name: string; color: string; folder: string }[];
-  assignments: {
-    id: string;
-    courseId: string;
-    title: string;
-    due: string | null; // "2026-11-28T23:59"
-    description: string;
-    status: "未完成" | "已繳交";
-    folder: string;
-    steps: {
-      id: string;
-      title: string;
-      minutes: number | null;
-      done: boolean;
-    }[];
-  }[];
-  settings: {
-    weekStartsOn: 0 | 1;
-    dayStart: string;
-    dayEnd: string;
-    slotMinutes: 15 | 30 | 60;
-    ai: {
-      provider: string;
-      model: string;
-      systemPrompt: string | null;
-      thinking: string;
-    };
-    workspaceRoot: string | null;
-  };
-};
-```
+Times are local wall-clock strings (`2026-11-25`, `14:00`): the app runs in one time zone and
+Taiwan has no daylight saving, so there is nothing to convert.
 
-Times are local wall-clock strings: the app runs in one time zone and Taiwan has no daylight
-saving, so there is nothing to convert.
+**Changes:** `store.change(label, fn)` runs changes one at a time; `fn` gets the data as the
+changes before it left it, looks up, checks and edits, and its result is the change's result. A
+thrown `ActionError` (「找不到作業」) saves nothing. Actions compute inside `fn`, so a student's
+change and the AI's cannot overwrite each other. The actions that rename a folder (課程, 作業)
+plan the folder move from `store.data` before the change and re-check it inside `fn` (「資料剛剛有變動，請再試一次」);
+the move is undone when the change fails.
 
 **Undo:** `store/` keeps the last 50 states in memory. Every action records one entry, labelled
 with what it did (「新增行程：打工」). 復原 and 重做 work for student and AI changes alike.
+
+**Colours** are assigned, not chosen: a new 課程 or 類別 takes the first colour of its kind not
+in use from `shared/palette.ts`, cycling when all are used.
 
 ## Files
 
 `courses/` turns names into Windows-safe folder names, resolves paths and keeps folders in step
 with the data. Actions that name or rename a folder get a small `Disk` (folder names in use, and
-the rename itself, done before the data changes so a refusal changes nothing). `files/` does the
+the rename itself, done before the data changes so a refusal changes nothing, and renamed back if
+the change then fails). A relinked folder outside the 工作資料夾 is never moved. `files/` does the
 file work through injected Electron functions (`shell.trashItem`, `shell.openPath`) and checks
 every renderer argument and path, so it is tested with plain temp folders. Folder dialogs open in
 the main process; the renderer never sends a folder path. The preload adds `pathForFile`
@@ -129,7 +92,8 @@ A 工作資料夾, default `文件\AI日曆\`, with one folder per 課程 (`教�
 `產出\`). The data file stores each folder's path, relative to its parent, and the folders follow
 the data: after every change, including 復原 and 重做, a changed path is renamed on disk and a
 missing one is created; nothing is deleted. File lists are read from the folders. 教材 files get
-the Windows read-only attribute.
+the Windows read-only attribute when the app adds them and again before every AI run, so files
+copied in with File Explorer are locked too.
 
 ## The agent
 
@@ -178,31 +142,21 @@ the Windows read-only attribute.
   AI」 in the new-行程 editor carries the selected range. When a run ends the renderer bumps its
   history version, so file lists and forms reload.
 
-- **Python:** a private CPython 3.15 (python.org embeddable zip) with python-docx, python-pptx,
-  openpyxl, pymupdf, pandas, matplotlib and pillow, hash-pinned in
-  `build/python-requirements.txt`. `pnpm python` (`scripts/fetch-python.mjs`) builds
-  `build/python.tmp` with a host Python's pip, strips it, smoke-imports it (and checks a script
-  can import a sibling module), then renames it to `build/python` and writes `.stamp` (a hash
-  of the version, SHA, requirements and written files; `--if-missing` rebuilds when it differs).
-  A failed build leaves no `build/python`. The installer copies it to `resources\python`.
-  `sitecustomize.py` puts the script's folder on `sys.path` (the embeddable `._pth` file would
-  not). When the folder has `python.exe` and `.stamp`, `pythonEnv` puts it first on `PATH` for the AI's
-  PowerShell (also as `python3`, ahead of the Store alias) and keeps `.pyc` and matplotlib caches
-  in `userData`; `build/matplotlibrc` sets Chinese fonts. No pip ships: `pip.cmd` and
-  `pip3.cmd` only say so (in Chinese), so a student's own pip never runs. The system prompt says what Python offers, or that it is missing.
-- **Browser tools** (`main/browser/`): hidden, sandboxed windows without preload, with dialogs, permissions,
-  popups and downloads denied. One in-memory session each (`pdf-export`, `page-reader`),
-  configured once; the reader session is emptied before every read and reads are queued. Every
-  script run in a page has a 10 s timeout, and the tool's abort signal destroys the window
-  (「已停止」). `export_pdf`
-  prints an HTML file the AI wrote (JavaScript off) to an A4 PDF inside the 工作資料夾, never in
-  a 教材. `read_webpage` loads an http(s) page with JavaScript on and returns its text (40,000
-  characters at most, 30 s).
-- **Search:** `web_search` calls Gemini 3.8 Flash with Google Search grounding using the saved
-  Google key and returns the answer with numbered sources. Google grounds Gemini 3+ only for keys
-  with billing (5,000 searches a month free, then US$14 per 1,000); a free key gets an error the
-  AI works around by reading pages. Gemini 2.5 Flash is closed to new keys.
-  It is offered only while a Google key is saved; the session is rebuilt when that changes.
+- **Python:** a private CPython 3.15 with python-docx, python-pptx, openpyxl, pymupdf, pandas,
+  matplotlib and pillow, hash-pinned in `build/python-requirements.txt` and built into
+  `build/python` by `pnpm python` (`scripts/fetch-python.mjs`, which also smoke-tests it); the
+  installer copies it to `resources\python`. `pythonEnv` puts it first on `PATH` for the AI's
+  PowerShell (also as `python3`) and keeps its caches in `userData`; `build/matplotlibrc` sets
+  Chinese fonts. No pip ships (`pip` only says so), so nothing else gets installed and a
+  student's own Python is never touched.
+- **Browser tools** (`main/browser/`): hidden, sandboxed windows without preload; dialogs,
+  permissions, popups and downloads denied; one in-memory session each, the reader's emptied
+  before every read. `export_pdf` prints an HTML file the AI wrote (JavaScript off) to an A4 PDF
+  inside the 工作資料夾, never in a 教材. `read_webpage` returns an http(s) page's text. 停止
+  destroys the window at once.
+- **Search (interim):** `web_search` asks Gemini 3.8 Flash with Google Search grounding, using
+  the saved Google key, and returns the answer with sources; it needs a key with billing. It is
+  a stopgap until search gets its own design.
 
 ## Packaging
 
@@ -210,9 +164,11 @@ the Windows read-only attribute.
 per-user, one-click NSIS installer for x64, `dist/ai-calendar-setup-<version>.exe`. No admin
 rights, no code signing, no auto-update: a new version is installed over the old one.
 
-- **Contents:** `package.json`, `out/` and the runtime `node_modules` (Pi and its providers) in
-  `app.asar`; nothing needs unpacking. `build/python` goes beside it as `resources\python`
-  (about +50 MB to the installer). Electron comes from `node_modules/electron/dist`. Fuses
+- **Contents:** `package.json`, `out/` and the runtime `node_modules` in `app.asar`; nothing
+  needs unpacking. Only Pi is a runtime dependency: the renderer's packages are bundled by Vite
+  and zod into the main bundle, so they are devDependencies; the renderer is minified.
+  `build/python` goes beside the asar as `resources\python` (about +50 MB to the installer).
+  Electron comes from `node_modules/electron/dist`. Fuses
   turn off `runAsNode`, `NODE_OPTIONS` and the inspect flags, and load the app only from the asar.
 - **Names and folders:** install folder `%LOCALAPPDATA%\Programs\ai-calendar`, exe
   `ai-calendar.exe`, shortcuts AI日曆. `extraMetadata.productName` makes the installed app's
@@ -229,18 +185,8 @@ rights, no code signing, no auto-update: a new version is installed over the old
   above all after updating Pi.
 - The student's install guide is [install.zh-TW.md](install.zh-TW.md).
 
-## Worth reusing from the old code
+## Lifecycle
 
-The old code lives only in git history (`git show 2c09be3:<path>`):
-
-- `desktop/src/key-check.ts`: the Gemini key check.
-
-Old data in `%APPDATA%\AI日曆` is not migrated.
-
-## Repository
-
-- Kept: TypeScript strict, ESLint, Prettier, Vitest, `pnpm check`.
-- Removed: Next.js, SQLite and Drizzle, Playwright and both e2e suites, eval suites, lefthook,
-  commitlint, the `.claude` hooks, agents and skills, ADRs, the glossary, `docs/trial`,
-  `docs/desktop.md`.
-- `CLAUDE.md` is about 10 lines.
+`main/index.ts` takes the single-instance lock before the app is ready (a second launch focuses
+the window). A failed start shows an error box and exits instead of leaving an invisible
+process. Quitting waits briefly for the agent to stop its run and PowerShell (`lifecycle.ts`).

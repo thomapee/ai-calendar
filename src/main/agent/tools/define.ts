@@ -11,7 +11,13 @@ export function aiChanges(store: Changes): Changes {
     get data() {
       return store.data;
     },
-    change: (label, fn) => store.change(`AI ${label}`, fn),
+    change: (label, fn) =>
+      store.change(
+        typeof label === "function"
+          ? (result) => `AI ${label(result)}`
+          : `AI ${label}`,
+        fn,
+      ),
   };
 }
 
@@ -49,7 +55,7 @@ export function appTool<S extends z.ZodType>(
     label: spec.label,
     description: spec.description,
     parameters: schema,
-    // Actions read the data before the store queues their change, so two at once would race.
+    // Sequential keeps the AI's own steps in order (a later step sees what an earlier one did).
     executionMode: "sequential",
     async execute(_id, params, signal) {
       let text: string;

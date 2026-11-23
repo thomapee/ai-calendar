@@ -1,6 +1,11 @@
 import path from "node:path";
 import { z } from "zod";
-import { fromMinutes, toMinutes } from "../../shared/calendar";
+import {
+  DEFAULT_STEP_MINUTES,
+  fromMinutes,
+  LAST_MINUTE,
+  toMinutes,
+} from "../../shared/calendar";
 import {
   assignmentInputSchema,
   assignmentPatchSchema,
@@ -18,12 +23,12 @@ import {
   type Disk,
 } from "../courses";
 import type { Changes } from "../store";
-import { findCourse, moveOrRefuse, newFolder } from "./courses";
+import { findCourse, moveThen, newFolder } from "./courses";
 import { ActionError, parse } from "./errors";
 
+const CHANGED = "資料剛剛有變動，請再試一次";
+
 const ASSIGNMENTS = "作業";
-const LAST_MINUTE = 23 * 60 + 59;
-const DEFAULT_STEP_MINUTES = 60;
 
 export function findAssignment(data: Readonly<Data>, id: string): Assignment {
   const a = data.assignments.find((x) => x.id === id);
@@ -76,23 +81,23 @@ export async function addAssignment(
 ): Promise<string> {
   parse(idSchema, courseId);
   const value = parse(assignmentInputSchema, input);
-  findCourse(store.data, courseId);
   const title = value.title.trim();
   checkTitle(title);
-  const assignment: Assignment = {
-    id: crypto.randomUUID(),
-    courseId,
-    title,
-    due: value.due ?? null,
-    description: value.description ?? "",
-    status: "未完成",
-    folder: assignmentFolder(store.data, disk, courseId, title, null),
-    steps: [],
-  };
-  await store.change(`新增作業：${title}`, (d) => {
+  return store.change(`新增作業：${title}`, (d) => {
+    findCourse(d, courseId);
+    const assignment: Assignment = {
+      id: crypto.randomUUID(),
+      courseId,
+      title,
+      due: value.due ?? null,
+      description: value.description ?? "",
+      status: "未完成",
+      folder: assignmentFolder(d, disk, courseId, title, null),
+      steps: [],
+    };
     d.assignments.push(assignment);
+    return assignment.id;
   });
-  return assignment.id;
 }
 
 export async function updateAssignment(
@@ -103,35 +108,47 @@ export async function updateAssignment(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(assignmentPatchSchema, patch);
+  // The folder move is planned from the data as it is now, and checked again on the data the
+  // change gets; the title and everything else are computed there.
   const current = findAssignment(store.data, id);
-  const title = value.title === undefined ? current.title : value.title.trim();
-  checkTitle(title);
-  const renamed = title !== current.title && !path.isAbsolute(current.folder);
-  const next: Assignment = {
-    ...current,
-    ...value,
-    title,
-    folder: renamed
-      ? assignmentFolder(store.data, disk, current.courseId, title, current)
-      : current.folder,
-  };
-  if (next.folder !== current.folder) {
-    const root = workspaceRoot(store.data, disk.defaultRoot);
-    const course = findCourse(store.data, current.courseId);
-    await moveOrRefuse(
-      disk,
-      assignmentDir(root, course, current),
-      assignmentDir(root, course, next),
+  const newTitle = (a: Assignment) =>
+    value.title === undefined ? a.title : value.title.trim();
+  const planned = newTitle(current);
+  checkTitle(planned);
+  const renamed = planned !== current.title && !path.isAbsolute(current.folder);
+  const folder = renamed
+    ? assignmentFolder(store.data, disk, current.courseId, planned, current)
+    : current.folder;
+
+  const commit = () =>
+    store.change(
+      (title: string) => `修改作業：${title}`,
+      (d) => {
+        const a = findAssignment(d, id);
+        if (folder !== current.folder && a.folder !== current.folder)
+          throw new ActionError(CHANGED);
+        const title = newTitle(a);
+        checkTitle(title);
+        const before = a.title;
+        Object.assign(a, value, { title });
+        if (folder !== current.folder) a.folder = folder;
+        // Step 行程 named 「作業：步驟」 follow the new title.
+        const oldPrefix = `${before}：`;
+        for (const e of d.events)
+          if (e.assignmentId === id && e.title.startsWith(oldPrefix))
+            e.title = `${title}：${e.title.slice(oldPrefix.length)}`;
+        return title;
+      },
     );
-  }
-  const oldPrefix = `${current.title}：`;
-  await store.change(`修改作業：${title}`, (d) => {
-    d.assignments = d.assignments.map((a) => (a.id === id ? next : a));
-    // Step 行程 named 「作業：步驟」 follow the new title.
-    for (const e of d.events)
-      if (e.assignmentId === id && e.title.startsWith(oldPrefix))
-        e.title = `${title}：${e.title.slice(oldPrefix.length)}`;
-  });
+  if (folder === current.folder) return commit().then(() => undefined);
+  const root = workspaceRoot(store.data, disk.defaultRoot);
+  const course = findCourse(store.data, current.courseId);
+  return moveThen(
+    disk,
+    assignmentDir(root, course, current),
+    assignmentDir(root, course, { ...current, folder }),
+    commit,
+  ).then(() => undefined);
 }
 
 /** Removes a 作業 and the 行程 planned for it; its folder stays on disk. */
@@ -140,11 +157,15 @@ export async function deleteAssignment(
   id: string,
 ): Promise<void> {
   parse(idSchema, id);
-  const current = findAssignment(store.data, id);
-  await store.change(`刪除作業：${current.title}`, (d) => {
-    d.assignments = d.assignments.filter((a) => a.id !== id);
-    d.events = d.events.filter((e) => e.assignmentId !== id);
-  });
+  await store.change(
+    (title: string) => `刪除作業：${title}`,
+    (d) => {
+      const a = findAssignment(d, id);
+      d.assignments = d.assignments.filter((x) => x.id !== id);
+      d.events = d.events.filter((e) => e.assignmentId !== id);
+      return a.title;
+    },
+  );
 }
 
 function checkStepTitle(title: string): void {
@@ -158,19 +179,18 @@ export async function addStep(
 ): Promise<string> {
   parse(idSchema, assignmentId);
   const value = parse(stepInputSchema, input);
-  findAssignment(store.data, assignmentId);
   const title = value.title.trim();
   checkStepTitle(title);
-  const step: Step = {
-    id: crypto.randomUUID(),
-    title,
-    minutes: value.minutes ?? null,
-    done: false,
-  };
-  await store.change(`新增步驟：${title}`, (d) => {
-    d.assignments.find((a) => a.id === assignmentId)!.steps.push(step);
+  return store.change(`新增步驟：${title}`, (d) => {
+    const step: Step = {
+      id: crypto.randomUUID(),
+      title,
+      minutes: value.minutes ?? null,
+      done: false,
+    };
+    findAssignment(d, assignmentId).steps.push(step);
+    return step.id;
   });
-  return step.id;
 }
 
 /** Adds 1 to 30 步驟 to a 作業 as one undo entry; returns their ids in order. */
@@ -181,7 +201,6 @@ export async function addSteps(
 ): Promise<string[]> {
   parse(idSchema, assignmentId);
   const values = parse(z.array(stepInputSchema).min(1).max(30), inputs);
-  const assignment = findAssignment(store.data, assignmentId);
   const steps: Step[] = values.map((v) => {
     const title = v.title.trim();
     checkStepTitle(title);
@@ -192,13 +211,17 @@ export async function addSteps(
       done: false,
     };
   });
-  const label =
-    steps.length === 1
-      ? `新增步驟：${steps[0]!.title}`
-      : `新增 ${steps.length} 個步驟：${assignment.title}`;
-  await store.change(label, (d) => {
-    d.assignments.find((a) => a.id === assignmentId)!.steps.push(...steps);
-  });
+  await store.change(
+    (assignmentTitle: string) =>
+      steps.length === 1
+        ? `新增步驟：${steps[0]!.title}`
+        : `新增 ${steps.length} 個步驟：${assignmentTitle}`,
+    (d) => {
+      const a = findAssignment(d, assignmentId);
+      a.steps.push(...steps);
+      return a.title;
+    },
+  );
   return steps.map((s) => s.id);
 }
 
@@ -209,25 +232,35 @@ export async function updateStep(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(stepPatchSchema, patch);
-  const { assignment, step } = findStep(store.data, id);
-  const title = value.title === undefined ? step.title : value.title.trim();
-  checkStepTitle(title);
-  const next: Step = { ...step, ...value, title };
-  await store.change(`修改步驟：${title}`, (d) => {
-    const a = d.assignments.find((x) => x.id === assignment.id)!;
-    a.steps = a.steps.map((s) => (s.id === id ? next : s));
-  });
+  await store.change(
+    (title: string) => `修改步驟：${title}`,
+    (d) => {
+      const { assignment, step } = findStep(d, id);
+      const title = value.title === undefined ? step.title : value.title.trim();
+      checkStepTitle(title);
+      const oldEvent = `${assignment.title}：${step.title}`;
+      Object.assign(step, value, { title });
+      // 行程 planned from this step, still named 「作業：步驟」, follow the new name.
+      for (const e of d.events)
+        if (e.stepId === id && e.title === oldEvent)
+          e.title = `${assignment.title}：${title}`;
+      return title;
+    },
+  );
 }
 
 /** Removes a 步驟 and the 行程 planned for it. */
 export async function deleteStep(store: Changes, id: string): Promise<void> {
   parse(idSchema, id);
-  const { assignment, step } = findStep(store.data, id);
-  await store.change(`刪除步驟：${step.title}`, (d) => {
-    const a = d.assignments.find((x) => x.id === assignment.id)!;
-    a.steps = a.steps.filter((s) => s.id !== id);
-    d.events = d.events.filter((e) => e.stepId !== id);
-  });
+  await store.change(
+    (title: string) => `刪除步驟：${title}`,
+    (d) => {
+      const { assignment, step } = findStep(d, id);
+      assignment.steps = assignment.steps.filter((s) => s.id !== id);
+      d.events = d.events.filter((e) => e.stepId !== id);
+      return step.title;
+    },
+  );
 }
 
 /**
@@ -241,28 +274,32 @@ export async function scheduleStep(
 ): Promise<string> {
   parse(idSchema, id);
   const value = parse(scheduleInputSchema, input);
-  const { assignment, step } = findStep(store.data, id);
   const startMin = toMinutes(value.start);
-  const endMin = Math.min(
-    startMin + (step.minutes ?? DEFAULT_STEP_MINUTES),
-    LAST_MINUTE,
+  const done = await store.change(
+    (r: { stepTitle: string }) => `安排步驟：${r.stepTitle}`,
+    (d) => {
+      const { assignment, step } = findStep(d, id);
+      const endMin = Math.min(
+        startMin + (step.minutes ?? DEFAULT_STEP_MINUTES),
+        LAST_MINUTE,
+      );
+      if (endMin <= startMin) throw new ActionError("結束時間要晚於開始時間");
+      const event: CalendarEvent = {
+        id: crypto.randomUUID(),
+        title: `${assignment.title}：${step.title}`,
+        categoryId: null,
+        notes: "",
+        date: value.date,
+        start: value.start,
+        end: fromMinutes(endMin),
+        repeat: null,
+        courseId: assignment.courseId,
+        assignmentId: assignment.id,
+        stepId: step.id,
+      };
+      d.events.push(event);
+      return { id: event.id, stepTitle: step.title };
+    },
   );
-  if (endMin <= startMin) throw new ActionError("結束時間要晚於開始時間");
-  const event: CalendarEvent = {
-    id: crypto.randomUUID(),
-    title: `${assignment.title}：${step.title}`,
-    categoryId: null,
-    notes: "",
-    date: value.date,
-    start: value.start,
-    end: fromMinutes(endMin),
-    repeat: null,
-    courseId: assignment.courseId,
-    assignmentId: assignment.id,
-    stepId: step.id,
-  };
-  await store.change(`安排步驟：${step.title}`, (d) => {
-    d.events.push(event);
-  });
-  return event.id;
+  return done.id;
 }

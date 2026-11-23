@@ -1,8 +1,7 @@
 import { useState } from "react";
 import type { Result } from "../../../shared/api";
 import type { Step } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { inputClass } from "../ui/Field";
+import { Button, inputClass } from "../ui";
 
 type Props = {
   assignmentId: string;
@@ -24,10 +23,11 @@ function Row({
   report,
 }: {
   step: Step;
-  report: (r: Promise<Result<unknown>>) => void;
+  report: (r: Promise<Result<unknown>>) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState(step.title);
   const [minutes, setMinutes] = useState(step.minutes?.toString() ?? "");
+  const savedMinutes = step.minutes?.toString() ?? "";
 
   return (
     <li className="group flex items-center gap-2 py-1">
@@ -37,7 +37,9 @@ function Row({
         className="size-4 shrink-0 accent-ink"
         checked={step.done}
         onChange={(e) =>
-          report(window.api.updateStep(step.id, { done: e.target.checked }))
+          void report(
+            window.api.updateStep(step.id, { done: e.target.checked }),
+          )
         }
       />
       <input
@@ -47,7 +49,9 @@ function Row({
         onChange={(e) => setTitle(e.target.value)}
         onBlur={() => {
           if (title !== step.title)
-            report(window.api.updateStep(step.id, { title }));
+            void report(window.api.updateStep(step.id, { title })).then(
+              (ok) => !ok && setTitle(step.title),
+            );
         }}
       />
       <input
@@ -60,7 +64,9 @@ function Row({
         onBlur={() => {
           const next = minutesOf(minutes);
           if (next !== step.minutes)
-            report(window.api.updateStep(step.id, { minutes: next }));
+            void report(window.api.updateStep(step.id, { minutes: next })).then(
+              (ok) => !ok && setMinutes(savedMinutes),
+            );
         }}
       />
       <span className="text-[12px] text-ink-faint">分</span>
@@ -68,7 +74,7 @@ function Row({
         type="button"
         aria-label={`刪除步驟 ${step.title}`}
         className="rounded px-1.5 text-ink-faint opacity-0 group-hover:opacity-100 hover:bg-danger/8 hover:text-danger focus:opacity-100"
-        onClick={() => report(window.api.deleteStep(step.id))}
+        onClick={() => void report(window.api.deleteStep(step.id))}
       >
         ✕
       </button>
@@ -86,8 +92,12 @@ export function StepList({
 }: Props) {
   const [title, setTitle] = useState("");
   const [minutes, setMinutes] = useState("");
+  /** Shows a failure; resolves to whether the call worked. */
   const report = (r: Promise<Result<unknown>>) =>
-    void r.then((x) => !x.ok && onMessage(x.error));
+    r.then((x) => {
+      if (!x.ok) onMessage(x.error);
+      return x.ok;
+    });
 
   return (
     <section>

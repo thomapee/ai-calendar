@@ -1,4 +1,5 @@
 import path from "node:path";
+import { nextColor } from "../../shared/palette";
 import {
   classTimeInputSchema,
   courseInputSchema,
@@ -14,10 +15,11 @@ import {
   workspaceRoot,
   type Disk,
 } from "../courses";
-import { DEFAULT_COLORS, type Changes } from "../store";
+import type { Changes } from "../store";
 import { ActionError, parse } from "./errors";
 
 const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
+const CHANGED = "資料剛剛有變動，請再試一次";
 
 /**
  * The folder for a new or renamed 課程 or 作業: its cleaned name, numbered when a sibling or a
@@ -50,6 +52,35 @@ export async function moveOrRefuse(
   }
 }
 
+/**
+ * Renames a folder, then runs `commit` (the data change). When the commit fails the folder is
+ * renamed back, best effort, so the disk keeps agreeing with the data.
+ */
+export async function moveThen<T>(
+  disk: Disk,
+  from: string,
+  to: string,
+  commit: () => Promise<T>,
+): Promise<T> {
+  await moveOrRefuse(disk, from, to);
+  try {
+    return await commit();
+  } catch (err) {
+    try {
+      await disk.move(to, from);
+    } catch (undoErr) {
+      console.error(
+        "Could not rename the folder back:",
+        to,
+        "->",
+        from,
+        undoErr,
+      );
+    }
+    throw err;
+  }
+}
+
 export function findCourse(data: Readonly<Data>, id: string): Course {
   const c = data.courses.find((x) => x.id === id);
   if (!c) throw new ActionError("找不到這個課程");
@@ -66,86 +97,97 @@ function checkName(
     throw new ActionError("已有同名課程");
 }
 
-/** The first palette color no course uses, cycling once all are taken. */
-function nextColor(data: Readonly<Data>): string {
-  const used = new Set(data.courses.map((c) => c.color));
-  return (
-    DEFAULT_COLORS.find((c) => !used.has(c)) ??
-    DEFAULT_COLORS[data.courses.length % DEFAULT_COLORS.length]!
-  );
-}
-
 export async function addCourse(
   store: Changes,
-  input: { name: string; color?: string },
+  input: { name: string },
   disk: Disk = NO_DISK,
 ): Promise<string> {
   const value = parse(courseInputSchema, input);
   const name = value.name.trim();
-  checkName(store.data, name, null);
-  const root = workspaceRoot(store.data, disk.defaultRoot);
-  const course: Course = {
-    id: crypto.randomUUID(),
-    name,
-    color: value.color ?? nextColor(store.data),
-    folder: newFolder(
+  return store.change(`新增課程：${name}`, (d) => {
+    checkName(d, name, null);
+    const course: Course = {
+      id: crypto.randomUUID(),
       name,
-      store.data.courses.map((c) => c.folder),
-      disk.entries(root),
-    ),
-  };
-  await store.change(`新增課程：${name}`, (d) => {
+      color: nextColor(d.courses.map((c) => c.color)),
+      folder: newFolder(
+        name,
+        d.courses.map((c) => c.folder),
+        disk.entries(workspaceRoot(d, disk.defaultRoot)),
+      ),
+    };
     d.courses.push(course);
+    return course.id;
   });
-  return course.id;
 }
 
 export async function updateCourse(
   store: Changes,
   id: string,
-  patch: Partial<{ name: string; color: string }>,
+  patch: Partial<{ name: string }>,
   disk: Disk = NO_DISK,
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(coursePatchSchema, patch);
+  // The folder move is planned from the data as it is now, and checked again on the data the
+  // change gets; the name and everything else are computed there.
   const current = findCourse(store.data, id);
-  const name = value.name === undefined ? current.name : value.name.trim();
-  checkName(store.data, name, id);
-  const renamed = name !== current.name && !path.isAbsolute(current.folder);
+  const newName = (c: Course) =>
+    value.name === undefined ? c.name : value.name.trim();
+  const planned = newName(current);
+  checkName(store.data, planned, id);
   const root = workspaceRoot(store.data, disk.defaultRoot);
-  const next: Course = {
-    ...current,
-    name,
-    color: value.color ?? current.color,
-    folder: renamed
-      ? newFolder(
-          name,
-          store.data.courses.filter((c) => c.id !== id).map((c) => c.folder),
-          disk.entries(root),
-          current.folder,
-        )
-      : current.folder,
-  };
-  if (next.folder !== current.folder)
-    await moveOrRefuse(disk, courseDir(root, current), courseDir(root, next));
-  await store.change(`修改課程：${name}`, (d) => {
-    d.courses = d.courses.map((c) => (c.id === id ? next : c));
-    // Class 行程 still named after the course follow the new name.
-    for (const e of d.events)
-      if (e.courseId === id && e.stepId === null && e.title === current.name)
-        e.title = name;
-  });
+  const renamed = planned !== current.name && !path.isAbsolute(current.folder);
+  const folder = renamed
+    ? newFolder(
+        planned,
+        store.data.courses.filter((c) => c.id !== id).map((c) => c.folder),
+        disk.entries(root),
+        current.folder,
+      )
+    : current.folder;
+
+  const commit = () =>
+    store.change(
+      (name: string) => `修改課程：${name}`,
+      (d) => {
+        const course = findCourse(d, id);
+        const name = newName(course);
+        checkName(d, name, id);
+        if (folder !== current.folder && course.folder !== current.folder)
+          throw new ActionError(CHANGED);
+        const before = course.name;
+        course.name = name;
+        if (folder !== current.folder) course.folder = folder;
+        // Class 行程 still named after the course follow the new name.
+        for (const e of d.events)
+          if (e.courseId === id && e.stepId === null && e.title === before)
+            e.title = name;
+        return name;
+      },
+    );
+  if (folder === current.folder) return commit().then(() => undefined);
+  return moveThen(
+    disk,
+    courseDir(root, current),
+    courseDir(root, { ...current, folder }),
+    commit,
+  ).then(() => undefined);
 }
 
 /** Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. */
 export async function deleteCourse(store: Changes, id: string): Promise<void> {
   parse(idSchema, id);
-  const current = findCourse(store.data, id);
-  await store.change(`刪除課程：${current.name}`, (d) => {
-    d.courses = d.courses.filter((c) => c.id !== id);
-    d.assignments = d.assignments.filter((a) => a.courseId !== id);
-    d.events = d.events.filter((e) => e.courseId !== id);
-  });
+  await store.change(
+    (name: string) => `刪除課程：${name}`,
+    (d) => {
+      const course = findCourse(d, id);
+      d.courses = d.courses.filter((c) => c.id !== id);
+      d.assignments = d.assignments.filter((a) => a.courseId !== id);
+      d.events = d.events.filter((e) => e.courseId !== id);
+      return course.name;
+    },
+  );
 }
 
 /** A weekly class 行程 for a 課程, starting on `date`, with no end date. */
@@ -156,22 +198,27 @@ export async function addClassTime(
 ): Promise<string> {
   parse(idSchema, courseId);
   const value = parse(classTimeInputSchema, input);
-  const course = findCourse(store.data, courseId);
   if (value.end <= value.start) throw new ActionError("結束時間要晚於開始時間");
-  const category = store.data.categories.find((c) => c.name === "課程");
-  const event: CalendarEvent = {
-    id: crypto.randomUUID(),
-    title: course.name,
-    categoryId: category?.id ?? null,
-    notes: "",
-    ...value,
-    repeat: { until: null, skip: [] },
-    courseId,
-    assignmentId: null,
-    stepId: null,
-  };
-  await store.change(`新增上課時間：${course.name}`, (d) => {
-    d.events.push(event);
-  });
-  return event.id;
+  return store
+    .change(
+      (r: { name: string }) => `新增上課時間：${r.name}`,
+      (d) => {
+        const course = findCourse(d, courseId);
+        const category = d.categories.find((c) => c.name === "課程");
+        const event: CalendarEvent = {
+          id: crypto.randomUUID(),
+          title: course.name,
+          categoryId: category?.id ?? null,
+          notes: "",
+          ...value,
+          repeat: { until: null, skip: [] },
+          courseId,
+          assignmentId: null,
+          stepId: null,
+        };
+        d.events.push(event);
+        return { id: event.id, name: course.name };
+      },
+    )
+    .then((r) => r.id);
 }

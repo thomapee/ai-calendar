@@ -44,7 +44,9 @@ export async function syncFolders(
   for (const course of next.courses) {
     const old = prev.courses.find((c) => c.id === course.id);
     if (old && old.folder === course.folder) continue;
-    const from = old ? courseDir(prevRoot, old) : null;
+    // A relinked (absolute) folder is the student's own; it is never a rename source.
+    const from =
+      old && !path.isAbsolute(old.folder) ? courseDir(prevRoot, old) : null;
     await follow(from, courseDir(root, course), COURSE_SUBFOLDERS);
   }
 
@@ -55,7 +57,9 @@ export async function syncFolders(
     if (old && old.folder === a.folder) continue;
     const oldCourse = old && prev.courses.find((c) => c.id === old.courseId);
     const from =
-      old && oldCourse ? assignmentDir(prevRoot, oldCourse, old) : null;
+      old && oldCourse && !path.isAbsolute(old.folder)
+        ? assignmentDir(prevRoot, oldCourse, old)
+        : null;
     await follow(from, assignmentDir(root, course, a), ASSIGNMENT_SUBFOLDERS);
   }
 }

@@ -1,7 +1,7 @@
 import { useRef, useState, type DragEvent } from "react";
 import type { Result } from "../../../shared/api";
 import type { FileKind } from "../../../shared/types";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 import { useFiles } from "./use-files";
 
 type Props = {
@@ -36,7 +36,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
   async function run<T>(r: Promise<Result<T>>): Promise<void> {
     const result = await r;
     if (!result.ok) onMessage(result.error);
-    await reload();
+    reload();
   }
 
   const add = (files: FileList | File[]) => {

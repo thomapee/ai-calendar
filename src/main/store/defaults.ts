@@ -1,15 +1,13 @@
+import { PALETTE } from "../../shared/palette";
 import type { Data } from "../../shared/types";
 
 const DEFAULT_CATEGORIES: [string, string][] = [
-  ["課程", "#4f7cff"],
-  ["社團", "#a259ff"],
-  ["打工", "#ff8a3d"],
-  ["讀書", "#1fb889"],
-  ["其他", "#8a94a6"],
+  ["課程", PALETTE[0]],
+  ["社團", PALETTE[1]],
+  ["打工", PALETTE[2]],
+  ["讀書", PALETTE[3]],
+  ["其他", PALETTE[7]],
 ];
-
-/** The default palette, also used for new 課程. */
-export const DEFAULT_COLORS = DEFAULT_CATEGORIES.map(([, color]) => color);
 
 export function defaultData(): Data {
   return {

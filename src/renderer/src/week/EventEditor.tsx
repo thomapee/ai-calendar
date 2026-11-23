@@ -1,8 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Result } from "../../../shared/api";
 import type { Category, EventInput, Scope } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Field, inputClass } from "../ui/Field";
+import { Button, Field, inputClass } from "../ui";
 
 type Props = {
   categories: Category[];
@@ -34,6 +33,8 @@ export function EventEditor({
   const [asking, setAsking] = useState<Asking>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Set at once, so a second submit in the same tick is ignored too.
+  const working = useRef(false);
   const repeating = existing?.repeating ?? false;
 
   useEffect(() => {
@@ -47,9 +48,12 @@ export function EventEditor({
   const set = <K extends keyof EventInput>(key: K, value: EventInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
 
-  async function finish(result: Promise<Result<unknown>>) {
+  async function finish(call: () => Promise<Result<unknown>>) {
+    if (working.current) return;
+    working.current = true;
     setBusy(true);
-    const r = await result;
+    const r = await call();
+    working.current = false;
     setBusy(false);
     if (r.ok) onClose();
     else {
@@ -65,17 +69,17 @@ export function EventEditor({
 
   function save() {
     if (repeating) setAsking("save");
-    else void finish(onSave(form, { mode: "all" }));
+    else void finish(() => onSave(form, { mode: "all" }));
   }
 
   function remove() {
     if (repeating) setAsking("delete");
-    else void finish(onDelete({ mode: "all" }));
+    else void finish(() => onDelete({ mode: "all" }));
   }
 
   function choose(scope: Scope) {
-    if (asking === "save") void finish(onSave(form, scope));
-    else void finish(onDelete(scope));
+    if (asking === "save") void finish(() => onSave(form, scope));
+    else void finish(() => onDelete(scope));
   }
 
   return (

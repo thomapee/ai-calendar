@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import type { AiContext } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
+import { WEEKDAYS } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button } from "../ui/Button";
+import { Button } from "../ui";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
@@ -29,8 +30,6 @@ type Props = {
   /** Focuses the composer each time it changes. */
   focusKey?: number;
 };
-
-const WEEKDAYS = "日一二三四五六";
 
 /** 「11/25（三）14:00–16:00」 */
 function rangeLabel({ date, start, end }: NonNullable<AiContext["range"]>) {
@@ -109,10 +108,7 @@ export function AgentPanel({
 
   const ready = view !== null;
   const hasKey = view?.hasKey ?? false;
-  const sendRef = useRef(send);
-  useEffect(() => {
-    sendRef.current = send;
-  });
+  const sendHandover = useEffectEvent((text: string) => void send(text));
   useEffect(() => {
     if (!handover || !ready) return;
     if (!hasKey) {
@@ -123,7 +119,8 @@ export function AgentPanel({
     // With a key a draft is already in the box (the Composer mounted in this same commit and
     // took its text), so only a message to send still has to go out.
     onHandover(null);
-    if (handover.mode === "send") void sendRef.current(handover.text);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- send sets state only after its reply.
+    if (handover.mode === "send") sendHandover(handover.text);
   }, [handover, ready, hasKey, onHandover]);
 
   if (!view) return null;
@@ -134,7 +131,7 @@ export function AgentPanel({
       aria-label="AI"
       className="flex w-[420px] shrink-0 flex-col border-l border-line bg-surface"
     >
-      <div className="flex h-11 shrink-0 items-center border-b border-line px-2">
+      <div className="flex h-14 shrink-0 items-center border-b border-line px-2">
         <ConversationMenu
           title={view.title}
           conversations={conversations}

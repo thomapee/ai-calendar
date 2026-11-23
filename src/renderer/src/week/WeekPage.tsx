@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import {
+  DEFAULT_STEP_MINUTES,
   fromMinutes,
+  LAST_MINUTE,
+  localToday,
   toMinutes,
   weekStart as startOfWeek,
   type Occurrence,
@@ -12,13 +15,11 @@ import type {
   Scope,
   Step,
 } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Toast } from "../ui/Toast";
+import { Button, Toast } from "../ui";
 import { AssignmentPanel } from "./AssignmentPanel";
 import { occurrenceColor } from "./colors";
 import { EventEditor } from "./EventEditor";
 import { patchForScope } from "./scope";
-import { localToday } from "./today";
 import { WeekHeader } from "./WeekHeader";
 import { WeekView, type GridHandle } from "./WeekView";
 
@@ -35,9 +36,6 @@ type StepDrag = {
   target: { date: string; start: string } | null;
 };
 
-const LAST_MINUTE = 23 * 60 + 59;
-const DEFAULT_STEP_MINUTES = 60;
-
 /** A drag of a repeating 行程, waiting for 只改這次 or 全部. */
 type PendingMove = { occ: Occurrence; patch: Partial<EventInput> };
 
@@ -52,8 +50,8 @@ type Props = {
   /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
-  /** The AI panel, when open; it takes the place of the 作業 panel. */
-  aiPanel?: ReactNode;
+  /** Whether the 作業 panel is shown (it makes room when the AI panel is open). */
+  showAssignments: boolean;
   /** Opens the AI on a time range, sending the title at once when typed. */
   onAskAi: (
     range: { date: string; start: string; end: string },
@@ -81,7 +79,7 @@ export function WeekPage({
   toast,
   onMessage: setMessage,
   onOpenAssignment,
-  aiPanel,
+  showAssignments,
   onAskAi,
 }: Props) {
   const { data } = state;
@@ -228,7 +226,7 @@ export function WeekPage({
             moveOrAsk(occ, { end, date: occ.occurrenceDate })
           }
         />
-        {aiPanel ?? (
+        {showAssignments && (
           <AssignmentPanel
             data={data}
             onOpen={onOpenAssignment}

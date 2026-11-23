@@ -83,3 +83,14 @@ export function serialQueue(): <T>(job: () => Promise<T>) => Promise<T> {
     return result;
   };
 }
+
+/** Chromium's ERR_ABORTED: a navigation was replaced or prevented (a redirect, will-navigate). */
+const ERR_ABORTED = -3;
+
+/** Whether a `did-fail-load` means the page itself failed to load. */
+export function isRealLoadFailure(
+  errorCode: number,
+  isMainFrame: boolean,
+): boolean {
+  return isMainFrame && errorCode !== ERR_ABORTED;
+}

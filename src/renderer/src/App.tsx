@@ -1,11 +1,18 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import type { AiContext } from "../../shared/agent";
-import { CoursesPage } from "./courses/CoursesPage";
-import { SettingsScreen } from "./settings/SettingsScreen";
+import { CoursesPage } from "./courses";
+import { SettingsScreen } from "./settings";
 import { AgentPanel, type Handover } from "./agent";
-import { AppHeader, type Page } from "./ui/AppHeader";
+import { AppHeader, type Page } from "./ui";
 import { useAppState } from "./use-app-state";
-import { WeekPage } from "./week/WeekPage";
+import { WeekPage } from "./week";
 
 /** Where the student is: a page, and on the 課程 page the course and 作業 open. */
 export type Screen = {
@@ -27,8 +34,11 @@ export function App() {
   });
   // The id tells two toasts with the same text apart, so each gets its full time.
   const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
-  const showMessage = (text: string | null) =>
-    setToast((t) => (text === null ? null : { text, id: (t?.id ?? 0) + 1 }));
+  const showMessage = useCallback(
+    (text: string | null) =>
+      setToast((t) => (text === null ? null : { text, id: (t?.id ?? 0) + 1 })),
+    [],
+  );
   const [historyVersion, setHistoryVersion] = useState(0);
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
@@ -42,23 +52,19 @@ export function App() {
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useRef(false);
   const aiOpening = useRef(false);
-  const dataRef = useRef(state?.data);
-  useEffect(() => {
-    dataRef.current = state?.data;
-  });
   const dataAtRunStart = useRef(state?.data);
 
   // Follows the conversation's running flag. When a run that changed the data ends, bump
   // historyVersion so open forms show the AI's changes. A run that changed nothing leaves them
   // alone: a form may hold what the student is typing. (File lists reload on their own.)
+  const note = useEffectEvent((running: boolean) => {
+    const was = aiRunning.current;
+    aiRunning.current = running;
+    if (!was && running) dataAtRunStart.current = state?.data;
+    if (was && !running && state?.data !== dataAtRunStart.current)
+      setHistoryVersion((v) => v + 1);
+  });
   useEffect(() => {
-    const note = (running: boolean) => {
-      const was = aiRunning.current;
-      aiRunning.current = running;
-      if (!was && running) dataAtRunStart.current = dataRef.current;
-      if (was && !running && dataRef.current !== dataAtRunStart.current)
-        setHistoryVersion((v) => v + 1);
-    };
     const off = window.api.onAgent((e) => {
       if (e.type === "view") note(e.view.running);
     });
@@ -105,10 +111,9 @@ export function App() {
     } else if (!r.ok) showMessage(r.error);
   }
 
-  // Bound once at mount; reads the latest undoRedo through the ref.
-  const undoRedoRef = useRef(undoRedo);
-  useEffect(() => {
-    undoRedoRef.current = undoRedo;
+  // Bound once at mount; always runs the latest undoRedo.
+  const onUndoRedo = useEffectEvent((which: "undo" | "redo") => {
+    void undoRedo(which);
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -116,9 +121,8 @@ export function App() {
       // An open dialog (the 行程 editor) keeps the shortcut to itself.
       if (document.querySelector('[role="dialog"]')) return;
       const key = e.key.toLowerCase();
-      if (key === "z" && !e.shiftKey) void undoRedoRef.current("undo");
-      else if (key === "y" || (key === "z" && e.shiftKey))
-        void undoRedoRef.current("redo");
+      if (key === "z" && !e.shiftKey) onUndoRedo("undo");
+      else if (key === "y" || (key === "z" && e.shiftKey)) onUndoRedo("redo");
       else return;
       e.preventDefault();
     };
@@ -175,38 +179,43 @@ export function App() {
     </AppHeader>
   );
 
-  if (page === "courses")
-    return (
-      <CoursesPage
-        state={state}
-        header={header}
-        courseId={screen.courseId}
-        assignmentId={screen.assignmentId}
-        historyVersion={historyVersion}
-        aiPanel={aiPanel}
-        onAskAi={(assignmentId, send) =>
-          void openAi({ context: { assignmentId }, fresh: true, send })
-        }
-        onSelect={(courseId, assignmentId = null) =>
-          go({ courseId, assignmentId })
-        }
-        toast={toast}
-        onMessage={showMessage}
-      />
-    );
+  // One layout for every page, so the AI panel is not remounted when the page changes.
   return (
-    <WeekPage
-      state={state}
-      notice={notice}
-      onDismissNotice={dismissNotice}
-      header={header}
-      onOpenAssignment={openAssignment}
-      aiPanel={aiPanel}
-      onAskAi={(range, text) =>
-        void openAi({ context: { range }, send: text || undefined })
-      }
-      toast={toast}
-      onMessage={showMessage}
-    />
+    <div className="flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
+        {page === "courses" ? (
+          <CoursesPage
+            state={state}
+            header={header}
+            courseId={screen.courseId}
+            assignmentId={screen.assignmentId}
+            historyVersion={historyVersion}
+            onAskAi={(assignmentId, send) =>
+              void openAi({ context: { assignmentId }, fresh: true, send })
+            }
+            onSelect={(courseId, assignmentId = null) =>
+              go({ courseId, assignmentId })
+            }
+            toast={toast}
+            onMessage={showMessage}
+          />
+        ) : (
+          <WeekPage
+            state={state}
+            notice={notice}
+            onDismissNotice={dismissNotice}
+            header={header}
+            onOpenAssignment={openAssignment}
+            showAssignments={!aiOpen}
+            onAskAi={(range, text) =>
+              void openAi({ context: { range }, send: text || undefined })
+            }
+            toast={toast}
+            onMessage={showMessage}
+          />
+        )}
+      </div>
+      {aiPanel}
+    </div>
   );
 }

@@ -163,10 +163,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
             patch.date,
           );
         }
-        const before = new Set(data().events.map((e) => e.id));
-        await updateEvent(ai, id, patch, where);
-        const e =
-          data().events.find((x) => !before.has(x.id)) ?? eventById(id)!;
+        const e = eventById(await updateEvent(ai, id, patch, where))!;
         return `已修改行程「${e.title}」${when(e)}（id: ${e.id}）`;
       },
     ),
@@ -189,7 +186,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "add_course",
-      "Add a course. color is an optional #RRGGBB.",
+      "Add a course. Its color is assigned automatically.",
       courseInputSchema,
       async (a) => {
         const id = await addCourse(ai, patchOf(a) as typeof a, disk);
@@ -198,7 +195,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_course",
-      "Change a course's name or color (#RRGGBB). Ids come from read_courses.",
+      "Rename a course. Ids come from read_courses.",
       z.object({ id: idSchema, ...coursePatchSchema.shape }),
       async ({ id, ...fields }) => {
         await updateCourse(ai, id, patchOf(fields), disk);

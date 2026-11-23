@@ -1,5 +1,6 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { ActionError } from "../actions";
+import { writeAtomic } from "../store";
 
 /** Electron `safeStorage` in the app; a reversible fake in tests. */
 export type Cipher = {
@@ -54,9 +55,7 @@ export function createKeys(file: string, cipher: Cipher): Keys {
   }
 
   async function save(stored: Stored): Promise<void> {
-    const tmp = `${file}.tmp`;
-    await writeFile(tmp, JSON.stringify(stored), "utf8");
-    await rename(tmp, file);
+    await writeAtomic(file, JSON.stringify(stored));
   }
 
   const keys: Keys = {

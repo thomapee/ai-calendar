@@ -1,10 +1,14 @@
 import { z } from "zod";
+import { ABSOLUTE_PATH } from "./paths";
 import type { Data } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
 
-export const dateSchema = z.string().regex(DATE);
+/** Input dates must exist on the calendar (2026-02-31 is refused). */
+export const dateSchema = z.iso.date();
+/** Saved dates only need the shape, so a file written before the check still loads. */
+const savedDateSchema = z.string().regex(DATE);
 export const timeSchema = z.string().regex(TIME);
 export const thinkingSchema = z.enum(["off", "low", "medium", "high"]);
 const id = z.string().min(1);
@@ -20,11 +24,14 @@ export const eventSchema = z.object({
   title: z.string(),
   categoryId: id.nullable(),
   notes: z.string(),
-  date: dateSchema,
+  date: savedDateSchema,
   start: timeSchema,
   end: timeSchema,
   repeat: z
-    .object({ until: dateSchema.nullable(), skip: z.array(dateSchema) })
+    .object({
+      until: savedDateSchema.nullable(),
+      skip: z.array(savedDateSchema),
+    })
     .nullable(),
   courseId: id.nullable(),
   assignmentId: id.nullable(),
@@ -91,10 +98,7 @@ export const scopeSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("all") }),
 ]);
 
-export const categoryInputSchema = z.object({
-  name: z.string(),
-  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-});
+export const categoryInputSchema = z.object({ name: z.string() });
 
 export const categoryPatchSchema = categoryInputSchema.partial();
 
@@ -107,21 +111,21 @@ export const settingsPatchSchema = z
   })
   .partial();
 
-export const aiSettingsPatchSchema = z
-  .object({
-    provider: z.string().min(1).max(64),
-    model: z.string().min(1).max(200),
-    systemPrompt: z.string().max(20000).nullable(),
-    thinking: thinkingSchema,
-  })
-  .partial();
-
 export const providerSchema = z.enum([
   "google",
   "openai",
   "anthropic",
   "openrouter",
 ]);
+export const aiSettingsPatchSchema = z
+  .object({
+    provider: providerSchema,
+    model: z.string().min(1).max(200),
+    systemPrompt: z.string().max(20000).nullable(),
+    thinking: thinkingSchema,
+  })
+  .partial();
+
 export const apiKeySchema = z.string().max(1000);
 export const agentTextSchema = z.string().trim().min(1).max(20000);
 export const entryIdSchema = z.string().min(1).max(200);
@@ -137,20 +141,15 @@ export const aiContextSchema = z
 
 export const idSchema = id;
 
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+export const courseInputSchema = z.object({ name: z.string() });
 
-export const courseInputSchema = z.object({
-  name: z.string(),
-  color: color.optional(),
-});
+export const coursePatchSchema = courseInputSchema.partial();
 
-export const coursePatchSchema = z
-  .object({ name: z.string(), color })
-  .partial();
-
+/** `YYYY-MM-DDTHH:MM` with a date that exists on the calendar. */
 const dueSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
+  .refine((due) => dateSchema.safeParse(due.slice(0, 10)).success)
   .nullable();
 const minutesSchema = z.number().int().min(1).max(1440).nullable();
 
@@ -183,9 +182,7 @@ export const scheduleInputSchema = z.object({
   start: timeSchema,
 });
 
-const absolutePath = z
-  .string()
-  .regex(/^([A-Za-z]:[\\/]|\\\\|\/)/, "absolute path");
+const absolutePath = z.string().regex(ABSOLUTE_PATH, "absolute path");
 
 export const relinkInputSchema = z.object({
   kind: z.enum(["課程", "作業"]),

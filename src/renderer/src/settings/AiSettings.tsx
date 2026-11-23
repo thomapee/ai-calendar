@@ -2,8 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AiOptions } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import type { AiSettings as AiSettingsData } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { Field, inputClass } from "../ui/Field";
+import { Button, Field, inputClass } from "../ui";
 
 const THINKING: [AiSettingsData["thinking"], string][] = [
   ["off", "關"],
@@ -108,13 +107,17 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
   const prompt =
     promptDraft ?? settings.systemPrompt ?? options.defaultSystemPrompt;
 
-  function savePrompt() {
+  async function savePrompt() {
     if (promptDraft === null) return;
     const text = promptDraft.trim();
-    setPromptDraft(null);
     const next =
       text === "" || text === options?.defaultSystemPrompt ? null : text;
-    if (next !== settings.systemPrompt) void update({ systemPrompt: next });
+    // A failed save keeps the draft, so nothing typed is lost.
+    if (
+      next === settings.systemPrompt ||
+      (await update({ systemPrompt: next }))
+    )
+      setPromptDraft(null);
   }
 
   return (
@@ -195,7 +198,7 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
             className="w-full resize-y rounded-md border border-line-strong bg-surface px-2.5 py-2 text-[13px] text-ink outline-none focus:border-ink"
             value={prompt}
             onChange={(e) => setPromptDraft(e.target.value)}
-            onBlur={savePrompt}
+            onBlur={() => void savePrompt()}
           />
         </Field>
         {settings.systemPrompt !== null && (

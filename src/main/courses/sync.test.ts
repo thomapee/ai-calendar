@@ -6,6 +6,7 @@ import {
   addAssignment,
   addCourse,
   deleteCourse,
+  relinkFolder,
   updateCourse,
 } from "../actions";
 import { Store } from "../store";
@@ -90,4 +91,26 @@ test("a rename that only changes letter case renames the folder", async () => {
   await idle();
   const { readdir } = await import("node:fs/promises");
   expect(await readdir(root)).toEqual(["Calc"]);
+});
+
+test("undoing a relink never moves the outside folder into the workspace", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  const a = await addAssignment(store, c, { title: "報告" });
+  await idle();
+  const outside = path.join(path.dirname(root), "outside");
+  const outsideAssignment = path.join(path.dirname(root), "outside-a");
+  await mkdir(outside, { recursive: true });
+  await mkdir(outsideAssignment, { recursive: true });
+  await writeFile(path.join(outside, "keep.txt"), "k");
+  await writeFile(path.join(outsideAssignment, "keep.txt"), "k");
+  await relinkFolder(store, "課程", c, outside);
+  await relinkFolder(store, "作業", a, outsideAssignment);
+  await idle();
+
+  await store.undo();
+  await store.undo();
+  await idle();
+  expect(existsSync(path.join(outside, "keep.txt"))).toBe(true);
+  expect(existsSync(path.join(outsideAssignment, "keep.txt"))).toBe(true);
+  expect(existsSync(path.join(root, "微積分", "教材"))).toBe(true);
 });

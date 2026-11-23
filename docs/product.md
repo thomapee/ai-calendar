@@ -3,7 +3,7 @@
 What the app does, derived from [vision.md](vision.md) v1, which outranks this file. How it is
 built: [architecture.md](architecture.md).
 
-A Windows desktop app for Taiwanese university students. Working name: AI日曆.
+AI日曆: a Windows desktop app for Taiwanese university students.
 
 ## Users and constraints
 
@@ -35,7 +35,8 @@ time, alone or with the AI.
 
 ## 2. 課程
 
-- A **課程** has a name, a color, its class 行程 and its 教材.
+- A **課程** has a name, its class 行程 and its 教材. Its colour on the week is assigned
+  automatically.
 - **教材** are files the student adds to a course. The app keeps them unchanged.
 - **Files** live in visible folders the student can open in File Explorer: under a 工作資料夾
   (default `文件\AI日曆`), one folder per 課程 with `教材`, and one per 作業 with `附件` (the
@@ -59,8 +60,8 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
 - It reads PDF, Word and PowerPoint 教材 (as text, or as page images for slides and scans) and
   makes Word, PowerPoint, Excel and PDF files with Chinese text and charts, with a Python that
   comes with the app: the student installs nothing.
-- It searches the web (with the student's Google key) and cites its sources, and reads links the
-  student pastes.
+- It reads links the student pastes, and can search the web (with a Google key that has
+  billing; to be redesigned).
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
   same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
@@ -78,12 +79,10 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
 
 Everything is a module the student can adjust. In the first version:
 
-- **週曆**: 類別 are the student's own (name, color); the week's first day, visible hours and
-  時間刻度 are settings.
+- **週曆**: 類別 are the student's own (named by them, coloured automatically); the week's first
+  day, visible hours and 時間刻度 are settings.
 - **AI**: the model (any provider the agent supports, each with its own key), the system prompt
   (shown and editable, with 還原預設), and the thinking level.
-- Screens are built from independent components so more can be made adjustable later without
-  rewrites.
 
 ## Rules
 

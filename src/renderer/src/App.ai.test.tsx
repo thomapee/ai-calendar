@@ -5,7 +5,7 @@ import type { Api, AppState } from "../../shared/api";
 import { App } from "./App";
 import { emptyAgentView, fakeApi } from "./test-api";
 import { testState } from "./test-state";
-import { localToday } from "./week/today";
+import { localToday } from "../../shared/calendar";
 
 const ok = { ok: true as const, value: undefined };
 const SPLIT = "把這份作業拆成步驟，每步估計需要的時間";
@@ -256,4 +256,15 @@ test("switching conversation drops a handed-over text that is still waiting", as
   emit({ type: "view", view: view({ hasKey: true }) });
   expect(await screen.findByLabelText("給 AI 的訊息")).toHaveValue("");
   expect(agentSend).not.toHaveBeenCalled();
+});
+
+test("switching 課程 and 週曆 keeps the draft in the AI box", async () => {
+  setup();
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "AI" }));
+  await userEvent.type(await screen.findByLabelText("給 AI 的訊息"), "寫一半");
+  await userEvent.click(screen.getByRole("button", { name: "課程" }));
+  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
+  await userEvent.click(screen.getByRole("button", { name: "週曆" }));
+  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
 });

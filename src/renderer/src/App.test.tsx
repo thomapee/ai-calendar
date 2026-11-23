@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import type { AppState } from "../../shared/api";
 import { App } from "./App";
 import { fakeApi } from "./test-api";
-import { localToday } from "./week/today";
+import { localToday } from "../../shared/calendar";
 
 const state: AppState = {
   canUndo: false,

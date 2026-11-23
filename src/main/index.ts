@@ -21,7 +21,8 @@ import {
 import { defaultRootName, followStore, realDisk } from "./courses";
 import { printToPdf, readPage } from "./browser";
 import { createFiles } from "./files";
-import { createHandlers, registerHandlers } from "./ipc/handlers";
+import { createHandlers, registerHandlers } from "./ipc";
+import { quitGuard, startFailureMessage } from "./lifecycle";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
 
@@ -46,6 +47,11 @@ function createWindow(): BrowserWindow {
   else void win.loadFile(path.join(__dirname, "../renderer/index.html"));
   return win;
 }
+
+/** The main window, once `start` has made it. */
+let win: BrowserWindow | null = null;
+/** The `before-quit` listener, once `start` has made it. */
+let guard: ReturnType<typeof quitGuard> | null = null;
 
 async function start(): Promise<void> {
   const file = path.join(app.getPath("userData"), "data.json");
@@ -92,7 +98,6 @@ async function start(): Promise<void> {
   });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
-  let win: BrowserWindow | null = null;
   const agent = createAgent({
     agentDir,
     conversationsDir: path.join(userData, "conversations"),
@@ -108,7 +113,14 @@ async function start(): Promise<void> {
         win.webContents.send(EVENT_CHANNELS.agent, event);
     },
   });
-  app.on("before-quit", () => void agent.dispose());
+  guard = quitGuard({
+    needsCleanup: () => agent.active(),
+    cleanup: () => agent.dispose(),
+    quit: () => app.quit(),
+    keepRunning: () => win !== null && !win.isDestroyed(),
+    timeoutMs: 4000,
+  });
+  app.on("before-quit", guard);
 
   const handlers = createHandlers(store, notice, files, {
     disk: realDisk(defaultRoot),
@@ -126,11 +138,27 @@ async function start(): Promise<void> {
     if (win && !win.isDestroyed())
       win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
-  app.on("second-instance", () => {
-    if (!win || win.isDestroyed()) win = createWindow();
-    if (win.isMinimized()) win.restore();
-    win.focus();
-  });
+}
+
+function focusWindow(): void {
+  if (!win || win.isDestroyed()) {
+    // The window was closed while the quit waits for the AI to stop: bring one back.
+    if (!guard || guard.exiting()) return;
+    win = createWindow();
+    return;
+  }
+  if (win.isMinimized()) win.restore();
+  win.focus();
+}
+
+async function startOrExit(): Promise<void> {
+  try {
+    await start();
+  } catch (err) {
+    // Without this the process would live on, windowless, holding the single-instance lock.
+    dialog.showErrorBox("AI日曆 無法啟動", startFailureMessage(err));
+    app.exit(1);
+  }
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -138,6 +166,7 @@ if (!app.requestSingleInstanceLock()) {
 } else {
   // Group the window with the installed shortcut (appId in electron-builder.yml).
   if (app.isPackaged) app.setAppUserModelId("tw.ai-calendar.app");
-  void app.whenReady().then(start);
+  app.on("second-instance", focusWindow);
+  void app.whenReady().then(startOrExit);
   app.on("window-all-closed", () => app.quit());
 }

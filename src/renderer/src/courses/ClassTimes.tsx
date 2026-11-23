@@ -1,11 +1,13 @@
 import { useState } from "react";
-import { dayOfWeek, weekDates, weekStart } from "../../../shared/calendar";
+import {
+  dayOfWeek,
+  localToday,
+  WEEKDAYS,
+  weekDates,
+  weekStart,
+} from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { inputClass } from "../ui/Field";
-import { localToday } from "../week/today";
-
-const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
+import { Button, inputClass } from "../ui";
 
 type Props = {
   data: Readonly<Data>;

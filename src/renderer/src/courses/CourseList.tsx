@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { Course } from "../../../shared/types";
-import { Button } from "../ui/Button";
-import { inputClass } from "../ui/Field";
+import { Button, inputClass } from "../ui";
 
 type Props = {
   courses: Course[];
