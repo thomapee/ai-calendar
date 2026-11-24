@@ -1,10 +1,15 @@
 import path from "node:path";
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
-import { addAssignment, addClassTime, addCourse } from "../../actions";
+import {
+  addAssignment,
+  addClassTime,
+  addCourse,
+  updateAssignment,
+} from "../../actions";
 import { openTempStore } from "../../actions/test-helpers";
 import { NO_DISK } from "../../courses";
 import type { Data } from "../../../shared/types";
-import { readCalendar, readCourses, readTools } from "./read";
+import { readCalendar, readCourse, readCourses, readTools } from "./read";
 import { runTools } from "./test-run";
 
 const ROOT = path.resolve("/work");
@@ -81,37 +86,66 @@ describe("readCalendar", () => {
 });
 
 describe("readCourses", () => {
-  it("lists courses, assignments, steps and categories with ids and paths", async () => {
+  it("gives one line per course with its id and unfinished 作業, then the categories", async () => {
+    const { store, courseId } = await sample();
+    await addAssignment(store, courseId, { title: "期中報告" });
+    const done = await addAssignment(store, courseId, { title: "小考" });
+    await updateAssignment(store, done, { status: "已繳交" });
+    const other = await addCourse(store, { name: "國文" });
+    const text = readCourses(store.data);
+    const lines = text.split("\n");
+    expect(lines[0]).toBe(`統計學（id: ${courseId}，未完成作業 1）`);
+    expect(lines[1]).toBe(`國文（id: ${other}，未完成作業 0）`);
+    expect(text).not.toContain("期中報告");
+    expect(text).not.toContain(ROOT);
+    for (const c of store.data.categories) {
+      expect(text).toContain(c.name);
+      expect(text).toContain(c.id);
+    }
+  });
+
+  it("says so when there are no courses", async () => {
+    const store = await openTempStore();
+    expect(readCourses(store.data)).toContain("還沒有課程");
+  });
+});
+
+describe("readCourse", () => {
+  it("gives the folders once, unfinished 作業 in full and finished ones as titles", async () => {
     const { store, courseId } = await sample();
     const aId = await addAssignment(store, courseId, {
       title: "期中報告",
       due: "2026-11-28T23:59",
+      description: "寫三頁",
     });
+    const doneId = await addAssignment(store, courseId, { title: "小考" });
+    await updateAssignment(store, doneId, { status: "已繳交" });
     const data: Data = structuredClone(store.data);
     data.assignments[0]!.steps = [
       { id: "s1", title: "讀第三章", minutes: 90, done: true },
       { id: "s2", title: "寫摘要", minutes: null, done: false },
     ];
-    const text = readCourses(data, ROOT);
+    const text = readCourse(data, ROOT, courseId);
     expect(text).toContain(courseId);
     expect(text).toContain(path.join(ROOT, "統計學"));
+    expect(text).toContain(path.join(ROOT, "統計學", "教材"));
+    expect(text.split(ROOT).length - 1).toBe(2);
     expect(text).toContain(aId);
-    expect(text).toContain("未完成");
     expect(text).toContain("2026-11-28（六）23:59");
-    expect(text).toContain(path.join(ROOT, "統計學", "作業", "期中報告"));
-    expect(text).toContain(
-      path.join(ROOT, "統計學", "作業", "期中報告", "附件"),
-    );
-    expect(text).toContain(
-      path.join(ROOT, "統計學", "作業", "期中報告", "產出"),
-    );
+    expect(text).toContain("寫三頁");
+    expect(text).toContain(path.join("作業", "期中報告"));
     expect(text).toMatch(/✓.*讀第三章.*90 分鐘.*s1/);
-    expect(text).toMatch(/寫摘要.*s2/);
-    expect(text).not.toMatch(/✓.*寫摘要/);
-    for (const c of data.categories) {
-      expect(text).toContain(c.name);
-      expect(text).toContain(c.id);
-    }
+    expect(text).toMatch(/○.*寫摘要.*s2/);
+    expect(text).toContain("小考");
+    expect(text).toContain(doneId);
+    expect(text).not.toMatch(/小考.*(截止|資料夾)/);
+  });
+
+  it("refuses an unknown id", async () => {
+    const { store } = await sample();
+    expect(() => readCourse(store.data, ROOT, "nope")).toThrow(
+      "找不到這個課程",
+    );
   });
 });
 
@@ -132,5 +166,16 @@ describe("read tools", () => {
     expect(results[0]!.isError).toBe(true);
     expect(results[1]!.isError).toBe(false);
     expect(results[1]!.text).toContain("2026-11-16（一）");
+  });
+});
+
+describe("read_courses text", () => {
+  it("says what it returns: unfinished assignment counts, not assignments", async () => {
+    const { store } = await sample();
+    const tool = readTools({
+      store,
+      disk: { ...NO_DISK, defaultRoot: ROOT },
+    }).find((t) => t.name === "read_courses")!;
+    expect(tool.description).toContain("count of unfinished assignments");
   });
 });

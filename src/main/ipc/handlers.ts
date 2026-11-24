@@ -61,7 +61,9 @@ import {
   type Agent,
   type Keys,
   type ModelRuntime,
+  GOOGLE_ROUTING,
 } from "../agent";
+import { AUTO_MODEL } from "../../shared/agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
@@ -265,6 +267,16 @@ export function createHandlers(
             .getModels(p.id)
             .map((m) => ({ provider: p.id, id: m.id, name: m.name })),
         );
+        // 「自動（建議）」 comes first among Google's models.
+        const google = list.findIndex(
+          (m) => m.provider === GOOGLE_ROUTING.provider,
+        );
+        if (google >= 0)
+          list.splice(google, 0, {
+            provider: GOOGLE_ROUTING.provider,
+            id: AUTO_MODEL,
+            name: "自動（建議）",
+          });
         if (
           !list.some(
             (m) => m.provider === chosen.provider && m.id === chosen.model,
@@ -274,7 +286,9 @@ export function createHandlers(
             provider: chosen.provider,
             id: chosen.model,
             name:
-              models.getModel(chosen.provider, chosen.model)?.name ??
+              (chosen.model === AUTO_MODEL
+                ? "自動（建議）"
+                : models.getModel(chosen.provider, chosen.model)?.name) ??
               chosen.model,
           });
         return {

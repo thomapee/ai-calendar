@@ -3,7 +3,7 @@ import type {
   AgentSessionEvent,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { Api, ImageContent, Model, Usage } from "@earendil-works/pi-ai";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -13,6 +13,7 @@ import type {
   ConversationSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
+import { STOPPED } from "../browser";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import {
@@ -21,14 +22,34 @@ import {
   savePasted,
   uniqueAttachments,
 } from "./attachments";
-import { contextBlock, refreshNow, splitContext, withContext } from "./context";
+import {
+  contextBlock,
+  refreshBlock,
+  splitContext,
+  withContext,
+} from "./context";
 import { guardedFileTools } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
-import { appTools, pdfTools, type PdfDeps } from "./tools";
+import {
+  createClassifier,
+  GOOGLE_ROUTING,
+  isAuto,
+  route,
+  type Classify,
+  type Routing,
+} from "./router";
+import {
+  appTools,
+  documentTools,
+  pdfTools,
+  summarizeTools,
+  type PdfDeps,
+  type SummarizeRequest,
+} from "./tools";
 import {
   assistantView,
   buildItems,
@@ -49,6 +70,10 @@ export type AgentDeps = {
   defaultRoot: string;
   /** Whether the bundled Python is there; the prompt says so either way. */
   hasPython: boolean;
+  /** The bundled Python's folder (`python.exe` is in it). */
+  pythonDir: string;
+  /** The app's `resources` folder: `skills` (Agent Skills) and `scripts` live in it. */
+  resourcesDir: string;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
@@ -63,6 +88,10 @@ export type AgentDeps = {
   openPath: (path: string) => Promise<string>;
   /** Shows a file in Explorer; for one that would run if it were opened. */
   reveal: (path: string) => void;
+  /** The automatic model's provider and model ids (Google's by default). */
+  routing?: Routing;
+  /** Sorts a message for the automatic model (the cheap model asks, by default). */
+  classify?: Classify;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -83,6 +112,8 @@ export function createAgent(deps: AgentDeps) {
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
   const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
+  const routing = deps.routing ?? GOOGLE_ROUTING;
+  let classifier: Classify | null = deps.classify ?? null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
@@ -98,11 +129,16 @@ export function createAgent(deps: AgentDeps) {
   let started = false;
   /** 停止 pressed while the session was still being prepared. */
   let stopRequested = false;
+  /** Aborts when 停止 is pressed, also while the run is still being prepared. */
+  let runStop = new AbortController();
   let error: string | null = null;
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let lastLive = 0;
   let pendingLive: unknown = null;
 
+  /** The model id Google's tools are judged by: both models of the automatic mode take them. */
+  const searchModel = (a: { provider: string; model: string }) =>
+    isAuto(a, routing) ? routing.strong : a.model;
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
 
@@ -187,14 +223,18 @@ export function createAgent(deps: AgentDeps) {
         `請先到 設定 → AI 貼上 ${providerName(settings.provider)} 的 API 金鑰`,
       );
     const runtime = await deps.runtime();
-    const model = runtime.getModel(settings.provider, settings.model);
+    const auto = isAuto(settings, routing);
+    const model = runtime.getModel(
+      settings.provider,
+      auto ? startModel() : settings.model,
+    );
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     // The built-in tools go with the model and the key, so the prompt line (and with it the
     // session) changes when either does.
     const searchOn =
-      supportsSearch(settings.provider, settings.model) &&
+      supportsSearch(settings.provider, searchModel(settings)) &&
       !refusedKeys.has(key);
     const prompt = systemPrompt(settings, cwd, deps.hasPython, searchOn);
     const want = [settings.provider, key, prompt, cwd].join("\n");
@@ -221,30 +261,38 @@ export function createAgent(deps: AgentDeps) {
             provider: settings.provider,
             // The model may change without a rebuild, so this is asked at each request.
             enabled: () =>
-              supportsSearch(settings.provider, ai().model) &&
+              supportsSearch(settings.provider, searchModel(ai())) &&
               !refusedKeys.has(key),
             onRefused: () => refusedKeys.add(key),
             isTransient: (message) =>
-              transient(
-                message,
-                runtime.getModel(settings.provider, ai().model)
-                  ?.contextWindow ?? 0,
-              ),
+              // The model in use, which in automatic mode is not the one named `auto`.
+              transient(message, session?.model?.contextWindow ?? 0),
             supports: supportsSearch,
           }),
         ],
+        // Nothing from the student's own folders, but the skills we bundle.
         noSkills: true,
+        additionalSkillPaths: [path.join(deps.resourcesDir, "skills")],
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,
         systemPrompt: prompt,
       });
       await resourceLoader.reload();
+      const python = deps.hasPython
+        ? {
+            exe: path.join(deps.pythonDir, "python.exe"),
+            script: path.join(deps.resourcesDir, "scripts", "read_document.py"),
+            env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
+          }
+        : null;
       const tools = [
         ...guardedFileTools(pi, cwd, () =>
           materialDirs(store.data, deps.defaultRoot),
         ),
         ...appTools({ store, disk: deps.disk }),
+        ...documentTools({ root: () => cwd, python }),
+        ...summarizeTools({ root: () => cwd, python, complete: summarize }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: () => materialDirs(store.data, deps.defaultRoot),
@@ -267,9 +315,122 @@ export function createAgent(deps: AgentDeps) {
       unsubscribe = session.subscribe(onEvent);
       builtWith = want;
     }
-    if (session.model !== model) await session.setModel(model);
-    session.setThinkingLevel(settings.thinking);
+    // In automatic mode the model is chosen per message (`applyRoute`).
+    if (!auto && session.model !== model) await session.setModel(model);
+    session.setThinkingLevel(
+      auto && session.model?.id !== routing.strong
+        ? routing.cheapThinking
+        : settings.thinking,
+    );
     return session;
+  }
+
+  /**
+   * The model a session starts on in automatic mode: the one it is on, else the strong one when
+   * the conversation (reopened) has moved to it, else the cheap one.
+   */
+  function startModel(): string {
+    if (session?.model?.provider === routing.provider) return session.model.id;
+    const last = manager?.buildSessionContext().model;
+    return last?.provider === routing.provider &&
+      last.modelId === routing.strong
+      ? routing.strong
+      : routing.cheap;
+  }
+
+  /** The last four things the student and the AI said on this branch, tool parts left out. */
+  function recentTexts(): string[] {
+    const lines: string[] = [];
+    for (const e of manager?.getBranch() ?? []) {
+      if (e.type !== "message") continue;
+      const m = e.message;
+      if (m.role !== "user" && m.role !== "assistant") continue;
+      const raw = textOf(m.content);
+      const text = (m.role === "user" ? splitContext(raw).text : raw).trim();
+      if (text)
+        lines.push(
+          `${m.role === "user" ? "學生" : "助理"}：${text.slice(0, 600)}`,
+        );
+    }
+    return lines.slice(-4);
+  }
+
+  /**
+   * Saves what a call beside the replies cost (the classifier, summarize_files) as a usage entry
+   * next to the current branch, not in it, so edits keep their versions. `costOf` adds it up.
+   */
+  function recordUsage(
+    kind: string,
+    provider: string,
+    model: string,
+    usage: Usage,
+  ): void {
+    // A call that reported nothing (cut short before any tokens) is not counted.
+    if (!manager || usage.totalTokens === 0) return;
+    const leaf = manager.getLeafId();
+    manager.appendUsage(kind, provider, model, usage);
+    if (leaf) manager.branch(leaf);
+    else manager.resetLeaf();
+  }
+
+  /**
+   * One call for summarize_files: the cheap model when the provider is Google, else the model the
+   * session is on. No tools; its cost goes to the conversation.
+   */
+  async function summarize(
+    request: SummarizeRequest,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const runtime = await deps.runtime();
+    const model: Model<Api> | undefined =
+      (ai().provider === routing.provider
+        ? runtime.getModel(routing.provider, routing.cheap)
+        : undefined) ?? session?.model;
+    if (!model) throw new ActionError("找不到可用的模型");
+    const reply = await runtime.completeSimple(
+      model,
+      {
+        systemPrompt: request.system,
+        messages: [
+          { role: "user", content: request.user, timestamp: Date.now() },
+        ],
+      },
+      { signal, maxTokens: 2000 },
+    );
+    recordUsage("summarize_files", model.provider, model.id, reply.usage);
+    if (signal?.aborted || reply.stopReason === "aborted")
+      throw new ActionError(STOPPED);
+    if (reply.stopReason === "error")
+      throw new ActionError("摘要失敗，請再試一次");
+    return reply.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  }
+
+  /**
+   * Automatic mode, before a student's message (a new one or an edit, never a steering one):
+   * picks the cheap or the strong model, switching at most once. What the sorting cost is saved
+   * in the conversation as a usage entry beside the branch, not in it, so edits keep their
+   * versions.
+   */
+  async function applyRoute(s: AgentSession, text: string): Promise<void> {
+    const runtime = await deps.runtime();
+    classifier ??= createClassifier(runtime, routing);
+    const result = await route(classifier, {
+      history: recentTexts(),
+      message: text,
+      currentModel: s.model?.id,
+      strong: routing.strong,
+      hasAttachments: splitContext(text).attachments.length > 0,
+      signal: runStop.signal,
+    });
+    if (result.usage)
+      recordUsage("router", routing.provider, routing.cheap, result.usage);
+    const simple = result.choice === "simple";
+    const model = runtime.getModel(
+      routing.provider,
+      simple ? routing.cheap : routing.strong,
+    );
+    if (model && s.model?.id !== model.id) await s.setModel(model);
+    s.setThinkingLevel(simple && model ? routing.cheapThinking : ai().thinking);
   }
 
   /**
@@ -284,6 +445,7 @@ export function createAgent(deps: AgentDeps) {
     running = true;
     started = false;
     stopRequested = false;
+    runStop = new AbortController();
     error = null;
     await emitView();
     // The read-only attribute is what keeps PowerShell out of 教材; files a student copied in
@@ -296,6 +458,7 @@ export function createAgent(deps: AgentDeps) {
       s = await ready();
       attached = await images();
       await prepare?.(s);
+      if (isAuto(ai(), routing)) await applyRoute(s, text);
     } catch (err) {
       running = false;
       await emitView();
@@ -445,7 +608,7 @@ export function createAgent(deps: AgentDeps) {
       if (text === "" && attachments.length === 0)
         throw new ActionError("請輸入訊息");
       const block = old
-        ? refreshNow(old, now())
+        ? refreshBlock(old, store.data, now())
         : contextBlock(store.data, deps.defaultRoot, {}, now());
       // The images the model saw stay with the message, even if a file has gone since.
       const images = Array.isArray(entry.message.content)
@@ -473,6 +636,7 @@ export function createAgent(deps: AgentDeps) {
       if (!running) return;
       if (!started) {
         stopRequested = true;
+        runStop.abort();
         return;
       }
       // Steering not yet delivered is dropped with the run.

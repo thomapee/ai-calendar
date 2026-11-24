@@ -15,6 +15,11 @@ npmRebuild: false
 extraResources:
   - from: build/python
     to: python
+  # The AI's bundled Agent Skills and the script behind read_document (see resources/).
+  - from: resources/skills
+    to: skills
+  - from: resources/scripts
+    to: scripts
 extraMetadata:
   # Names the installed app's userData folder %APPDATA%\AI日曆. package.json keeps no
   # productName, so `pnpm dev` stays on %APPDATA%\ai-calendar and the two never share data.

@@ -26,6 +26,22 @@ const MAX_IMAGE_BASE64 = 1024 * 1024;
 /** All the inline images of one message together are at most this much base64. */
 const MAX_TOTAL_BASE64 = 8 * 1024 * 1024;
 
+/** One image for the model: resized to at most 2048 px and 1 MB of base64, or null if it cannot be decoded. */
+export async function resizedImage(
+  bytes: Buffer,
+  mimeType: string,
+): Promise<ImageContent | null> {
+  const { resizeImage } = await loadPi();
+  const resized = await resizeImage(bytes, mimeType, {
+    maxWidth: MAX_SIDE,
+    maxHeight: MAX_SIDE,
+    maxBytes: MAX_IMAGE_BASE64,
+  });
+  return resized
+    ? { type: "image", data: resized.data, mimeType: resized.mimeType }
+    : null;
+}
+
 /**
  * The images the model sees with a message: every attached png, jpeg or webp up to 20 MB, resized
  * with Pi's `resizeImage` to at most 2048 px and 1 MB each. When the images of a message would
@@ -36,7 +52,6 @@ export async function attachedImages(
   files: readonly string[],
   { totalBytes = MAX_TOTAL_BASE64 }: { totalBytes?: number } = {},
 ): Promise<ImageContent[]> {
-  const { resizeImage } = await loadPi();
   const images: ImageContent[] = [];
   let total = 0;
   let full = false;
@@ -46,20 +61,12 @@ export async function attachedImages(
       throw new ActionError(`找不到檔案：${path.basename(file)}`);
     const mimeType = imageMime(file);
     if (!mimeType || info.size > MAX_IMAGE_BYTES || full) continue;
-    const resized = await resizeImage(await readFile(file), mimeType, {
-      maxWidth: MAX_SIDE,
-      maxHeight: MAX_SIDE,
-      maxBytes: MAX_IMAGE_BASE64,
-    });
+    const resized = await resizedImage(await readFile(file), mimeType);
     if (!resized) continue;
     if (total + resized.data.length > totalBytes) full = true;
     else {
       total += resized.data.length;
-      images.push({
-        type: "image",
-        data: resized.data,
-        mimeType: resized.mimeType,
-      });
+      images.push(resized);
     }
   }
   return images;

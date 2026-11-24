@@ -1,8 +1,20 @@
 export { addCategory, deleteCategory, updateCategory } from "./categories";
 export { ActionError, BAD_INPUT, parse } from "./errors";
-export { addEvent, deleteEvent, updateEvent } from "./events";
+export {
+  addEvent,
+  addEvents,
+  deleteEvent,
+  deleteEvents,
+  updateEvent,
+} from "./events";
 export { updateSettings } from "./settings";
-export { addClassTime, addCourse, deleteCourse, updateCourse } from "./courses";
+export {
+  addClassTime,
+  addClassTimes,
+  addCourse,
+  deleteCourse,
+  updateCourse,
+} from "./courses";
 export {
   addAssignment,
   addStep,

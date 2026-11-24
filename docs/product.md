@@ -64,6 +64,8 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
 - Like the Gemini app, a Gemini model searches Google and reads links the student pastes by
   itself; each answer that used the web shows its 來源 and Google's search suggestions. Search
   needs a Google key with billing; without it the AI answers without searching and says so once.
+- To sort or summarize many files it asks a cheap model once per question, so the main model
+  does not read every file.
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
   same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
@@ -88,7 +90,9 @@ Everything is a module the student can adjust. In the first version:
 
 - **週曆**: 類別 are the student's own (named by them, coloured automatically); the week's first
   day, visible hours and 時間刻度 are settings.
-- **AI**: the model (any provider the agent supports, each with its own key), the system prompt
+- **AI**: the model (any provider the agent supports, each with its own key; on Google the
+  default 「自動（建議）」 uses a cheap model for simple messages and moves to the strong one once a
+  message is complex), the system prompt
   (shown and editable, with 還原預設), and the thinking level.
 
 ## Rules

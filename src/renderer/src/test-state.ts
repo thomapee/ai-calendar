@@ -8,7 +8,7 @@ export function testState(data: Partial<Data> = {}): AppState {
     canRedo: false,
     notice: null,
     data: {
-      version: 1,
+      version: 2,
       categories: [{ id: "k-course", name: "課程", color: "#4f7cff" }],
       events: [],
       courses: [],

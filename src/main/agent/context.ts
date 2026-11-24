@@ -17,6 +17,7 @@ import { assignmentDir, workspaceRoot } from "../courses";
 const OPEN = "<context>\n";
 const CLOSE = "\n</context>";
 const GAP = "\n\n";
+const NL = "\n";
 
 /** "2026-11-25（三）" */
 function dayLabel(date: string): string {
@@ -32,9 +33,25 @@ const ATTACHMENT = "附件：";
 /** A name the student typed, on one line: a newline in it must not make a line of its own. */
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
+const COURSES = "課程：";
+const CATEGORIES = "類別：";
+
+/** One line of 課程 names and ids and one of 類別, so the AI needs no lookup for them. */
+function lookupLines(data: Readonly<Data>): string[] {
+  const list = (items: readonly { id: string; name: string }[]) =>
+    items.map((x) => `${oneLine(x.name)}（id: ${x.id}）`).join("、");
+  return [
+    ...(data.courses.length > 0 ? [`${COURSES}${list(data.courses)}`] : []),
+    ...(data.categories.length > 0
+      ? [`${CATEGORIES}${list(data.categories)}`]
+      : []),
+  ];
+}
+
 /**
- * The block for a message: always the time, then the 作業 and 時段 when given, then one line per
- * attached file (its absolute path).
+ * The block for a message: always the time, then one line of course names and ids and one of 類別
+ * names and ids, then the 作業
+ * and 時段 when given, then one line per attached file (its absolute path).
  */
 export function contextBlock(
   data: Readonly<Data>,
@@ -43,7 +60,7 @@ export function contextBlock(
   now: Date,
   attachments: readonly string[] = [],
 ): string {
-  const lines = [nowLine(now)];
+  const lines = [nowLine(now), ...lookupLines(data)];
   const a = ctx.assignmentId
     ? data.assignments.find((x) => x.id === ctx.assignmentId)
     : undefined;
@@ -88,7 +105,23 @@ export function splitContext(message: string): {
   };
 }
 
-/** The same block with the time line brought up to `now` (for 編輯). */
-export function refreshNow(block: string, now: Date): string {
-  return block.replace(/^現在：.*$/m, nowLine(now));
+/**
+ * The same block with the time and the course and 類別 lines brought up to date (for 編輯); the
+ * 作業, 時段 and 附件 lines stay as they were.
+ */
+export function refreshBlock(
+  block: string,
+  data: Readonly<Data>,
+  now: Date,
+): string {
+  const rest = block
+    .split(NL)
+    .slice(1, -1)
+    .filter(
+      (line) =>
+        !line.startsWith("現在：") &&
+        !line.startsWith(COURSES) &&
+        !line.startsWith(CATEGORIES),
+    );
+  return `${OPEN}${[nowLine(now), ...lookupLines(data), ...rest].join(NL)}${CLOSE}`;
 }

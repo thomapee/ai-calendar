@@ -29,13 +29,10 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
       name: "export_pdf",
       label: APP_TOOL_LABELS.export_pdf!,
       description:
-        'Print an HTML file to an A4 PDF with Chromium (system Chinese fonts, backgrounds kept, JavaScript off). Write the content as a self-contained .html file first: reference charts as <img> pointing to PNG files, use font-family "Microsoft JhengHei". Both paths must be inside the 工作資料夾 (relative paths start there); the PDF may not go into a 教材 folder. Set landscape for wide pages.',
+        "Print an HTML file to an A4 PDF (Chromium, backgrounds kept, JavaScript off). Both paths in the 工作資料夾 (relative starts there), the PDF not in 教材.",
       params: z.object({
-        htmlPath: z
-          .string()
-          .min(1)
-          .describe("The .html or .htm file to print."),
-        pdfPath: z.string().min(1).describe("Where to write the .pdf."),
+        htmlPath: z.string().min(1),
+        pdfPath: z.string().min(1),
         landscape: z.boolean().optional(),
       }),
       run: async ({ htmlPath, pdfPath, landscape }, ctx) => {

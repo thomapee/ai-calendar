@@ -15,12 +15,15 @@ export type FakeModel = {
 /** A Pi model runtime whose only model replies from a script: no key, no network, no cost. */
 export async function fakeModel(
   agentDir: string,
-  options: { tokensPerSecond?: number } = {},
+  options: { tokensPerSecond?: number; models?: string[] } = {},
 ): Promise<FakeModel> {
   const runtime = await piRuntime(agentDir);
   const faux = fauxProvider({
     provider: "faux",
-    models: [{ id: "faux-1", reasoning: true }],
+    models: (options.models ?? ["faux-1"]).map((id) => ({
+      id,
+      reasoning: true,
+    })),
     tokensPerSecond: options.tokensPerSecond,
   });
   runtime.registerNativeProvider(faux.provider);

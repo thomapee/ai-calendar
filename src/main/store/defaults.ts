@@ -1,3 +1,4 @@
+import { AUTO_MODEL } from "../../shared/agent";
 import { PALETTE } from "../../shared/palette";
 import type { Data } from "../../shared/types";
 
@@ -11,7 +12,7 @@ const DEFAULT_CATEGORIES: [string, string][] = [
 
 export function defaultData(): Data {
   return {
-    version: 1,
+    version: 2,
     categories: DEFAULT_CATEGORIES.map(([name, color]) => ({
       id: crypto.randomUUID(),
       name,
@@ -27,7 +28,7 @@ export function defaultData(): Data {
       slotMinutes: 30,
       ai: {
         provider: "google",
-        model: "gemini-4-hydrogen",
+        model: AUTO_MODEL,
         systemPrompt: null,
         thinking: "low",
       },

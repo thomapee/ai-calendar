@@ -4,7 +4,14 @@
 // A build inside the repo runs from a temporary copy: from the repo, Node would find the
 // repo's node_modules above app.asar and load a package the asar is missing.
 import { spawn, spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -187,6 +194,45 @@ async function main() {
         throw new Error(`${result.stderr || result.stdout}`.trim());
       }
       return `python ${result.stdout.trim()}`;
+    });
+    await check("bundled skills and read_document run", () => {
+      const resources = path.join(appDir ?? path.dirname(exe), "resources");
+      for (const skill of [
+        "make-documents",
+        "plan-assignment",
+        "organize-files",
+      ]) {
+        const file = path.join(resources, "skills", skill, "SKILL.md");
+        if (!existsSync(file)) throw new Error(`${file} does not exist`);
+      }
+      const script = path.join(resources, "scripts", "read_document.py");
+      if (!existsSync(script)) throw new Error(`${script} does not exist`);
+      const sample = path.join(
+        mkdtempSync(path.join(tmpdir(), "read-document-")),
+        "sample.txt",
+      );
+      writeFileSync(sample, "封裝檢查");
+      const systemRoot = process.env.SystemRoot ?? "C:\Windows";
+      const result = spawnSync(
+        path.join(resources, "python", "python.exe"),
+        [script, sample, "1", "20", "-"],
+        {
+          encoding: "utf8",
+          env: {
+            SystemRoot: systemRoot,
+            PATH: path.join(systemRoot, "System32"),
+            PYTHONNOUSERSITE: "1",
+            PYTHONDONTWRITEBYTECODE: "1",
+            PYTHONUTF8: "1",
+          },
+        },
+      );
+      rmSync(path.dirname(sample), { recursive: true, force: true });
+      if (result.status !== 0)
+        throw new Error(`${result.stderr || result.stdout}`.trim());
+      if (!result.stdout.includes("封裝檢查"))
+        throw new Error(`unexpected output: ${result.stdout}`);
+      return "3 skills, read_document.py read a .txt";
     });
     await check("week page rendered", async () => {
       // The weekday headers appear once the app has loaded its data.

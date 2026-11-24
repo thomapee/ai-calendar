@@ -19,24 +19,35 @@ describe("systemPrompt", () => {
     expect(text).toContain("工作資料夾：D:\\AI日曆");
   });
 
-  it("tells the model about the app tools and the context block", () => {
-    expect(DEFAULT_SYSTEM_PROMPT).toContain("read_calendar");
+  it("tells the model about the context block and to look things up only as needed", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("<context>");
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("需要時才查，只查需要的範圍");
+  });
+
+  it("points to summarize_files for many files", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("summarize_files");
+  });
+
+  it("keeps the 教材 rule, PowerShell, no asking before changes, and Traditional Chinese", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("教材");
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("PowerShell");
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("可以復原，所以不用先問");
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("繁體中文和台灣的用語");
+  });
+
+  it("is slim: how-to details live in the skills", () => {
+    expect(DEFAULT_SYSTEM_PROMPT.length).toBeLessThan(600);
+    expect(DEFAULT_SYSTEM_PROMPT).not.toContain("export_pdf");
+    expect(DEFAULT_SYSTEM_PROMPT).not.toContain("Select-String");
   });
 
   it("tells the model what an 附件 is", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("圖片已經直接給你看了");
   });
 
-  it("always tells the model to export PDF, and names no web tools", () => {
-    expect(DEFAULT_SYSTEM_PROMPT).toContain("export_pdf");
-    expect(DEFAULT_SYSTEM_PROMPT).toContain("Microsoft JhengHei");
+  it("names no web tools", () => {
     expect(DEFAULT_SYSTEM_PROMPT).not.toContain("web_search");
     expect(DEFAULT_SYSTEM_PROMPT).not.toContain("read_webpage");
-  });
-
-  it("sends searches to PowerShell", () => {
-    expect(DEFAULT_SYSTEM_PROMPT).toContain("Select-String");
   });
 
   it("uses the student's own prompt", () => {
@@ -71,6 +82,7 @@ describe("systemPrompt and Python", () => {
     ])
       expect(text).toContain(name);
     expect(text).toContain("不能再安裝其他套件");
+    expect(text).toMatch(/^python [^\n]*不能再安裝其他套件。$/m);
     expect(text).toContain("工作資料夾：D:\\x");
   });
 
@@ -112,7 +124,7 @@ describe("systemPrompt and search", () => {
     );
     expect(text).not.toContain("上網");
     expect(text).not.toContain("設定 → AI 貼上 Google");
-    expect(text).toContain("export_pdf");
+    expect(text).toContain("<context>");
   });
 });
 

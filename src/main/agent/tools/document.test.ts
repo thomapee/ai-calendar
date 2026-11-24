@@ -1,0 +1,192 @@
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { execFileSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { hasBundledPython, pythonEnv } from "../python";
+import { documentTools } from "./document";
+
+// Python and Pi start slowly on a cold, busy machine.
+vi.setConfig({ testTimeout: 30_000 });
+
+const pythonDir = path.resolve("build", "python");
+const scripts = path.resolve("resources", "scripts");
+const hasPython = hasBundledPython(pythonDir, existsSync);
+
+type Out = { content: { type: string; text?: string }[] };
+
+async function setup(withPython = true) {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "doc-"));
+  const root = path.join(dir, "工作");
+  const materials = path.join(root, "微積分", "教材");
+  await mkdir(materials, { recursive: true });
+  const env = { ...process.env, ...pythonEnv(pythonDir, dir, process.env) };
+  const tools = documentTools({
+    root: () => root,
+    python: withPython
+      ? {
+          exe: path.join(pythonDir, "python.exe"),
+          script: path.join(scripts, "read_document.py"),
+          env,
+        }
+      : null,
+  });
+  const tool = tools[0] as ToolDefinition;
+  const run = async (args: unknown) =>
+    (await tool.execute(
+      "1",
+      args,
+      undefined,
+      undefined,
+      undefined as never,
+    )) as Out;
+  const text = async (args: unknown) =>
+    (await run(args)).content.map((c) => c.text ?? "").join("");
+  /** Makes fixtures with the bundled Python itself. */
+  const make = (code: string) =>
+    execFileSync(path.join(pythonDir, "python.exe"), ["-c", code], {
+      env,
+      encoding: "utf8",
+    });
+  return { dir, root, materials, run, text, make, tool };
+}
+
+describe("read_document without Python", () => {
+  it("says so in Traditional Chinese", async () => {
+    const s = await setup(false);
+    await writeFile(path.join(s.root, "a.txt"), "嗨");
+    await expect(s.text({ path: "a.txt" })).rejects.toThrow(
+      "沒有可用的 Python",
+    );
+  });
+});
+
+describe.skipIf(!hasPython)("read_document", () => {
+  it("reads txt and md, relative to the 工作資料夾, whatever the encoding", async () => {
+    const s = await setup();
+    await writeFile(path.join(s.root, "a.md"), "# 標題\n內容");
+    expect(await s.text({ path: "a.md" })).toContain("# 標題\n內容");
+    await writeFile(path.join(s.root, "b.txt"), Buffer.from("a741a66e", "hex"));
+    expect(await s.text({ path: "b.txt" })).toContain("你好");
+  });
+
+  it("reads docx, pptx and xlsx", async () => {
+    const s = await setup();
+    const f = (n: string) => path.join(s.root, n).replace(/\\/g, "/");
+    s.make(`
+import docx, pptx, openpyxl
+d = docx.Document(); d.add_heading("第一章", 1); d.add_paragraph("導數的定義"); d.save("${f("a.docx")}")
+p = pptx.Presentation(); sl = p.slides.add_slide(p.slide_layouts[1])
+sl.shapes.title.text = "極限的概念與應用範例"; sl.placeholders[1].text = "夾擠定理讓我們求出許多極限"; p.save("${f("a.pptx")}")
+w = openpyxl.Workbook(); w.active.title = "成績"; w.active.append(["姓名", "分數"]); w.active.append(["小明", 90]); w.save("${f("a.xlsx")}")
+`);
+    expect(await s.text({ path: "a.docx" })).toMatch(/第一章[\s\S]*導數的定義/);
+    expect(await s.text({ path: "a.pptx" })).toContain("夾擠定理");
+    const sheet = await s.text({ path: "a.xlsx" });
+    expect(sheet).toContain("成績");
+    expect(sheet).toContain("小明\t90");
+  });
+
+  it("gives the first 20 pages of a PDF with the total, and the others by pages", async () => {
+    const s = await setup();
+    const pdf = path.join(s.materials, "課本.pdf").replace(/\\/g, "/");
+    s.make(`
+import pymupdf as fitz
+d = fitz.open()
+for i in range(25):
+    d.new_page().insert_text((72, 72), "Chapter page %d with enough text to count as text, really." % (i + 1))
+d.save("${pdf}")
+`);
+    const first = await s.text({ path: s.materials + "\\課本.pdf" });
+    expect(first).toContain("page 1 ");
+    expect(first).toContain("page 20 ");
+    expect(first).not.toContain("page 21 ");
+    expect(first).toContain("共 25 頁");
+    expect(first).toContain('"21-25"');
+    const rest = await s.text({
+      path: path.join(s.materials, "課本.pdf"),
+      pages: "21-25",
+    });
+    expect(rest).toContain("page 21 ");
+    expect(rest).toContain("page 25 ");
+    expect(rest).not.toContain("page 20 ");
+    await expect(
+      s.text({ path: path.join(s.materials, "課本.pdf"), pages: "abc" }),
+    ).rejects.toThrow("頁碼");
+  });
+
+  it("stops before the 8000-character cap and names the last page it read", async () => {
+    const s = await setup();
+    const pdf = path.join(s.root, "厚.pdf").replace(/\\/g, "/");
+    s.make(`
+import pymupdf
+d = pymupdf.open()
+for i in range(30):
+    p = d.new_page()
+    p.insert_textbox(pymupdf.Rect(40, 40, 560, 800), ("Page %d " % (i + 1)) + "word " * 180)
+d.save("${pdf}")
+`);
+    const text = await s.text({ path: "厚.pdf" });
+    expect(text.length).toBeLessThanOrEqual(8000);
+    const read = /這次讀了第 1–(\d+) 頁/.exec(text);
+    expect(read).not.toBeNull();
+    const last = Number(read![1]);
+    expect(last).toBeGreaterThan(1);
+    expect(last).toBeLessThan(20);
+    expect(text).toContain(`Page ${last} `);
+    expect(text).not.toContain(`Page ${last + 1} `);
+    expect(text).toContain(`"${last + 1}-`);
+    expect(text).not.toContain("內容太長");
+    const next = await s.text({
+      path: "厚.pdf",
+      pages: `${last + 1}-${last + 1}`,
+    });
+    expect(next).toContain(`Page ${last + 1} `);
+  });
+
+  it("reads a long txt, md or docx in chunks until all of it is read", async () => {
+    const s = await setup();
+    await writeFile(path.join(s.root, "長.txt"), "壹".repeat(30_000));
+    const first = await s.text({ path: "長.txt" });
+    expect(first.length).toBeLessThanOrEqual(8000);
+    expect(first).toMatch(/共 \d+ 段/);
+    const total = Number(/共 (\d+) 段/.exec(first)![1]);
+    expect(total).toBeGreaterThan(1);
+    let all = first.split("壹").length - 1;
+    for (let n = 2; n <= total; n++)
+      all +=
+        (await s.text({ path: "長.txt", pages: String(n) })).split("壹")
+          .length - 1;
+    expect(all).toBe(30_000);
+    expect(
+      await s.text({ path: "長.txt", pages: String(total) }),
+    ).not.toContain("要看其他的");
+  });
+
+  it("returns an image for a page with little text, and leaves 教材 untouched", async () => {
+    const s = await setup();
+    const pdf = path.join(s.materials, "掃描.pdf").replace(/\\/g, "/");
+    s.make(`
+import pymupdf as fitz
+d = fitz.open()
+p = d.new_page(); p.draw_rect(fitz.Rect(50, 50, 300, 300), fill=(0, 0, 1))
+d.save("${pdf}")
+`);
+    const before = await readdir(s.materials);
+    const out = await s.run({ path: path.join(s.materials, "掃描.pdf") });
+    const image = out.content.find((c) => c.type === "image") as
+      { data: string; mimeType: string } | undefined;
+    expect(image?.mimeType).toMatch(/^image\//);
+    expect(image!.data.length).toBeGreaterThan(100);
+    expect(out.content[0]!.text).toContain("附圖");
+    expect(await readdir(s.materials)).toEqual(before);
+  });
+
+  it("says a file is missing or of a kind it cannot read", async () => {
+    const s = await setup();
+    await expect(s.text({ path: "nope.pdf" })).rejects.toThrow("找不到檔案");
+    await writeFile(path.join(s.root, "a.zip"), "x");
+    await expect(s.text({ path: "a.zip" })).rejects.toThrow("不支援");
+  });
+});

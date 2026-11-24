@@ -39,13 +39,13 @@ test("every tool in the plan exists", () => {
     [
       "read_calendar",
       "read_courses",
+      "read_course",
       "add_event",
       "update_event",
       "delete_event",
       "add_course",
       "update_course",
       "delete_course",
-      "add_class_time",
       "add_assignment",
       "update_assignment",
       "delete_assignment",
@@ -59,10 +59,9 @@ test("every tool in the plan exists", () => {
 
 test("add_event adds a 行程, names it and its id, and undoes as the AI's", async () => {
   const text = await call("add_event", {
-    title: "打工",
-    date: "2026-11-25",
-    start: "14:00",
-    end: "16:00",
+    events: [
+      { title: "打工", date: "2026-11-25", start: "14:00", end: "16:00" },
+    ],
   });
   const event = store.data.events[0]!;
   expect(event).toMatchObject({ title: "打工", repeat: null, notes: "" });
@@ -73,15 +72,45 @@ test("add_event adds a 行程, names it and its id, and undoes as the AI's", asy
   expect(store.data.events).toEqual([]);
 });
 
-test("add_event passes an action refusal on as the tool error", async () => {
+test("add_event adds a batch as one AI undo entry, with ids for each", async () => {
+  const text = await call("add_event", {
+    events: [
+      { title: "國文", date: "2026-11-23", start: "10:00", end: "12:00" },
+      {
+        title: "社團",
+        date: "2026-11-24",
+        start: "18:00",
+        end: "20:00",
+        repeat: { until: "2026-12-29" },
+      },
+      { title: "打工", date: "2026-11-25", start: "14:00", end: "16:00" },
+    ],
+  });
+  expect(store.data.events.map((e) => e.title)).toEqual([
+    "國文",
+    "社團",
+    "打工",
+  ]);
+  expect(store.data.events[1]!.repeat).toEqual({
+    until: "2026-12-29",
+    skip: [],
+  });
+  expect(text.split("\n")[0]).toBe("已新增 3 個行程：");
+  for (const e of store.data.events) expect(text).toContain(e.id);
+  expect(await store.undo()).toBe("AI 新增 3 個行程");
+  expect(store.data.events).toEqual([]);
+});
+
+test("add_event passes an action refusal on as the tool error and adds none of the batch", async () => {
   await expect(
     call("add_event", {
-      title: "打工",
-      date: "2026-11-25",
-      start: "16:00",
-      end: "14:00",
+      events: [
+        { title: "好", date: "2026-11-25", start: "10:00", end: "11:00" },
+        { title: "打工", date: "2026-11-25", start: "16:00", end: "14:00" },
+      ],
     }),
   ).rejects.toThrow("結束時間要晚於開始時間");
+  expect(store.data.events).toEqual([]);
 });
 
 test("update_event single on a repeating 行程 without a date is refused and changes nothing", async () => {
@@ -123,38 +152,60 @@ test("update_event all changes the whole series", async () => {
   expect(store.data.events[0]!.title).toBe("讀書會");
 });
 
-test("delete_event single skips one date; all removes the 行程", async () => {
+test("delete_event with a date skips it; without one it removes the 行程", async () => {
   const id = await repeating();
-  await expect(call("delete_event", { id, scope: "single" })).rejects.toThrow(
-    "只改這次需要指定日期",
-  );
   await call("delete_event", {
-    id,
-    scope: "single",
-    occurrenceDate: "2026-11-25",
+    items: [{ id, occurrenceDate: "2026-11-25" }],
   });
   expect(store.data.events[0]!.repeat?.skip).toEqual(["2026-11-25"]);
-  const text = await call("delete_event", { id, scope: "all" });
-  expect(text).toContain("社團");
+  const text = await call("delete_event", { items: [{ id }] });
+  expect(text).toContain("「社團」");
   expect(store.data.events).toEqual([]);
   expect(await store.undo()).toBe("AI 刪除行程：社團");
 });
 
-test("course tools add, change and delete a 課程 and add a class time", async () => {
+test("delete_event removes several 行程 as one AI undo entry", async () => {
+  const a = await repeating();
+  const b = await addEvent(store, { ...input, title: "讀書" });
+  await call("delete_event", {
+    items: [{ id: a, occurrenceDate: "2026-11-25" }, { id: b }],
+  });
+  expect(store.data.events).toHaveLength(1);
+  expect(await store.undo()).toBe("AI 刪除 2 個行程");
+  expect(store.data.events).toHaveLength(2);
+});
+
+test("add_course takes its class times, and update_course adds more", async () => {
+  const text = await call("add_course", {
+    name: "國文(一)",
+    classTimes: [
+      { date: "2026-11-23", start: "10:00", end: "12:00" },
+      { date: "2026-11-25", start: "13:00", end: "15:00" },
+    ],
+  });
+  const course = store.data.courses[0]!;
+  expect(text).toContain("2 個上課時間");
+  expect(
+    store.data.events.filter((e) => e.courseId === course.id),
+  ).toHaveLength(2);
+  await call("update_course", {
+    id: course.id,
+    classTimes: [{ date: "2026-11-27", start: "08:00", end: "10:00" }],
+  });
+  expect(store.data.events).toHaveLength(3);
+  expect(await store.undo()).toBe("AI 新增上課時間：國文(一)");
+  await expect(call("update_course", { id: course.id })).rejects.toThrow(
+    "輸入有誤",
+  );
+});
+
+test("course tools add, change and delete a 課程", async () => {
   const text = await call("add_course", { name: "統計學" });
   const course = store.data.courses[0]!;
   expect(text).toContain(course.id);
   expect(course.folder).toBe("統計學");
   await call("update_course", { id: course.id, name: "機率" });
   expect(store.data.courses[0]!.name).toBe("機率");
-  const time = await call("add_class_time", {
-    courseId: course.id,
-    date: "2026-11-23",
-    start: "10:00",
-    end: "12:00",
-  });
-  expect(time).toContain(store.data.events[0]!.id);
-  expect(store.data.events[0]!.repeat).not.toBeNull();
   await call("delete_course", { id: course.id });
   expect(store.data.courses).toEqual([]);
   expect(await store.undo()).toBe("AI 刪除課程：機率");
@@ -238,22 +289,18 @@ test("a bad step count reaches the model as 輸入有誤", async () => {
 test("a faux run adds a 行程 and a 課程 end to end", async () => {
   const results = await runTools(tools, [
     fauxToolCall("add_event", {
-      title: "打工",
-      date: "2026-11-25",
-      start: "14:00",
-      end: "16:00",
+      events: [
+        { title: "打工", date: "2026-11-25", start: "14:00", end: "16:00" },
+      ],
     }),
     fauxToolCall("add_event", {
-      title: "壞的",
-      date: "2026-11-25",
-      start: "16:00",
-      end: "14:00",
+      events: [
+        { title: "壞的", date: "2026-11-25", start: "16:00", end: "14:00" },
+      ],
     }),
-    fauxToolCall("add_class_time", {
-      courseId: "nope",
-      date: "2026-11-23",
-      start: "10:00",
-      end: "12:00",
+    fauxToolCall("update_course", {
+      id: "nope",
+      classTimes: [{ date: "2026-11-23", start: "10:00", end: "12:00" }],
     }),
   ]);
   expect(results[0]).toMatchObject({ isError: false });
@@ -270,14 +317,10 @@ test("two changes in one turn both land (tools run one at a time)", async () => 
   const id = await repeating();
   const results = await runTools(tools, [
     fauxToolCall("delete_event", {
-      id,
-      scope: "single",
-      occurrenceDate: "2026-11-25",
+      items: [{ id, occurrenceDate: "2026-11-25" }],
     }),
     fauxToolCall("delete_event", {
-      id,
-      scope: "single",
-      occurrenceDate: "2026-12-02",
+      items: [{ id, occurrenceDate: "2026-12-02" }],
     }),
   ]);
   expect(results.map((r) => r.isError)).toEqual([false, false]);
@@ -310,7 +353,7 @@ test("a single change on a day the 行程 does not happen is refused", async () 
   const id = await repeating();
   for (const occurrenceDate of ["2026-11-26", "2026-11-11"])
     await expect(
-      call("delete_event", { id, scope: "single", occurrenceDate }),
+      call("delete_event", { items: [{ id, occurrenceDate }] }),
     ).rejects.toThrow("這天沒有這個行程");
   await expect(
     call("update_event", {
@@ -322,4 +365,51 @@ test("a single change on a day the 行程 does not happen is refused", async () 
   ).rejects.toThrow("這天沒有這個行程");
   expect(store.data.events).toHaveLength(1);
   expect(store.data.events[0]!.repeat!.skip).toEqual([]);
+});
+
+test("update_event changes the 類別 (an empty one clears it) and stops a weekly repeat", async () => {
+  const id = await repeating();
+  const category = store.data.categories[0]!;
+  await call("update_event", { id, scope: "all", categoryId: category.id });
+  expect(store.data.events[0]!.categoryId).toBe(category.id);
+  await call("update_event", { id, scope: "all", categoryId: "" });
+  expect(store.data.events[0]!.categoryId).toBeNull();
+  await call("update_event", { id, scope: "all", repeat: null });
+  expect(store.data.events[0]!.repeat).toBeNull();
+});
+
+test("update_course with a name and class times is one undo entry", async () => {
+  const courseId = await addCourse(store, { name: "統計學" });
+  await call("update_course", {
+    id: courseId,
+    name: "機率",
+    classTimes: [{ date: "2026-11-23", start: "10:00", end: "12:00" }],
+  });
+  expect(store.data.courses[0]!.name).toBe("機率");
+  expect(store.data.events).toHaveLength(1);
+  expect(store.data.events[0]!.title).toBe("機率");
+  expect(await store.undo()).toBe("AI 修改課程：機率");
+  expect(store.data.courses[0]!.name).toBe("統計學");
+  expect(store.data.events).toEqual([]);
+});
+
+test("the tool texts say where 類別 ids come from and how to stop a repeat", () => {
+  const text = (name: string) =>
+    tools.find((t) => t.name === name)!.description;
+  expect(text("add_event")).toContain("類別 line of <context>");
+  expect(text("update_event")).toContain("repeat: null stops a weekly repeat");
+  expect(text("update_event")).toContain('categoryId "" clears');
+});
+
+test("update_course adding several class times is one entry named 「AI 新增上課時間：<課名>」", async () => {
+  const id = await addCourse(store, { name: "國文" });
+  await call("update_course", {
+    id,
+    classTimes: [
+      { date: "2026-11-23", start: "10:00", end: "12:00" },
+      { date: "2026-11-25", start: "13:00", end: "15:00" },
+    ],
+  });
+  expect(store.data.events).toHaveLength(2);
+  expect(await store.undo()).toBe("AI 新增上課時間：國文");
 });

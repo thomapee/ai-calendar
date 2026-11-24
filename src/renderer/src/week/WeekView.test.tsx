@@ -4,7 +4,7 @@ import type { Data } from "../../../shared/types";
 import { WeekView, type GridHandle } from "./WeekView";
 
 const data: Data = {
-  version: 1,
+  version: 2,
   categories: [],
   events: [],
   courses: [],

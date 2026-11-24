@@ -107,13 +107,24 @@ copied in with File Explorer are locked too.
 - **Folders** (all in `userData`): `pi/` for Pi's own files, `conversations/` for Pi session
   files (`.jsonl`), `keys.json` for API keys, each encrypted with Electron `safeStorage`. Without
   safeStorage a key is refused, never stored in plain text. The renderer only learns `hasKey`.
-- **The Agent** (`createAgent`) holds the open conversation. The Pi session is built on the
-  first send and rebuilt, while idle, when the provider, key, system prompt or 工作資料夾
-  changes; model and 思考程度 are applied before every send. Session: cwd = 工作資料夾, tools
-  `read`, `write`, `edit`, `ls`, `powershell` (Pi's `bash` needs Git Bash; its `grep` and `find`
-  need ripgrep and fd, which Windows lacks, so the prompt sends searches to PowerShell), no
-  extensions, skills, prompt templates or context files apart from our own. One run at a time;
-  a message sent while running steers it; steering left over from a stopped run is dropped.
+- **The Agent** (`createAgent`) holds the open conversation. The Pi session is built on the first
+  send and rebuilt, while idle, when the provider, key, system prompt or 工作資料夾 changes; model and
+  思考程度 are applied before every send. Session: cwd = 工作資料夾, tools `read`, `write`, `edit`, `ls`,
+  `powershell` (Pi's `bash` needs Git Bash; its `grep` and `find` need ripgrep and fd, which Windows
+  lacks, so the 整理檔案 skill sends searches to PowerShell), no extensions, prompt templates or context
+  files apart from our own, and no skills but the three bundled in `resources/skills`
+  (`additionalSkillPaths`; `noSkills` keeps the student's folders out). Pi lists them in the prompt
+  whether or not the student has their own system prompt. One run at a time; a message sent while
+  running steers it; steering left over from a stopped run is dropped.
+- **Automatic model** (`router.ts`): on Google the model setting `auto` (「自動（建議）」, the default;
+  schema version 2 moved the old default `gemini-4-hydrogen` to it once) starts a conversation on
+  `gemini-3.5-flash-lite` with thinking low. Before each student message (new or 編輯, never a
+  steering one) `route` asks the cheap model, in one call with a 4 s limit, whether the message is
+  `simple` or `complex` (attachments are complex without asking). The first `complex`, or any
+  failure, moves the session to `gemini-4-hydrogen` with the student's 思考程度, and it stays
+  there, also when the conversation is reopened (its recorded model decides the start). What the
+  call cost is saved as a Pi `usage` entry beside the branch (not in it, so edits keep their
+  versions), which `costOf` adds. A hand-picked model and other providers are untouched.
 - **Hard line:** `write` and `edit` are Pi's own tool definitions with our file operations,
   which refuse any path inside a course's 教材 with 「教材不能修改」. The check sees the absolute
   path after Pi has resolved it (`/c/…`, `file:///…`, `~`, relative), compared by real path in
@@ -127,17 +138,22 @@ copied in with File Explorer are locked too.
   at most every 50 ms. Provider errors are shown in Traditional Chinese.
 - **Tests** drive real Pi sessions with pi-ai's faux provider (`test-faux.ts`): scripted text,
   thinking and tool calls, no key, no network.
-- **App tools** (`agent/tools/`): `read_calendar`, `read_courses`, and one tool per change
-  (行程, 課程, 上課時間, 作業, 步驟, 安排步驟). Parameters are zod schemas sent as plain JSON
-  Schema (`z.toJSONSchema`; Pi validates JSON Schema itself, so no `typebox`). Each calls the same
-  `actions/` as the UI through `aiChanges(store)`, which labels its undo entry 「AI …」; an
-  `ActionError` reaches the model as its message. Actions take `Changes` (the store's `data` and
-  `change`) for this. Tool names map to Chinese labels in `APP_TOOL_LABELS` for the chat.
-- **Context block** (`context.ts`): each message goes to Pi as `<context>` lines (現在, the 作業
-  or 時段 the panel carries, one `附件：<path>` per attachment) before the student's text; the
-  view and titles show only the text. A steering message gets a block of its own and names stay
-  on one line, so typed text is never read as context. Context lives in the message, not the
-  system prompt, so it never rebuilds the session. 編輯 keeps the old block with a fresh 現在.
+- **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course),
+  `read_course`, `read_document`, and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
+  `delete_event`, `add_course` (with its class times) and `update_course` (adding class times) take
+  a batch as one undo entry. Their text is kept short (under 5,500 characters in all,
+  `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it.
+  Parameters are zod schemas sent as plain JSON Schema (`z.toJSONSchema`; Pi validates JSON Schema
+  itself, so no `typebox`). Each calls the same `actions/` as the UI through `aiChanges(store)`,
+  which labels its undo entry 「AI …」; an `ActionError` reaches the model as its message. Actions
+  take `Changes` (the store's `data` and `change`) for this. Tool names map to Chinese labels in
+  `APP_TOOL_LABELS` for the chat.
+- **Context block** (`context.ts`): each message goes to Pi as `<context>` lines (現在, one line of
+  course names and ids, one of 類別, the 作業 or 時段 the panel carries, one `附件：<path>` per attachment)
+  before the student's text; the view and titles show only the text. A steering message gets a block
+  of its own and names stay on one line, so typed text is never read as context. Context lives in
+  the message, not the system prompt, so it never rebuilds the session. 編輯 keeps the old block with
+  a fresh 現在.
 - **Attachments** (`attachments.ts`): the box sends absolute paths (from `pathForFile`); files
   are referenced where they are, never copied. Pasted data without a path is first saved under
   `userData/conversations/attachments/`. Images small enough also go inline as Pi
@@ -157,6 +173,16 @@ copied in with File Explorer are locked too.
   PowerShell (also as `python3`) and keeps its caches in `userData`; `build/matplotlibrc` sets
   Chinese fonts. No pip ships (`pip` only says so), so nothing else gets installed and a
   student's own Python is never touched.
+- **Documents:** `read_document` runs `resources/scripts/read_document.py` with the bundled Python:
+  text of PDF, docx, pptx, xlsx, txt and md (the first 20 pages unless `pages` says more), and
+  images (resized as attachments are) of PDF pages and slides with little text; it only reads, so
+  it works in 教材. Making Word, PowerPoint and Excel files is the 做文件 skill's
+  `md_to_docx.py`, `md_to_pptx.py` and `md_to_xlsx.py`.
+- **`summarize_files(paths, question)`** (`tools/summarize.ts`): the same extraction, text only
+  (20,000 characters per file, 150,000 in all, with a note when cut), then one tool-less call to
+  the cheap model (the session's own when the provider is not Google), answering per file in
+  about 1,500 tokens. 停止 aborts it through the tool's signal; its cost is saved as a `usage`
+  entry like the classifier's.
 - **PDF** (`main/browser/`): `export_pdf` prints an HTML file the AI wrote to an A4 PDF inside
   the 工作資料夾, never in a 教材, in a hidden, sandboxed window (no preload, JavaScript off,
   dialogs, permissions, popups and downloads denied). 停止 destroys the window at once.
@@ -183,7 +209,8 @@ rights, no code signing, no auto-update: a new version is installed over the old
 - **Contents:** `package.json`, `out/` and the runtime `node_modules` in `app.asar`; nothing
   needs unpacking. Only Pi is a runtime dependency: the renderer's packages are bundled by Vite
   and zod into the main bundle, so they are devDependencies; the renderer is minified.
-  `build/python` goes beside the asar as `resources\python` (about +50 MB to the installer).
+  `build/python` goes beside the asar as `resources\python` (about +50 MB to the installer), and
+  `resources/skills` and `resources/scripts` as `resources\skills` and `resources\scripts`.
   Electron comes from `node_modules/electron/dist`. Fuses
   turn off `runAsNode`, `NODE_OPTIONS` and the inspect flags, and load the app only from the asar.
 - **Names and folders:** install folder `%LOCALAPPDATA%\Programs\ai-calendar`, exe

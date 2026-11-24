@@ -16,7 +16,7 @@ import {
   type Disk,
 } from "../courses";
 import type { Changes } from "../store";
-import { ActionError, parse } from "./errors";
+import { ActionError, BAD_INPUT, parse } from "./errors";
 
 const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
 const CHANGED = "資料剛剛有變動，請再試一次";
@@ -97,12 +97,18 @@ function checkName(
     throw new ActionError("已有同名課程");
 }
 
+/**
+ * Adds a 課程, with its weekly class times when given, as one undo entry. A bad class time
+ * refuses the whole thing.
+ */
 export async function addCourse(
   store: Changes,
-  input: { name: string },
+  input: { name: string; classTimes?: readonly ClassTime[] },
   disk: Disk = NO_DISK,
 ): Promise<string> {
-  const value = parse(courseInputSchema, input);
+  const { classTimes = [], ...rest } = input;
+  const value = parse(courseInputSchema, rest);
+  const times = parseTimes(classTimes, true);
   const name = value.name.trim();
   return store.change(`新增課程：${name}`, (d) => {
     checkName(d, name, null);
@@ -117,6 +123,7 @@ export async function addCourse(
       ),
     };
     d.courses.push(course);
+    for (const time of times) d.events.push(classEvent(d, course, time));
     return course.id;
   });
 }
@@ -124,11 +131,13 @@ export async function addCourse(
 export async function updateCourse(
   store: Changes,
   id: string,
-  patch: Partial<{ name: string }>,
+  patch: Partial<{ name: string; classTimes: readonly ClassTime[] }>,
   disk: Disk = NO_DISK,
 ): Promise<void> {
   parse(idSchema, id);
-  const value = parse(coursePatchSchema, patch);
+  const { classTimes, ...rest } = patch;
+  const value = parse(coursePatchSchema, rest);
+  const times = parseTimes(classTimes ?? [], true);
   // The folder move is planned from the data as it is now, and checked again on the data the
   // change gets; the name and everything else are computed there.
   const current = findCourse(store.data, id);
@@ -163,6 +172,7 @@ export async function updateCourse(
         for (const e of d.events)
           if (e.courseId === id && e.stepId === null && e.title === before)
             e.title = name;
+        for (const time of times) d.events.push(classEvent(d, course, time));
         return name;
       },
     );
@@ -190,35 +200,66 @@ export async function deleteCourse(store: Changes, id: string): Promise<void> {
   );
 }
 
+type ClassTime = { date: string; start: string; end: string };
+
+/** The class times as parsed input; `none` allows an empty list. */
+function parseTimes(inputs: readonly ClassTime[], none = false): ClassTime[] {
+  if (inputs.length > 30 || (!none && inputs.length === 0))
+    throw new ActionError(BAD_INPUT);
+  return inputs.map((input) => {
+    const value = parse(classTimeInputSchema, input);
+    if (value.end <= value.start)
+      throw new ActionError("結束時間要晚於開始時間");
+    return value;
+  });
+}
+
+/** A weekly class 行程 for a 課程, starting on `time.date`, with no end date. */
+function classEvent(
+  d: Readonly<Data>,
+  course: Course,
+  time: ClassTime,
+): CalendarEvent {
+  const category = d.categories.find((c) => c.name === "課程");
+  return {
+    id: crypto.randomUUID(),
+    title: course.name,
+    categoryId: category?.id ?? null,
+    notes: "",
+    ...time,
+    repeat: { until: null, skip: [] },
+    courseId: course.id,
+    assignmentId: null,
+    stepId: null,
+  };
+}
+
+/** Weekly class times (1 to 30) for a 課程 as one undo entry; returns the 行程 ids in order. */
+export async function addClassTimes(
+  store: Changes,
+  courseId: string,
+  inputs: readonly ClassTime[],
+): Promise<string[]> {
+  parse(idSchema, courseId);
+  const times = parseTimes(inputs);
+  return store
+    .change(
+      (r: { name: string; ids: string[] }) => `新增上課時間：${r.name}`,
+      (d) => {
+        const course = findCourse(d, courseId);
+        const events = times.map((t) => classEvent(d, course, t));
+        d.events.push(...events);
+        return { name: course.name, ids: events.map((e) => e.id) };
+      },
+    )
+    .then((r) => r.ids);
+}
+
 /** A weekly class 行程 for a 課程, starting on `date`, with no end date. */
 export async function addClassTime(
   store: Changes,
   courseId: string,
-  input: { date: string; start: string; end: string },
+  input: ClassTime,
 ): Promise<string> {
-  parse(idSchema, courseId);
-  const value = parse(classTimeInputSchema, input);
-  if (value.end <= value.start) throw new ActionError("結束時間要晚於開始時間");
-  return store
-    .change(
-      (r: { name: string }) => `新增上課時間：${r.name}`,
-      (d) => {
-        const course = findCourse(d, courseId);
-        const category = d.categories.find((c) => c.name === "課程");
-        const event: CalendarEvent = {
-          id: crypto.randomUUID(),
-          title: course.name,
-          categoryId: category?.id ?? null,
-          notes: "",
-          ...value,
-          repeat: { until: null, skip: [] },
-          courseId,
-          assignmentId: null,
-          stepId: null,
-        };
-        d.events.push(event);
-        return { id: event.id, name: course.name };
-      },
-    )
-    .then((r) => r.id);
+  return (await addClassTimes(store, courseId, [input]))[0]!;
 }

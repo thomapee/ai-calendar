@@ -209,6 +209,7 @@ describe("ai", () => {
       hasKey: true,
     });
     expect(options.ok && options.value.models).toEqual([
+      { provider: "google", id: "auto", name: "自動（建議）" },
       {
         provider: "google",
         id: "gemini-4-hydrogen",

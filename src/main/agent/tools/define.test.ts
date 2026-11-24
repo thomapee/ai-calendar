@@ -2,7 +2,7 @@ import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { z } from "zod";
 import { ActionError, addEvent } from "../../actions";
 import { input, openTempStore } from "../../actions/test-helpers";
-import { aiChanges, appTool } from "./define";
+import { aiChanges, appTool, MAX_OUTPUT } from "./define";
 import { runTools } from "./test-run";
 
 describe("aiChanges", () => {
@@ -113,5 +113,70 @@ describe("appTool and the abort signal", () => {
     });
     await runTools([tool], [fauxToolCall("signal_session_test", {})]);
     expect(got).toBeInstanceOf(AbortSignal);
+  });
+});
+
+describe("appTool output", () => {
+  const long = appTool({
+    name: "long_test",
+    label: "長",
+    description: "Returns a lot.",
+    params: z.object({}),
+    run: () => Promise.resolve("字".repeat(20_000)),
+  });
+
+  it("caps the text at 8000 characters and ends with how to narrow the request", async () => {
+    const results = await runTools([long], [fauxToolCall("long_test", {})]);
+    const text = results[0]!.text;
+    expect(text.length).toBe(MAX_OUTPUT);
+    expect(text.startsWith("字字字")).toBe(true);
+    expect(text.endsWith("）")).toBe(true);
+    expect(text).toContain("縮小範圍");
+  });
+
+  it("leaves a text under the cap alone", async () => {
+    const short = appTool({
+      name: "short_test",
+      label: "短",
+      description: "Returns a little.",
+      params: z.object({}),
+      run: () => Promise.resolve("好"),
+    });
+    expect(
+      (await runTools([short], [fauxToolCall("short_test", {})]))[0]!.text,
+    ).toBe("好");
+  });
+
+  it("returns images beside the text", async () => {
+    const tool = appTool({
+      name: "image_test",
+      label: "圖",
+      description: "Returns an image.",
+      params: z.object({}),
+      run: () =>
+        Promise.resolve({
+          text: "有圖",
+          images: [
+            { type: "image" as const, data: "AAAA", mimeType: "image/png" },
+          ],
+        }),
+    });
+    const result = await tool.execute(
+      "1",
+      {},
+      undefined,
+      undefined,
+      undefined as never,
+    );
+    expect(result.content).toEqual([
+      { type: "text", text: "有圖" },
+      { type: "image", data: "AAAA", mimeType: "image/png" },
+    ]);
+  });
+
+  it("sends the model no additionalProperties noise", () => {
+    expect(JSON.stringify(long.parameters)).not.toContain(
+      "additionalProperties",
+    );
   });
 });
