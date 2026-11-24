@@ -70,6 +70,29 @@ describe("createCredentialStore", () => {
     expect(await store.get()).toBeNull();
   });
 
+  test("a failed auto-login stops auto-fill until the account is saved again", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "tc-cred-"));
+    const file = path.join(dir, "tronclass.json");
+    const store = createCredentialStore(file, fakeCipher());
+    const account = {
+      baseUrl: "https://ilearn.school.edu.tw",
+      username: "u",
+      password: "p",
+    };
+    await store.set(account);
+    expect(await store.autoLoginAllowed()).toBe(true);
+
+    await store.markAutoLoginFailed();
+    // Persisted: a new store on the same file (an app restart) still holds back.
+    expect(
+      await createCredentialStore(file, fakeCipher()).autoLoginAllowed(),
+    ).toBe(false);
+    expect(await store.get()).toEqual(account);
+
+    await store.set(account);
+    expect(await store.autoLoginAllowed()).toBe(true);
+  });
+
   test("refuses to save when safeStorage is unavailable", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "tc-cred-"));
     const store = createCredentialStore(

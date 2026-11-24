@@ -2,6 +2,7 @@ import electron from "electron";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import type { TronClassCredentials } from "./credentials";
+import { autoFillAllowed } from "./login-site";
 
 const PARTITION = "persist:tronclass";
 const AUTO_WAIT_MS = 8_000;
@@ -14,19 +15,27 @@ export type TronClassUser = {
   name: string | null;
 };
 
+export type LoginOptions = {
+  interactive?: boolean;
+  signal?: AbortSignal;
+  autoFill?: boolean;
+  onAutoFillFailed?: () => Promise<void> | void;
+};
+
 export type TronClassTransport = {
   /** Performs an HTTP request carrying the persistent TronClass session cookies. */
   fetch(url: string, init?: RequestInit): Promise<Response>;
   /** Probes whether the current session is already authenticated, without opening any window. */
   probe(baseUrl: string, signal?: AbortSignal): Promise<TronClassUser | null>;
   /**
-   * Signs into TronClass using `creds`. Tries headless auto-fill first; if CAPTCHA, 2FA, wrong
-   * credentials, or an unrecognized form is encountered (or `interactive` is true), shows the
-   * window so the student can finish signing in.
+   * Signs into TronClass using `creds`. Tries headless auto-fill first (unless `autoFill` is
+   * false); if CAPTCHA, 2FA, wrong credentials, or an unrecognized form is encountered (or
+   * `interactive` is true), shows the window so the student can finish signing in.
+   * `onAutoFillFailed` runs when a submitted password did not sign in within the wait.
    */
   login(
     creds: TronClassCredentials,
-    options?: { interactive?: boolean; signal?: AbortSignal },
+    options?: LoginOptions,
   ): Promise<TronClassUser>;
   /** Clears cookies and site storage for the TronClass partition. */
   clearSession(): Promise<void>;
@@ -129,10 +138,16 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
  * Detects CAPTCHA/2FA (never attempts to solve or bypass) and otherwise fills username + password
  * using native value setters so SPA frameworks observe the change, then submits the form.
  */
-function buildAutoFillScript(username: string, password: string): string {
+function buildAutoFillScript(
+  username: string,
+  password: string,
+  origin: string,
+): string {
   const userJson = JSON.stringify(username);
   const passJson = JSON.stringify(password);
   return `(() => {
+    // The page may have moved on since its address was checked.
+    if (location.origin !== ${JSON.stringify(origin)}) return "no_form";
     const visible = (el) => {
       if (!el) return false;
       const style = window.getComputedStyle(el);
@@ -215,9 +230,26 @@ function buildAutoFillScript(username: string, password: string): string {
   })()`;
 }
 
+/** One login window shared by every caller waiting on it. */
+type LoginRun = {
+  promise: Promise<TronClassUser>;
+  stop: AbortController;
+  waiting: number;
+  interactive: boolean;
+  win: Electron.BrowserWindow | null;
+};
+
+function showRunWindow(run: LoginRun): void {
+  run.interactive = true;
+  if (run.win && !run.win.isDestroyed() && !run.win.isVisible()) {
+    run.win.show();
+    run.win.focus();
+  }
+}
+
 /** Electron-backed transport using a dedicated persistent session partition (`persist:tronclass`). */
 export function createElectronTransport(): TronClassTransport {
-  let inFlight: Promise<TronClassUser> | null = null;
+  let current: LoginRun | null = null;
 
   const doFetch = (url: string, init?: RequestInit): Promise<Response> =>
     getSession().fetch(url, init);
@@ -229,21 +261,21 @@ export function createElectronTransport(): TronClassTransport {
 
   async function runLogin(
     creds: TronClassCredentials,
-    {
-      interactive = false,
-      signal,
-    }: { interactive?: boolean; signal?: AbortSignal } = {},
+    run: LoginRun,
+    { autoFill = true, onAutoFillFailed }: LoginOptions,
   ): Promise<TronClassUser> {
-    if (!interactive) {
+    const signal = run.stop.signal;
+    if (!run.interactive) {
       const existing = await probe(creds.baseUrl, signal);
       if (existing) return existing;
     }
+    if (signal.aborted) throw new ActionError(STOPPED);
 
     const sess = getSession();
     const win = new electron.BrowserWindow({
       width: 960,
       height: 720,
-      show: interactive,
+      show: run.interactive,
       title: "登入 TronClass",
       autoHideMenuBar: true,
       webPreferences: {
@@ -254,6 +286,7 @@ export function createElectronTransport(): TronClassTransport {
         session: sess,
       },
     });
+    run.win = win;
 
     let closedByUser = false;
     win.on("closed", () => {
@@ -272,7 +305,7 @@ export function createElectronTransport(): TronClassTransport {
     const onAbort = () => {
       if (!win.isDestroyed()) win.destroy();
     };
-    signal?.addEventListener("abort", onAbort, { once: true });
+    signal.addEventListener("abort", onAbort, { once: true });
 
     try {
       await wc.loadURL(`${creds.baseUrl}/login`).catch(() => {
@@ -282,21 +315,26 @@ export function createElectronTransport(): TronClassTransport {
       const already = await probe(creds.baseUrl, signal);
       if (already) return already;
 
-      const showWindow = () => {
-        if (!win.isDestroyed() && !win.isVisible()) {
-          win.show();
-          win.focus();
-        }
-      };
-
-      // Try auto-filling once (works for direct username/password login pages and SPAs).
+      // Try auto-filling once (works for direct username/password login pages and SPAs), only on
+      // the school's own site and only while this saved password has not been refused before.
       let autoResult: string = "no_form";
       const formDeadline = Date.now() + FORM_WAIT_MS;
-      while (!closedByUser && !win.isDestroyed() && Date.now() < formDeadline) {
-        if (signal?.aborted) throw new ActionError(STOPPED);
+      while (
+        autoFill &&
+        !closedByUser &&
+        !win.isDestroyed() &&
+        Date.now() < formDeadline
+      ) {
+        if (signal.aborted) throw new ActionError(STOPPED);
+        const page = wc.getURL();
+        if (!autoFillAllowed(page, creds.baseUrl)) break;
         try {
           const r: unknown = await wc.executeJavaScript(
-            buildAutoFillScript(creds.username, creds.password),
+            buildAutoFillScript(
+              creds.username,
+              creds.password,
+              new URL(page).origin,
+            ),
           );
           autoResult = typeof r === "string" ? r : "no_form";
         } catch {
@@ -315,18 +353,21 @@ export function createElectronTransport(): TronClassTransport {
           !win.isDestroyed() &&
           Date.now() < autoDeadline
         ) {
-          if (signal?.aborted) throw new ActionError(STOPPED);
+          if (signal.aborted) throw new ActionError(STOPPED);
           const user = await probe(creds.baseUrl, signal);
           if (user) return user;
           await delay(POLL_MS, signal);
         }
+        if (signal.aborted) throw new ActionError(STOPPED);
+        // Never re-send a refused password on its own: school SSOs lock the account.
+        await Promise.resolve(onAutoFillFailed?.()).catch(() => undefined);
       }
 
       // If auto-login didn't finish (e.g. CAPTCHA, 2FA, wrong password, custom SSO), let the student finish.
-      showWindow();
+      showRunWindow(run);
       const interactiveDeadline = Date.now() + INTERACTIVE_TIMEOUT_MS;
       while (!closedByUser && !win.isDestroyed()) {
-        if (signal?.aborted) throw new ActionError(STOPPED);
+        if (signal.aborted) throw new ActionError(STOPPED);
         if (Date.now() > interactiveDeadline)
           throw new ActionError("登入 TronClass 逾時，請再試一次");
         const user = await probe(creds.baseUrl, signal);
@@ -339,21 +380,73 @@ export function createElectronTransport(): TronClassTransport {
       if (finalUser) return finalUser;
       throw new ActionError("已取消登入 TronClass");
     } finally {
-      signal?.removeEventListener("abort", onAbort);
+      signal.removeEventListener("abort", onAbort);
       if (!win.isDestroyed()) win.destroy();
     }
+  }
+
+  /**
+   * Waits for `run` on behalf of one caller: its own signal stops only its own wait, and the
+   * window goes away once every waiting caller has stopped.
+   */
+  function waitFor(
+    run: LoginRun,
+    signal: AbortSignal | undefined,
+  ): Promise<TronClassUser> {
+    run.waiting++;
+    return new Promise((resolve, reject) => {
+      let left = false;
+      const leave = () => {
+        left = true;
+        signal?.removeEventListener("abort", onAbort);
+        run.waiting--;
+      };
+      const onAbort = () => {
+        if (left) return;
+        leave();
+        reject(new ActionError(STOPPED));
+        if (run.waiting === 0) {
+          if (current === run) current = null;
+          run.stop.abort();
+        }
+      };
+      run.promise.then(
+        (user) => {
+          if (left) return;
+          leave();
+          resolve(user);
+        },
+        (err: unknown) => {
+          if (left) return;
+          leave();
+          reject(err instanceof Error ? err : new Error(String(err)));
+        },
+      );
+      if (signal?.aborted) onAbort();
+      else signal?.addEventListener("abort", onAbort, { once: true });
+    });
   }
 
   return {
     fetch: doFetch,
     probe,
-    login(creds, options) {
-      if (!inFlight) {
-        inFlight = runLogin(creds, options).finally(() => {
-          inFlight = null;
+    login(creds, options = {}) {
+      if (!current) {
+        const run: LoginRun = {
+          promise: Promise.resolve(null as never),
+          stop: new AbortController(),
+          waiting: 0,
+          interactive: options.interactive ?? false,
+          win: null,
+        };
+        run.promise = runLogin(creds, run, options).finally(() => {
+          if (current === run) current = null;
         });
+        current = run;
+      } else if (options.interactive) {
+        showRunWindow(current);
       }
-      return inFlight;
+      return waitFor(current, options.signal);
     },
     async clearSession() {
       await getSession().clearStorageData();

@@ -312,7 +312,8 @@ export function createAgent(deps: AgentDeps) {
           materialDirs: () => materialDirs(store.data, deps.defaultRoot),
           printToPdf: deps.browser.printToPdf,
         }),
-        ...(deps.tronclass
+        // Only with a saved account; the account shows in the prompt, so a change rebuilds this.
+        ...(deps.tronclass && hasTronClass
           ? tronclassTools({
               tronclass: deps.tronclass,
               store,

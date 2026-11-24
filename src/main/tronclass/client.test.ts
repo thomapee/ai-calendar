@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createCredentialStore, type Cipher } from "./credentials";
@@ -26,6 +26,8 @@ async function setup(routes: Record<string, () => Response>) {
   );
   let loggedIn = false;
   let loginCalls = 0;
+  let wrongPassword = false;
+  const loginOptions: (boolean | undefined)[] = [];
 
   const transport: TronClassTransport = {
     fetch: (url) => {
@@ -39,10 +41,16 @@ async function setup(routes: Record<string, () => Response>) {
       return Promise.resolve(handler());
     },
     probe: () => Promise.resolve(loggedIn ? { id: 7, name: "林小明" } : null),
-    login: () => {
+    login: async (_creds, options) => {
       loginCalls++;
+      loginOptions.push(options?.autoFill);
+      if (wrongPassword) {
+        // The submitted password is refused and the student closes the window.
+        await options?.onAutoFillFailed?.();
+        throw new Error("已取消登入 TronClass");
+      }
       loggedIn = true;
-      return Promise.resolve({ id: 7, name: "林小明" });
+      return { id: 7, name: "林小明" };
     },
     clearSession: () => {
       loggedIn = false;
@@ -58,6 +66,10 @@ async function setup(routes: Record<string, () => Response>) {
       loggedIn = v;
     },
     getLoginCalls: () => loginCalls,
+    loginOptions,
+    setWrongPassword: (v: boolean) => {
+      wrongPassword = v;
+    },
   };
 }
 
@@ -232,4 +244,80 @@ test("downloadFile saves into destination, deduplicates names, and sets read-onl
     readOnly: false,
   });
   expect(second.name).toBe("講義 (2).pdf");
+});
+
+test("downloadFile follows a blob redirected to a storage host without signing in again", async () => {
+  const { dir, tc, getLoginCalls } = await setup({
+    "/api/uploads/801/blob": () => {
+      const res = new Response(Buffer.from("PDF"), {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      });
+      Object.defineProperty(res, "url", {
+        value: "https://storage.example-cdn.com/obj/Week1.pdf?sig=x",
+      });
+      return res;
+    },
+  });
+  await tc.saveAccount({
+    baseUrl: "https://eclass.school.edu.tw",
+    username: "u",
+    password: "p",
+  });
+  const got = await tc.downloadFile({ uploadId: 801, destDir: dir });
+  expect(got.name).toBe("Week1.pdf");
+  expect(getLoginCalls()).toBe(1);
+});
+
+test("two parallel downloads of the same name both keep their file", async () => {
+  // Both bodies end once both are being read, so both downloads reach the naming step at once.
+  let reading = 0;
+  let release = () => {};
+  const gate = new Promise<void>((r) => (release = r));
+  const { dir, tc } = await setup({
+    "/api/uploads/801/blob": () => {
+      const body = new ReadableStream({
+        async pull(c) {
+          if (++reading === 2) release();
+          await gate;
+          c.enqueue(new TextEncoder().encode("A"));
+          c.close();
+        },
+      });
+      return new Response(body, {
+        headers: { "content-disposition": 'attachment; filename="Week1.pdf"' },
+      });
+    },
+  });
+  await tc.saveAccount({
+    baseUrl: "https://eclass.school.edu.tw",
+    username: "u",
+    password: "p",
+  });
+  const got = await Promise.all(
+    [1, 2].map(() => tc.downloadFile({ uploadId: 801, destDir: dir })),
+  );
+  expect(got.map((g) => g.name).sort()).toEqual(["Week1 (2).pdf", "Week1.pdf"]);
+  expect((await readdir(dir)).filter((n) => n.endsWith(".pdf")).sort()).toEqual(
+    ["Week1 (2).pdf", "Week1.pdf"],
+  );
+});
+
+test("after a refused auto-login the saved password is not sent again until saved anew", async () => {
+  const { tc, loginOptions, setWrongPassword } = await setup({});
+  const account = {
+    baseUrl: "https://eclass.school.edu.tw",
+    username: "u",
+    password: "wrong",
+  };
+  setWrongPassword(true);
+  await expect(tc.saveAccount(account)).rejects.toThrow();
+  await expect(tc.login()).rejects.toThrow();
+  setWrongPassword(false);
+  await tc.login();
+  await tc.login();
+  await tc.saveAccount({ ...account, password: "right" });
+  // Auto-fill once; after that only by hand (a hand sign-in proves nothing about the saved
+  // password) until the account is saved again.
+  expect(loginOptions).toEqual([true, false, false, false, true]);
 });

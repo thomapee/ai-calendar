@@ -26,12 +26,18 @@ export type CredentialStore = {
   set(input: TronClassCredentials): Promise<void>;
   clear(): Promise<void>;
   canStore(): Promise<boolean>;
+  /** False after the saved password was auto-submitted and did not sign in. */
+  autoLoginAllowed(): Promise<boolean>;
+  /** Cleared only by `set`: signing in by hand says nothing about the saved password. */
+  markAutoLoginFailed(): Promise<void>;
 };
 
 type StoredFile = {
   baseUrl: string;
   username: string;
   password: string;
+  /** Kept until the account is saved again, so a school SSO is not locked by retries. */
+  autoLoginFailed?: boolean;
 };
 
 /**
@@ -87,6 +93,7 @@ export function createCredentialStore(
         baseUrl: obj.baseUrl,
         username: obj.username,
         password: obj.password,
+        ...(obj.autoLoginFailed === true ? { autoLoginFailed: true } : {}),
       };
     } catch {
       return null;
@@ -95,6 +102,17 @@ export function createCredentialStore(
 
   return {
     canStore: () => cipher.available(),
+
+    autoLoginAllowed: async () => !(await load())?.autoLoginFailed,
+    markAutoLoginFailed: () =>
+      serial(async () => {
+        const stored = await load();
+        if (!stored || stored.autoLoginFailed) return;
+        await writeAtomic(
+          file,
+          JSON.stringify({ ...stored, autoLoginFailed: true }),
+        );
+      }),
 
     meta: async () => {
       const stored = await load();

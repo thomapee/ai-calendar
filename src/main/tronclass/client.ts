@@ -1,4 +1,5 @@
 import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -47,18 +48,34 @@ function isJson(res: Response): boolean {
   return (res.headers.get("content-type") ?? "").toLowerCase().includes("json");
 }
 
-function looksUnauthenticated(res: Response, baseUrl: string): boolean {
+/** A 401/403, or a response that ended on a login page. Enough for downloads. */
+function looksSignedOut(res: Response): boolean {
   if (res.status === 401 || res.status === 403) return true;
-  if (res.url) {
-    try {
-      const u = new URL(res.url);
-      if (/\/(login|cas\/login|sso|auth\/)/i.test(u.pathname)) return true;
-      if (u.origin !== new URL(baseUrl).origin && !isJson(res)) return true;
-    } catch {
-      // Ignore malformed response URL.
-    }
+  try {
+    return (
+      !!res.url &&
+      /\/(login|cas\/login|sso|auth\/)/i.test(new URL(res.url).pathname)
+    );
+  } catch {
+    return false;
   }
-  return false;
+}
+
+/**
+ * For API calls a non-JSON answer from another origin is also a login page. Not for
+ * downloads: blobs usually redirect to signed storage on another host.
+ */
+function looksUnauthenticated(res: Response, baseUrl: string): boolean {
+  if (looksSignedOut(res)) return true;
+  try {
+    return (
+      !!res.url &&
+      new URL(res.url).origin !== new URL(baseUrl).origin &&
+      !isJson(res)
+    );
+  } catch {
+    return false;
+  }
 }
 
 function pickArray(data: unknown, keys: readonly string[]): unknown[] {
@@ -94,6 +111,23 @@ function freeFileName(name: string, taken: string[]): string {
   return uniqueName(base, stems) + ext;
 }
 
+const folderTurns = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `fn` after every earlier call for the same folder has finished, so picking a free name
+ * and renaming into it is never interleaved between two downloads.
+ */
+function inFolderTurn<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+  const key = path.resolve(dir).toLowerCase();
+  const next = (folderTurns.get(key) ?? Promise.resolve()).then(fn, fn);
+  const settled = next.catch(() => undefined);
+  folderTurns.set(key, settled);
+  void settled.then(() => {
+    if (folderTurns.get(key) === settled) folderTurns.delete(key);
+  });
+  return next;
+}
+
 function checkAbort(signal?: AbortSignal): void {
   if (signal?.aborted) throw new ActionError(STOPPED);
 }
@@ -118,14 +152,25 @@ export function createTronClass({
     return creds;
   }
 
-  async function ensureLoggedIn(
+  /**
+   * Signs in, auto-filling the saved password only until it is refused once, so a wrong password
+   * is not re-sent on every expiry (school SSOs lock accounts after a few failures).
+   */
+  async function signIn(
     creds: TronClassCredentials,
-    signal?: AbortSignal,
+    options: { interactive?: boolean; signal?: AbortSignal } = {},
   ): Promise<TronClassUser> {
-    const user = await transport.login(creds, { interactive: false, signal });
+    const user = await transport.login(creds, {
+      ...options,
+      autoFill: await credentials.autoLoginAllowed(),
+      onAutoFillFailed: () => credentials.markAutoLoginFailed(),
+    });
     cachedUser = user;
     return user;
   }
+
+  const ensureLoggedIn = (creds: TronClassCredentials, signal?: AbortSignal) =>
+    signIn(creds, { interactive: false, signal });
 
   /**
    * Fetches JSON from a TronClass API path, automatically signing in and retrying once when the
@@ -283,8 +328,7 @@ export function createTronClass({
         username,
         password: input.password,
       });
-      const creds = await requireCreds();
-      cachedUser = await transport.login(creds, { interactive: false });
+      await signIn(await requireCreds(), { interactive: false });
       return status();
     },
 
@@ -292,8 +336,7 @@ export function createTronClass({
       interactive?: boolean;
       signal?: AbortSignal;
     }): Promise<TronClassStatus> {
-      const creds = await requireCreds();
-      cachedUser = await transport.login(creds, options);
+      await signIn(await requireCreds(), options);
       return status();
     },
 
@@ -502,12 +545,11 @@ export function createTronClass({
           }
         };
         let attempt = await call();
-        if (looksUnauthenticated(attempt, creds.baseUrl)) {
+        if (looksSignedOut(attempt)) {
           await ensureLoggedIn(creds, signal);
           checkAbort(signal);
           attempt = await call();
-          if (looksUnauthenticated(attempt, creds.baseUrl))
-            throw new ActionError(AUTH_FAILED);
+          if (looksSignedOut(attempt)) throw new ActionError(AUTH_FAILED);
         }
         if (attempt.status === 404 || attempt.status === 405) continue;
         if (!attempt.ok)
@@ -541,13 +583,9 @@ export function createTronClass({
       const safe = sanitizeDownloadName(rawName, `tronclass-${uploadId}`);
 
       await mkdir(destDir, { recursive: true });
-      const taken = await readdir(destDir);
-      const finalName = freeFileName(safe, taken);
-      const destPath = path.join(destDir, finalName);
-      const tempPath = path.join(
-        destDir,
-        `.${finalName}.${process.pid}.${Date.now()}.tmp`,
-      );
+      const tempPath = path.join(destDir, `.tronclass-${randomUUID()}.tmp`);
+      let finalName = safe;
+      let destPath = path.join(destDir, safe);
 
       let written = 0;
       try {
@@ -559,7 +597,11 @@ export function createTronClass({
           }
         });
         await pipeline(nodeStream, createWriteStream(tempPath), { signal });
-        await rename(tempPath, destPath);
+        await inFolderTurn(destDir, async () => {
+          finalName = freeFileName(safe, await readdir(destDir));
+          destPath = path.join(destDir, finalName);
+          await rename(tempPath, destPath);
+        });
         if (readOnly) await setReadOnly(destPath, true);
       } catch (err) {
         await rm(tempPath, { force: true }).catch(() => undefined);
