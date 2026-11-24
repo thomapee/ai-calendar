@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createCredentialStore, type Cipher } from "./credentials";
@@ -320,4 +320,25 @@ test("after a refused auto-login the saved password is not sent again until save
   // Auto-fill once; after that only by hand (a hand sign-in proves nothing about the saved
   // password) until the account is saved again.
   expect(loginOptions).toEqual([true, false, false, false, true]);
+});
+
+test("a download never replaces a file it reaches through a Windows short name", async () => {
+  const { dir, tc } = await setup({
+    "/api/uploads/801/blob": () => new Response(Buffer.from("NEW")),
+  });
+  await writeFile(path.join(dir, "homework answer.pdf"), "OLD");
+  await tc.saveAccount({
+    baseUrl: "https://eclass.school.edu.tw",
+    username: "u",
+    password: "p",
+  });
+  const got = await tc.downloadFile({
+    uploadId: 801,
+    destDir: dir,
+    fileName: "HOMEWO~1.PDF",
+  });
+  expect(await readFile(path.join(dir, "homework answer.pdf"), "utf8")).toBe(
+    "OLD",
+  );
+  expect(await readFile(got.path, "utf8")).toBe("NEW");
 });

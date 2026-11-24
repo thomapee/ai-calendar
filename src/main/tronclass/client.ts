@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, rm } from "node:fs/promises";
+import { constants, copyFile, mkdir, readdir, rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
@@ -598,9 +598,21 @@ export function createTronClass({
         });
         await pipeline(nodeStream, createWriteStream(tempPath), { signal });
         await inFolderTurn(destDir, async () => {
-          finalName = freeFileName(safe, await readdir(destDir));
-          destPath = path.join(destDir, finalName);
-          await rename(tempPath, destPath);
+          // Copy without overwriting: a free-looking name can still reach an existing file
+          // through its Windows 8.3 short name (HOMEWO~1.PDF), which readdir does not list.
+          const taken = await readdir(destDir);
+          for (;;) {
+            finalName = freeFileName(safe, taken);
+            destPath = path.join(destDir, finalName);
+            try {
+              await copyFile(tempPath, destPath, constants.COPYFILE_EXCL);
+              break;
+            } catch (err) {
+              if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
+              taken.push(finalName);
+            }
+          }
+          await rm(tempPath, { force: true });
         });
         if (readOnly) await setReadOnly(destPath, true);
       } catch (err) {
