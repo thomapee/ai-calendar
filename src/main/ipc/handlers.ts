@@ -9,6 +9,7 @@ import type {
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AiContext, AiOptions } from "../../shared/agent";
+import type { TronClassInput } from "../../shared/tronclass";
 import {
   aiContextSchema,
   agentMessageSchema,
@@ -21,6 +22,7 @@ import {
   pastedInputSchema,
   providerSchema,
   relinkInputSchema,
+  tronClassInputSchema,
 } from "../../shared/schema";
 import type {
   AiSettings,
@@ -67,6 +69,7 @@ import { AUTO_MODEL } from "../../shared/agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
+import type { TronClass } from "../tronclass";
 
 const UNEXPECTED = "發生錯誤，請再試一次";
 
@@ -107,6 +110,11 @@ export type HandlerDeps = {
   runtime: () => Promise<ModelRuntime>;
   /** Whether this computer can encrypt keys (Electron safeStorage). */
   canStoreKeys: () => Promise<boolean>;
+  /** University TronClass integration. */
+  tronclass: Pick<
+    TronClass,
+    "status" | "saveAccount" | "login" | "clearAccount"
+  >;
   /** The app version (`app.getVersion()`). */
   version: string;
 };
@@ -123,6 +131,7 @@ export function createHandlers(
     keys,
     runtime,
     canStoreKeys,
+    tronclass,
     version,
   }: HandlerDeps,
 ) {
@@ -320,6 +329,12 @@ export function createHandlers(
         await updateAiSettings(store, patch);
         await agent.refresh();
       }),
+
+    getTronClassStatus: () => run(() => tronclass.status()),
+    saveTronClassAccount: (input: TronClassInput) =>
+      run(() => tronclass.saveAccount(parse(tronClassInputSchema, input))),
+    loginTronClass: () => run(() => tronclass.login()),
+    removeTronClassAccount: () => run(() => tronclass.clearAccount()),
 
     undo: () => run(() => store.undo()),
     redo: () => run(() => store.redo()),

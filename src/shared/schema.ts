@@ -214,3 +214,27 @@ export const classTimeInputSchema = z.object({
   start: timeSchema,
   end: timeSchema,
 });
+
+/** TronClass school origin: must resolve to https:// with a non-empty host. */
+export const tronClassUrlSchema = z
+  .string()
+  .trim()
+  .min(1)
+  .max(500)
+  .refine((raw) => {
+    if (/^(javascript|data|file|vbscript):/i.test(raw)) return false;
+    try {
+      const u = new URL(
+        /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`,
+      );
+      return u.protocol === "https:" && u.hostname.includes(".");
+    } catch {
+      return false;
+    }
+  }, "invalid TronClass URL");
+
+export const tronClassInputSchema = z.object({
+  baseUrl: tronClassUrlSchema,
+  username: z.string().trim().min(1).max(200),
+  password: z.string().min(1).max(500),
+});

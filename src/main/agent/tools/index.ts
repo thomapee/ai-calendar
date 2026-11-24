@@ -12,6 +12,8 @@ export type { DocumentDeps } from "./document";
 export { pdfTools } from "./pdf";
 export { summarizeTools } from "./summarize";
 export type { SummarizeDeps, SummarizeRequest } from "./summarize";
+export { tronclassTools } from "./tronclass";
+export type { TronClassToolDeps } from "./tronclass";
 export type { PdfDeps } from "./pdf";
 
 export type AppToolDeps = {

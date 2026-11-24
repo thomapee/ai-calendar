@@ -3,10 +3,16 @@ import os from "node:os";
 import path from "node:path";
 import { openTempStore } from "../../actions/test-helpers";
 import { realDisk } from "../../courses";
-import { appTools, documentTools, pdfTools, summarizeTools } from ".";
+import {
+  appTools,
+  documentTools,
+  pdfTools,
+  summarizeTools,
+  tronclassTools,
+} from ".";
 
 /** What the model is sent for the app tools on every request: descriptions and JSON schemas. */
-const BUDGET = 5500;
+const BUDGET = 6500;
 
 test("the app tools' descriptions and parameter schemas stay under the budget", async () => {
   const store = await openTempStore();
@@ -23,6 +29,15 @@ test("the app tools' descriptions and parameter schemas stay under the budget", 
       root: () => root,
       python: null,
       complete: () => Promise.resolve(""),
+    }),
+    ...tronclassTools({
+      tronclass: {
+        overview: () => Promise.resolve(""),
+        course: () => Promise.resolve(""),
+        downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+      },
+      store,
+      defaultRoot: () => root,
     }),
   ];
   const size = (t: (typeof tools)[number]) =>

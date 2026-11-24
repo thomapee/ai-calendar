@@ -41,6 +41,9 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   delete_step: "刪除步驟",
   schedule_step: "安排步驟",
   export_pdf: "匯出 PDF",
+  tronclass_overview: "查看 TronClass 總覽",
+  tronclass_course: "查看 TronClass 課程",
+  tronclass_download: "下載 TronClass 檔案",
 };
 
 /** What Google's search gave one message of a reply: kept on the saved message. */

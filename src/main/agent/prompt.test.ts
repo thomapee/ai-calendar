@@ -128,6 +128,31 @@ describe("systemPrompt and search", () => {
   });
 });
 
+describe("systemPrompt and TronClass", () => {
+  const ai = defaultData().settings.ai;
+
+  it("mentions TronClass tools when connected and omits the line otherwise", () => {
+    const connected = systemPrompt(
+      { ...ai, systemPrompt: null },
+      "D:\\x",
+      true,
+      false,
+      true,
+    );
+    expect(connected).toContain("TronClass");
+    expect(connected).toContain("tronclass_*");
+
+    const disconnected = systemPrompt(
+      { ...ai, systemPrompt: null },
+      "D:\\x",
+      true,
+      false,
+      false,
+    );
+    expect(disconnected).not.toContain("TronClass");
+  });
+});
+
 describe("materialDirs", () => {
   it("lists each course's 教材, relinked ones included", () => {
     const data = defaultData();

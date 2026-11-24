@@ -29,20 +29,31 @@ const SEARCH_ON =
 
 const PYTHON_MISSING = "這台電腦沒有可用的 Python。";
 
+const TRONCLASS_ON =
+  "已連接學校的 TronClass 平台，可用 tronclass_* 工具查詢課程、待辦、作業、教材、公告、測驗與成績，並下載教材或作業附件到本地課程資料夾。";
+
 /**
  * The prompt Pi gets: the student's own or the default, what Python offers (or that it is
  * missing), a line about searching and reading links when Google's built-in tools are on for
- * this session (nothing otherwise), then where the 工作資料夾 is.
+ * this session (nothing otherwise), a line about TronClass when connected, then where the
+ * 工作資料夾 is.
  */
 export function systemPrompt(
   settings: AiSettings,
   root: string,
   hasPython: boolean,
   hasSearch: boolean,
+  hasTronClass = false,
 ): string {
   const base = settings.systemPrompt ?? DEFAULT_SYSTEM_PROMPT;
   const python = hasPython ? PYTHON_PRESENT : PYTHON_MISSING;
-  return [base, python, hasSearch ? SEARCH_ON : "", `工作資料夾：${root}`]
+  return [
+    base,
+    python,
+    hasSearch ? SEARCH_ON : "",
+    hasTronClass ? TRONCLASS_ON : "",
+    `工作資料夾：${root}`,
+  ]
     .filter(Boolean)
     .join("\n\n");
 }

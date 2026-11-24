@@ -37,9 +37,32 @@ function make(notice: string | null) {
     keys,
     runtime: () => Promise.resolve(runtime),
     canStoreKeys: () => Promise.resolve(true),
+    tronclass,
     version: "1.2.3",
   });
 }
+
+let tcSaved: { baseUrl: string; username: string } | null = null;
+const tronclass: HandlerDeps["tronclass"] = {
+  status: () =>
+    Promise.resolve({
+      configured: tcSaved !== null,
+      baseUrl: tcSaved?.baseUrl ?? "",
+      username: tcSaved?.username ?? "",
+      canStore: true,
+      loggedIn: tcSaved !== null,
+      userName: tcSaved ? "林小明" : null,
+    }),
+  saveAccount: (input) => {
+    tcSaved = { baseUrl: input.baseUrl, username: input.username };
+    return tronclass.status();
+  },
+  login: () => tronclass.status(),
+  clearAccount: () => {
+    tcSaved = null;
+    return Promise.resolve();
+  },
+};
 
 const stored = new Map<string, string>();
 const keys: Keys = {
@@ -82,6 +105,7 @@ const runtime = {
 beforeEach(() => {
   stored.clear();
   sent.length = 0;
+  tcSaved = null;
 });
 
 test("invalid input is refused with 輸入有誤 and changes nothing", async () => {
@@ -349,5 +373,34 @@ describe("ai", () => {
   test("every key provider is accepted by the schema", () => {
     for (const p of KEY_PROVIDERS)
       expect(providerSchema.safeParse(p.id).success).toBe(true);
+  });
+});
+
+describe("tronclass", () => {
+  test("saves an account, refuses non-https urls, and never returns the password", async () => {
+    const h = make(null);
+    expect(
+      await h.saveTronClassAccount({
+        baseUrl: "http://eclass.school.edu.tw",
+        username: "u",
+        password: "pw",
+      }),
+    ).toEqual({ ok: false, error: "輸入有誤" });
+
+    const saved = await h.saveTronClassAccount({
+      baseUrl: "https://eclass.school.edu.tw",
+      username: "B11100001",
+      password: "super-secret-password",
+    });
+    expect(saved.ok).toBe(true);
+    expect(JSON.stringify(saved)).not.toContain("super-secret-password");
+    expect(saved.ok && saved.value.loggedIn).toBe(true);
+
+    expect(await h.removeTronClassAccount()).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    const after = await h.getTronClassStatus();
+    expect(after.ok && after.value.configured).toBe(false);
   });
 });
