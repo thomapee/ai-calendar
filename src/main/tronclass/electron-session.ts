@@ -125,7 +125,7 @@ const FIND_SSO_SCRIPT = `(() => {
   const els = Array.from(document.querySelectorAll("a[href], button[formaction]"));
   const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
   const hit = els.find((el) => visible(el) &&
-    (/sso/i.test(el.className || "") || /單一登入|SSO/.test((el.innerText || "").trim())));
+    (/(^|[\\s_-])sso([\\s_-]|$)/i.test(el.className || "") || /單一登入|SSO/.test((el.innerText || "").trim())));
   return hit ? (hit.href || hit.formAction || "") : "";
 })()`;
 
