@@ -389,18 +389,19 @@ describe("agent", () => {
       expect(partsOf(view)?.error).toBe("用量已達上限，請稍後再試");
     });
 
-    it("a bad key fails the same way without the tools, and is reported as a bad key", async () => {
+    it("a bad key is reported as one, without a second request", async () => {
       const s = await setup({ search: true });
-      const carried: boolean[] = [];
       s.fake.respond([
-        asRequest(s, carried, error("API key not valid")),
-        asRequest(s, carried, error("API key not valid")),
+        error(
+          '400: {"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
+        ),
       ]);
       await s.agent.send("嗨");
-      const view = await wait(s, 2);
+      const view = await settled(s.agent);
+      expect(s.fake.calls()).toBe(1);
       expect(partsOf(view)?.error).toBe("API 金鑰無效，請到設定檢查");
       expect(await hasTools(s)).toBe(true);
-    }, 20000);
+    });
   });
 
   it("runs a conversation, streams it and saves it", async () => {

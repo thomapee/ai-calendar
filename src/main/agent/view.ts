@@ -15,6 +15,7 @@ import {
 } from "../../shared/agent";
 import { imageMime, MAX_IMAGE_BYTES } from "../../shared/attachments";
 import { splitContext } from "./context";
+import { isBadKey, readProviderError } from "./provider-error";
 
 type Manager = Pick<
   SessionManager,
@@ -61,15 +62,19 @@ export function textOf(
     .join("");
 }
 
-/** A provider error in words a student can act on. */
+/** A provider error in words a student can act on, chosen by its status (see `provider-error.ts`). */
 export function friendlyError(raw: string | undefined): string {
   const text = raw ?? "";
-  if (/\b(401|403)\b|api[ _-]?key|unauthori[sz]ed|permission/i.test(text))
-    return "API 金鑰無效，請到設定檢查";
-  if (/\b429\b|quota|rate limit|resource.?exhausted/i.test(text))
+  const e = readProviderError(text);
+  if (isBadKey(e)) return "API 金鑰無效，請到設定檢查";
+  if (e.status === 403 || e.googleStatus === "PERMISSION_DENIED")
+    return "這個金鑰沒有使用這項功能的權限，請到設定檢查";
+  if (e.status === 429 || e.googleStatus === "RESOURCE_EXHAUSTED")
     return "用量已達上限，請稍後再試";
+  // A failure before any answer has no status; Node names the network error in the text.
   if (
-    /fetch failed|network|ENOTFOUND|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN/i.test(
+    e.status === null &&
+    /fetch failed|ENOTFOUND|ECONNREFUSED|ECONNRESET|ETIMEDOUT|EAI_AGAIN/i.test(
       text,
     )
   )

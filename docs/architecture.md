@@ -47,7 +47,9 @@ Rules that keep it modular:
 - `shared/calendar/` and the renderer's layout helpers are pure and tested with plain values.
 - All changes go through `actions/`. The UI and the agent call the same functions, so the agent
   can do exactly what the student can, and every change is undoable the same way.
-- The renderer talks to the main process only through `window.api`.
+- The renderer talks to the main process only through `window.api`. The main process answers
+  only the main frame of its own window (`registerHandlers`), and loads the Vite dev server only
+  when not packaged.
 - The window never navigates away from the app (`main/navigation.ts`): a link that would open a
   new window goes to the default browser if it is http(s), and nowhere otherwise. Replies render
   no raw HTML and load no remote images (the CSP blocks them).
@@ -135,7 +137,7 @@ copied in with File Explorer are locked too.
 - **To the renderer:** one event channel, `agent:event`: a whole `view` (built from the session
   tree by `view.ts`: user messages, assistant parts, tool steps with their changes, cost over
   all branches) after every message and when a run ends, and `live`, the reply being written,
-  at most every 50 ms. Provider errors are shown in Traditional Chinese.
+  at most every 50 ms. Provider errors are shown in Traditional Chinese, chosen by their status.
 - **Tests** drive real Pi sessions with pi-ai's faux provider (`test-faux.ts`): scripted text,
   thinking and tool calls, no key, no network.
 - **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course),
@@ -194,7 +196,9 @@ copied in with File Explorer are locked too.
   is stored on its message and shown as one 來源 part (links, and Google's search suggestions in
   a sandboxed frame without scripts), also after reopening.
 - **Search without billing:** Google's refusal wording is not guessed. When a request that
-  carried the tools ends in an error Pi would not retry, the error is made to look retryable
+  carried the tools ends in an error Pi would not retry and its status says it may be the tools
+  (400, 403 or 429, not a refused key; `provider-error.ts` reads the status and Google's JSON
+  error body from Pi's error text), the error is made to look retryable
   (`originalError` kept), so Pi's own auto-retry sends the turn again without the tools. If that
   works, search stays off for that key until restart and the reply carries a one-line notice;
   otherwise the original error is shown. The system prompt says "when you can search", so the
@@ -219,10 +223,8 @@ rights, no code signing, no auto-update: a new version is installed over the old
   `%APPDATA%\ai-calendar` and `文件\AI日曆-dev`, so the two never share data. Uninstall keeps both
   data folders and removes the installer's own copy in `%LOCALAPPDATA%\ai-calendar-updater`
   (`build/installer.nsh`).
-- **Icon and version info:** electron-builder's own exe editing needs the winCodeSign archive,
-  whose macOS symlinks do not extract without Developer Mode, so it is off and
-  `build/after-pack.cjs` writes the icon (`build/icon.ico`, drawn from `build/icon.svg`) and
-  version info with `resedit` instead.
+- **Icon and version info:** electron-builder writes them (`build/icon.ico`, drawn from
+  `build/icon.svg`; company name from `author`).
 - **Check:** `pnpm package:check` starts the packaged exe with a temporary data folder and checks
   over CDP that the week shows, Pi loads and the version matches. Run it after every package,
   above all after updating Pi.

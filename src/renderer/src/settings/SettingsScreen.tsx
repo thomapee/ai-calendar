@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import { fromMinutes } from "../../../shared/calendar";
 import type { WeekSettingsPatch } from "../../../shared/types";
-import { Button, Field, inputClass } from "../ui";
+import { Button, Field, inputClass, useInlineError } from "../ui";
 import { displayRoot } from "../courses";
 import { AiSettings } from "./AiSettings";
 import { CategoryList } from "./CategoryList";
@@ -17,19 +17,15 @@ export function SettingsScreen({
   onBack: () => void;
 }) {
   const { categories, settings } = state.data;
-  const [error, setError] = useState<string | null>(null);
+  const { error, run } = useInlineError();
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     void window.api.appVersion().then(setVersion);
   }, []);
 
   const update = (patch: WeekSettingsPatch) =>
-    void window.api
-      .updateSettings(patch)
-      .then((r: Result) => setError(r.ok ? null : r.error));
-
-  const report = (r: Promise<Result<unknown>>) =>
-    void r.then((x) => setError(x.ok ? null : x.error));
+    void run(window.api.updateSettings(patch));
+  const report = (call: Promise<Result<unknown>>) => void run(call);
 
   return (
     <div className="flex h-full flex-col">

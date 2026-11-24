@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { dueLabel } from "../../../shared/calendar";
+import { DEFAULT_STEP_MINUTES, dueLabel } from "../../../shared/calendar";
 import type { Assignment, Data, Step } from "../../../shared/types";
+import { occurrenceColor } from "./colors";
 import { unfinishedAssignments } from "./due";
 
 const STORAGE_KEY = "ai-calendar:assignment-panel";
@@ -56,7 +57,7 @@ export function AssignmentPanel({ data, onOpen, onDragStep }: Props) {
 
   const assignments = unfinishedAssignments(data);
   const colorOf = (a: Assignment) =>
-    data.courses.find((c) => c.id === a.courseId)?.color ?? "#8d999b";
+    occurrenceColor(data, { categoryId: null, courseId: a.courseId });
 
   return (
     <aside className="flex w-64 shrink-0 flex-col border-l border-line">
@@ -114,7 +115,7 @@ export function AssignmentPanel({ data, onOpen, onDragStep }: Props) {
                   >
                     <span className="min-w-0 flex-1 truncate">{s.title}</span>
                     <span className="shrink-0 font-num text-[11px] text-ink-faint tabular-nums">
-                      {s.minutes ?? 60} 分
+                      {s.minutes ?? DEFAULT_STEP_MINUTES} 分
                     </span>
                   </li>
                 ))}

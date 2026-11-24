@@ -157,23 +157,22 @@ test("a run that changed nothing keeps what the student is typing", async () => 
   );
 });
 
-test("a run that changed the data reloads the 作業 form", async () => {
+test("a run that changed the data shows the change and keeps what the student is typing", async () => {
   const { emit, emitState } = setup();
   await openAssignment();
-  const title = screen.getByLabelText("作業標題");
-  await userEvent.type(title, "改一半");
-  expect(screen.getByLabelText<HTMLInputElement>("作業標題").value).toBe(
-    "期中報告改一半",
-  );
+  await userEvent.type(screen.getByLabelText("作業標題"), "改一半");
   emit({ type: "view", view: view({ running: true }) });
-  expect(screen.getByLabelText<HTMLInputElement>("作業標題").value).toBe(
-    "期中報告改一半",
-  );
-  emitState({ ...state, data: { ...state.data } });
+  const [a] = state.data.assignments;
+  emitState({
+    ...state,
+    data: {
+      ...state.data,
+      assignments: [{ ...a!, title: "AI 改的", description: "AI 寫的說明" }],
+    },
+  });
   emit({ type: "view", view: view({ running: false }) });
-  expect(screen.getByLabelText<HTMLInputElement>("作業標題").value).toBe(
-    "期中報告",
-  );
+  expect(screen.getByLabelText("作業標題")).toHaveValue("期中報告改一半");
+  expect(screen.getByLabelText("說明")).toHaveValue("AI 寫的說明");
 });
 
 test("two quick AI 拆步驟 clicks start one conversation and send once", async () => {

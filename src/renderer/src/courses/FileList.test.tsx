@@ -55,7 +55,7 @@ test("dropping a file copies it in by its disk path", async () => {
   const add = vi.spyOn(api, "addFiles");
   const zone = await screen.findByText("把檔案拖到這裡，或按「加入檔案」");
   const file = new File(["x"], "講義.pdf");
-  fireEvent.drop(zone, { dataTransfer: { files: [file] } });
+  fireEvent.drop(zone, { dataTransfer: { files: [file], types: ["Files"] } });
   expect(add).toHaveBeenCalledWith("教材", "c1", ["C:\\dropped\\講義.pdf"]);
 });
 

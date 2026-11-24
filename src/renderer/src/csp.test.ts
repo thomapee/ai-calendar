@@ -25,4 +25,10 @@ describe("content security policy", () => {
     expect(csp().get("default-src")).toEqual(["'self'"]);
     expect(csp().has("script-src")).toBe(false);
   });
+
+  it("allows no plugins, no foreign <base> and no form posts", () => {
+    expect(csp().get("object-src")).toEqual(["'none'"]);
+    expect(csp().get("base-uri")).toEqual(["'self'"]);
+    expect(csp().get("form-action")).toEqual(["'none'"]);
+  });
 });

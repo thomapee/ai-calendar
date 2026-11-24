@@ -1,3 +1,5 @@
+import { webUrlOnly } from "./web-url";
+
 type Props = {
   sources: { title: string; uri: string }[];
   /** Google's search suggestions as HTML; shown as given, in a frame that cannot run script. */
@@ -22,17 +24,27 @@ export function Sources({ sources, suggestionsHtml }: Props) {
       {sources.length > 0 && (
         <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
           <span className="text-ink-faint">來源</span>
-          {sources.map((s) => (
-            <a
-              key={s.uri}
-              href={s.uri}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="max-w-full truncate rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-ink-soft hover:text-ink"
-            >
-              {s.title}
-            </a>
-          ))}
+          {sources.map((s) => {
+            const href = webUrlOnly(s.uri);
+            const chip =
+              "max-w-full truncate rounded-full border border-line-strong bg-surface px-2.5 py-0.5 text-ink-soft";
+            // A source that is not a web page is named, not linked.
+            return href ? (
+              <a
+                key={s.uri}
+                href={href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`${chip} hover:text-ink`}
+              >
+                {s.title}
+              </a>
+            ) : (
+              <span key={s.uri} className={chip}>
+                {s.title}
+              </span>
+            );
+          })}
         </div>
       )}
       {suggestionsHtml && (

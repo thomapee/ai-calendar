@@ -20,6 +20,13 @@ export type Pending = {
  */
 export function useAttachments(onTooMany: () => void) {
   const [items, setItems] = useState<Pending[]>([]);
+  // The list as it now is, so two adds before a render both count (an updater function would
+  // make the previews and the warning twice under StrictMode).
+  const latest = useRef<Pending[]>([]);
+  const commit = (next: Pending[]) => {
+    latest.current = next;
+    setItems(next);
+  };
   const nextId = useRef(1);
   /** Object URLs made for previews, to give back when a chip goes. */
   const urls = useRef(new Map<number, string>());
@@ -39,7 +46,8 @@ export function useAttachments(onTooMany: () => void) {
   }, []);
 
   function add(files: File[]): void {
-    const known = new Set(items.map((p) => p.path).filter(Boolean));
+    const now = latest.current;
+    const known = new Set(now.map((p) => p.path).filter(Boolean));
     const fresh: Pending[] = [];
     for (const file of files) {
       const path = window.api.pathForFile(file);
@@ -55,15 +63,15 @@ export function useAttachments(onTooMany: () => void) {
       if (preview) urls.current.set(id, preview);
       fresh.push({ id, file, path, name, isImage, preview });
     }
-    const room = MAX_ATTACHMENTS - items.length;
+    const room = MAX_ATTACHMENTS - now.length;
     if (fresh.length > room) onTooMany();
     for (const p of fresh.slice(Math.max(room, 0))) forget(p.id);
-    setItems([...items, ...fresh.slice(0, Math.max(room, 0))]);
+    commit([...now, ...fresh.slice(0, Math.max(room, 0))]);
   }
 
   function remove(ids: number[]): void {
     for (const id of ids) forget(id);
-    setItems((now) => now.filter((p) => !ids.includes(p.id)));
+    commit(latest.current.filter((p) => !ids.includes(p.id)));
   }
 
   return { items, add, remove };

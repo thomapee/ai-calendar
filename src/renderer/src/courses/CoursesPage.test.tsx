@@ -29,7 +29,6 @@ function setup(courses: Course[], courseId: string | null) {
       courseId={courseId}
       assignmentId={null}
       onSelect={onSelect}
-      historyVersion={0}
       onAskAi={vi.fn()}
     />,
   );
@@ -110,7 +109,6 @@ test("saving a field of a 作業 keeps the focus where the student moved it", ()
     courseId: "c1",
     assignmentId: "a1",
     onSelect: vi.fn(),
-    historyVersion: 0,
     onAskAi: vi.fn(),
   };
   const { rerender } = render(<CoursesPage state={state} {...props} />);

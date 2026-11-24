@@ -398,6 +398,18 @@ describe("helpers", () => {
     expect(friendlyError("401 API key not valid")).toBe(
       "API 金鑰無效，請到設定檢查",
     );
+    expect(
+      friendlyError(
+        '400: {"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
+      ),
+    ).toBe("API 金鑰無效，請到設定檢查");
+    // Not a bad key: the key may not use something (search without billing, say).
+    expect(
+      friendlyError('403: {"error":{"code":403,"status":"PERMISSION_DENIED"}}'),
+    ).toBe("這個金鑰沒有使用這項功能的權限，請到設定檢查");
+    expect(friendlyError("429 Too Many Requests")).toBe(
+      "用量已達上限，請稍後再試",
+    );
     expect(friendlyError("fetch failed")).toBe("連不上 AI 服務，請檢查網路");
     expect(friendlyError("boom")).toBe("AI 發生錯誤：boom");
   });

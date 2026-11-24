@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import type { FileKind, FileListing } from "../../../shared/types";
+import { useAiRunning } from "../agent";
 
 /**
- * A folder's file list, read when shown, after `reload()`, when an AI run ends, and whenever the window regains focus
- * (the student may have changed the folder in File Explorer meanwhile). A reply that is
- * overtaken by a newer read, or arrives after the list is gone, is ignored.
+ * A folder's file list, read when shown, after `reload()`, when an AI run ends (it may have
+ * written files) and whenever the window regains focus (the student may have changed the
+ * folder in File Explorer meanwhile). A reply that is overtaken by a newer read, or arrives
+ * after the list is gone, is ignored.
  */
 export function useFiles(
   kind: FileKind,
@@ -17,6 +19,14 @@ export function useFiles(
   const reload = useCallback(() => setReads((n) => n + 1), []);
   // Reads the latest onError without making a new one restart the effect.
   const reportError = useEffectEvent(onError);
+
+  // A list opened mid-run also reads again when the run ends.
+  const running = useAiRunning();
+  const [wasRunning, setWasRunning] = useState(running);
+  if (running !== wasRunning) {
+    setWasRunning(running);
+    if (!running) reload();
+  }
 
   useEffect(() => {
     let current = true;
@@ -32,25 +42,7 @@ export function useFiles(
 
   useEffect(() => {
     window.addEventListener("focus", reload);
-    // The AI may have written files: reload when a run ends. Seeded from the current state, so
-    // a list opened mid-run also reloads.
-    let running = false;
-    let seen = false;
-    let alive = true;
-    const offAgent = window.api.onAgent((e) => {
-      if (e.type !== "view") return;
-      seen = true;
-      if (running && !e.view.running) reload();
-      running = e.view.running;
-    });
-    void window.api.agentView().then((r) => {
-      if (alive && !seen && r.ok) running = r.value.running;
-    });
-    return () => {
-      alive = false;
-      window.removeEventListener("focus", reload);
-      offAgent();
-    };
+    return () => window.removeEventListener("focus", reload);
   }, [reload]);
 
   return { listing, reload };

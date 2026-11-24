@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { AppState } from "../../../shared/api";
-import { Toast } from "../ui";
+import { Toast, type ToastMessage } from "../ui";
 import { AssignmentDetail } from "./AssignmentDetail";
 import { CourseDetail } from "./CourseDetail";
 import { CourseList } from "./CourseList";
@@ -9,14 +9,12 @@ type Props = {
   state: AppState;
   header: (controls?: ReactNode) => ReactNode;
   /** A message to show; a new `id` shows it again with a fresh timer. */
-  toast: { text: string; id: number } | null;
+  toast: ToastMessage | null;
   /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   courseId: string | null;
   assignmentId: string | null;
   onSelect: (courseId: string | null, assignmentId?: string | null) => void;
-  /** Counts 復原 and 重做; the forms start over from the data when it changes. */
-  historyVersion: number;
   /** Opens the AI on a 作業, sending the text at once when given. */
   onAskAi: (assignmentId: string, send?: string) => void;
 };
@@ -30,7 +28,6 @@ export function CoursesPage({
   courseId,
   assignmentId,
   onSelect,
-  historyVersion,
   onAskAi,
 }: Props) {
   const { courses } = state.data;
@@ -51,18 +48,17 @@ export function CoursesPage({
         />
         {assignment && selected === assignment.courseId ? (
           <AssignmentDetail
-            // Saving keeps the form (and focus); 復原 and 重做 start it over.
-            key={`${assignment.id}-${historyVersion}`}
+            // The fields follow the data themselves (復原, the AI), keeping what is typed.
+            key={assignment.id}
             data={state.data}
             assignmentId={assignment.id}
-            historyVersion={historyVersion}
             onBack={() => onSelect(selected, null)}
             onMessage={onMessage}
             onAskAi={onAskAi}
           />
         ) : selected ? (
           <CourseDetail
-            key={`${selected}-${historyVersion}`}
+            key={selected}
             data={state.data}
             courseId={selected}
             onOpenAssignment={(id) => onSelect(selected, id)}

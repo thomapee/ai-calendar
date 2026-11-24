@@ -5,7 +5,7 @@ import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
-import { insideMaterials, MATERIALS_REFUSAL } from "../guard";
+import { insideAny, MATERIALS_REFUSAL } from "../guard";
 import { appTool } from "./define";
 
 export type PdfDeps = {
@@ -39,13 +39,13 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
         const root = deps.root();
         const html = path.resolve(root, htmlPath);
         const pdf = path.resolve(root, pdfPath);
-        if (!insideMaterials(html, [root]) || !insideMaterials(pdf, [root]))
+        if (!insideAny(html, [root]) || !insideAny(pdf, [root]))
           throw new ActionError("檔案要在工作資料夾裡");
         if (!/\.html?$/i.test(html))
           throw new ActionError("要輸出的檔案必須是 .html 或 .htm");
         if (!/\.pdf$/i.test(pdf))
           throw new ActionError("輸出的檔名必須以 .pdf 結尾");
-        if (insideMaterials(pdf, deps.materialDirs()))
+        if (insideAny(pdf, deps.materialDirs()))
           throw new ActionError(MATERIALS_REFUSAL);
         try {
           await access(html);

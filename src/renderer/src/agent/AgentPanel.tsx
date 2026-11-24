@@ -1,10 +1,9 @@
-import { useEffect, useEffectEvent, useState, type DragEvent } from "react";
+import { useEffect, useEffectEvent } from "react";
 import type { AiContext } from "../../../shared/agent";
-import type { Result } from "../../../shared/api";
-import { WEEKDAYS } from "../../../shared/calendar";
+import { dayOfWeek, WEEKDAYS } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
 import { MAX_ATTACHMENTS } from "../../../shared/attachments";
-import { Button, Toast } from "../ui";
+import { Button, Toast, useFileDrop, useInlineError, useToast } from "../ui";
 import { Composer } from "./Composer";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
@@ -33,14 +32,10 @@ type Props = {
   focusKey?: number;
 };
 
-/** A drag that carries files (not text or a link). */
-const carriesFiles = (e: DragEvent) => e.dataTransfer.types.includes("Files");
-
 /** 「11/25（三）14:00–16:00」 */
 function rangeLabel({ date, start, end }: NonNullable<AiContext["range"]>) {
-  const [y, m, d] = date.split("-").map(Number) as [number, number, number];
-  const weekday = WEEKDAYS[new Date(y, m - 1, d).getDay()];
-  return `${m}/${d}（${weekday}）${start}–${end}`;
+  const [, m, d] = date.split("-").map(Number) as [number, number, number];
+  return `${m}/${d}（${WEEKDAYS[dayOfWeek(date)]}）${start}–${end}`;
 }
 
 function Chip({
@@ -78,17 +73,13 @@ export function AgentPanel({
   focusKey = 0,
 }: Props) {
   const { view, live, conversations, refreshConversations } = useAgent();
-  const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<{ text: string; key: number } | null>(
-    null,
-  );
-  const [dragging, setDragging] = useState(false);
+  // Errors show under the composer.
+  const { error, setError, run } = useInlineError();
+  const { toast, show } = useToast();
   const attachments = useAttachments(() =>
-    setToast((t) => ({
-      text: `一則訊息最多附上 ${MAX_ATTACHMENTS} 個檔案`,
-      key: (t?.key ?? 0) + 1,
-    })),
+    show(`一則訊息最多附上 ${MAX_ATTACHMENTS} 個檔案`),
   );
+  const drop = useFileDrop(attachments.add, view?.hasKey ?? false);
 
   // A 作業 that was deleted (or undone away) is not worth a chip or a mention.
   const assignment = context.assignmentId
@@ -98,13 +89,6 @@ export function AgentPanel({
     ...(assignment && { assignmentId: assignment.id }),
     ...(context.range && { range: context.range }),
   };
-
-  /** Runs a call, shows its error under the composer, and reports whether it worked. */
-  async function run(call: Promise<Result>) {
-    const r = await call;
-    setError(r.ok ? null : r.error);
-    return r.ok;
-  }
 
   /** Another conversation is about something else: the chips and a waiting hand-over go. */
   const afterSwitch = (switched: boolean) => {
@@ -161,7 +145,6 @@ export function AgentPanel({
     // With a key a draft is already in the box (the Composer mounted in this same commit and
     // took its text), so only a message to send still has to go out.
     onHandover(null);
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- send sets state only after its reply.
     if (handover.mode === "send") sendHandover(handover.text);
   }, [handover, ready, hasKey, onHandover]);
 
@@ -171,22 +154,8 @@ export function AgentPanel({
   return (
     <aside
       aria-label="AI"
-      onDragOver={(e) => {
-        if (!carriesFiles(e)) return;
-        e.preventDefault();
-        if (view.hasKey) setDragging(true);
-      }}
-      onDragLeave={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null))
-          setDragging(false);
-      }}
-      onDrop={(e) => {
-        if (!carriesFiles(e)) return;
-        e.preventDefault();
-        setDragging(false);
-        if (view.hasKey) attachments.add(Array.from(e.dataTransfer.files));
-      }}
-      className={`relative flex w-[420px] shrink-0 flex-col border-l border-line bg-surface ${dragging ? "outline-2 -outline-offset-2 outline-ink outline-dashed" : ""}`}
+      {...drop.handlers}
+      className={`relative flex w-[420px] shrink-0 flex-col border-l border-line bg-surface ${drop.over ? "outline-2 -outline-offset-2 outline-ink outline-dashed" : ""}`}
     >
       <div className="flex h-14 shrink-0 items-center border-b border-line px-2">
         <ConversationMenu
@@ -221,7 +190,7 @@ export function AgentPanel({
               live={live}
               running={view.running}
               costUsd={view.costUsd}
-              onEdit={(id, text) => void run(window.api.agentEdit(id, text))}
+              onEdit={(id, text) => run(window.api.agentEdit(id, text))}
               onShowBranch={(id) => void run(window.api.agentShowBranch(id))}
               onOpenAttachment={(id, path) =>
                 void run(window.api.agentOpenAttachment(id, path))
@@ -264,11 +233,7 @@ export function AgentPanel({
         </>
       )}
       {toast && (
-        <Toast
-          key={toast.key}
-          text={toast.text}
-          onClose={() => setToast(null)}
-        />
+        <Toast key={toast.id} text={toast.text} onClose={() => show(null)} />
       )}
     </aside>
   );

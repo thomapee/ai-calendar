@@ -1,5 +1,6 @@
 import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import type { Grounding } from "../../shared/agent";
+import { isBadKey, readProviderError } from "./provider-error";
 
 /** Shown in the conversation when Google would not let this key search. */
 export const NO_SEARCH_NOTICE =
@@ -51,6 +52,19 @@ export function withGoogleTools(
       },
     },
   };
+}
+
+/**
+ * Whether a failed request with the tools may have failed because of them: Google refuses a
+ * request it will not run as a client error (400, 403, or 429 with no quota for search), not as
+ * a refused key, an unknown model, a server error or a network failure. Only those are retried
+ * without the tools, so other failures cost no second request.
+ */
+function mayBeTheTools(errorMessage: string): boolean {
+  const e = readProviderError(errorMessage);
+  return (
+    (e.status === 400 || e.status === 403 || e.status === 429) && !isBadKey(e)
+  );
 }
 
 /** Pi retries an error that looks like a busy server, so the first failure is rewritten to look like one. */
@@ -116,7 +130,8 @@ export type GoogleToolsOptions = {
  * keeps each reply's sources on the finished message (so they are saved in the conversation file).
  *
  * It never guesses Google's wording for "this key may not search". When a request that carried
- * the tools ends in an error Pi would not retry, the turn is retried once without them, using
+ * the tools ends in a client error Pi would not retry (`mayBeTheTools`, read from the status), the
+ * turn is retried once without them, using
  * Pi's own auto-retry (the failed message is made to look retryable; the original error stays on
  * it as `originalError`). If that retry works, the key is marked refused and the reply gets a
  * notice. If it fails too, the original error is shown and the tools stay on for the key.
@@ -166,7 +181,8 @@ export function googleToolsExtension(
           probe = null;
           return { message: { ...message, errorMessage: original } };
         }
-        if (!carried || options.isTransient(message)) return undefined;
+        if (!carried || options.isTransient(message) || !mayBeTheTools(error))
+          return undefined;
         probe = { original: error };
         return {
           message: {

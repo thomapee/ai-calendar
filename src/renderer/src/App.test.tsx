@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import type { AppState } from "../../shared/api";
 import { App } from "./App";
 import { fakeApi } from "./test-api";
@@ -111,4 +112,26 @@ test("two undos with the same text: the second toast gets its own 4 seconds", as
   } finally {
     vi.useRealTimers();
   }
+});
+
+test("a failed save in the 行程 editor shows there and leaves the toast alone", async () => {
+  window.api = fakeApi(
+    { ...state, notice: null, canUndo: true },
+    {
+      undo: () => Promise.resolve({ ok: true, value: "新增行程" }),
+      updateEvent: () =>
+        Promise.resolve({ ok: false, error: "結束時間要晚於開始時間" }),
+    },
+  );
+  render(<App />);
+  const block = await screen.findByRole("button", { name: /便利商店打工/ });
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+  expect(await screen.findByRole("status")).toHaveTextContent("已復原");
+  fireEvent.keyDown(block, { key: "Enter" });
+  await userEvent.type(await screen.findByLabelText("標題"), "！");
+  await userEvent.click(screen.getByRole("button", { name: "儲存" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "結束時間要晚於開始時間",
+  );
+  expect(screen.getByRole("status")).toHaveTextContent("已復原");
 });
