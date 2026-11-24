@@ -1,5 +1,6 @@
 import type { AgentView, AiOptions } from "../../shared/agent";
 import type { Api, AppState, Result } from "../../shared/api";
+import type { TronClassStatus } from "../../shared/tronclass";
 
 const ok = <T>(value: T): Promise<Result<T>> =>
   Promise.resolve({ ok: true, value });
@@ -25,6 +26,15 @@ export const testAiOptions: AiOptions = {
   ],
   defaultSystemPrompt: "預設提示詞",
   canStoreKeys: true,
+};
+
+export const testTronClassStatus: TronClassStatus = {
+  configured: false,
+  baseUrl: "",
+  username: "",
+  canStore: true,
+  loggedIn: false,
+  userName: null,
 };
 
 /** A test `window.api` where every call succeeds; pass overrides for what a test checks. */
@@ -76,6 +86,10 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     setApiKey: () => ok(undefined),
     removeApiKey: () => ok(undefined),
     updateAiSettings: () => ok(undefined),
+    getTronClassStatus: () => ok(testTronClassStatus),
+    saveTronClassAccount: () => ok(testTronClassStatus),
+    loginTronClass: () => ok(testTronClassStatus),
+    removeTronClassAccount: () => ok(undefined),
     undo: () => ok(null),
     redo: () => ok(null),
     ...overrides,

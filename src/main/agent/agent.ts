@@ -16,6 +16,7 @@ import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
+import type { TronClass } from "../tronclass";
 import {
   attachedImages,
   runsWhenOpened,
@@ -47,6 +48,7 @@ import {
   documentTools,
   pdfTools,
   summarizeTools,
+  tronclassTools,
   type PdfDeps,
   type SummarizeRequest,
 } from "./tools";
@@ -79,6 +81,11 @@ export type AgentDeps = {
   keys: Keys;
   /** The hidden-window helper behind export_pdf (`main/browser`). */
   browser: Pick<PdfDeps, "printToPdf">;
+  /** Optional university TronClass client (`main/tronclass`). */
+  tronclass?: Pick<
+    TronClass,
+    "configured" | "overview" | "course" | "downloadFile"
+  >;
   /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
   supportsSearch?: typeof supportsGoogleTools;
   runtime: () => Promise<ModelRuntime>;
@@ -236,7 +243,14 @@ export function createAgent(deps: AgentDeps) {
     const searchOn =
       supportsSearch(settings.provider, searchModel(settings)) &&
       !refusedKeys.has(key);
-    const prompt = systemPrompt(settings, cwd, deps.hasPython, searchOn);
+    const hasTronClass = Boolean(await deps.tronclass?.configured());
+    const prompt = systemPrompt(
+      settings,
+      cwd,
+      deps.hasPython,
+      searchOn,
+      hasTronClass,
+    );
     const want = [settings.provider, key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);
@@ -298,6 +312,14 @@ export function createAgent(deps: AgentDeps) {
           materialDirs: () => materialDirs(store.data, deps.defaultRoot),
           printToPdf: deps.browser.printToPdf,
         }),
+        // Only with a saved account; the account shows in the prompt, so a change rebuilds this.
+        ...(deps.tronclass && hasTronClass
+          ? tronclassTools({
+              tronclass: deps.tronclass,
+              store,
+              defaultRoot: () => deps.defaultRoot,
+            })
+          : []),
       ];
       const created = await pi.createAgentSession({
         cwd,

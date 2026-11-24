@@ -57,6 +57,8 @@ async function setup(
     search?: boolean;
     /** Replaces the reading and resizing of attached images. */
     loadImages?: AgentDeps["loadImages"];
+    /** Whether a TronClass account is saved. */
+    tronclass?: boolean;
   } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
@@ -99,6 +101,12 @@ async function setup(
         revealed.push(p);
       },
       ...(options.loadImages && { loadImages: options.loadImages }),
+      tronclass: {
+        configured: () => Promise.resolve(options.tronclass === true),
+        overview: () => Promise.resolve(""),
+        course: () => Promise.resolve(""),
+        downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+      },
       liveInterval: 0,
       now: () => clock,
     });
@@ -166,6 +174,14 @@ describe("agent", () => {
     expect(names).not.toContain("web_search");
     expect(names).not.toContain("read_webpage");
   });
+
+  it.each([false, true])(
+    "offers the TronClass tools only with a saved account (%s)",
+    async (tronclass) => {
+      const names = await offered(await setup({ tronclass }));
+      expect(names.includes("tronclass_course")).toBe(tronclass);
+    },
+  );
 
   it.each([
     ["the default prompt", null],

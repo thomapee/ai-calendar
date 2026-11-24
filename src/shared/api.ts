@@ -5,6 +5,7 @@ import type {
   AiOptions,
   ConversationSummary,
 } from "./agent";
+import type { TronClassInput, TronClassStatus } from "./tronclass";
 import type {
   AiSettings,
   Assignment,
@@ -118,6 +119,11 @@ export interface Api {
   removeApiKey(provider: string): Promise<Result>;
   updateAiSettings(patch: Partial<AiSettings>): Promise<Result>;
 
+  getTronClassStatus(): Promise<Result<TronClassStatus>>;
+  saveTronClassAccount(input: TronClassInput): Promise<Result<TronClassStatus>>;
+  loginTronClass(): Promise<Result<TronClassStatus>>;
+  removeTronClassAccount(): Promise<Result>;
+
   undo(): Promise<Result<string | null>>;
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
@@ -175,6 +181,10 @@ const methods = [
   "setApiKey",
   "removeApiKey",
   "updateAiSettings",
+  "getTronClassStatus",
+  "saveTronClassAccount",
+  "loginTronClass",
+  "removeTronClassAccount",
   "undo",
   "redo",
 ] as const satisfies readonly InvokeMethod[];

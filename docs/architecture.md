@@ -28,6 +28,7 @@ src/
     actions/     every change the student or the AI can make, one function each, on the store
     agent/       Pi, API keys, system prompt, 教材 guard, conversation view, app tools, Python env
     browser/     a hidden window that prints HTML to PDF
+    tronclass/   encrypted credentials, persistent Electron session + auto-login, REST API & downloads
     ipc/         handlers: renderer arguments checked with zod (here or in the action)
   preload/       exposes one typed `window.api`
   renderer/
@@ -141,10 +142,11 @@ copied in with File Explorer are locked too.
 - **Tests** drive real Pi sessions with pi-ai's faux provider (`test-faux.ts`): scripted text,
   thinking and tool calls, no key, no network.
 - **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course),
-  `read_course`, `read_document`, and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
+  `read_course`, `read_document`, `tronclass_overview`, `tronclass_course`, `tronclass_download`,
+  and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
   `delete_event`, `add_course` (with its class times) and `update_course` (adding class times) take
-  a batch as one undo entry. Their text is kept short (under 5,500 characters in all,
-  `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it.
+  a batch as one undo entry. Their text is kept short (under 5,500 characters in all, and 1,000
+  for the TronClass tools, sent only with a saved account; `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it.
   Parameters are zod schemas sent as plain JSON Schema (`z.toJSONSchema`; Pi validates JSON Schema
   itself, so no `typebox`). Each calls the same `actions/` as the UI through `aiChanges(store)`,
   which labels its undo entry 「AI …」; an `ActionError` reaches the model as its message. Actions
@@ -188,6 +190,15 @@ copied in with File Explorer are locked too.
 - **PDF** (`main/browser/`): `export_pdf` prints an HTML file the AI wrote to an A4 PDF inside
   the 工作資料夾, never in a 教材, in a hidden, sandboxed window (no preload, JavaScript off,
   dialogs, permissions, popups and downloads denied). 停止 destroys the window at once.
+- **TronClass** (`main/tronclass/`): credentials (HTTPS school origin, username, and password
+  encrypted with Electron `safeStorage`, refused when unavailable) live in `userData/tronclass.json`.
+  Requests use Electron's dedicated `persist:tronclass` session (`session.fetch`) so cookies persist
+  across restarts. On 401/403 or login redirects, a hidden sandboxed `BrowserWindow` auto-fills the
+  login form once; if a CAPTCHA, 2FA, or unrecognized login page appears, the window is shown for
+  the student to finish signing in. The password is typed only on https pages of the school's own
+  site or `*.tronclass.com.tw`, and after one refused attempt it is not auto-filled again until the
+  account is saved anew. `tronclass_download` writes into a course's `教材` (setting
+  read-only) or a 作業's `附件`, with sanitized unique filenames and a 200 MB cap.
 - **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
   Gemini 3 and later (and Pi's `gemini-*-latest` aliases), `before_provider_request` adds
   Google's built-in `googleSearch` and `urlContext` next to our function tools, with

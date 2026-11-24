@@ -26,6 +26,11 @@ import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
+import {
+  createCredentialStore,
+  createElectronTransport,
+  createTronClass,
+} from "./tronclass";
 
 const THUMBNAIL_HEIGHT = 96;
 
@@ -112,10 +117,19 @@ async function start(): Promise<void> {
   if (hasPython) {
     Object.assign(process.env, pythonEnv(pythonDir, userData, process.env));
   }
-  const keys = createKeys(path.join(userData, "keys.json"), {
+  const cipher = {
     available: () => safeStorage.isAsyncEncryptionAvailable(),
-    encrypt: (s) => safeStorage.encryptStringAsync(s),
-    decrypt: async (b) => (await safeStorage.decryptStringAsync(b)).result,
+    encrypt: (s: string) => safeStorage.encryptStringAsync(s),
+    decrypt: async (b: Buffer) =>
+      (await safeStorage.decryptStringAsync(b)).result,
+  };
+  const keys = createKeys(path.join(userData, "keys.json"), cipher);
+  const tronclass = createTronClass({
+    credentials: createCredentialStore(
+      path.join(userData, "tronclass.json"),
+      cipher,
+    ),
+    transport: createElectronTransport(),
   });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
@@ -130,6 +144,7 @@ async function start(): Promise<void> {
     disk,
     keys,
     browser: { printToPdf },
+    tronclass,
     thumbnail: thumbnailOf,
     openPath: (p) => shell.openPath(p),
     reveal: (p) => shell.showItemInFolder(p),
@@ -155,6 +170,7 @@ async function start(): Promise<void> {
     keys,
     runtime: getRuntime,
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
+    tronclass,
     version: app.getVersion(),
   });
   // Only the main frame of the app's own window may call in.

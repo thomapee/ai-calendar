@@ -68,6 +68,12 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   does not read every file.
 - It knows the student's week, courses, 教材 and 作業, and can change them through the app (the
   same actions the student has), all undoable; 復原 names each AI change (「AI 新增行程：打工」).
+- **TronClass:** when the student connects their university's TronClass account in 設定 → TronClass
+  (school URL, username and password, stored encrypted on this computer), the AI can read their
+  TronClass courses, todos, homeworks, materials, bulletins, exams and scores directly, and download
+  materials into a course's 教材 folder (read-only) or assignment attachments into a 作業's 附件
+  folder. When the session expires it signs back in automatically, opening a login window only if
+  the school asks for a CAPTCHA or 2FA.
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
   作業 (「問 AI」, a new conversation already knowing it) or from a time range on the week
   (「交給 AI」). What it was opened with shows as chips above the message box. Without a key,

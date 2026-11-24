@@ -6,6 +6,7 @@ import { Button, Field, inputClass, useInlineError } from "../ui";
 import { displayRoot } from "../courses";
 import { AiSettings } from "./AiSettings";
 import { CategoryList } from "./CategoryList";
+import { TronClassSettings } from "./TronClassSettings";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => fromMinutes(h * 60));
 
@@ -128,6 +129,8 @@ export function SettingsScreen({
           </section>
 
           <AiSettings settings={settings.ai} />
+
+          <TronClassSettings />
 
           {error && (
             <p role="alert" className="text-[13px] text-danger">
