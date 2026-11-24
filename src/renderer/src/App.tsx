@@ -15,7 +15,7 @@ import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week";
 
 /** Where the student is: a page, and on the 課程 page the course and 作業 open. */
-export type Screen = {
+type Screen = {
   page: Page | "settings";
   courseId: string | null;
   assignmentId: string | null;

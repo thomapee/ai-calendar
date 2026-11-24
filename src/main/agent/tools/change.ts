@@ -21,6 +21,7 @@ import {
   dayOfWeek,
   occurrencesInWeek,
   shiftSeriesDate,
+  WEEKDAYS,
   weekStart,
 } from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
@@ -41,8 +42,6 @@ import {
 import type { CalendarEvent, Scope } from "../../../shared/types";
 import { aiChanges, appTool } from "./define";
 import type { AppToolDeps } from "./index";
-
-const WEEKDAYS = "日一二三四五六";
 
 const DATE_HELP =
   "Dates are YYYY-MM-DD, times HH:MM in 24-hour local time, due dates YYYY-MM-DDTHH:MM.";

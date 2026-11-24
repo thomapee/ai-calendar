@@ -25,7 +25,7 @@ export function pythonEnv(
 }
 
 /** Written by scripts/fetch-python.mjs as its last step, so a half-built folder has none. */
-export const PYTHON_STAMP = ".stamp";
+const PYTHON_STAMP = ".stamp";
 
 /** Whether `pythonDir` holds a finished build: python.exe and the stamp. */
 export function hasBundledPython(

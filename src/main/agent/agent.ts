@@ -36,6 +36,7 @@ import {
   createAttachmentCache,
   friendlyError,
   latestLeaf,
+  textOf,
   titleOf,
 } from "./view";
 
@@ -72,15 +73,6 @@ export type AgentDeps = {
 };
 
 export type Agent = ReturnType<typeof createAgent>;
-
-/** A user message's text. */
-function messageText(
-  content: string | readonly { type: string; text?: string }[],
-): string {
-  return typeof content === "string"
-    ? content
-    : content.map((c) => (c.type === "text" ? (c.text ?? "") : "")).join("");
-}
 
 const TOOLS = ["read", "write", "edit", "ls", "powershell"];
 const BUSY = "AI 還在做事，請先停止";
@@ -121,7 +113,7 @@ export function createAgent(deps: AgentDeps) {
       .find((e) => e.type === "message" && e.message.role === "user");
     const firstText =
       first?.type === "message" && first.message.role === "user"
-        ? messageText(first.message.content)
+        ? textOf(first.message.content)
         : "";
     return {
       conversationId: manager?.getSessionId() ?? null,
@@ -430,7 +422,7 @@ export function createAgent(deps: AgentDeps) {
       const entry = manager?.getEntry(userEntryId);
       const carried =
         entry?.type === "message" && entry.message.role === "user"
-          ? splitContext(messageText(entry.message.content)).attachments
+          ? splitContext(textOf(entry.message.content)).attachments
           : [];
       if (!carried.includes(file)) throw new ActionError("找不到這個附件");
       if (!(await stat(file).catch(() => null))?.isFile())
@@ -448,7 +440,7 @@ export function createAgent(deps: AgentDeps) {
       if (entry?.type !== "message" || entry.message.role !== "user")
         throw new ActionError("找不到這則訊息");
       const { block: old, attachments } = splitContext(
-        messageText(entry.message.content),
+        textOf(entry.message.content),
       );
       if (text === "" && attachments.length === 0)
         throw new ActionError("請輸入訊息");

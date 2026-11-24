@@ -7,6 +7,7 @@ import {
   MAX_ATTACHMENTS,
   MAX_IMAGE_BYTES,
 } from "../../shared/attachments";
+import { fileStamp } from "../../shared/calendar";
 import { ActionError } from "../actions";
 import { loadPi } from "./pi";
 
@@ -74,8 +75,6 @@ const RUNS_WHEN_OPENED = new Set(
 export const runsWhenOpened = (file: string): boolean =>
   RUNS_WHEN_OPENED.has(extensionOf(file));
 
-const pad = (n: number) => String(n).padStart(2, "0");
-
 /**
  * Saves pasted data that has no file (a screenshot) as `<dir>\<yyyyMMdd-HHmmss>-<n>.<ext>`, the
  * extension taken from `name` when it is a plain one, else png. Returns the path.
@@ -88,7 +87,7 @@ export async function savePasted(
 ): Promise<string> {
   const given = extensionOf(name);
   const ext = /^[a-z0-9]{1,8}$/.test(given) ? given : "png";
-  const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  const stamp = fileStamp(now);
   await mkdir(dir, { recursive: true });
   for (let n = 1; ; n++) {
     const file = path.join(dir, `${stamp}-${n}.${ext}`);

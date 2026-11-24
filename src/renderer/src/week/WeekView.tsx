@@ -7,6 +7,7 @@ import {
   type Ref,
 } from "react";
 import {
+  fromMinutes,
   localMinutes,
   occurrencesInWeek,
   toMinutes,
@@ -26,7 +27,7 @@ import {
 import { dueMarkers } from "./due";
 import { layoutDay, visibleHours } from "./layout";
 
-export const PX_PER_MIN = 1.2;
+const PX_PER_MIN = 1.2;
 const CLICK_PX = 4;
 
 type Range = { start: string; end: string };
@@ -308,7 +309,7 @@ export function WeekView({
                 className="absolute right-2 -translate-y-1/2 font-num text-[11px] text-ink-faint tabular-nums"
                 style={{ top: (m - dayStartMin) * PX_PER_MIN }}
               >
-                {String(m / 60).padStart(2, "0")}:00
+                {fromMinutes(m)}
               </span>
             ))}
           </div>

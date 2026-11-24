@@ -5,14 +5,13 @@ import {
   dayOfWeek,
   occurrencesInWeek,
   type Occurrence,
+  WEEKDAYS,
 } from "../../../shared/calendar";
 import { dateSchema } from "../../../shared/schema";
 import type { Data } from "../../../shared/types";
 import { folderOf } from "../../courses";
 import { appTool } from "./define";
 import type { AppToolDeps } from "./index";
-
-const WEEKDAYS = "日一二三四五六";
 
 /** "2026-11-25" as "2026-11-25（三）". */
 function withWeekday(date: string): string {
