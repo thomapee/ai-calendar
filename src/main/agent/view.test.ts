@@ -1,8 +1,17 @@
 import { SessionManager } from "@earendil-works/pi-coding-agent";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { buildItems, costOf, friendlyError, latestLeaf, titleOf } from "./view";
+import { defaultData } from "../store";
+import { contextBlock, withContext } from "./context";
+import {
+  buildItems,
+  costOf,
+  createAttachmentCache,
+  friendlyError,
+  latestLeaf,
+  titleOf,
+} from "./view";
 
 const usage = (total: number) => ({
   input: 0,
@@ -391,5 +400,145 @@ describe("helpers", () => {
     );
     expect(friendlyError("fetch failed")).toBe("連不上 AI 服務，請檢查網路");
     expect(friendlyError("boom")).toBe("AI 發生錯誤：boom");
+  });
+});
+
+describe("attachments", () => {
+  const block = (paths: string[]) =>
+    contextBlock(defaultData(), "C:/x", {}, new Date(), paths);
+  async function files() {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "view-"));
+    const png = path.join(dir, "截圖.png");
+    const pdf = path.join(dir, "題目.pdf");
+    await writeFile(png, "pixels");
+    await writeFile(pdf, "pdf");
+    return { dir, png, pdf, gone: path.join(dir, "不見了.png") };
+  }
+  /** A user message; `images` are the inline images it was sent with (base64). */
+  const withFiles = (paths: string[], body = "看一下", images: string[] = []) =>
+    ({
+      role: "user",
+      content: [
+        { type: "text", text: withContext(block(paths), body) },
+        ...images.map((data) => ({
+          type: "image",
+          data,
+          mimeType: "image/webp",
+        })),
+      ],
+      timestamp: Date.now(),
+    }) as never;
+  const THUMB = "data:image/png;base64,T";
+
+  it("lists what a message carries; what is on disk follows once it is looked up", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(withFiles([f.png, f.pdf, f.gone]));
+    const made: string[] = [];
+    const cache = createAttachmentCache((bytes) => {
+      made.push(Buffer.from(bytes).toString());
+      return THUMB;
+    });
+    const first = buildItems(m, {
+      running: false,
+      attachments: cache.lookup,
+    })[0];
+    expect(first).toMatchObject({ role: "user", text: "看一下" });
+    // Nothing is read while the view is built.
+    expect(first?.role === "user" && first.attachments).toEqual([
+      { path: f.png, name: "截圖.png", isImage: true, missing: false },
+      { path: f.pdf, name: "題目.pdf", isImage: false, missing: false },
+      { path: f.gone, name: "不見了.png", isImage: true, missing: false },
+    ]);
+    expect(await cache.resolve(m)).toBe(true);
+    const later = buildItems(m, {
+      running: false,
+      attachments: cache.lookup,
+    })[0];
+    expect(later?.role === "user" && later.attachments).toEqual([
+      {
+        path: f.png,
+        name: "截圖.png",
+        isImage: true,
+        missing: false,
+        thumbnail: THUMB,
+      },
+      { path: f.pdf, name: "題目.pdf", isImage: false, missing: false },
+      { path: f.gone, name: "不見了.png", isImage: true, missing: true },
+    ]);
+    expect(made).toEqual(["pixels"]);
+  });
+
+  it("makes the thumbnail from the inline image the message was sent with", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    const inline = Buffer.from("resized webp").toString("base64");
+    m.appendMessage(withFiles([f.png, f.pdf], "看", [inline]));
+    m.appendMessage(withFiles([f.gone], "只剩圖", [inline]));
+    const made: string[] = [];
+    const cache = createAttachmentCache((bytes) => {
+      made.push(Buffer.from(bytes).toString());
+      return THUMB;
+    });
+    await cache.resolve(m);
+    expect(made).toEqual(["resized webp", "resized webp"]);
+    const items = buildItems(m, { running: false, attachments: cache.lookup });
+    // The one inline image belongs to the one image the message had.
+    expect(items[1]?.role === "user" && items[1].attachments).toEqual([
+      {
+        path: f.gone,
+        name: "不見了.png",
+        isImage: true,
+        missing: true,
+        thumbnail: THUMB,
+      },
+    ]);
+  });
+
+  it("looks each message and file up once, and again after a reset", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(withFiles([f.png]));
+    const make = vi.fn(() => THUMB);
+    const cache = createAttachmentCache(make);
+    expect(await cache.resolve(m)).toBe(true);
+    expect(await cache.resolve(m)).toBe(false);
+    expect(make).toHaveBeenCalledTimes(1);
+    cache.reset();
+    expect(await cache.resolve(m)).toBe(true);
+    expect(make).toHaveBeenCalledTimes(2);
+  });
+
+  it("shows no thumbnail when the bytes are not an image", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(withFiles([f.png]));
+    const cache = createAttachmentCache(() => null);
+    await cache.resolve(m);
+    const item = buildItems(m, {
+      running: false,
+      attachments: cache.lookup,
+    })[0];
+    expect(item?.role === "user" && item.attachments[0]).toEqual({
+      path: f.png,
+      name: "截圖.png",
+      isImage: true,
+      missing: false,
+    });
+  });
+
+  it("gives a plain message an empty list, and an attachment-only one an empty text", async () => {
+    const f = await files();
+    const m = SessionManager.inMemory("C:\\");
+    m.appendMessage(user("嗨"));
+    m.appendMessage(withFiles([f.pdf], ""));
+    const items = buildItems(m, { running: false });
+    expect(items[0]).toMatchObject({ text: "嗨", attachments: [] });
+    expect(items[1]).toMatchObject({ text: "" });
+  });
+
+  it("titles a conversation by its first attachment when there is no text", () => {
+    const message = withContext(block([path.join("C:", "a", "題目.pdf")]), "");
+    expect(titleOf(message)).toBe("題目.pdf");
   });
 });

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import type { UserView } from "../../../shared/agent";
 import { Button } from "../ui";
+import { SentChip } from "./AttachmentChip";
 import { MessageText } from "./MessageText";
 
 type Props = {
@@ -9,6 +10,8 @@ type Props = {
   running: boolean;
   onEdit: (entryId: string, text: string) => void;
   onShowBranch: (entryId: string) => void;
+  /** Opens one of the message's files in its default app. */
+  onOpenAttachment: (entryId: string, path: string) => void;
 };
 
 /** `‹ 2/3 ›`: flips between the versions of an edited message. */
@@ -48,12 +51,44 @@ function BranchSwitch({
   );
 }
 
-export function UserMessage({ message, running, onEdit, onShowBranch }: Props) {
+/** The files of a message; clicking one opens it. */
+function Attachments({
+  message,
+  onOpen,
+}: {
+  message: UserView;
+  onOpen: (entryId: string, path: string) => void;
+}) {
+  if (message.attachments.length === 0) return null;
+  return (
+    <div className="flex max-w-[90%] flex-wrap justify-end gap-1.5">
+      {message.attachments.map((a) => (
+        <SentChip
+          key={a.path}
+          name={a.name}
+          isImage={a.isImage}
+          thumbnail={a.thumbnail}
+          missing={a.missing}
+          onOpen={() => onOpen(message.id, a.path)}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function UserMessage({
+  message,
+  running,
+  onEdit,
+  onShowBranch,
+  onOpenAttachment,
+}: Props) {
   const [draft, setDraft] = useState<string | null>(null);
 
   if (draft !== null)
     return (
       <div className="my-3 flex flex-col gap-2">
+        <Attachments message={message} onOpen={onOpenAttachment} />
         <textarea
           aria-label="編輯訊息"
           autoFocus
@@ -66,7 +101,7 @@ export function UserMessage({ message, running, onEdit, onShowBranch }: Props) {
           <Button onClick={() => setDraft(null)}>取消</Button>
           <Button
             variant="primary"
-            disabled={draft.trim() === ""}
+            disabled={draft.trim() === "" && message.attachments.length === 0}
             onClick={() => {
               onEdit(message.id, draft.trim());
               setDraft(null);
@@ -80,9 +115,12 @@ export function UserMessage({ message, running, onEdit, onShowBranch }: Props) {
 
   return (
     <div className="my-3 flex flex-col items-end gap-1">
-      <div className="max-w-[90%] rounded-lg bg-paper px-3 py-2 text-[14px]">
-        <MessageText text={message.text} />
-      </div>
+      <Attachments message={message} onOpen={onOpenAttachment} />
+      {message.text !== "" && (
+        <div className="max-w-[90%] rounded-lg bg-paper px-3 py-2 text-[14px]">
+          <MessageText text={message.text} />
+        </div>
+      )}
       <div className="flex items-center gap-2">
         {message.branch && (
           <BranchSwitch branch={message.branch} onShow={onShowBranch} />

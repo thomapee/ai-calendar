@@ -56,9 +56,17 @@ const agent: HandlerDeps["agent"] = {
   conversations: () => Promise.resolve([]),
   newConversation: () => Promise.resolve(),
   open: () => Promise.resolve(),
-  send: (text, ctx) =>
-    Promise.resolve(void sent.push(ctx ? [text, ctx] : text)),
-  edit: () => Promise.resolve(),
+  send: (text, ctx, files = []) =>
+    Promise.resolve(
+      void sent.push(
+        files.length > 0 ? [text, ctx, files] : ctx ? [text, ctx] : text,
+      ),
+    ),
+  edit: (id, text) => Promise.resolve(void sent.push(["edit", id, text])),
+  saveAttachment: (bytes, name) =>
+    Promise.resolve(`C:/saved/${name}-${bytes.length}`),
+  openAttachment: (id, file) =>
+    Promise.resolve(void sent.push(["open", id, file])),
   showBranch: () => Promise.resolve(),
   stop: () => Promise.resolve(),
   refresh: () => Promise.resolve(),
@@ -237,6 +245,86 @@ describe("ai", () => {
     expect(
       await h.agentSend("排", { range: { ...range, date: "11/25" } }),
     ).toEqual({ ok: false, error: "輸入有誤" });
+  });
+
+  test("a message can carry attachments, and then needs no text", async () => {
+    const h = make(null);
+    const files = ["C:/a/題目.pdf", "C:/a/截圖.png"];
+    expect(await h.agentSend("看", undefined, files)).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(await h.agentSend("", undefined, files)).toEqual({
+      ok: true,
+      value: undefined,
+    });
+    expect(sent).toEqual([
+      ["看", undefined, files],
+      ["", undefined, files],
+    ]);
+  });
+
+  test("attachments must be absolute paths, at most 10, and still need text when alone", async () => {
+    const h = make(null);
+    const bad = { ok: false, error: "輸入有誤" };
+    expect(await h.agentSend("看", undefined, ["題目.pdf"])).toEqual(bad);
+    expect(
+      await h.agentSend(
+        "看",
+        undefined,
+        Array.from({ length: 11 }, (_, i) => `C:/a/${i}.pdf`),
+      ),
+    ).toEqual(bad);
+    expect(await h.agentSend("", undefined, [])).toEqual(bad);
+    expect(sent).toEqual([]);
+  });
+
+  test("network (UNC) paths are refused as attachments", async () => {
+    const h = make(null);
+    const bad = { ok: false, error: "輸入有誤" };
+    for (const p of [
+      "\\\\server\\share\\a.pdf",
+      "\\\\?\\UNC\\server\\share\\a.pdf",
+      "//server/share/a.pdf",
+    ]) {
+      expect(await h.agentSend("看", undefined, [p])).toEqual(bad);
+      expect(await h.agentOpenAttachment("e1", p)).toEqual(bad);
+    }
+    expect(sent).toEqual([]);
+  });
+
+  test("an edit may leave the text empty (the agent checks the attachments)", async () => {
+    const h = make(null);
+    await h.agentEdit("e1", "  ");
+    expect(sent).toEqual([["edit", "e1", ""]]);
+  });
+
+  test("pasted data is saved and its path returned", async () => {
+    const h = make(null);
+    expect(await h.agentSaveAttachment(new Uint8Array(3), "image.png")).toEqual(
+      { ok: true, value: "C:/saved/image.png-3" },
+    );
+    const bad = { ok: false, error: "輸入有誤" };
+    expect(await h.agentSaveAttachment(new Uint8Array(0), "a.png")).toEqual(
+      bad,
+    );
+    expect(await h.agentSaveAttachment("x" as never, "a.png")).toEqual(bad);
+    expect(
+      await h.agentSaveAttachment(
+        new Uint8Array(50 * 1024 * 1024 + 1),
+        "a.png",
+      ),
+    ).toEqual(bad);
+  });
+
+  test("opening an attachment names the message and the path", async () => {
+    const h = make(null);
+    await h.agentOpenAttachment("e1", "C:/a/題目.pdf");
+    expect(sent).toEqual([["open", "e1", "C:/a/題目.pdf"]]);
+    expect(await h.agentOpenAttachment("e1", "題目.pdf")).toEqual({
+      ok: false,
+      error: "輸入有誤",
+    });
   });
 
   test("every key provider is accepted by the schema", () => {

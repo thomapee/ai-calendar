@@ -63,9 +63,23 @@ export type AssistantView = {
   stopped: boolean;
 };
 
+/** A file the student attached to a message. */
+export type AttachmentView = {
+  /** Absolute path; also what the AI was given. */
+  path: string;
+  name: string;
+  /** An image the model sees inline (png, jpeg, webp). */
+  isImage: boolean;
+  /** The file is no longer there. */
+  missing: boolean;
+  /** A small preview as a data URL, for an image that is there. */
+  thumbnail?: string;
+};
+
 export type UserView = {
   id: string;
   text: string;
+  attachments: AttachmentView[];
   /** Other versions of this message (from 編輯), oldest first. */
   branch: { index: number; count: number; ids: string[] } | null;
 };

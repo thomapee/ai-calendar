@@ -69,6 +69,11 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   作業 (「問 AI」, a new conversation already knowing it) or from a time range on the week
   (「交給 AI」). What it was opened with shows as chips above the message box. Without a key,
   what was handed over waits in the message box.
+- **Attachments**, as in the Gemini app: the student pastes (Ctrl+V), drags in or picks (paper
+  clip) up to 10 images or files in the message box; each shows as a chip, and a message may be
+  only attachments. The AI sees images at once and reads other files (PDF, Word, …) with its
+  tools; a file stays where it is, a pasted screenshot is saved in the app's data folder. Sent
+  messages show the chips (image thumbnails), and clicking one opens the file.
 - Its replies are formatted (headings, lists, tables, code, math); links open in the browser.
   The student's own messages show exactly as typed.
 - **Conversations are editable**: the student can edit an earlier message and continue from

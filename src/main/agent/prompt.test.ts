@@ -24,6 +24,10 @@ describe("systemPrompt", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("<context>");
   });
 
+  it("tells the model what an 附件 is", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("圖片已經直接給你看了");
+  });
+
   it("always tells the model to export PDF, and names no web tools", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("export_pdf");
     expect(DEFAULT_SYSTEM_PROMPT).toContain("Microsoft JhengHei");

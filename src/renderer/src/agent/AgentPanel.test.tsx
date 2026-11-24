@@ -1,4 +1,10 @@
-import { act, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentEvent, AgentView } from "../../../shared/agent";
 import type { Api } from "../../../shared/api";
@@ -100,7 +106,9 @@ test("a view event re-renders the panel", async () => {
     type: "view",
     view: view({
       title: "整理重點",
-      items: [{ role: "user", id: "u1", text: "你好", branch: null }],
+      items: [
+        { role: "user", id: "u1", text: "你好", attachments: [], branch: null },
+      ],
     }),
   });
   expect(screen.getByText("你好")).toBeInTheDocument();
@@ -251,4 +259,177 @@ test("with a key a handed-over message is sent and cleared, not drafted", async 
   await waitFor(() => expect(agentSend).toHaveBeenCalledWith("嗨"));
   expect(onHandover).toHaveBeenCalledWith(null);
   expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("");
+});
+
+describe("attachments", () => {
+  const where = { pathForFile: (f: File) => `C:/dropped/${f.name}` };
+  const dropped = (...files: File[]) => ({
+    dataTransfer: { files, types: ["Files"] },
+  });
+
+  test("a file dropped on the panel becomes a chip, goes with the message and the chip clears", async () => {
+    const agentSend = vi.fn(() => Promise.resolve(ok));
+    setup({ agentSend, ...where });
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const panel = await screen.findByRole("complementary", { name: "AI" });
+    fireEvent.drop(panel, dropped(new File(["x"], "題目.pdf")));
+    expect(screen.getByText("題目.pdf")).toBeInTheDocument();
+    await userEvent.type(screen.getByLabelText("給 AI 的訊息"), "整理{Enter}");
+    expect(agentSend).toHaveBeenCalledWith("整理", undefined, [
+      "C:/dropped/題目.pdf",
+    ]);
+    await waitFor(() => expect(screen.queryByText("題目.pdf")).toBeNull());
+  });
+
+  test("an attachment goes with what the student is looking at, and can be sent alone", async () => {
+    const agentSend = vi.fn(() => Promise.resolve(ok));
+    setup({ agentSend, ...where });
+    render(
+      <AgentPanel
+        onOpenSettings={vi.fn()}
+        {...idle}
+        context={{
+          range: { date: "2026-11-25", start: "14:00", end: "16:00" },
+        }}
+      />,
+    );
+    const panel = await screen.findByRole("complementary", { name: "AI" });
+    fireEvent.drop(panel, dropped(new File(["x"], "a.pdf")));
+    await userEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(agentSend).toHaveBeenCalledWith(
+      "",
+      { range: { date: "2026-11-25", start: "14:00", end: "16:00" } },
+      ["C:/dropped/a.pdf"],
+    );
+  });
+
+  test("pasted data without a path is saved first and the saved path is sent", async () => {
+    const agentSend = vi.fn(() => Promise.resolve(ok));
+    const agentSaveAttachment = vi.fn(() =>
+      Promise.resolve({ ok: true as const, value: "C:/app/截圖-1.png" }),
+    );
+    setup({
+      agentSend,
+      agentSaveAttachment,
+      pathForFile: () => "",
+    });
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const box = await screen.findByLabelText("給 AI 的訊息");
+    fireEvent.paste(box, {
+      clipboardData: {
+        getData: () => "",
+        files: [new File(["pixels"], "image.png", { type: "image/png" })],
+      },
+    });
+    await userEvent.type(box, "這是什麼{Enter}");
+    await waitFor(() => expect(agentSend).toHaveBeenCalled());
+    expect(agentSaveAttachment).toHaveBeenCalledWith(
+      expect.any(Uint8Array),
+      "image.png",
+    );
+    expect(agentSend).toHaveBeenCalledWith("這是什麼", undefined, [
+      "C:/app/截圖-1.png",
+    ]);
+  });
+
+  test("a failed save keeps the message and its chips and says why", async () => {
+    const agentSend = vi.fn(() => Promise.resolve(ok));
+    setup({
+      agentSend,
+      pathForFile: () => "",
+      agentSaveAttachment: () =>
+        Promise.resolve({ ok: false as const, error: "存不下" }),
+    });
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const box = await screen.findByLabelText("給 AI 的訊息");
+    fireEvent.paste(box, {
+      clipboardData: {
+        files: [new File(["p"], "image.png")],
+        getData: () => "",
+      },
+    });
+    await userEvent.type(box, "嗨{Enter}");
+    expect(await screen.findByRole("alert")).toHaveTextContent("存不下");
+    expect(agentSend).not.toHaveBeenCalled();
+    expect(screen.getByText("image.png")).toBeInTheDocument();
+    expect(box).toHaveValue("嗨");
+  });
+
+  test("more than 10 files show a toast and only 10 are kept", async () => {
+    setup();
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const panel = await screen.findByRole("complementary", { name: "AI" });
+    const many = Array.from(
+      { length: 11 },
+      (_, i) => new File(["x"], `f${i}.pdf`),
+    );
+    fireEvent.drop(panel, dropped(...many));
+    expect(screen.getByRole("status")).toHaveTextContent("最多附上 10 個檔案");
+    expect(screen.getByText("f9.pdf")).toBeInTheDocument();
+    expect(screen.queryByText("f10.pdf")).toBeNull();
+  });
+
+  test("the same file is attached once", async () => {
+    setup();
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const panel = await screen.findByRole("complementary", { name: "AI" });
+    fireEvent.drop(panel, dropped(new File(["x"], "a.pdf")));
+    fireEvent.drop(panel, dropped(new File(["x"], "a.pdf")));
+    expect(screen.getAllByText("a.pdf")).toHaveLength(1);
+  });
+
+  test("a chip can be removed before sending", async () => {
+    setup();
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const panel = await screen.findByRole("complementary", { name: "AI" });
+    fireEvent.drop(panel, dropped(new File(["x"], "a.pdf")));
+    await userEvent.click(screen.getByRole("button", { name: "移除 a.pdf" }));
+    expect(screen.queryByText("a.pdf")).toBeNull();
+    expect(screen.getByRole("button", { name: "送出" })).toBeDisabled();
+  });
+
+  test("opening a chip in the chat asks main to open that message's file", async () => {
+    const agentOpenAttachment = vi.fn(() => Promise.resolve(ok));
+    setup({
+      agentOpenAttachment,
+      agentView: () =>
+        Promise.resolve({
+          ok: true as const,
+          value: view({
+            items: [
+              {
+                role: "user",
+                id: "u1",
+                text: "看",
+                branch: null,
+                attachments: [
+                  {
+                    path: "C:/a/題目.pdf",
+                    name: "題目.pdf",
+                    isImage: false,
+                    missing: false,
+                  },
+                ],
+              },
+            ],
+          }),
+        }),
+    });
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    await userEvent.click(
+      await screen.findByRole("button", { name: /題目.pdf/ }),
+    );
+    expect(agentOpenAttachment).toHaveBeenCalledWith("u1", "C:/a/題目.pdf");
+  });
+
+  test("dropping files is ignored while there is no key", async () => {
+    setup({
+      agentView: () =>
+        Promise.resolve({ ok: true as const, value: view({ hasKey: false }) }),
+    });
+    render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+    const panel = await screen.findByRole("complementary", { name: "AI" });
+    fireEvent.drop(panel, dropped(new File(["x"], "a.pdf")));
+    expect(screen.queryByText("a.pdf")).toBeNull();
+  });
 });

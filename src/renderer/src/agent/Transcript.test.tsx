@@ -36,6 +36,7 @@ function setup(
 ) {
   const onEdit = vi.fn();
   const onShowBranch = vi.fn();
+  const onOpenAttachment = vi.fn();
   render(
     <Transcript
       items={items}
@@ -44,10 +45,11 @@ function setup(
       costUsd={0}
       onEdit={onEdit}
       onShowBranch={onShowBranch}
+      onOpenAttachment={onOpenAttachment}
       {...extra}
     />,
   );
-  return { onEdit, onShowBranch };
+  return { onEdit, onShowBranch, onOpenAttachment };
 }
 
 test("text keeps its line breaks and fenced blocks are code", () => {
@@ -129,7 +131,7 @@ test("an assistant error shows in red", () => {
 
 test("編輯 changes the text and sends it with the message id", async () => {
   const { onEdit } = setup([
-    { role: "user", id: "u1", text: "原來的", branch: null },
+    { role: "user", id: "u1", text: "原來的", attachments: [], branch: null },
   ]);
   await userEvent.click(screen.getByRole("button", { name: "編輯" }));
   const box = screen.getByLabelText("編輯訊息");
@@ -142,7 +144,7 @@ test("編輯 changes the text and sends it with the message id", async () => {
 
 test("取消 leaves the message as it was; 編輯 is hidden while running", async () => {
   const items: ChatItem[] = [
-    { role: "user", id: "u1", text: "原來的", branch: null },
+    { role: "user", id: "u1", text: "原來的", attachments: [], branch: null },
   ];
   const { onEdit } = setup(items);
   await userEvent.click(screen.getByRole("button", { name: "編輯" }));
@@ -152,9 +154,12 @@ test("取消 leaves the message as it was; 編輯 is hidden while running", asyn
 });
 
 test("編輯 is hidden while the AI works", () => {
-  setup([{ role: "user", id: "u1", text: "嗨", branch: null }], {
-    running: true,
-  });
+  setup(
+    [{ role: "user", id: "u1", text: "嗨", attachments: [], branch: null }],
+    {
+      running: true,
+    },
+  );
   expect(screen.queryByRole("button", { name: "編輯" })).toBeNull();
 });
 
@@ -163,6 +168,7 @@ test("‹ › flip to the neighbouring version and stop at the ends", async () =
     role: "user",
     id: "u" + index,
     text: "版本",
+    attachments: [],
     branch: { index, count: 3, ids: ["u0", "u1", "u2"] },
   });
   const { onShowBranch } = setup([user(1)]);
@@ -178,6 +184,7 @@ test("the arrows are disabled at the first and last version", () => {
     role: "user",
     id: "u0",
     text: "甲",
+    attachments: [],
     branch: { index: 0, count: 2, ids: ["u0", "u1"] },
   };
   setup([first]);
@@ -213,7 +220,13 @@ test("an app tool step shows its Chinese name and the result line", () => {
 
 test("an assistant reply is formatted as markdown; the student's text is not", () => {
   setup([
-    { role: "user", id: "u1", text: "我想 **不要** 粗體", branch: null },
+    {
+      role: "user",
+      id: "u1",
+      text: "我想 **不要** 粗體",
+      attachments: [],
+      branch: null,
+    },
     assistant("a1", [{ type: "text", text: "這是 **粗體** 字" }]),
   ]);
   expect(screen.getByText("粗體").tagName).toBe("STRONG");
@@ -257,4 +270,82 @@ test("sources show under the reply text, and a notice is a quiet line, not an al
     screen.getByText("這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答"),
   ).not.toHaveAttribute("role", "alert");
   expect(screen.queryByRole("alert")).toBeNull();
+});
+
+describe("attachments", () => {
+  const withFiles = (text: string): ChatItem => ({
+    role: "user",
+    id: "u1",
+    text,
+    branch: null,
+    attachments: [
+      {
+        path: "C:/a/截圖.png",
+        name: "截圖.png",
+        isImage: true,
+        missing: false,
+        thumbnail: "data:image/png;base64,T",
+      },
+      {
+        path: "C:/a/題目.pdf",
+        name: "題目.pdf",
+        isImage: false,
+        missing: false,
+      },
+      {
+        path: "C:/a/不見了.docx",
+        name: "不見了.docx",
+        isImage: false,
+        missing: true,
+      },
+    ],
+  });
+
+  test("a message shows its files as chips; an image shows its thumbnail", () => {
+    setup([withFiles("看一下")]);
+    expect(screen.getByText("看一下")).toBeInTheDocument();
+    expect(screen.getByText("題目.pdf")).toBeInTheDocument();
+    expect(
+      document.querySelector("img[src='data:image/png;base64,T']"),
+    ).not.toBeNull();
+  });
+
+  test("clicking a chip opens that file of that message", async () => {
+    const { onOpenAttachment } = setup([withFiles("看一下")]);
+    await userEvent.click(screen.getByRole("button", { name: /題目.pdf/ }));
+    expect(onOpenAttachment).toHaveBeenCalledWith("u1", "C:/a/題目.pdf");
+  });
+
+  test("a file that is gone is greyed, says so and cannot be opened", async () => {
+    const { onOpenAttachment } = setup([withFiles("看一下")]);
+    const chip = screen.getByRole("button", { name: /不見了.docx/ });
+    expect(chip).toHaveTextContent("檔案已不在");
+    expect(chip).toBeDisabled();
+    await userEvent.click(chip);
+    expect(onOpenAttachment).not.toHaveBeenCalled();
+  });
+
+  test("a message with files and no text has no empty bubble", () => {
+    setup([withFiles("")]);
+    expect(screen.getByText("題目.pdf")).toBeInTheDocument();
+    expect(document.querySelector(".bg-paper")).toBeNull();
+  });
+
+  test("編輯 keeps the files and may leave the text empty", async () => {
+    const { onEdit } = setup([withFiles("看一下")]);
+    await userEvent.click(screen.getByRole("button", { name: "編輯" }));
+    expect(screen.getByText("題目.pdf")).toBeInTheDocument();
+    await userEvent.clear(screen.getByLabelText("編輯訊息"));
+    await userEvent.click(screen.getByRole("button", { name: "送出" }));
+    expect(onEdit).toHaveBeenCalledWith("u1", "");
+  });
+
+  test("編輯 without files still needs text", async () => {
+    setup([
+      { role: "user", id: "u1", text: "嗨", attachments: [], branch: null },
+    ]);
+    await userEvent.click(screen.getByRole("button", { name: "編輯" }));
+    await userEvent.clear(screen.getByLabelText("編輯訊息"));
+    expect(screen.getByRole("button", { name: "送出" })).toBeDisabled();
+  });
 });
