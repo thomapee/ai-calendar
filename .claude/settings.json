@@ -32,8 +32,12 @@
     "deny": [
       "Read(./.env)",
       "Read(./.env.*)",
-      "Bash(git push --force *)",
-      "Bash(git push -f *)",
+      "Edit(./docs/vision.md)",
+      "Edit(./pnpm-lock.yaml)",
+      "Edit(./.git/**)",
+      "Edit(./node_modules/**)",
+      "Bash(git push)",
+      "Bash(git push *)",
       "Bash(git reset --hard *)",
       "Bash(rm -rf *)"
     ],
@@ -41,9 +45,45 @@
       "Bash(pnpm add *)",
       "Bash(pnpm remove *)",
       "Bash(pnpm update *)",
-      "Bash(git push *)",
       "Bash(git merge *)",
       "Bash(git rebase *)"
     ]
+  },
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-file.mjs\""
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/stop-checks.mjs\"",
+            "timeout": 180
+          }
+        ]
+      }
+    ]
+  },
+  "enabledPlugins": {
+    "andrej-karpathy-skills@karpathy-skills": true,
+    "typescript-lsp@anthropic-plugin-directory": true,
+    "claude-md-management@anthropic-plugin-directory": true
+  },
+  "extraKnownMarketplaces": {
+    "karpathy-skills": {
+      "source": {
+        "source": "github",
+        "repo": "multica-ai/andrej-karpathy-skills"
+      }
+    }
   }
 }
