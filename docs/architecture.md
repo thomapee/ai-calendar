@@ -200,6 +200,9 @@ copied in with File Explorer are locked too.
   site or `*.tronclass.com.tw`, and after one refused attempt it is not auto-filled again until the
   account is saved anew. `tronclass_download` writes into a course's `教材` (setting
   read-only) or a 作業's `附件`, with sanitized unique filenames and a 200 MB cap.
+  After each sign-in or signed-in probe, the school site's session cookies get a 30-day expiry
+  (TronClass's own is a browser-session cookie), and every 20 minutes a probe that finds the
+  session gone runs a silent login (Keycloak SSO) that fails rather than show a window.
 - **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
   Gemini 3 and later (and Pi's `gemini-*-latest` aliases), `before_provider_request` adds
   Google's built-in `googleSearch` and `urlContext` next to our function tools, with

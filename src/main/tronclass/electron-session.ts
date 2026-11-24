@@ -2,12 +2,16 @@ import electron from "electron";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import type { TronClassCredentials } from "./credentials";
-import { autoFillAllowed } from "./login-site";
+import {
+  autoFillAllowed,
+  persistentCopies,
+  ssoTargetAllowed,
+} from "./login-site";
 
 const PARTITION = "persist:tronclass";
 const AUTO_WAIT_MS = 8_000;
 const INTERACTIVE_TIMEOUT_MS = 180_000;
-const FORM_WAIT_MS = 4_000;
+const FORM_WAIT_MS = 15_000;
 const POLL_MS = 450;
 
 export type TronClassUser = {
@@ -20,7 +24,11 @@ export type LoginOptions = {
   signal?: AbortSignal;
   autoFill?: boolean;
   onAutoFillFailed?: () => Promise<void> | void;
+  /** Never show the window: when the student would be needed, fail instead (keep-alive). */
+  silent?: boolean;
 };
+
+export const NEEDS_STUDENT = "TronClass 需要學生登入";
 
 export type TronClassTransport = {
   /** Performs an HTTP request carrying the persistent TronClass session cookies. */
@@ -108,6 +116,18 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
     signal?.addEventListener("abort", onAbort, { once: true });
   });
 }
+
+/**
+ * In-page finder for the school's 單一登入 link (Keycloak's CAPTCHA form cannot sign in; its
+ * `a.sso-login-link` leads to the school's own login page). Returns its href or "".
+ */
+const FIND_SSO_SCRIPT = `(() => {
+  const els = Array.from(document.querySelectorAll("a[href], button[formaction]"));
+  const visible = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const hit = els.find((el) => visible(el) &&
+    (/sso/i.test(el.className || "") || /單一登入|SSO/.test((el.innerText || "").trim())));
+  return hit ? (hit.href || hit.formAction || "") : "";
+})()`;
 
 /**
  * In-page auto-fill helper run inside the TronClass login window.
@@ -217,6 +237,7 @@ type LoginRun = {
   stop: AbortController;
   waiting: number;
   interactive: boolean;
+  silent: boolean;
   win: Electron.BrowserWindow | null;
 };
 
@@ -226,6 +247,17 @@ function showRunWindow(run: LoginRun): void {
     run.win.show();
     run.win.focus();
   }
+}
+
+/**
+ * Gives the school site's session cookies a fixed expiry and writes them to disk, so TronClass's
+ * own browser-session cookie survives an app restart.
+ */
+async function persistSession(baseUrl: string): Promise<void> {
+  const cookies = getSession().cookies;
+  const copies = persistentCopies(await cookies.get({}), baseUrl, Date.now());
+  for (const c of copies) await cookies.set(c).catch(() => undefined);
+  await cookies.flushStore();
 }
 
 /** Electron-backed transport using a dedicated persistent session partition (`persist:tronclass`). */
@@ -239,6 +271,30 @@ export function createElectronTransport(): TronClassTransport {
     baseUrl: string,
     signal?: AbortSignal,
   ): Promise<TronClassUser | null> => probeWithFetch(doFetch, baseUrl, signal);
+
+  /** Follows the school's SSO link on the current page, if it has one on the school's site. */
+  async function followSso(
+    wc: Electron.WebContents,
+    baseUrl: string,
+    followed: Set<string>,
+  ): Promise<boolean> {
+    if (!autoFillAllowed(wc.getURL(), baseUrl)) return false;
+    let href: unknown;
+    try {
+      href = await wc.executeJavaScript(FIND_SSO_SCRIPT);
+    } catch {
+      return false;
+    }
+    if (
+      typeof href !== "string" ||
+      followed.has(href) ||
+      !ssoTargetAllowed(href, baseUrl)
+    )
+      return false;
+    followed.add(href);
+    await wc.loadURL(href).catch(() => undefined);
+    return true;
+  }
 
   async function runLogin(
     creds: TronClassCredentials,
@@ -299,16 +355,13 @@ export function createElectronTransport(): TronClassTransport {
       // Try auto-filling once (works for direct username/password login pages and SPAs), only on
       // the school's own site and only while this saved password has not been refused before.
       let autoResult: string = "no_form";
+      const followed = new Set<string>();
       const formDeadline = Date.now() + FORM_WAIT_MS;
-      while (
-        autoFill &&
-        !closedByUser &&
-        !win.isDestroyed() &&
-        Date.now() < formDeadline
-      ) {
+      while (!closedByUser && !win.isDestroyed() && Date.now() < formDeadline) {
         if (signal.aborted) throw new ActionError(STOPPED);
         const page = wc.getURL();
-        if (!autoFillAllowed(page, creds.baseUrl)) break;
+        if (await followSso(wc, creds.baseUrl, followed)) continue;
+        if (!autoFill || !autoFillAllowed(page, creds.baseUrl)) break;
         try {
           const r: unknown = await wc.executeJavaScript(
             buildAutoFillScript(
@@ -345,6 +398,7 @@ export function createElectronTransport(): TronClassTransport {
       }
 
       // If auto-login didn't finish (e.g. CAPTCHA, 2FA, wrong password, custom SSO), let the student finish.
+      if (run.silent && !run.interactive) throw new ActionError(NEEDS_STUDENT);
       showRunWindow(run);
       const interactiveDeadline = Date.now() + INTERACTIVE_TIMEOUT_MS;
       while (!closedByUser && !win.isDestroyed()) {
@@ -410,7 +464,11 @@ export function createElectronTransport(): TronClassTransport {
 
   return {
     fetch: doFetch,
-    probe,
+    async probe(baseUrl, signal) {
+      const user = await probe(baseUrl, signal);
+      if (user) await persistSession(baseUrl).catch(() => undefined);
+      return user;
+    },
     login(creds, options = {}) {
       if (!current) {
         const run: LoginRun = {
@@ -418,14 +476,21 @@ export function createElectronTransport(): TronClassTransport {
           stop: new AbortController(),
           waiting: 0,
           interactive: options.interactive ?? false,
+          silent: options.silent ?? false,
           win: null,
         };
-        run.promise = runLogin(creds, run, options).finally(() => {
-          if (current === run) current = null;
-        });
+        run.promise = runLogin(creds, run, options)
+          .then(async (user) => {
+            await persistSession(creds.baseUrl).catch(() => undefined);
+            return user;
+          })
+          .finally(() => {
+            if (current === run) current = null;
+          });
         current = run;
-      } else if (options.interactive) {
-        showRunWindow(current);
+      } else {
+        if (!options.silent) current.silent = false;
+        if (options.interactive) showRunWindow(current);
       }
       return waitFor(current, options.signal);
     },

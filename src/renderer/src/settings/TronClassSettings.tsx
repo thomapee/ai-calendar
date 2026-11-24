@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { TronClassStatus } from "../../../shared/tronclass";
+import { TRONCLASS_SCHOOLS } from "../../../shared/tronclass-schools";
 import { Button, Field, inputClass, useInlineError } from "../ui";
 
 /** 設定 → TronClass: school URL, encrypted account/password, and session connection status. */
@@ -10,6 +11,7 @@ export function TronClassSettings() {
   const [baseUrl, setBaseUrl] = useState("");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [other, setOther] = useState<boolean | null>(null);
   const { error, setError } = useInlineError();
 
   const load = useCallback(
@@ -37,11 +39,18 @@ export function TronClassSettings() {
       </p>
     ) : null;
 
+  const known = TRONCLASS_SCHOOLS.some((s) => s.url === baseUrl.trim());
+  const isOther = other ?? (baseUrl.trim() !== "" && !known);
+  const schoolUrl = isOther
+    ? baseUrl
+    : known
+      ? baseUrl
+      : (TRONCLASS_SCHOOLS[0]?.url ?? "");
   const showForm = !status.configured || editing;
   const disabled = busy || !status.canStore;
   const canSubmit =
     !disabled &&
-    baseUrl.trim() !== "" &&
+    schoolUrl.trim() !== "" &&
     username.trim() !== "" &&
     password !== "";
 
@@ -52,7 +61,7 @@ export function TronClassSettings() {
     setError(null);
     try {
       const r = await window.api.saveTronClassAccount({
-        baseUrl: baseUrl.trim(),
+        baseUrl: schoolUrl.trim(),
         username: username.trim(),
         password,
       });
@@ -90,6 +99,7 @@ export function TronClassSettings() {
       if (r.ok) {
         setPassword("");
         setBaseUrl("");
+        setOther(null);
         setUsername("");
         setEditing(false);
         await load();
@@ -148,17 +158,38 @@ export function TronClassSettings() {
         </div>
       ) : (
         <form onSubmit={(e) => void save(e)} className="flex flex-col gap-3">
-          <Field label="學校 TronClass 網址">
-            <input
-              type="text"
-              aria-label="學校 TronClass 網址"
-              placeholder="https://eclass.school.edu.tw"
+          <Field label="學校">
+            <select
+              aria-label="學校"
               disabled={disabled}
               className={inputClass}
-              value={baseUrl}
-              onChange={(e) => setBaseUrl(e.target.value)}
-            />
+              value={isOther ? "" : schoolUrl}
+              onChange={(e) => {
+                setOther(e.target.value === "");
+                if (e.target.value) setBaseUrl(e.target.value);
+              }}
+            >
+              {TRONCLASS_SCHOOLS.map((s) => (
+                <option key={s.url} value={s.url}>
+                  {s.name}
+                </option>
+              ))}
+              <option value="">其他學校</option>
+            </select>
           </Field>
+          {isOther && (
+            <Field label="學校 TronClass 網址">
+              <input
+                type="text"
+                aria-label="學校 TronClass 網址"
+                placeholder="https://eclass.school.edu.tw"
+                disabled={disabled}
+                className={inputClass}
+                value={baseUrl}
+                onChange={(e) => setBaseUrl(e.target.value)}
+              />
+            </Field>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <Field label="帳號">
               <input
