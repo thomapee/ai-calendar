@@ -24,7 +24,6 @@ extraMetadata:
   # Names the installed app's userData folder %APPDATA%\AI日曆. package.json keeps no
   # productName, so `pnpm dev` stays on %APPDATA%\ai-calendar and the two never share data.
   productName: AI日曆
-afterPack: build/after-pack.cjs
 electronFuses:
   runAsNode: false
   enableNodeOptionsEnvironmentVariable: false
@@ -32,10 +31,6 @@ electronFuses:
   onlyLoadAppFromAsar: true
 win:
   icon: build/icon.ico
-  # Stays false: electron-builder's rcedit step needs winCodeSign, whose archive holds macOS
-  # symlinks that fail to extract without Developer Mode. build/after-pack.cjs sets the exe's
-  # icon and version info with resedit instead.
-  signAndEditExecutable: false
   target:
     - target: nsis
       arch: x64
