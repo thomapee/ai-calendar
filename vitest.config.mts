@@ -8,6 +8,9 @@ export default defineConfig({
         test: {
           name: "main",
           environment: "node",
+          // Loading Pi inside a test takes seconds on a cold or busy machine; 5 s timed out.
+          testTimeout: 30_000,
+          hookTimeout: 30_000,
           globals: true,
           include: ["src/main/**/*.test.ts", "src/shared/**/*.test.ts"],
         },
