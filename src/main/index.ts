@@ -131,6 +131,7 @@ async function start(): Promise<void> {
     ),
     transport: createElectronTransport(),
   });
+  tronclass.startKeepAlive();
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
   const agent = createAgent({

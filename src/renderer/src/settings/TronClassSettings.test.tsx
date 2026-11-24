@@ -23,6 +23,10 @@ test("saves TronClass credentials, shows connected status, and clears password i
   });
 
   render(<TronClassSettings />);
+  await userEvent.selectOptions(
+    await screen.findByLabelText("學校"),
+    "其他學校",
+  );
   await userEvent.type(
     await screen.findByLabelText("學校 TronClass 網址"),
     "https://eclass.school.edu.tw",
@@ -68,7 +72,32 @@ test("allows removing a saved TronClass account", async () => {
   expect(await screen.findByText("已連線（林小明）")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "移除" }));
   expect(remove).toHaveBeenCalled();
-  expect(
-    await screen.findByLabelText("學校 TronClass 網址"),
-  ).toBeInTheDocument();
+  expect(await screen.findByLabelText("學校")).toBeInTheDocument();
+});
+
+test("choosing a school saves its TronClass URL", async () => {
+  const save = vi.fn(() =>
+    Promise.resolve({ ok: true as const, value: testTronClassStatus }),
+  );
+  window.api = fakeApi(testState(), {
+    getTronClassStatus: () =>
+      Promise.resolve({ ok: true, value: testTronClassStatus }),
+    saveTronClassAccount: save,
+  });
+
+  render(<TronClassSettings />);
+  await userEvent.selectOptions(
+    await screen.findByLabelText("學校"),
+    "國立彰化師範大學",
+  );
+  expect(screen.queryByLabelText("學校 TronClass 網址")).toBeNull();
+  await userEvent.type(screen.getByLabelText("TronClass 帳號"), "S1");
+  await userEvent.type(screen.getByLabelText("TronClass 密碼"), "pw");
+  await userEvent.click(screen.getByRole("button", { name: "儲存並登入" }));
+
+  expect(save).toHaveBeenCalledWith({
+    baseUrl: "https://tronclass.ncue.edu.tw",
+    username: "S1",
+    password: "pw",
+  });
 });
