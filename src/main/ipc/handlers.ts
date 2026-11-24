@@ -1,4 +1,4 @@
-import type { IpcMain } from "electron";
+import type { IpcMain, IpcMainInvokeEvent } from "electron";
 import path from "node:path";
 import type {
   AppState,
@@ -330,11 +330,23 @@ export function createHandlers(
 
 export type Handlers = ReturnType<typeof createHandlers>;
 
-export function registerHandlers(ipcMain: IpcMain, handlers: Handlers): void {
+/**
+ * Registers one `ipcMain.handle` per invoke channel. A call from anything `trusted` refuses (a
+ * frame other than the app's own page) is rejected before it reaches a handler.
+ */
+export function registerHandlers(
+  ipcMain: IpcMain,
+  handlers: Handlers,
+  trusted: (event: IpcMainInvokeEvent) => boolean,
+): void {
   for (const method of Object.keys(INVOKE_CHANNELS) as InvokeMethod[]) {
     const fn = handlers[method] as (...args: unknown[]) => Promise<unknown>;
-    ipcMain.handle(INVOKE_CHANNELS[method], (_event, ...args: unknown[]) =>
-      fn(...args),
-    );
+    ipcMain.handle(INVOKE_CHANNELS[method], (event, ...args: unknown[]) => {
+      if (!trusted(event))
+        throw new Error(
+          `Refused IPC from ${event.senderFrame?.url ?? "a closed frame"}`,
+        );
+      return fn(...args);
+    });
   }
 }

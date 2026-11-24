@@ -9,7 +9,7 @@ import type {
   FileListing,
   FolderKind,
 } from "../../shared/types";
-import { ActionError, BAD_INPUT } from "../actions";
+import { ActionError, parse as check } from "../actions";
 import { folderOf, setReadOnly, uniqueName } from "../courses";
 import type { Store } from "../store";
 
@@ -17,13 +17,6 @@ const fileKind = z.enum(["教材", "附件", "產出"]);
 const folderKind = z.enum(["課程", "作業", "教材", "附件", "產出"]);
 const ownerKind = z.enum(["課程", "作業"]);
 const sources = z.array(z.string().min(1));
-
-/** Parses a renderer argument; anything unexpected is 輸入有誤. */
-function check<T>(schema: z.ZodType<T>, value: unknown): T {
-  const r = schema.safeParse(value);
-  if (!r.success) throw new ActionError(BAD_INPUT);
-  return r.data;
-}
 
 export type FileDeps = {
   store: Store;

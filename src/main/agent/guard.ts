@@ -26,13 +26,10 @@ function canonical(p: string): string {
   return path.join(head, ...rest).toLowerCase();
 }
 
-/** Whether the absolute path `target` is a 教材 folder or inside one. */
-export function insideMaterials(
-  target: string,
-  materialDirs: readonly string[],
-): boolean {
+/** Whether the absolute path `target` is one of `dirs` or inside one (by real path, any case). */
+export function insideAny(target: string, dirs: readonly string[]): boolean {
   const file = canonical(target);
-  return materialDirs.some((dir) => {
+  return dirs.some((dir) => {
     const d = canonical(dir);
     return (
       file === d || file.startsWith(d.endsWith(path.sep) ? d : d + path.sep)
@@ -53,7 +50,7 @@ export function guardedFileTools(
   materialDirs: () => readonly string[],
 ): ToolDefinition[] {
   const allowed = (p: string) => {
-    if (insideMaterials(p, materialDirs())) throw new Error(MATERIALS_REFUSAL);
+    if (insideAny(p, materialDirs())) throw new Error(MATERIALS_REFUSAL);
   };
   const write = pi.createWriteToolDefinition(cwd, {
     operations: {

@@ -13,7 +13,7 @@ export type Keys = {
   get(provider: string): Promise<string | null>;
   set(provider: string, key: string): Promise<void>;
   remove(provider: string): Promise<void>;
-  /** Which providers have a key; never the keys themselves. */
+  /** Which providers have a key; never the keys themselves. Worked out once, until a key changes. */
   status(): Promise<Record<string, boolean>>;
 };
 
@@ -54,8 +54,12 @@ export function createKeys(file: string, cipher: Cipher): Keys {
     }
   }
 
+  /** `status`, kept: every view the chat gets asks for it, and each answer decrypts every key. */
+  let status: Promise<Record<string, boolean>> | null = null;
+
   async function save(stored: Stored): Promise<void> {
     await writeAtomic(file, JSON.stringify(stored));
+    status = null;
   }
 
   const keys: Keys = {
@@ -85,12 +89,13 @@ export function createKeys(file: string, cipher: Cipher): Keys {
         delete stored[provider];
         await save(stored);
       }),
-    status: async () => {
-      const result: Record<string, boolean> = {};
-      for (const provider of Object.keys(await load()))
-        if (await keys.get(provider)) result[provider] = true;
-      return result;
-    },
+    status: () =>
+      (status ??= (async () => {
+        const result: Record<string, boolean> = {};
+        for (const provider of Object.keys(await load()))
+          if (await keys.get(provider)) result[provider] = true;
+        return result;
+      })()),
   };
   return keys;
 }

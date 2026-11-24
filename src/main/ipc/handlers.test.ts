@@ -8,7 +8,8 @@ import type { Store } from "../store";
 import type { Keys, ModelRuntime } from "../agent";
 import { KEY_PROVIDERS } from "../agent";
 import { providerSchema } from "../../shared/schema";
-import { createHandlers, type HandlerDeps } from "./handlers";
+import type { IpcMain, IpcMainInvokeEvent } from "electron";
+import { createHandlers, registerHandlers, type HandlerDeps } from "./handlers";
 
 let store: Store;
 let picked: string | null = null;
@@ -155,6 +156,23 @@ test("every channel has a handler", () => {
   for (const method of Object.keys(INVOKE_CHANNELS)) {
     expect(typeof (h as Record<string, unknown>)[method]).toBe("function");
   }
+});
+
+type Handle = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
+
+test("a call from a frame that is not the app's own is refused", async () => {
+  const registered = new Map<string, Handle>();
+  const ipcMain = {
+    handle: (channel: string, fn: Handle) => registered.set(channel, fn),
+  } as unknown as IpcMain;
+  const own = { senderFrame: { url: "app://own" } } as IpcMainInvokeEvent;
+  const other = {
+    senderFrame: { url: "https://evil.example" },
+  } as IpcMainInvokeEvent;
+  registerHandlers(ipcMain, make(null), (e) => e === own);
+  const appVersion = registered.get(INVOKE_CHANNELS.appVersion)!;
+  expect(await appVersion(own)).toBe("1.2.3");
+  expect(() => appVersion(other)).toThrow("Refused IPC");
 });
 
 test("重新指定 picks the folder in the main process and skips a picked 教材 folder", async () => {

@@ -1,6 +1,6 @@
 import electron from "electron";
 import { writeFile } from "node:fs/promises";
-import { abortable, withTimeout } from "./pure";
+import { settleWithin } from "./pure";
 
 export type PdfOptions = { landscape?: boolean };
 
@@ -57,7 +57,7 @@ export async function printToPdf(
       });
       await writeFile(pdfPath, data);
     })();
-    await abortable(withTimeout(work, PDF_TIMEOUT_MS, "匯出 PDF 逾時"), signal);
+    await settleWithin(work, PDF_TIMEOUT_MS, "匯出 PDF 逾時", signal);
   } finally {
     win.destroy();
   }

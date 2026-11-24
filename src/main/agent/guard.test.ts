@@ -6,11 +6,11 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { guardedFileTools, insideMaterials } from "./guard";
+import { guardedFileTools, insideAny } from "./guard";
 import { loadPi, piEnvironment } from "./pi";
 import { fakeModel } from "./test-faux";
 
-describe("insideMaterials", () => {
+describe("insideAny", () => {
   let root: string;
   let dirs: string[];
   beforeAll(async () => {
@@ -24,21 +24,19 @@ describe("insideMaterials", () => {
 
   it("blocks the folder, files and new folders inside it, in any case", () => {
     const m = path.join(root, "微積分", "教材");
-    expect(insideMaterials(m, dirs)).toBe(true);
-    expect(insideMaterials(path.join(m, "a.md"), dirs)).toBe(true);
-    expect(insideMaterials(path.join(m, "新", "b.md"), dirs)).toBe(true);
-    expect(insideMaterials(path.join(m, "a.md").toUpperCase(), dirs)).toBe(
-      true,
-    );
-    expect(insideMaterials("D:\\別處\\統計\\教材\\x.pdf", dirs)).toBe(true);
+    expect(insideAny(m, dirs)).toBe(true);
+    expect(insideAny(path.join(m, "a.md"), dirs)).toBe(true);
+    expect(insideAny(path.join(m, "新", "b.md"), dirs)).toBe(true);
+    expect(insideAny(path.join(m, "a.md").toUpperCase(), dirs)).toBe(true);
+    expect(insideAny("D:\\別處\\統計\\教材\\x.pdf", dirs)).toBe(true);
   });
 
   it("allows look-alike names and other folders", () => {
     const course = path.join(root, "微積分");
-    expect(insideMaterials(path.join(course, "教材x", "a"), dirs)).toBe(false);
-    expect(insideMaterials(path.join(course, "教材.md"), dirs)).toBe(false);
+    expect(insideAny(path.join(course, "教材x", "a"), dirs)).toBe(false);
+    expect(insideAny(path.join(course, "教材.md"), dirs)).toBe(false);
     expect(
-      insideMaterials(path.join(course, "作業", "報告", "產出", "a"), dirs),
+      insideAny(path.join(course, "作業", "報告", "產出", "a"), dirs),
     ).toBe(false);
   });
 });

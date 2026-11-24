@@ -357,6 +357,19 @@ describe("googleToolsExtension", () => {
       expect(o.onRefused).not.toHaveBeenCalled();
     });
 
+    it("leaves a refused key, a server error and a network failure alone: no second request", () => {
+      for (const error of [
+        '400: {"error":{"code":400,"status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
+        "401 unauthorized",
+        "500 internal",
+        "fetch failed",
+      ]) {
+        const { o, fire } = sent();
+        expect(fire("message_end", { message: failed(error) })).toBeUndefined();
+        expect(o.onRefused).not.toHaveBeenCalled();
+      }
+    });
+
     it("does nothing when the request did not carry the tools", () => {
       const off = load({ ...options(), enabled: () => false });
       off("before_provider_request", { payload: payload() });

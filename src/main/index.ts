@@ -56,7 +56,8 @@ function createWindow(): BrowserWindow {
   });
   lockNavigation(win.webContents, (url) => shell.openExternal(url));
   win.once("ready-to-show", () => win.show());
-  const devUrl = process.env.ELECTRON_RENDERER_URL;
+  // Only `pnpm dev` loads from the Vite server; the installed app never follows the variable.
+  const devUrl = app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL;
   if (devUrl) void win.loadURL(devUrl);
   else void win.loadFile(path.join(__dirname, "../renderer/index.html"));
   return win;
@@ -78,6 +79,7 @@ async function start(): Promise<void> {
     defaultRootName(app.isPackaged),
   );
   const { idle } = followStore(store, defaultRoot);
+  const disk = realDisk(defaultRoot);
   const files = createFiles({
     store,
     defaultRoot,
@@ -125,7 +127,7 @@ async function start(): Promise<void> {
     hasPython,
     pythonDir,
     resourcesDir,
-    disk: realDisk(defaultRoot),
+    disk,
     keys,
     browser: { printToPdf },
     thumbnail: thumbnailOf,
@@ -147,7 +149,7 @@ async function start(): Promise<void> {
   app.on("before-quit", guard);
 
   const handlers = createHandlers(store, notice, files, {
-    disk: realDisk(defaultRoot),
+    disk,
     pickFolder,
     agent,
     keys,
@@ -155,7 +157,16 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     version: app.getVersion(),
   });
-  registerHandlers(ipcMain, handlers);
+  // Only the main frame of the app's own window may call in.
+  registerHandlers(
+    ipcMain,
+    handlers,
+    (event) =>
+      win !== null &&
+      !win.isDestroyed() &&
+      event.sender === win.webContents &&
+      event.senderFrame === win.webContents.mainFrame,
+  );
 
   win = createWindow();
   store.onChange(() => {
