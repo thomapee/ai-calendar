@@ -61,9 +61,9 @@ import {
   type Agent,
   type Keys,
   type ModelRuntime,
-  AUTO_MODEL,
   GOOGLE_ROUTING,
 } from "../agent";
+import { AUTO_MODEL } from "../../shared/agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";

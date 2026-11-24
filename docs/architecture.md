@@ -107,15 +107,15 @@ copied in with File Explorer are locked too.
 - **Folders** (all in `userData`): `pi/` for Pi's own files, `conversations/` for Pi session
   files (`.jsonl`), `keys.json` for API keys, each encrypted with Electron `safeStorage`. Without
   safeStorage a key is refused, never stored in plain text. The renderer only learns `hasKey`.
-- **The Agent** (`createAgent`) holds the open conversation. The Pi session is built on the
-  first send and rebuilt, while idle, when the provider, key, system prompt or 工作資料夾
-  changes; model and 思考程度 are applied before every send. Session: cwd = 工作資料夾, tools
-  `read`, `write`, `edit`, `ls`, `powershell` (Pi's `bash` needs Git Bash; its `grep` and `find`
-  need ripgrep and fd, which Windows lacks, so the 整理檔案 skill sends searches to PowerShell), no
-  extensions, prompt templates or context files apart from our own, and no skills but the three
-  bundled in `resources/skills` (`additionalSkillPaths`; `noSkills` keeps the student's folders out).
-  Pi lists them in the prompt whether or not the student has their own system prompt. One run at a time;
-  a message sent while running steers it; steering left over from a stopped run is dropped.
+- **The Agent** (`createAgent`) holds the open conversation. The Pi session is built on the first
+  send and rebuilt, while idle, when the provider, key, system prompt or 工作資料夾 changes; model and
+  思考程度 are applied before every send. Session: cwd = 工作資料夾, tools `read`, `write`, `edit`, `ls`,
+  `powershell` (Pi's `bash` needs Git Bash; its `grep` and `find` need ripgrep and fd, which Windows
+  lacks, so the 整理檔案 skill sends searches to PowerShell), no extensions, prompt templates or context
+  files apart from our own, and no skills but the three bundled in `resources/skills`
+  (`additionalSkillPaths`; `noSkills` keeps the student's folders out). Pi lists them in the prompt
+  whether or not the student has their own system prompt. One run at a time; a message sent while
+  running steers it; steering left over from a stopped run is dropped.
 - **Automatic model** (`router.ts`): on Google the model setting `auto` (「自動（建議）」, the default;
   schema version 2 moved the old default `gemini-4-hydrogen` to it once) starts a conversation on
   `gemini-3.5-flash-lite` with thinking low. Before each student message (new or 編輯, never a
@@ -138,20 +138,22 @@ copied in with File Explorer are locked too.
   at most every 50 ms. Provider errors are shown in Traditional Chinese.
 - **Tests** drive real Pi sessions with pi-ai's faux provider (`test-faux.ts`): scripted text,
   thinking and tool calls, no key, no network.
-- **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course), `read_course`,
-  `read_document`, and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
-  `delete_event`, `add_course` (with its class times) and `update_course` (adding class times)
-  take a batch as one undo entry. Their text is kept short (under 5,500 characters in all,
-  `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it. Parameters are zod schemas sent as plain JSON
-  Schema (`z.toJSONSchema`; Pi validates JSON Schema itself, so no `typebox`). Each calls the same
-  `actions/` as the UI through `aiChanges(store)`, which labels its undo entry 「AI …」; an
-  `ActionError` reaches the model as its message. Actions take `Changes` (the store's `data` and
-  `change`) for this. Tool names map to Chinese labels in `APP_TOOL_LABELS` for the chat.
-- **Context block** (`context.ts`): each message goes to Pi as `<context>` lines (現在, one line of course names and ids, the 作業
-  or 時段 the panel carries, one `附件：<path>` per attachment) before the student's text; the
-  view and titles show only the text. A steering message gets a block of its own and names stay
-  on one line, so typed text is never read as context. Context lives in the message, not the
-  system prompt, so it never rebuilds the session. 編輯 keeps the old block with a fresh 現在.
+- **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course),
+  `read_course`, `read_document`, and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
+  `delete_event`, `add_course` (with its class times) and `update_course` (adding class times) take
+  a batch as one undo entry. Their text is kept short (under 5,500 characters in all,
+  `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it.
+  Parameters are zod schemas sent as plain JSON Schema (`z.toJSONSchema`; Pi validates JSON Schema
+  itself, so no `typebox`). Each calls the same `actions/` as the UI through `aiChanges(store)`,
+  which labels its undo entry 「AI …」; an `ActionError` reaches the model as its message. Actions
+  take `Changes` (the store's `data` and `change`) for this. Tool names map to Chinese labels in
+  `APP_TOOL_LABELS` for the chat.
+- **Context block** (`context.ts`): each message goes to Pi as `<context>` lines (現在, one line of
+  course names and ids, one of 類別, the 作業 or 時段 the panel carries, one `附件：<path>` per attachment)
+  before the student's text; the view and titles show only the text. A steering message gets a block
+  of its own and names stay on one line, so typed text is never read as context. Context lives in
+  the message, not the system prompt, so it never rebuilds the session. 編輯 keeps the old block with
+  a fresh 現在.
 - **Attachments** (`attachments.ts`): the box sends absolute paths (from `pathForFile`); files
   are referenced where they are, never copied. Pasted data without a path is first saved under
   `userData/conversations/attachments/`. Images small enough also go inline as Pi

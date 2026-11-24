@@ -392,3 +392,24 @@ test("update_course with a name and class times is one undo entry", async () => 
   expect(store.data.courses[0]!.name).toBe("統計學");
   expect(store.data.events).toEqual([]);
 });
+
+test("the tool texts say where 類別 ids come from and how to stop a repeat", () => {
+  const text = (name: string) =>
+    tools.find((t) => t.name === name)!.description;
+  expect(text("add_event")).toContain("類別 line of <context>");
+  expect(text("update_event")).toContain("repeat: null stops a weekly repeat");
+  expect(text("update_event")).toContain('categoryId "" clears');
+});
+
+test("update_course adding several class times is one entry named 「AI 新增上課時間：<課名>」", async () => {
+  const id = await addCourse(store, { name: "國文" });
+  await call("update_course", {
+    id,
+    classTimes: [
+      { date: "2026-11-23", start: "10:00", end: "12:00" },
+      { date: "2026-11-25", start: "13:00", end: "15:00" },
+    ],
+  });
+  expect(store.data.events).toHaveLength(2);
+  expect(await store.undo()).toBe("AI 新增上課時間：國文");
+});

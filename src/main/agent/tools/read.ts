@@ -165,7 +165,7 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_courses",
       label: APP_TOOL_LABELS.read_courses!,
       description:
-        "All courses, one line each: name, id, unfinished assignments; then the categories.",
+        "All courses, one line each: name, id, count of unfinished assignments; then the categories.",
       params: z.object({}),
       run: () => Promise.resolve(readCourses(deps.store.data)),
     }),

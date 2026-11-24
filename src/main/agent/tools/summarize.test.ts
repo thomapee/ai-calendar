@@ -1,4 +1,5 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
@@ -77,7 +78,9 @@ describe.skipIf(!hasPython)("summarize_files", () => {
     await writeFile(path.join(s.root, "長.txt"), "壹".repeat(30_000));
     await s.run({ paths: ["長.txt"], question: "重點？" });
     const user = s.requests[0]!.request.user;
-    expect(user.split("壹").length - 1).toBe(20_000);
+    const kept = user.split("壹").length - 1;
+    expect(kept).toBeGreaterThan(19_900);
+    expect(kept).toBeLessThanOrEqual(20_000);
     expect(user).toContain("以下省略");
 
     const names = Array.from({ length: 10 }, (_, i) => `f${i}.txt`);
@@ -98,6 +101,36 @@ describe.skipIf(!hasPython)("summarize_files", () => {
     expect(user).toContain("內容");
     expect(user).toMatch(/nope\.txt[^\n]*找不到/);
     expect(user).toMatch(/b\.zip[^\n]*不支援/);
+  });
+
+  it("says a scanned file has no text, pointing to read_document, instead of summarizing nothing", async () => {
+    const s = await setup({ answer: "甲：導數。" });
+    await writeFile(
+      path.join(s.root, "甲.md"),
+      "導數是變化率，這一段夠長可以算是有文字。",
+    );
+    const scan = path.join(s.root, "掃描.pdf").replace(/[\\]/g, "/");
+    execFileSync(
+      path.join(pythonDir, "python.exe"),
+      [
+        "-c",
+        `import pymupdf; d = pymupdf.open(); d.new_page(); d.new_page(); d.save("${scan}")`,
+      ],
+      { env: { ...process.env, ...pythonEnv(pythonDir, s.root, process.env) } },
+    );
+    const text = await s.run({
+      paths: ["甲.md", "掃描.pdf"],
+      question: "重點？",
+    });
+    expect(s.requests[0]!.request.user).not.toContain("掃描.pdf");
+    expect(text).toContain("甲：導數。");
+    expect(text).toMatch(/掃描\.pdf.*沒有可擷取的文字/);
+    expect(text).toContain("read_document");
+
+    const only = await s.run({ paths: ["掃描.pdf"], question: "重點？" });
+    expect(s.requests).toHaveLength(1);
+    expect(only).toMatch(/掃描\.pdf.*沒有可擷取的文字/);
+    expect(only).toContain("read_document");
   });
 
   it("refuses when no file could be read", async () => {

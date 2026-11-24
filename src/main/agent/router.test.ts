@@ -140,3 +140,93 @@ describe("createClassifier", () => {
     expect(r.usage).toBeDefined();
   });
 });
+
+describe("route: time out, Stop and the cost", () => {
+  const usage = {
+    input: 5,
+    output: 5,
+    cacheRead: 0,
+    cacheWrite: 0,
+    totalTokens: 10,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0.01 },
+  };
+
+  it("still counts the cost of an answer that comes in just after the time limit", async () => {
+    const late: Classify = () =>
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ choice: "simple", usage }), 40),
+      );
+    const r = await route(late, {
+      ...base,
+      currentModel: undefined,
+      timeoutMs: 10,
+    });
+    expect(r).toEqual({ choice: "complex", usage });
+  });
+
+  it("skips the cost when it is not known after a time out", async () => {
+    const never: Classify = () => new Promise(() => undefined);
+    const r = await route(never, {
+      ...base,
+      currentModel: undefined,
+      timeoutMs: 10,
+      graceMs: 10,
+    });
+    expect(r).toEqual({ choice: "complex" });
+  });
+
+  it("aborts the classifier's signal when Stop is pressed, and means complex", async () => {
+    const stop = new AbortController();
+    let seen: AbortSignal | undefined;
+    const classify: Classify = (_input, signal) => {
+      seen = signal;
+      return new Promise((_, reject) =>
+        signal.addEventListener("abort", () => reject(new Error("aborted"))),
+      );
+    };
+    const pending = route(classify, {
+      ...base,
+      currentModel: undefined,
+      signal: stop.signal,
+    });
+    stop.abort();
+    expect((await pending).choice).toBe("complex");
+    expect(seen?.aborted).toBe(true);
+  });
+
+  it("does not ask at all when Stop was already pressed", async () => {
+    const stop = new AbortController();
+    stop.abort();
+    const classify = vi.fn<Classify>();
+    await route(classify, {
+      ...base,
+      currentModel: undefined,
+      signal: stop.signal,
+    });
+    expect(classify).not.toHaveBeenCalled();
+  });
+});
+
+describe("createClassifier on an aborted call", () => {
+  it("returns complex with the usage of what was spent", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "router-"));
+    piEnvironment(path.join(dir, "pi"));
+    const fake = await fakeModel(path.join(dir, "pi"), {
+      models: ["faux-cheap"],
+    });
+    fake.respond([
+      fauxAssistantMessage("", { stopReason: "aborted", errorMessage: "x" }),
+    ]);
+    const classify = createClassifier(fake.runtime, {
+      ...GOOGLE_ROUTING,
+      provider: "faux",
+      cheap: "faux-cheap",
+    });
+    const r = await classify(
+      { history: [], message: "x" },
+      new AbortController().signal,
+    );
+    expect(r.choice).toBe("complex");
+    expect(r.usage).toBeDefined();
+  });
+});

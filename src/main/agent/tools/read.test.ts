@@ -168,3 +168,14 @@ describe("read tools", () => {
     expect(results[1]!.text).toContain("2026-11-16（一）");
   });
 });
+
+describe("read_courses text", () => {
+  it("says what it returns: unfinished assignment counts, not assignments", async () => {
+    const { store } = await sample();
+    const tool = readTools({
+      store,
+      disk: { ...NO_DISK, defaultRoot: ROOT },
+    }).find((t) => t.name === "read_courses")!;
+    expect(tool.description).toContain("count of unfinished assignments");
+  });
+});

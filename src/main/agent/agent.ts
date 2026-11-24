@@ -22,7 +22,12 @@ import {
   savePasted,
   uniqueAttachments,
 } from "./attachments";
-import { contextBlock, refreshNow, splitContext, withContext } from "./context";
+import {
+  contextBlock,
+  refreshBlock,
+  splitContext,
+  withContext,
+} from "./context";
 import { guardedFileTools } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
@@ -124,6 +129,8 @@ export function createAgent(deps: AgentDeps) {
   let started = false;
   /** 停止 pressed while the session was still being prepared. */
   let stopRequested = false;
+  /** Aborts when 停止 is pressed, also while the run is still being prepared. */
+  let runStop = new AbortController();
   let error: string | null = null;
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let lastLive = 0;
@@ -258,11 +265,8 @@ export function createAgent(deps: AgentDeps) {
               !refusedKeys.has(key),
             onRefused: () => refusedKeys.add(key),
             isTransient: (message) =>
-              transient(
-                message,
-                runtime.getModel(settings.provider, ai().model)
-                  ?.contextWindow ?? 0,
-              ),
+              // The model in use, which in automatic mode is not the one named `auto`.
+              transient(message, session?.model?.contextWindow ?? 0),
             supports: supportsSearch,
           }),
         ],
@@ -361,7 +365,8 @@ export function createAgent(deps: AgentDeps) {
     model: string,
     usage: Usage,
   ): void {
-    if (!manager) return;
+    // A call that reported nothing (cut short before any tokens) is not counted.
+    if (!manager || usage.totalTokens === 0) return;
     const leaf = manager.getLeafId();
     manager.appendUsage(kind, provider, model, usage);
     if (leaf) manager.branch(leaf);
@@ -415,6 +420,7 @@ export function createAgent(deps: AgentDeps) {
       currentModel: s.model?.id,
       strong: routing.strong,
       hasAttachments: splitContext(text).attachments.length > 0,
+      signal: runStop.signal,
     });
     if (result.usage)
       recordUsage("router", routing.provider, routing.cheap, result.usage);
@@ -439,6 +445,7 @@ export function createAgent(deps: AgentDeps) {
     running = true;
     started = false;
     stopRequested = false;
+    runStop = new AbortController();
     error = null;
     await emitView();
     // The read-only attribute is what keeps PowerShell out of 教材; files a student copied in
@@ -601,7 +608,7 @@ export function createAgent(deps: AgentDeps) {
       if (text === "" && attachments.length === 0)
         throw new ActionError("請輸入訊息");
       const block = old
-        ? refreshNow(old, now())
+        ? refreshBlock(old, store.data, now())
         : contextBlock(store.data, deps.defaultRoot, {}, now());
       // The images the model saw stay with the message, even if a file has gone since.
       const images = Array.isArray(entry.message.content)
@@ -629,6 +636,7 @@ export function createAgent(deps: AgentDeps) {
       if (!running) return;
       if (!started) {
         stopRequested = true;
+        runStop.abort();
         return;
       }
       // Steering not yet delivered is dropped with the run.

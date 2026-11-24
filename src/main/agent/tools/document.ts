@@ -10,7 +10,7 @@ import { imageMime } from "../../../shared/attachments";
 import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
 import { resizedImage } from "../attachments";
-import { appTool } from "./define";
+import { appTool, MAX_OUTPUT } from "./define";
 
 export type DocumentDeps = {
   /** The 工作資料夾; a relative path starts here. */
@@ -117,36 +117,61 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
   ];
 }
 
+/** The text of the pages is kept under this, leaving room for the closing note. */
+const TEXT_BUDGET = MAX_OUTPUT - 600;
+
+/**
+ * The pages as text (and images for the sparse ones), stopping when the next page would not fit
+ * under the output cap; the closing note names the last page actually read and how to go on.
+ */
 async function compose(
   r: Result,
   asked: number,
 ): Promise<{ text: string; images: ImageContent[] }> {
   const parts: string[] = [];
   const images: ImageContent[] = [];
+  let used = 0;
+  let last = 0;
+  let cutShort = false;
   for (const page of r.pages) {
     let text = page.text;
+    let image: ImageContent | null = null;
     if (page.image) {
       const mime = imageMime(page.image) ?? "image/png";
-      const image = await resizedImage(await readFile(page.image), mime).catch(
+      image = await resizedImage(await readFile(page.image), mime).catch(
         () => null,
       );
-      if (image) images.push(image);
       text += image ? "\n（文字很少，見附圖）" : "\n（文字很少，圖片也讀不了）";
     }
-    parts.push(r.unit ? `--- 第 ${page.n} ${r.unit} ---\n${text}` : text);
+    const block = r.unit
+      ? `--- 第 ${page.n} ${r.unit} ---
+${text}`
+      : text;
+    if (parts.length > 0 && used + block.length > TEXT_BUDGET) break;
+    const kept =
+      block.length > TEXT_BUDGET
+        ? block.slice(0, TEXT_BUDGET) + "\n（這一頁太長，後面省略）"
+        : block;
+    cutShort ||= kept !== block;
+    parts.push(kept);
+    used += kept.length;
+    last = page.n;
+    if (image) images.push(image);
   }
-  if (r.unit) {
-    const read =
-      r.pages.length > 0 ? `${r.pages[0]!.n}–${r.pages.at(-1)!.n}` : "沒有";
-    const more =
-      r.pages.length > 0 && r.pages.at(-1)!.n < r.total
-        ? `。要看其他的，用 pages 指定，例如 "${r.pages.at(-1)!.n + 1}-${Math.min(r.total, r.pages.at(-1)!.n + DEFAULT_PAGES)}"`
-        : "";
-    parts.push(
-      r.pages.length === 0
-        ? `共 ${r.total} ${r.unit}，沒有第 ${asked} 之後的內容`
-        : `（共 ${r.total} ${r.unit}，這次讀了第 ${read}${more}）`,
-    );
+  // One segment of a plain file needs no note.
+  if (r.unit && !(r.total === 1 && r.unit === "段")) {
+    if (parts.length === 0) {
+      parts.push(`共 ${r.total} ${r.unit}，沒有第 ${asked} 之後的內容`);
+    } else {
+      const first = r.pages[0]!.n;
+      const more =
+        last < r.total
+          ? `。要看後面的，用 pages 指定，例如 "${last + 1}-${Math.min(r.total, last + DEFAULT_PAGES)}"`
+          : "";
+      parts.push(
+        `（共 ${r.total} ${r.unit}，這次讀了第 ${first}–${last} ${r.unit}${cutShort ? "，最後一個太長只列出前面" : ""}${more}）`,
+      );
+    }
   }
   return { text: parts.join("\n\n"), images };
 }

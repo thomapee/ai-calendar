@@ -206,7 +206,7 @@ test("addClassTimes adds several weekly times to a course as one undo entry", as
   ]);
   expect(ids).toHaveLength(2);
   expect(store.data.events).toHaveLength(2);
-  expect(await store.undo()).toBe("新增 2 個上課時間：微積分");
+  expect(await store.undo()).toBe("新增上課時間：微積分");
   expect(store.data.events).toEqual([]);
 });
 

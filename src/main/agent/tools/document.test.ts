@@ -116,6 +116,54 @@ d.save("${pdf}")
     ).rejects.toThrow("頁碼");
   });
 
+  it("stops before the 8000-character cap and names the last page it read", async () => {
+    const s = await setup();
+    const pdf = path.join(s.root, "厚.pdf").replace(/\\/g, "/");
+    s.make(`
+import pymupdf
+d = pymupdf.open()
+for i in range(30):
+    p = d.new_page()
+    p.insert_textbox(pymupdf.Rect(40, 40, 560, 800), ("Page %d " % (i + 1)) + "word " * 180)
+d.save("${pdf}")
+`);
+    const text = await s.text({ path: "厚.pdf" });
+    expect(text.length).toBeLessThanOrEqual(8000);
+    const read = /這次讀了第 1–(\d+) 頁/.exec(text);
+    expect(read).not.toBeNull();
+    const last = Number(read![1]);
+    expect(last).toBeGreaterThan(1);
+    expect(last).toBeLessThan(20);
+    expect(text).toContain(`Page ${last} `);
+    expect(text).not.toContain(`Page ${last + 1} `);
+    expect(text).toContain(`"${last + 1}-`);
+    expect(text).not.toContain("內容太長");
+    const next = await s.text({
+      path: "厚.pdf",
+      pages: `${last + 1}-${last + 1}`,
+    });
+    expect(next).toContain(`Page ${last + 1} `);
+  });
+
+  it("reads a long txt, md or docx in chunks until all of it is read", async () => {
+    const s = await setup();
+    await writeFile(path.join(s.root, "長.txt"), "壹".repeat(30_000));
+    const first = await s.text({ path: "長.txt" });
+    expect(first.length).toBeLessThanOrEqual(8000);
+    expect(first).toMatch(/共 \d+ 段/);
+    const total = Number(/共 (\d+) 段/.exec(first)![1]);
+    expect(total).toBeGreaterThan(1);
+    let all = first.split("壹").length - 1;
+    for (let n = 2; n <= total; n++)
+      all +=
+        (await s.text({ path: "長.txt", pages: String(n) })).split("壹")
+          .length - 1;
+    expect(all).toBe(30_000);
+    expect(
+      await s.text({ path: "長.txt", pages: String(total) }),
+    ).not.toContain("要看其他的");
+  });
+
   it("returns an image for a page with little text, and leaves 教材 untouched", async () => {
     const s = await setup();
     const pdf = path.join(s.materials, "掃描.pdf").replace(/\\/g, "/");

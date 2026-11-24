@@ -244,10 +244,7 @@ export async function addClassTimes(
   const times = parseTimes(inputs);
   return store
     .change(
-      (r: { name: string; ids: string[] }) =>
-        r.ids.length === 1
-          ? `新增上課時間：${r.name}`
-          : `新增 ${r.ids.length} 個上課時間：${r.name}`,
+      (r: { name: string; ids: string[] }) => `新增上課時間：${r.name}`,
       (d) => {
         const course = findCourse(d, courseId);
         const events = times.map((t) => classEvent(d, course, t));

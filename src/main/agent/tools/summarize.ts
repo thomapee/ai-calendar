@@ -32,20 +32,37 @@ const SYSTEM = `你是學生的助理。根據使用者給的檔案內容回答�
 - 內容裡沒有的就說沒有，不要猜。
 - 全部合起來控制在約 1,500 個 token（約 1,000 個中文字）以內，只寫重點。`;
 
-/** The text of a file, pages joined; throws an `ActionError` saying why not. */
+/** A page or slide with less text than this is taken for a scan or a picture. */
+const MIN_CHARS = 40;
+
+/** The text of a file, pages joined, and how much real text it has; throws an `ActionError` saying why not. */
 async function textOf(
   python: NonNullable<DocumentDeps["python"]>,
   file: string,
   signal: AbortSignal | undefined,
-): Promise<string> {
+): Promise<{ text: string; scanned: boolean }> {
   if (!(await stat(file).catch(() => null))?.isFile())
     throw new ActionError("找不到檔案");
   const r = await runPython(python, [file, "1", String(PAGES), "-"], signal);
   if (r.error) throw new ActionError(r.error);
-  return r.pages
-    .map((p) => (r.unit ? `--- 第 ${p.n} ${r.unit} ---\n${p.text}` : p.text))
-    .join("\n\n")
+  const chars = r.pages.reduce(
+    (n, p) => n + p.text.replace(/\s/g, "").length,
+    0,
+  );
+  const text = r.pages
+    .map((p) =>
+      r.unit && r.unit !== "段"
+        ? `--- 第 ${p.n} ${r.unit} ---\n${p.text}`
+        : p.text,
+    )
+    .join(r.unit === "段" ? "\n" : "\n\n")
     .trim();
+  // Pages and slides with next to no text each are a scan or pictures; a plain file is empty.
+  const paged = r.unit === "頁" || r.unit === "張投影片";
+  const scanned = paged
+    ? chars < MIN_CHARS * Math.max(1, r.pages.length)
+    : chars === 0;
+  return { text, scanned };
 }
 
 /**
@@ -67,6 +84,8 @@ export function summarizeTools(deps: SummarizeDeps): ToolDefinition[] {
       run: async ({ paths, question }, ctx) => {
         if (!deps.python) throw new ActionError(NO_PYTHON);
         const parts: string[] = [];
+        /** Files that cannot be summarized, said after the answer. */
+        const notes: string[] = [];
         let used = 0;
         let read = 0;
         for (const given of paths) {
@@ -79,7 +98,14 @@ export function summarizeTools(deps: SummarizeDeps): ToolDefinition[] {
           }
           let text: string;
           try {
-            text = await textOf(deps.python, file, ctx?.signal);
+            const got = await textOf(deps.python, file, ctx?.signal);
+            if (got.scanned) {
+              notes.push(
+                `【${name}】幾乎沒有可擷取的文字（可能是掃描檔或圖片），沒有摘要；要看內容請用 read_document，它會給頁面圖片。`,
+              );
+              continue;
+            }
+            text = got.text;
           } catch (err) {
             if (ctx?.signal?.aborted) throw err;
             const why = err instanceof ActionError ? err.message : "讀不了";
@@ -94,6 +120,8 @@ export function summarizeTools(deps: SummarizeDeps): ToolDefinition[] {
             `【${name}】\n${kept}${cut ? `\n（以下省略，全文共 ${text.length} 字${room < PER_FILE ? "，超過總量上限" : ""}）` : ""}`,
           );
         }
+        if (read === 0 && notes.length > 0 && parts.length === 0)
+          return notes.join("\n");
         if (read === 0)
           throw new ActionError(`沒有讀到任何檔案：${parts.join("；")}`);
         const answer = await deps.complete(
@@ -103,7 +131,7 @@ export function summarizeTools(deps: SummarizeDeps): ToolDefinition[] {
           },
           ctx?.signal,
         );
-        return answer.trim() || "（沒有得到回答）";
+        return [answer.trim() || "（沒有得到回答）", ...notes].join("\n\n");
       },
     }),
   ];

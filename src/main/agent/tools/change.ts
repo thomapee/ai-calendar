@@ -126,7 +126,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   return [
     tool(
       "add_event",
-      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. categoryId from read_courses.`,
+      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. categoryId from the 類別 line of <context>.`,
       z.object({ events: z.array(newEvent).min(1).max(100) }),
       async ({ events }) => {
         const ids = await addEvents(ai, events.map(eventInput));
@@ -144,7 +144,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_event",
-      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes).`,
+      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes). repeat: null stops a weekly repeat; categoryId "" clears the 類別.`,
       z.object({
         id: z.string(),
         scope: z.enum(["single", "all"]),

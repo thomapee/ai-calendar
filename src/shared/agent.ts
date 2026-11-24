@@ -17,6 +17,9 @@ export type AiContext = {
   range?: { date: string; start: string; end: string };
 };
 
+/** The model id stored for 「自動（建議）」: a cheap model first, the strong one once a message is complex. */
+export const AUTO_MODEL = "auto";
+
 /** What the chat calls each of the AI's app tools. */
 export const APP_TOOL_LABELS: Record<string, string> = {
   read_calendar: "查看行程",

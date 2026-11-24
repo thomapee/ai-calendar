@@ -1,8 +1,6 @@
+import { AUTO_MODEL } from "../../shared/agent";
 import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
-
-/** The model that routes each message to the cheap or the strong one (see `agent/router.ts`). */
-const AUTO_MODEL = "auto";
 
 /**
  * Version 1 to 2: Google's old default model (`gemini-4-hydrogen`) becomes `auto`. Any other

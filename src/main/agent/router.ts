@@ -1,4 +1,5 @@
 import type { AssistantMessage, Usage } from "@earendil-works/pi-ai";
+import { AUTO_MODEL } from "../../shared/agent";
 import type { ModelRuntime } from "./pi";
 
 /*
@@ -7,9 +8,6 @@ import type { ModelRuntime } from "./pi";
  * cache is lost once). One short call to the cheap model sorts each message while the
  * conversation is still on it.
  */
-
-/** The model id stored in the settings for 「自動（建議）」. */
-export const AUTO_MODEL = "auto";
 
 export type Routing = {
   /** The provider that has an automatic mode. */
@@ -51,10 +49,14 @@ export type Classify = (
 
 export const CLASSIFY_TIMEOUT_MS = 4000;
 
+/** How long an aborted call is given to report what it spent. */
+const GRACE_MS = 500;
+
 /**
  * Which model answers the next message. The strong model, once in use, stays without a call;
- * a message with attachments is 複雜 without one; otherwise `classify` decides, and a failure or
- * a slow answer means 複雜.
+ * a message with attachments is 複雜 without one; otherwise `classify` decides, and a failure,
+ * a slow answer or Stop means 複雜. When the call is cut short, its cost is still returned if it
+ * reports one soon after.
  */
 export async function route(
   classify: Classify,
@@ -63,34 +65,57 @@ export async function route(
     strong: string;
     hasAttachments: boolean;
     timeoutMs?: number;
+    graceMs?: number;
+    /** Aborts when the student presses Stop. */
+    signal?: AbortSignal;
   },
 ): Promise<Classified> {
-  if (input.currentModel === input.strong || input.hasAttachments)
+  if (
+    input.currentModel === input.strong ||
+    input.hasAttachments ||
+    input.signal?.aborted
+  )
     return { choice: "complex" };
   const controller = new AbortController();
+  const work = (async () =>
+    classify(
+      { history: input.history, message: input.message },
+      controller.signal,
+    ))().then(
+    (r) => ({ ok: true as const, r }),
+    () => ({ ok: false as const }),
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      controller.abort();
-      reject(new Error("classifier timed out"));
-    }, input.timeoutMs ?? CLASSIFY_TIMEOUT_MS);
+  let onStop: (() => void) | undefined;
+  const cut = new Promise<"cut">((resolve) => {
+    timer = setTimeout(
+      () => resolve("cut"),
+      input.timeoutMs ?? CLASSIFY_TIMEOUT_MS,
+    );
+    onStop = () => resolve("cut");
+    input.signal?.addEventListener("abort", onStop, { once: true });
   });
-  try {
-    const result = await Promise.race([
-      classify(
-        { history: input.history, message: input.message },
-        controller.signal,
-      ),
-      timeout,
-    ]);
-    return result.choice === "simple"
-      ? result
-      : { ...result, choice: "complex" };
-  } catch {
-    return { choice: "complex" };
-  } finally {
-    clearTimeout(timer);
+  const first = await Promise.race([work, cut]);
+  clearTimeout(timer);
+  if (onStop) input.signal?.removeEventListener("abort", onStop);
+  if (first !== "cut") {
+    if (!first.ok) return { choice: "complex" };
+    return first.r.choice === "simple"
+      ? first.r
+      : { ...first.r, choice: "complex" };
   }
+  controller.abort();
+  let grace: ReturnType<typeof setTimeout> | undefined;
+  const late = await Promise.race([
+    work,
+    new Promise<undefined>((resolve) => {
+      grace = setTimeout(() => resolve(undefined), input.graceMs ?? GRACE_MS);
+    }),
+  ]);
+  clearTimeout(grace);
+  return late?.ok && late.r.usage
+    ? { choice: "complex", usage: late.r.usage }
+    : { choice: "complex" };
 }
 
 /** Adapted from Gemini CLI's classifier, for a student's week and files. */
@@ -145,8 +170,9 @@ export function createClassifier(
           : { reasoning: "minimal" as const }),
       },
     );
+    // A call cut short still reports what it spent; nothing known (no tokens) is not counted.
     if (reply.stopReason === "error" || reply.stopReason === "aborted")
-      throw new Error(reply.errorMessage ?? "classifier failed");
+      return { choice: "complex", usage: reply.usage };
     const text = reply.content
       .map((c) => (c.type === "text" ? c.text : ""))
       .join("");

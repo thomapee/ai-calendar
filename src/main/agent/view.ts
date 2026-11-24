@@ -18,7 +18,7 @@ import { splitContext } from "./context";
 
 type Manager = Pick<
   SessionManager,
-  "getBranch" | "getChildren" | "getEntries" | "getTree"
+  "getBranch" | "getChildren" | "getEntries" | "getEntry" | "getTree"
 >;
 
 type Content = { type: string; [k: string]: unknown };
@@ -184,14 +184,31 @@ export function assistantView(
   };
 }
 
-function siblings(manager: Manager, entry: SessionEntry): SessionEntry[] {
-  const all = entry.parentId
-    ? manager.getChildren(entry.parentId)
-    : manager.getTree().map((n) => n.entry);
-  const order = fileOrder(manager);
-  return all
-    .filter((e) => messageOf(e)?.role === "user")
-    .sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+/**
+ * The message a user message's versions hang from: its nearest ancestor that is a message, past
+ * every entry that is not one (a model or thinking change Pi wrote before it, a usage entry, and
+ * anything else), or null at the root. Versions of an edited message share it.
+ */
+function versionParent(manager: Manager, entry: SessionEntry): string | null {
+  let id = entry.parentId;
+  while (id) {
+    const parent = manager.getEntry(id);
+    if (!parent) return null;
+    if (parent.type === "message") return parent.id;
+    id = parent.parentId;
+  }
+  return null;
+}
+
+/** The user messages of the file grouped by their version parent, each group oldest first. */
+function versionGroups(manager: Manager): Map<string | null, SessionEntry[]> {
+  const groups = new Map<string | null, SessionEntry[]>();
+  for (const e of manager.getEntries()) {
+    if (messageOf(e)?.role !== "user") continue;
+    const key = versionParent(manager, e);
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  return groups;
 }
 
 /** Entries in the order they were written to the file (timestamps can tie). */
@@ -323,12 +340,13 @@ export function buildItems(
     if (last?.role === "assistant" && sources) last.parts.push(sources);
     reply = [];
   };
+  const groups = versionGroups(manager);
   for (const e of branch) {
     const m = messageOf(e);
     if (!m) continue;
     if (m.role === "user") {
       closeReply();
-      const sibs = siblings(manager, e);
+      const sibs = groups.get(versionParent(manager, e)) ?? [e];
       const index = sibs.findIndex((s) => s.id === e.id);
       const { text, attachments } = splitContext(textOf(m.content));
       items.push({
@@ -359,19 +377,29 @@ export function buildItems(
   return items;
 }
 
-/** The newest entry at the end of any path under `entryId`. */
+/**
+ * The newest message at the end of any path under `entryId`. Paths go through entries that are
+ * not messages (usage, model changes), and one that ends in such an entry counts at its time but
+ * is answered with the last message before it.
+ */
 export function latestLeaf(manager: Manager, entryId: string): string {
   const order = fileOrder(manager);
-  let best = entryId;
-  const stack = [entryId];
+  let best = { rank: order.get(entryId) ?? -1, message: entryId };
+  const stack = [{ id: entryId, message: entryId }];
   while (stack.length) {
-    const id = stack.pop()!;
-    const children = manager.getChildren(id).filter((c) => c.type !== "usage");
+    const { id, message } = stack.pop()!;
+    const children = manager.getChildren(id);
     if (children.length === 0) {
-      if ((order.get(id) ?? -1) > (order.get(best) ?? -1)) best = id;
-    } else stack.push(...children.map((c) => c.id));
+      const rank = order.get(id) ?? -1;
+      if (rank > best.rank) best = { rank, message };
+    } else
+      for (const c of children)
+        stack.push({
+          id: c.id,
+          message: c.type === "message" ? c.id : message,
+        });
   }
-  return best;
+  return best.message;
 }
 
 /**

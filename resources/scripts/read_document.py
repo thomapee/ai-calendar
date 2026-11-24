@@ -14,6 +14,7 @@ import sys
 MIN_TEXT = 40
 MAX_IMAGES = 8
 MAX_ROWS = 200
+SEGMENT = 6000
 
 TEXT_TYPES = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".html", ".htm", ".xml", ".py", ".js", ".ts", ".log"}
 
@@ -26,6 +27,29 @@ def read_text_file(path):
         except UnicodeDecodeError:
             continue
     return ""
+
+
+def segments(text, first, last):
+    """Long running text as segments of about SEGMENT characters (cut at line ends)."""
+    chunks, current = [], ""
+    for line in text.split("\n"):
+        while len(line) > SEGMENT:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(line[:SEGMENT])
+            line = line[SEGMENT:]
+        if current and len(current) + len(line) + 1 > SEGMENT:
+            chunks.append(current)
+            current = ""
+        current = current + "\n" + line if current else line
+    chunks.append(current)
+    total = len(chunks)
+    pages = [
+        {"n": n, "text": chunks[n - 1], "image": None}
+        for n in range(first, min(last, total) + 1)
+    ]
+    return {"total": total, "unit": "段", "pages": pages}
 
 
 def pdf(path, first, last, out):
@@ -77,7 +101,7 @@ def pptx(path, first, last, out):
     return {"total": total, "unit": "張投影片", "pages": pages}
 
 
-def docx(path):
+def docx(path, first, last):
     from docx import Document
     from docx.table import Table
     from docx.text.paragraph import Paragraph
@@ -94,7 +118,7 @@ def docx(path):
         elif tag == "tbl":
             for row in Table(child, doc).rows:
                 lines.append(" | ".join(c.text.strip().replace("\n", " ") for c in row.cells))
-    return {"total": 1, "unit": "", "pages": [{"n": 1, "text": "\n".join(lines), "image": None}]}
+    return segments("\n".join(lines), first, last)
 
 
 def xlsx(path, first, last):
@@ -125,11 +149,11 @@ def main():
         elif ext == ".pptx":
             result = pptx(path, first, last, out)
         elif ext == ".docx":
-            result = docx(path)
+            result = docx(path, first, last)
         elif ext in (".xlsx", ".xlsm"):
             result = xlsx(path, first, last)
         elif ext in TEXT_TYPES or ext == "":
-            result = {"total": 1, "unit": "", "pages": [{"n": 1, "text": read_text_file(path), "image": None}]}
+            result = segments(read_text_file(path), first, last)
         else:
             result = {"error": f"不支援 {ext} 檔；可以讀 PDF、docx、pptx、xlsx、txt、md"}
     except Exception as err:  # a damaged or protected file

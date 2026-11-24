@@ -1,3 +1,4 @@
+import { AUTO_MODEL } from "../../shared/agent";
 import { PALETTE } from "../../shared/palette";
 import type { Data } from "../../shared/types";
 
@@ -27,7 +28,7 @@ export function defaultData(): Data {
       slotMinutes: 30,
       ai: {
         provider: "google",
-        model: "auto",
+        model: AUTO_MODEL,
         systemPrompt: null,
         thinking: "low",
       },
