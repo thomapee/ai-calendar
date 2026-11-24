@@ -1,6 +1,6 @@
 """Text (and page images) of a document, for the read_document tool.
 
-python read_document.py <file> <first> <last> <image-dir>
+python read_document.py <file> <first> <last> <image-dir or - for text only>
 
 Prints one JSON object: {"total", "unit", "first", "last", "pages": [{"n", "text", "image"}]}.
 A PDF page or slide with very little text is saved as an image in <image-dir> (at most MAX_IMAGES
@@ -38,7 +38,7 @@ def pdf(path, first, last, out):
         page = doc[n - 1]
         text = page.get_text().strip()
         image = None
-        if len(text) < MIN_TEXT and images < MAX_IMAGES:
+        if len(text) < MIN_TEXT and images < MAX_IMAGES and out != "-":
             file = os.path.join(out, f"page-{n}.png")
             page.get_pixmap(dpi=110).save(file)
             image, images = file, images + 1
@@ -67,7 +67,7 @@ def pptx(path, first, last, out):
             parts.append("備註：" + slide.notes_slide.notes_text_frame.text.strip())
         text = "\n".join(parts)
         image = None
-        if len(text) < MIN_TEXT and pictures and images < MAX_IMAGES:
+        if len(text) < MIN_TEXT and pictures and images < MAX_IMAGES and out != "-":
             biggest = max(pictures, key=lambda p: len(p.blob))
             file = os.path.join(out, f"slide-{n}.{biggest.ext}")
             with open(file, "wb") as f:

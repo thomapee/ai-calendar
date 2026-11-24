@@ -176,6 +176,11 @@ copied in with File Explorer are locked too.
   images (resized as attachments are) of PDF pages and slides with little text; it only reads, so
   it works in 教材. Making Word, PowerPoint and Excel files is the 做文件 skill's
   `md_to_docx.py`, `md_to_pptx.py` and `md_to_xlsx.py`.
+- **`summarize_files(paths, question)`** (`tools/summarize.ts`): the same extraction, text only
+  (20,000 characters per file, 150,000 in all, with a note when cut), then one tool-less call to
+  the cheap model (the session's own when the provider is not Google), answering per file in
+  about 1,500 tokens. 停止 aborts it through the tool's signal; its cost is saved as a `usage`
+  entry like the classifier's.
 - **PDF** (`main/browser/`): `export_pdf` prints an HTML file the AI wrote to an A4 PDF inside
   the 工作資料夾, never in a 教材, in a hidden, sandboxed window (no preload, JavaScript off,
   dialogs, permissions, popups and downloads denied). 停止 destroys the window at once.

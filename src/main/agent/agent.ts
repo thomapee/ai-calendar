@@ -3,7 +3,7 @@ import type {
   AgentSessionEvent,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { Api, ImageContent, Model, Usage } from "@earendil-works/pi-ai";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -13,6 +13,7 @@ import type {
   ConversationSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
+import { STOPPED } from "../browser";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import {
@@ -36,7 +37,14 @@ import {
   type Classify,
   type Routing,
 } from "./router";
-import { appTools, documentTools, pdfTools, type PdfDeps } from "./tools";
+import {
+  appTools,
+  documentTools,
+  pdfTools,
+  summarizeTools,
+  type PdfDeps,
+  type SummarizeRequest,
+} from "./tools";
 import {
   assistantView,
   buildItems,
@@ -267,25 +275,20 @@ export function createAgent(deps: AgentDeps) {
         systemPrompt: prompt,
       });
       await resourceLoader.reload();
+      const python = deps.hasPython
+        ? {
+            exe: path.join(deps.pythonDir, "python.exe"),
+            script: path.join(deps.resourcesDir, "scripts", "read_document.py"),
+            env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
+          }
+        : null;
       const tools = [
         ...guardedFileTools(pi, cwd, () =>
           materialDirs(store.data, deps.defaultRoot),
         ),
         ...appTools({ store, disk: deps.disk }),
-        ...documentTools({
-          root: () => cwd,
-          python: deps.hasPython
-            ? {
-                exe: path.join(deps.pythonDir, "python.exe"),
-                script: path.join(
-                  deps.resourcesDir,
-                  "scripts",
-                  "read_document.py",
-                ),
-                env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
-              }
-            : null,
-        }),
+        ...documentTools({ root: () => cwd, python }),
+        ...summarizeTools({ root: () => cwd, python, complete: summarize }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: () => materialDirs(store.data, deps.defaultRoot),
@@ -349,6 +352,55 @@ export function createAgent(deps: AgentDeps) {
   }
 
   /**
+   * Saves what a call beside the replies cost (the classifier, summarize_files) as a usage entry
+   * next to the current branch, not in it, so edits keep their versions. `costOf` adds it up.
+   */
+  function recordUsage(
+    kind: string,
+    provider: string,
+    model: string,
+    usage: Usage,
+  ): void {
+    if (!manager) return;
+    const leaf = manager.getLeafId();
+    manager.appendUsage(kind, provider, model, usage);
+    if (leaf) manager.branch(leaf);
+    else manager.resetLeaf();
+  }
+
+  /**
+   * One call for summarize_files: the cheap model when the provider is Google, else the model the
+   * session is on. No tools; its cost goes to the conversation.
+   */
+  async function summarize(
+    request: SummarizeRequest,
+    signal?: AbortSignal,
+  ): Promise<string> {
+    const runtime = await deps.runtime();
+    const model: Model<Api> | undefined =
+      (ai().provider === routing.provider
+        ? runtime.getModel(routing.provider, routing.cheap)
+        : undefined) ?? session?.model;
+    if (!model) throw new ActionError("找不到可用的模型");
+    const reply = await runtime.completeSimple(
+      model,
+      {
+        systemPrompt: request.system,
+        messages: [
+          { role: "user", content: request.user, timestamp: Date.now() },
+        ],
+      },
+      { signal, maxTokens: 2000 },
+    );
+    recordUsage("summarize_files", model.provider, model.id, reply.usage);
+    if (signal?.aborted || reply.stopReason === "aborted")
+      throw new ActionError(STOPPED);
+    if (reply.stopReason === "error")
+      throw new ActionError("摘要失敗，請再試一次");
+    return reply.content.map((c) => (c.type === "text" ? c.text : "")).join("");
+  }
+
+  /**
    * Automatic mode, before a student's message (a new one or an edit, never a steering one):
    * picks the cheap or the strong model, switching at most once. What the sorting cost is saved
    * in the conversation as a usage entry beside the branch, not in it, so edits keep their
@@ -364,18 +416,8 @@ export function createAgent(deps: AgentDeps) {
       strong: routing.strong,
       hasAttachments: splitContext(text).attachments.length > 0,
     });
-    if (result.usage && manager) {
-      const leaf = manager.getLeafId();
-      manager.appendUsage(
-        "router",
-        routing.provider,
-        routing.cheap,
-        result.usage,
-        "classifier",
-      );
-      if (leaf) manager.branch(leaf);
-      else manager.resetLeaf();
-    }
+    if (result.usage)
+      recordUsage("router", routing.provider, routing.cheap, result.usage);
     const simple = result.choice === "simple";
     const model = runtime.getModel(
       routing.provider,

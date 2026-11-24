@@ -134,3 +134,12 @@ print(json.dumps({"names": w.sheetnames, "b2": ws["B2"].value, "b4": ws["B4"].va
     });
   },
 );
+
+test("the 整理檔案 skill points to summarize_files", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const text = await readFile(
+    path.resolve("resources", "skills", "organize-files", "SKILL.md"),
+    "utf8",
+  );
+  expect(text).toContain("summarize_files");
+});

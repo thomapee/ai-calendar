@@ -23,6 +23,7 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   read_courses: "查看課程",
   read_course: "查看課程內容",
   read_document: "讀取文件",
+  summarize_files: "摘要檔案",
   add_event: "新增行程",
   update_event: "修改行程",
   delete_event: "刪除行程",

@@ -24,6 +24,10 @@ describe("systemPrompt", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("需要時才查，只查需要的範圍");
   });
 
+  it("points to summarize_files for many files", () => {
+    expect(DEFAULT_SYSTEM_PROMPT).toContain("summarize_files");
+  });
+
   it("keeps the 教材 rule, PowerShell, no asking before changes, and Traditional Chinese", () => {
     expect(DEFAULT_SYSTEM_PROMPT).toContain("教材");
     expect(DEFAULT_SYSTEM_PROMPT).toContain("PowerShell");

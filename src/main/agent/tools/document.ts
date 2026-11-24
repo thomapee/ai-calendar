@@ -22,10 +22,10 @@ export type DocumentDeps = {
 /** Pages (or slides, or sheets) a call reads when `pages` is not given. */
 const DEFAULT_PAGES = 20;
 const TIMEOUT_MS = 120_000;
-const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
+export const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
 
 type Page = { n: number; text: string; image: string | null };
-type Result = {
+export type Result = {
   error?: string;
   total: number;
   unit: string;
@@ -45,7 +45,7 @@ function parsePages(pages: string | undefined): [number, number] {
   return [first, Math.min(last, first + DEFAULT_PAGES - 1)];
 }
 
-function runPython(
+export function runPython(
   python: NonNullable<DocumentDeps["python"]>,
   args: string[],
   signal: AbortSignal | undefined,

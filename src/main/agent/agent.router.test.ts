@@ -3,7 +3,8 @@ import {
   fauxToolCall,
   type FauxResponseFactory,
 } from "@earendil-works/pi-ai/providers/faux";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { existsSync } from "node:fs";
+import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { setWorkspaceRoot } from "../actions";
@@ -12,6 +13,7 @@ import { NO_DISK } from "../courses";
 import { createAgent } from "./agent";
 import { createKeys, type Cipher } from "./keys";
 import { piEnvironment } from "./pi";
+import { hasBundledPython } from "./python";
 import type { Classify, Routing } from "./router";
 import { fakeModel } from "./test-faux";
 
@@ -40,7 +42,11 @@ const usage = (total: number) => ({
 /** An agent in automatic mode on a faux provider with a strong and a cheap model. */
 async function setup(
   classify: Classify,
-  options: { model?: string; tokensPerSecond?: number } = {},
+  options: {
+    model?: string;
+    tokensPerSecond?: number;
+    python?: boolean;
+  } = {},
 ) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "router-agent-"));
   piEnvironment(path.join(dir, "pi"));
@@ -70,8 +76,8 @@ async function setup(
     keys,
     runtime: () => Promise.resolve(fake.runtime),
     emit: () => undefined,
-    hasPython: false,
-    pythonDir: "",
+    hasPython: options.python === true,
+    pythonDir: path.resolve("build", "python"),
     resourcesDir: path.resolve("resources"),
     browser: { printToPdf: () => Promise.resolve() },
     supportsSearch: (_provider, model) => {
@@ -113,6 +119,76 @@ const answers =
   (...choices: ("simple" | "complex")[]): Classify =>
   () =>
     Promise.resolve({ choice: choices.shift() ?? "complex" });
+
+describe.skipIf(!hasBundledPython(path.resolve("build", "python"), existsSync))(
+  "summarize_files in a conversation",
+  () => {
+    it("asks the cheap model once, without tools, counts its cost, and returns the answer", async () => {
+      const s = await setup(answers("complex"), {
+        python: true,
+      });
+      const file = path.join(os.tmpdir(), "router-教材.txt");
+      await writeFile(file, "導數是變化率");
+      const summary = fauxAssistantMessage("教材：導數是變化率。");
+      const seen: { model: string; tools: number }[] = [];
+      s.fake.respond([
+        fauxAssistantMessage(
+          [
+            fauxToolCall("summarize_files", {
+              paths: [file],
+              question: "重點？",
+            }),
+          ],
+          { stopReason: "toolUse" },
+        ),
+        (context, _o, _s, model) => {
+          const tools = new Set<string>();
+          for (const m of context.messages)
+            if (m.role === "system")
+              for (const t of m.toolsAdded ?? []) tools.add(t.name);
+          seen.push({ model: model.id, tools: tools.size });
+          return summary;
+        },
+        s.answer,
+      ]);
+      await s.agent.send("整理教材", {}, []);
+      const view = await s.settled();
+      expect(seen).toEqual([{ model: "faux-cheap", tools: 0 }]);
+      const tool = view.items
+        .flatMap((i) => (i.role === "assistant" ? i.parts : []))
+        .find((p) => p.type === "tool");
+      expect(tool).toMatchObject({
+        step: { tool: "summarize_files", status: "done" },
+      });
+      expect(JSON.stringify(view.items)).toContain("導數是變化率。");
+      // The summary call is a usage entry of the file, and the total counts it.
+      const lines = (await readFile(s.agent.file()!, "utf8"))
+        .split("\n")
+        .filter(Boolean)
+        .map(
+          (l) =>
+            JSON.parse(l) as {
+              type: string;
+              kind?: string;
+              model?: string;
+              usage?: { totalTokens: number };
+            },
+        );
+      const usage = lines.find((l) => l.type === "usage");
+      expect(usage).toMatchObject({
+        kind: "summarize_files",
+        model: "faux-cheap",
+      });
+      // The faux provider charges nothing; that a usage entry is added to the cost is
+      // checked with the classifier above.
+      expect(usage!.usage?.totalTokens).toBeGreaterThan(0);
+      const id = view.conversationId!;
+      await s.agent.newConversation();
+      await s.agent.open(id);
+      expect((await s.agent.view()).costUsd).toBeCloseTo(view.costUsd, 6);
+    });
+  },
+);
 
 describe("automatic model", () => {
   it("stays on the cheap model, with low thinking, while messages are simple", async () => {
