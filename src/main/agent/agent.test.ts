@@ -86,6 +86,8 @@ async function setup(
       runtime: () => Promise.resolve(fake.runtime),
       emit: (e) => events.push(e),
       hasPython: options.hasPython ?? true,
+      pythonDir: path.resolve("build", "python"),
+      resourcesDir: path.resolve("resources"),
       browser: { printToPdf: () => Promise.resolve() },
       supportsSearch: () => options.search === true,
       thumbnail: () => "data:image/png;base64,thumb",
@@ -155,11 +157,44 @@ describe("agent", () => {
     return names;
   }
 
-  it("offers export_pdf and no web tools of our own", async () => {
+  it("offers export_pdf, read_document and read_course, and no web tools of our own", async () => {
     const names = await offered(await setup());
     expect(names).toContain("export_pdf");
+    expect(names).toContain("read_document");
+    expect(names).toContain("read_course");
+    expect(names).not.toContain("add_class_time");
     expect(names).not.toContain("web_search");
     expect(names).not.toContain("read_webpage");
+  });
+
+  it.each([
+    ["the default prompt", null],
+    ["the student's own prompt", "只用英文回答"],
+  ])("lists the bundled skills for the model with %s", async (_name, own) => {
+    const { agent, fake, store } = await setup();
+    if (own !== null)
+      await store.change("own prompt", (d) => {
+        d.settings.ai = { ...d.settings.ai, systemPrompt: own };
+      });
+    let system = "";
+    fake.respond([
+      (context) => {
+        system = context.messages
+          .flatMap((m) =>
+            m.role === "system" ? Object.values(m.sections ?? {}) : [],
+          )
+          .join(" ");
+        return fauxAssistantMessage("好");
+      },
+    ]);
+    await agent.send("嗨");
+    await settled(agent);
+    if (own !== null) expect(system).toContain(own);
+    for (const name of ["make-documents", "plan-assignment", "organize-files"])
+      expect(system).toContain(`<name>${name}</name>`);
+    expect(system).toContain(
+      path.resolve("resources", "skills", "make-documents"),
+    );
   });
 
   it.each([

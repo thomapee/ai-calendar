@@ -28,7 +28,7 @@ import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
-import { appTools, pdfTools, type PdfDeps } from "./tools";
+import { appTools, documentTools, pdfTools, type PdfDeps } from "./tools";
 import {
   assistantView,
   buildItems,
@@ -49,6 +49,10 @@ export type AgentDeps = {
   defaultRoot: string;
   /** Whether the bundled Python is there; the prompt says so either way. */
   hasPython: boolean;
+  /** The bundled Python's folder (`python.exe` is in it). */
+  pythonDir: string;
+  /** The app's `resources` folder: `skills` (Agent Skills) and `scripts` live in it. */
+  resourcesDir: string;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
@@ -233,7 +237,9 @@ export function createAgent(deps: AgentDeps) {
             supports: supportsSearch,
           }),
         ],
+        // Nothing from the student's own folders, but the skills we bundle.
         noSkills: true,
+        additionalSkillPaths: [path.join(deps.resourcesDir, "skills")],
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,
@@ -245,6 +251,20 @@ export function createAgent(deps: AgentDeps) {
           materialDirs(store.data, deps.defaultRoot),
         ),
         ...appTools({ store, disk: deps.disk }),
+        ...documentTools({
+          root: () => cwd,
+          python: deps.hasPython
+            ? {
+                exe: path.join(deps.pythonDir, "python.exe"),
+                script: path.join(
+                  deps.resourcesDir,
+                  "scripts",
+                  "read_document.py",
+                ),
+                env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
+              }
+            : null,
+        }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: () => materialDirs(store.data, deps.defaultRoot),

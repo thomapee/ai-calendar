@@ -1,3 +1,4 @@
+import type { ImageContent } from "@earendil-works/pi-ai";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { ActionError } from "../../actions";
@@ -21,6 +22,21 @@ export function aiChanges(store: Changes): Changes {
   };
 }
 
+/** The most text an app tool gives the model in one result. */
+export const MAX_OUTPUT = 8000;
+const TRIMMED =
+  "\n…（內容太長，後面已省略。請縮小範圍再查，例如較短的日期、單一課程或較少頁數）";
+
+/** `text`, cut to `MAX_OUTPUT` characters with a note on how to ask for less. */
+export function capOutput(text: string): string {
+  return text.length <= MAX_OUTPUT
+    ? text
+    : text.slice(0, MAX_OUTPUT - TRIMMED.length) + TRIMMED;
+}
+
+/** What a tool says: text, with page images when it has any. */
+export type ToolOutput = string | { text: string; images: ImageContent[] };
+
 /** What Pi gives a running tool besides its arguments. */
 export type ToolContext = {
   /** Aborts when the student presses 停止. */
@@ -34,9 +50,18 @@ export type AppToolSpec<S extends z.ZodType> = {
   /** For the model. */
   description: string;
   params: S;
-  /** Returns one line for the model saying what happened. */
-  run: (args: z.infer<S>, ctx?: ToolContext) => Promise<string>;
+  /** Returns the text for the model: one line for a change, the data for a lookup. */
+  run: (args: z.infer<S>, ctx?: ToolContext) => Promise<ToolOutput>;
 };
+
+/** Removes `additionalProperties` everywhere: zod already ignores extra keys, and it is noise. */
+function dropAdditional(node: unknown): void {
+  if (Array.isArray(node)) node.forEach(dropAdditional);
+  else if (node && typeof node === "object") {
+    delete (node as Record<string, unknown>).additionalProperties;
+    Object.values(node).forEach(dropAdditional);
+  }
+}
 
 /**
  * A Pi tool whose parameters are a zod schema, sent to the model as plain JSON Schema (Pi
@@ -50,6 +75,7 @@ export function appTool<S extends z.ZodType>(
     io: "input",
   });
   delete schema.$schema;
+  dropAdditional(schema);
   return {
     name: spec.name,
     label: spec.label,
@@ -58,16 +84,21 @@ export function appTool<S extends z.ZodType>(
     // Sequential keeps the AI's own steps in order (a later step sees what an earlier one did).
     executionMode: "sequential",
     async execute(_id, params, signal) {
-      let text: string;
+      let out: ToolOutput;
       try {
-        text = await spec.run(spec.params.parse(params), { signal });
+        out = await spec.run(spec.params.parse(params), { signal });
       } catch (err) {
         if (err instanceof ActionError) throw new Error(err.message);
         if (err instanceof z.ZodError) throw new Error("輸入有誤");
         console.error(`Tool ${spec.name} failed:`, err);
         throw new Error(UNEXPECTED);
       }
-      return { content: [{ type: "text", text }], details: undefined };
+      const { text, images } =
+        typeof out === "string" ? { text: out, images: [] } : out;
+      return {
+        content: [{ type: "text", text: capOutput(text) }, ...images],
+        details: undefined,
+      };
     },
   };
 }

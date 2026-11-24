@@ -7,6 +7,8 @@ export type { AppToolSpec } from "./define";
 import { changeTools } from "./change";
 import { readTools } from "./read";
 
+export { documentTools } from "./document";
+export type { DocumentDeps } from "./document";
 export { pdfTools } from "./pdf";
 export type { PdfDeps } from "./pdf";
 

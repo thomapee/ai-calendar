@@ -33,8 +33,8 @@ const ATTACHMENT = "附件：";
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
 /**
- * The block for a message: always the time, then the 作業 and 時段 when given, then one line per
- * attached file (its absolute path).
+ * The block for a message: always the time, then one line of course names and ids, then the 作業
+ * and 時段 when given, then one line per attached file (its absolute path).
  */
 export function contextBlock(
   data: Readonly<Data>,
@@ -44,6 +44,10 @@ export function contextBlock(
   attachments: readonly string[] = [],
 ): string {
   const lines = [nowLine(now)];
+  if (data.courses.length > 0)
+    lines.push(
+      `課程：${data.courses.map((c) => `${oneLine(c.name)}（id: ${c.id}）`).join("、")}`,
+    );
   const a = ctx.assignmentId
     ? data.assignments.find((x) => x.id === ctx.assignmentId)
     : undefined;

@@ -7,8 +7,10 @@ import {
   type Occurrence,
   WEEKDAYS,
 } from "../../../shared/calendar";
+import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { dateSchema } from "../../../shared/schema";
 import type { Data } from "../../../shared/types";
+import { ActionError, parse } from "../../actions";
 import { folderOf } from "../../courses";
 import { appTool } from "./define";
 import type { AppToolDeps } from "./index";
@@ -89,35 +91,15 @@ export function readCalendar(
   return [`${header}：`, ...rows.map((r) => r.line)].join("\n");
 }
 
-/** Every 課程 with its 作業 and 步驟, and the 類別, with ids and absolute folder paths. */
-export function readCourses(data: Readonly<Data>, defaultRoot: string): string {
-  const lines: string[] = [];
-  if (data.courses.length === 0) lines.push("還沒有課程。");
-  for (const c of data.courses) {
-    lines.push(
-      `課程：${c.name}（id: ${c.id}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
-    );
-    const mine = data.assignments.filter((a) => a.courseId === c.id);
-    if (mine.length === 0) lines.push("  （沒有作業）");
-    for (const a of mine) {
-      const parts = [
-        `id: ${a.id}`,
-        a.status,
-        a.due ? `截止 ${dueText(a.due)}` : "無截止日",
-        `資料夾：${folderOf(data, defaultRoot, "作業", a.id)}`,
-        `附件：${folderOf(data, defaultRoot, "附件", a.id)}`,
-        `產出：${folderOf(data, defaultRoot, "產出", a.id)}`,
-      ];
-      lines.push(`  作業：${a.title}（${parts.join("，")}）`);
-      if (a.description) lines.push(`    說明：${a.description}`);
-      for (const s of a.steps) {
-        const minutes = s.minutes === null ? "" : `${s.minutes} 分鐘，`;
-        lines.push(
-          `    - ${s.done ? "✓" : "○"} ${s.title}（${minutes}id: ${s.id}）`,
-        );
-      }
-    }
-  }
+/** One line per 課程 (name, id, unfinished 作業), then the 類別; the details are `readCourse`. */
+export function readCourses(data: Readonly<Data>): string {
+  const lines = data.courses.map((c) => {
+    const open = data.assignments.filter(
+      (a) => a.courseId === c.id && a.status === "未完成",
+    ).length;
+    return `${c.name}（id: ${c.id}，未完成作業 ${open}）`;
+  });
+  if (lines.length === 0) lines.push("還沒有課程。");
   lines.push(
     data.categories.length === 0
       ? "沒有類別。"
@@ -126,28 +108,74 @@ export function readCourses(data: Readonly<Data>, defaultRoot: string): string {
   return lines.join("\n");
 }
 
+/**
+ * One 課程: its folder and 教材 folder once, the unfinished 作業 with due, description, 步驟 and
+ * their folder (relative to the course), and the finished ones as titles and ids.
+ */
+export function readCourse(
+  data: Readonly<Data>,
+  defaultRoot: string,
+  id: string,
+): string {
+  const c = data.courses.find((x) => x.id === id);
+  if (!c) throw new ActionError("找不到這個課程");
+  const lines = [
+    `${c.name}（id: ${c.id}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
+  ];
+  const mine = data.assignments.filter((a) => a.courseId === c.id);
+  const open = mine.filter((a) => a.status === "未完成");
+  const done = mine.filter((a) => a.status !== "未完成");
+  if (open.length === 0) lines.push("沒有未完成的作業。");
+  for (const a of open) {
+    const due = a.due ? `截止 ${dueText(a.due)}` : "無截止日";
+    lines.push(`作業：${a.title}（id: ${a.id}，${due}，資料夾：${a.folder}）`);
+    if (a.description) lines.push(`  說明：${a.description}`);
+    for (const st of a.steps) {
+      const minutes = st.minutes === null ? "" : `${st.minutes} 分鐘，`;
+      lines.push(
+        `  ${st.done ? "✓" : "○"} ${st.title}（${minutes}id: ${st.id}）`,
+      );
+    }
+  }
+  if (done.length > 0)
+    lines.push(
+      `已完成：${done.map((a) => `${a.title}（id: ${a.id}）`).join("、")}`,
+    );
+  return lines.join("\n");
+}
+
 export function readTools(deps: AppToolDeps): ToolDefinition[] {
   const root = () => deps.disk.defaultRoot;
   return [
     appTool({
       name: "read_calendar",
-      label: "查看行程",
+      label: APP_TOOL_LABELS.read_calendar!,
       description:
-        "Read the student's calendar: every event occurrence (repeating events expanded) and every assignment due, in the range, one line each with ids. Call this before changing an event. `from` is YYYY-MM-DD, `days` is 1-31 (default 7).",
+        "Events and assignment due dates in a range, with ids. from YYYY-MM-DD, days 1-31 (default 7).",
       params: z.object({
-        from: dateSchema,
+        from: z.string(),
         days: z.number().int().min(1).max(31).default(7),
       }),
-      run: (args) =>
-        Promise.resolve(readCalendar(deps.store.data, root(), args)),
+      run: (args) => {
+        parse(dateSchema, args.from);
+        return Promise.resolve(readCalendar(deps.store.data, root(), args));
+      },
     }),
     appTool({
       name: "read_courses",
-      label: "查看課程",
+      label: APP_TOOL_LABELS.read_courses!,
       description:
-        "Read all courses, their assignments (status, due, folder paths) and steps, and the categories, with ids. Call this before changing a course, assignment or step.",
+        "All courses, one line each: name, id, unfinished assignments; then the categories.",
       params: z.object({}),
-      run: () => Promise.resolve(readCourses(deps.store.data, root())),
+      run: () => Promise.resolve(readCourses(deps.store.data)),
+    }),
+    appTool({
+      name: "read_course",
+      label: APP_TOOL_LABELS.read_course!,
+      description:
+        "One course: folders, unfinished assignments (due, steps, folder), finished ones as titles.",
+      params: z.object({ id: z.string() }),
+      run: ({ id }) => Promise.resolve(readCourse(deps.store.data, root(), id)),
     }),
   ];
 }

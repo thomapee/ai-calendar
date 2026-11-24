@@ -101,6 +101,11 @@ async function start(): Promise<void> {
   const pythonDir = app.isPackaged
     ? path.join(process.resourcesPath, "python")
     : path.join(app.getAppPath(), "build", "python");
+  // Skills and scripts for the AI: electron-builder copies resources/skills and
+  // resources/scripts next to python (extraResources); in dev they are read from the repo.
+  const resourcesDir = app.isPackaged
+    ? process.resourcesPath
+    : path.join(app.getAppPath(), "resources");
   const hasPython = hasBundledPython(pythonDir, existsSync);
   if (hasPython) {
     Object.assign(process.env, pythonEnv(pythonDir, userData, process.env));
@@ -118,6 +123,8 @@ async function start(): Promise<void> {
     store,
     defaultRoot,
     hasPython,
+    pythonDir,
+    resourcesDir,
     disk: realDisk(defaultRoot),
     keys,
     browser: { printToPdf },

@@ -3,13 +3,14 @@ import { z } from "zod";
 import {
   ActionError,
   addAssignment,
-  addClassTime,
+  addClassTimes,
   addCourse,
-  addEvent,
+  addEvents,
   addSteps,
+  BAD_INPUT,
   deleteAssignment,
   deleteCourse,
-  deleteEvent,
+  deleteEvents,
   deleteStep,
   scheduleStep,
   updateAssignment,
@@ -25,26 +26,16 @@ import {
   weekStart,
 } from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
-import {
-  assignmentInputSchema,
-  assignmentPatchSchema,
-  classTimeInputSchema,
-  courseInputSchema,
-  coursePatchSchema,
-  dateSchema,
-  eventInputSchema,
-  eventPatchSchema,
-  idSchema,
-  scheduleInputSchema,
-  stepInputSchema,
-  stepPatchSchema,
-} from "../../../shared/schema";
-import type { CalendarEvent, Scope } from "../../../shared/types";
+import type { CalendarEvent, EventInput, Scope } from "../../../shared/types";
 import { aiChanges, appTool } from "./define";
 import type { AppToolDeps } from "./index";
 
-const DATE_HELP =
-  "Dates are YYYY-MM-DD, times HH:MM in 24-hour local time, due dates YYYY-MM-DDTHH:MM.";
+/*
+ * What the model sees of each tool is kept short on purpose (see size.test.ts): formats are
+ * said once per tool, and the actions check every value.
+ */
+
+const FORMATS = "Dates YYYY-MM-DD, times HH:MM.";
 
 /** "2026-11-25（三）14:00–16:00". */
 function when(e: Pick<CalendarEvent, "date" | "start" | "end">): string {
@@ -58,16 +49,34 @@ function patchOf<T extends Record<string, unknown>>(fields: T): Partial<T> {
   ) as Partial<T>;
 }
 
-const scopeField = z
-  .enum(["single", "all"])
-  .describe(
-    '"single" changes only the occurrence on occurrenceDate of a repeating event; "all" changes the whole event.',
-  );
-const occurrenceField = dateSchema
-  .optional()
-  .describe(
-    "The date of the occurrence (YYYY-MM-DD) to change; required for scope single on a repeating event.",
-  );
+const classTime = z.object({
+  date: z.string(),
+  start: z.string(),
+  end: z.string(),
+});
+
+const newEvent = z.object({
+  title: z.string(),
+  date: z.string(),
+  start: z.string(),
+  end: z.string(),
+  notes: z.string().optional(),
+  categoryId: z.string().optional(),
+  repeat: z.object({ until: z.string().optional() }).optional(),
+});
+
+/** An event the model described, as the action takes it. */
+function eventInput(e: z.infer<typeof newEvent>): EventInput {
+  return {
+    title: e.title,
+    date: e.date,
+    start: e.start,
+    end: e.end,
+    notes: e.notes ?? "",
+    categoryId: e.categoryId || null,
+    repeat: e.repeat ? { until: e.repeat.until ?? null } : null,
+  };
+}
 
 /**
  * "single" on a repeating 行程 needs the date, and is refused without it rather than applied to
@@ -117,31 +126,42 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   return [
     tool(
       "add_event",
-      `Add an event to the student's calendar. ${DATE_HELP} Set repeat to {"until": date or null} for a weekly repeat starting on date. categoryId is optional (ids from read_courses).`,
-      eventInputSchema.partial({ categoryId: true, notes: true, repeat: true }),
-      async (a) => {
-        const id = await addEvent(ai, {
-          ...a,
-          categoryId: a.categoryId ?? null,
-          notes: a.notes ?? "",
-          repeat: a.repeat ?? null,
+      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. categoryId from read_courses.`,
+      z.object({ events: z.array(newEvent).min(1).max(100) }),
+      async ({ events }) => {
+        const ids = await addEvents(ai, events.map(eventInput));
+        const lines = ids.map((id) => {
+          const e = eventById(id)!;
+          return `「${e.title}」${when(e)}${e.repeat ? "，每週重複" : ""}（id: ${id}）`;
         });
-        const e = eventById(id)!;
-        return `已新增行程「${e.title}」${when(e)}${e.repeat ? "，每週重複" : ""}（id: ${id}）`;
+        return ids.length === 1
+          ? `已新增行程${lines[0]}`
+          : [
+              `已新增 ${ids.length} 個行程：`,
+              ...lines.map((l) => `- ${l}`),
+            ].join("\n");
       },
     ),
     tool(
       "update_event",
-      `Change an event; give only the fields to change. Ids come from read_calendar. For a repeating event use scope "single" with occurrenceDate to change one week only (date, start and end then describe the new one-off event), or scope "all" for the whole series (when moving it to another day, also give occurrenceDate: the week you are moving from, and date: where that week goes; the whole series shifts by the same days). ${DATE_HELP}`,
+      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes).`,
       z.object({
-        id: idSchema,
-        scope: scopeField,
-        occurrenceDate: occurrenceField,
-        ...eventPatchSchema.shape,
+        id: z.string(),
+        scope: z.enum(["single", "all"]),
+        occurrenceDate: z.string().optional(),
+        title: z.string().optional(),
+        date: z.string().optional(),
+        start: z.string().optional(),
+        end: z.string().optional(),
+        notes: z.string().optional(),
+        repeat: z.object({ until: z.string().optional() }).optional(),
       }),
-      async ({ id, scope, occurrenceDate, ...fields }) => {
+      async ({ id, scope, occurrenceDate, repeat, ...fields }) => {
         const where = scopeOf(data().events, id, scope, occurrenceDate);
-        const patch = patchOf(fields);
+        const patch: Partial<EventInput> = patchOf({
+          ...fields,
+          repeat: repeat && { until: repeat.until ?? null },
+        });
         const current = eventById(id);
         // As the UI's 全部: moving one week's date moves the whole series by as many days.
         if (
@@ -168,43 +188,63 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "delete_event",
-      'Delete an event. Ids come from read_calendar. Use scope "single" with occurrenceDate to remove one week of a repeating event, or "all" to delete the whole event.',
+      "Delete 1-100 events. occurrenceDate on a repeating event removes only that week.",
       z.object({
-        id: idSchema,
-        scope: scopeField,
-        occurrenceDate: occurrenceField,
+        items: z
+          .array(
+            z.object({ id: z.string(), occurrenceDate: z.string().optional() }),
+          )
+          .min(1)
+          .max(100),
       }),
-      async ({ id, scope, occurrenceDate }) => {
-        const where = scopeOf(data().events, id, scope, occurrenceDate);
-        const title = eventById(id)?.title ?? "";
-        await deleteEvent(ai, id, where);
-        return where.mode === "single"
-          ? `已刪除行程「${title}」在 ${where.occurrenceDate} 的這一次`
-          : `已刪除行程「${title}」`;
+      async ({ items }) => {
+        const titles = items.map((i) => eventById(i.id)?.title ?? "");
+        await deleteEvents(
+          ai,
+          items.map((i) => ({
+            id: i.id,
+            scope: scopeOf(
+              data().events,
+              i.id,
+              i.occurrenceDate ? "single" : "all",
+              i.occurrenceDate,
+            ),
+          })),
+        );
+        return `已刪除 ${items.length} 個行程：${titles.map((t) => `「${t}」`).join("、")}`;
       },
     ),
     tool(
       "add_course",
-      "Add a course. Its color is assigned automatically.",
-      courseInputSchema,
-      async (a) => {
-        const id = await addCourse(ai, patchOf(a) as typeof a, disk);
-        return `已新增課程「${data().courses.find((c) => c.id === id)!.name}」（id: ${id}）`;
+      `Add a course. classTimes: weekly class times (repeat from date), so a 課表 is one call. ${FORMATS}`,
+      z.object({ name: z.string(), classTimes: z.array(classTime).optional() }),
+      async ({ name, classTimes }) => {
+        const id = await addCourse(ai, { name, classTimes }, disk);
+        const course = data().courses.find((c) => c.id === id)!;
+        const n = classTimes?.length ?? 0;
+        return `已新增課程「${course.name}」${n ? `和 ${n} 個上課時間` : ""}（id: ${id}）`;
       },
     ),
     tool(
       "update_course",
-      "Rename a course. Ids come from read_courses.",
-      z.object({ id: idSchema, ...coursePatchSchema.shape }),
-      async ({ id, ...fields }) => {
-        await updateCourse(ai, id, patchOf(fields), disk);
+      `Rename a course and/or add class times (kept with existing). ${FORMATS}`,
+      z.object({
+        id: z.string(),
+        name: z.string().optional(),
+        classTimes: z.array(classTime).optional(),
+      }),
+      async ({ id, name, classTimes }) => {
+        if (name === undefined && !classTimes?.length)
+          throw new ActionError(BAD_INPUT);
+        if (name !== undefined) await updateCourse(ai, id, { name }, disk);
+        if (classTimes?.length) await addClassTimes(ai, id, classTimes);
         return `已修改課程「${data().courses.find((c) => c.id === id)!.name}」（id: ${id}）`;
       },
     ),
     tool(
       "delete_course",
-      "Delete a course with its assignments and linked events (its folder stays on disk). Ids come from read_courses.",
-      z.object({ id: idSchema }),
+      "Delete a course with its assignments and events (its folder stays).",
+      z.object({ id: z.string() }),
       async ({ id }) => {
         const name = data().courses.find((c) => c.id === id)?.name ?? "";
         await deleteCourse(ai, id);
@@ -212,19 +252,14 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
       },
     ),
     tool(
-      "add_class_time",
-      `Add a weekly class time for a course: a repeating event starting on date. courseId comes from read_courses. ${DATE_HELP}`,
-      z.object({ courseId: idSchema, ...classTimeInputSchema.shape }),
-      async ({ courseId, ...time }) => {
-        const id = await addClassTime(ai, courseId, time);
-        const e = eventById(id)!;
-        return `已新增每週上課時間「${e.title}」${when(e)}（id: ${id}）`;
-      },
-    ),
-    tool(
       "add_assignment",
-      `Add an assignment to a course. courseId comes from read_courses; due is optional. ${DATE_HELP}`,
-      z.object({ courseId: idSchema, ...assignmentInputSchema.shape }),
+      "Add an assignment; due is YYYY-MM-DDTHH:MM.",
+      z.object({
+        courseId: z.string(),
+        title: z.string(),
+        due: z.string().optional(),
+        description: z.string().optional(),
+      }),
       async ({ courseId, ...fields }) => {
         const id = await addAssignment(ai, courseId, fields, disk);
         const a = assignment(id)!;
@@ -233,8 +268,14 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_assignment",
-      `Change an assignment; give only the fields to change. status is 未完成 or 已繳交; due is YYYY-MM-DDTHH:MM or null. Ids come from read_courses.`,
-      z.object({ id: idSchema, ...assignmentPatchSchema.shape }),
+      "Change an assignment, only changed fields. due YYYY-MM-DDTHH:MM or null.",
+      z.object({
+        id: z.string(),
+        title: z.string().optional(),
+        due: z.string().nullable().optional(),
+        description: z.string().optional(),
+        status: z.enum(["未完成", "已繳交"]).optional(),
+      }),
       async ({ id, ...fields }) => {
         await updateAssignment(ai, id, patchOf(fields), disk);
         const a = assignment(id)!;
@@ -243,8 +284,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "delete_assignment",
-      "Delete an assignment and the events planned for it (its folder stays on disk). Ids come from read_courses.",
-      z.object({ id: idSchema }),
+      "Delete an assignment and its planned events (its folder stays).",
+      z.object({ id: z.string() }),
       async ({ id }) => {
         const title = assignment(id)?.title ?? "";
         await deleteAssignment(ai, id);
@@ -253,10 +294,15 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "add_steps",
-      "Add 1-30 steps to an assignment in one go; minutes is the estimated time (optional). assignmentId comes from read_courses.",
+      "Add 1-30 steps to an assignment; minutes is the estimate.",
       z.object({
-        assignmentId: idSchema,
-        steps: z.array(stepInputSchema).min(1).max(30),
+        assignmentId: z.string(),
+        steps: z
+          .array(
+            z.object({ title: z.string(), minutes: z.number().optional() }),
+          )
+          .min(1)
+          .max(30),
       }),
       async ({ assignmentId, steps }) => {
         const ids = await addSteps(
@@ -272,8 +318,13 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_step",
-      "Change a step: title, minutes (estimate or null) or done. Ids come from read_courses.",
-      z.object({ id: idSchema, ...stepPatchSchema.shape }),
+      "Change a step; minutes is the estimate or null.",
+      z.object({
+        id: z.string(),
+        title: z.string().optional(),
+        minutes: z.number().nullable().optional(),
+        done: z.boolean().optional(),
+      }),
       async ({ id, ...fields }) => {
         await updateStep(ai, id, patchOf(fields));
         return `已修改步驟「${stepTitle(id)}」（id: ${id}）`;
@@ -281,8 +332,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "delete_step",
-      "Delete a step and the events planned for it. Ids come from read_courses.",
-      z.object({ id: idSchema }),
+      "Delete a step and its planned events.",
+      z.object({ id: z.string() }),
       async ({ id }) => {
         const title = stepTitle(id);
         await deleteStep(ai, id);
@@ -291,8 +342,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "schedule_step",
-      `Put a step on the calendar as an event as long as its estimate (1 hour without one). id is the step's id from read_courses. ${DATE_HELP}`,
-      z.object({ id: idSchema, ...scheduleInputSchema.shape }),
+      `Put a step on the calendar for its estimate (1 hour if none). ${FORMATS}`,
+      z.object({ id: z.string(), date: z.string(), start: z.string() }),
       async ({ id, ...slot }) => {
         const eventId = await scheduleStep(ai, id, slot);
         const e = eventById(eventId)!;
