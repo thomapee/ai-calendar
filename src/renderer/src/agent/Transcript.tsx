@@ -1,5 +1,9 @@
 import { useEffect, useMemo, useRef } from "react";
-import type { AssistantView, ChatItem } from "../../../shared/agent";
+import type {
+  AssistantView,
+  ChatItem,
+  FileRestoreSummary,
+} from "../../../shared/agent";
 import { Markdown } from "./Markdown";
 import { Sources } from "./Sources";
 import { ToolStep } from "./ToolStep";
@@ -14,6 +18,7 @@ type Props = {
   onEdit: (entryId: string, text: string) => Promise<boolean>;
   onShowBranch: (entryId: string) => void;
   onOpenAttachment: (entryId: string, path: string) => void;
+  onRestoreFiles: (entryId: string) => Promise<FileRestoreSummary | null>;
 };
 
 /** How close to the bottom still counts as following it. */
@@ -108,6 +113,7 @@ export function Transcript(p: Props) {
               onEdit={p.onEdit}
               onShowBranch={p.onShowBranch}
               onOpenAttachment={p.onOpenAttachment}
+              onRestoreFiles={p.onRestoreFiles}
             />
           ) : (
             <Assistant

@@ -135,6 +135,14 @@ copied in with File Explorer are locked too.
 - **Branches:** 編輯 navigates the tree to the message's parent and prompts again; the old
   branch stays in the file. ‹ › moves to the newest end of a sibling branch. A reopened
   conversation shows its newest branch.
+- **File checkpoints** (`checkpoints.ts`): `write`, `edit` and `export_pdf` pass each write
+  through `track`, which first keeps the file's bytes (or that it was absent; over 50 MB only
+  that it was too large) once per turn, the turn being the branch's newest user entry. Stored in
+  `userData/conversations/checkpoints/<session id>/<entry id>/<n>.bin` with a `manifest.json` that
+  also holds a SHA-256 of what the AI last wrote. `agentRestoreFiles(entryId)` restores that turn
+  and the later ones on the branch to their earliest kept state, skipping files whose hash no
+  longer matches and anything in 教材, then drops those snapshots. Past 200 MB per conversation
+  the oldest turns' snapshots go. PowerShell and the document scripts are not tracked.
 - **To the renderer:** one event channel, `agent:event`: a whole `view` (built from the session
   tree by `view.ts`: user messages, assistant parts, tool steps with their changes, cost over
   all branches) after every message and when a run ends, and `live`, the reply being written,

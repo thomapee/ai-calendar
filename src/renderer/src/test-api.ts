@@ -81,6 +81,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     agentOpenAttachment: () => ok(undefined),
     agentEdit: () => ok(undefined),
     agentShowBranch: () => ok(undefined),
+    agentRestoreFiles: () => ok({ restored: [], skipped: [] }),
     agentStop: () => ok(undefined),
     getAiOptions: () => ok(testAiOptions),
     setApiKey: () => ok(undefined),

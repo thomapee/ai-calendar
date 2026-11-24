@@ -90,6 +90,14 @@ export type UserView = {
   attachments: AttachmentView[];
   /** Other versions of this message (from 編輯), oldest first. */
   branch: { index: number; count: number; ids: string[] } | null;
+  /** The AI's write, edit or export_pdf changed files in this turn and they can be restored. */
+  canRestoreFiles?: boolean;
+};
+
+/** What 還原檔案 did: absolute paths restored, and those left as they are with why. */
+export type FileRestoreSummary = {
+  restored: string[];
+  skipped: { path: string; reason: string }[];
 };
 
 export type ChatItem =

@@ -103,6 +103,7 @@ export type HandlerDeps = {
     | "openAttachment"
     | "edit"
     | "showBranch"
+    | "restoreFiles"
     | "stop"
     | "refresh"
   >;
@@ -263,6 +264,8 @@ export function createHandlers(
       ),
     agentShowBranch: (entryId: string) =>
       run(() => agent.showBranch(parse(entryIdSchema, entryId))),
+    agentRestoreFiles: (entryId: string) =>
+      run(() => agent.restoreFiles(parse(entryIdSchema, entryId))),
     agentStop: () => run(() => agent.stop()),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => {

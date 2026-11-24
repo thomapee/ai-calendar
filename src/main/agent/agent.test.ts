@@ -45,6 +45,8 @@ type Setup = {
   opened: string[];
   /** The paths the agent asked to show in Explorer instead of opening. */
   revealed: string[];
+  /** The paths sent to the Recycle Bin. */
+  trashed: string[];
   dir: string;
 };
 
@@ -76,6 +78,7 @@ async function setup(
   const events: AgentEvent[] = [];
   const opened: string[] = [];
   const revealed: string[] = [];
+  const trashed: string[] = [];
   let clock = new Date(2026, 10, 22, 15, 30);
   const make = () =>
     createAgent({
@@ -91,6 +94,10 @@ async function setup(
       pythonDir: path.resolve("build", "python"),
       resourcesDir: path.resolve("resources"),
       browser: { printToPdf: () => Promise.resolve() },
+      trashItem: async (p) => {
+        trashed.push(p);
+        await rm(p);
+      },
       supportsSearch: () => options.search === true,
       thumbnail: () => "data:image/png;base64,thumb",
       openPath: (p) => {
@@ -124,6 +131,7 @@ async function setup(
     setNow,
     opened,
     revealed,
+    trashed,
     dir,
   };
 }
@@ -522,6 +530,42 @@ describe("agent", () => {
     expect(reopened.items.map(texts)).toEqual(["用英文", "one"]);
     expect(reopened.items[0]).toMatchObject({ branch: { index: 1, count: 2 } });
     expect(fake.calls()).toBe(2);
+  });
+
+  it("marks a turn that wrote files and restores them on request, not on edit", async () => {
+    const s = await setup();
+    const file = path.join(s.root, "報告.md");
+    s.fake.respond([
+      fauxAssistantMessage(
+        fauxToolCall("write", { path: "報告.md", content: "AI 寫的" }),
+        { stopReason: "toolUse" },
+      ),
+      fauxAssistantMessage("寫好了"),
+      fauxAssistantMessage("沒動檔案"),
+    ]);
+    await s.agent.send("寫報告");
+    await settled(s.agent);
+    await s.agent.send("謝謝");
+    const view = await settled(s.agent);
+    expect(await readFile(file, "utf8")).toBe("AI 寫的");
+    expect(
+      view.items.map((i) => i.role === "user" && i.canRestoreFiles),
+    ).toEqual([true, false, false, false]);
+
+    s.fake.respond([fauxAssistantMessage("好")]);
+    await s.agent.edit(view.items[0]!.id, "寫短一點");
+    await settled(s.agent);
+    expect(existsSync(file)).toBe(true);
+
+    await s.agent.showBranch(view.items[0]!.id);
+    expect(await s.agent.restoreFiles(view.items[0]!.id)).toEqual({
+      restored: [file],
+      skipped: [],
+    });
+    expect(s.trashed).toEqual([file]);
+    expect((await s.agent.view()).items[0]).toMatchObject({
+      canRestoreFiles: false,
+    });
   });
 
   it("stops a reply and keeps what was written", async () => {

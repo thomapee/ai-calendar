@@ -88,6 +88,11 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
 - **Conversations are editable**: the student can edit an earlier message and continue from
   there; the earlier branch is kept and ‹ 1/2 › switches between them. Each conversation shows
   what it has cost so far.
+- **還原檔案**, like Claude Code's checkpoints: a message whose turn wrote, edited or exported
+  files has 還原檔案, which puts back every file that turn and the later ones on its branch
+  changed (new files go to the Recycle Bin) and says what it did. A file the student changed
+  since, one over 50 MB and PowerShell's changes are left as they are. Editing a message never
+  restores by itself.
 - One hard line, held by code: 教材 files are never changed.
 
 ## Modular and customizable
