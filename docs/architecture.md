@@ -68,8 +68,8 @@ Taiwan has no daylight saving, so there is nothing to convert.
 changes before it left it, looks up, checks and edits, and its result is the change's result. A
 thrown `ActionError` (「找不到作業」) saves nothing. Actions compute inside `fn`, so a student's
 change and the AI's cannot overwrite each other. The actions that rename a folder (課程, 作業)
-plan the folder move from `store.data` before the change and re-check it inside `fn` (「資料剛剛有變動，請再試一次」);
-the move is undone when the change fails.
+plan the folder move from `store.data` before the change and re-check it inside `fn`
+(「資料剛剛有變動，請再試一次」); the move is undone when the change fails.
 
 **Undo:** `store/` keeps the last 50 states in memory. Every action records one entry, labelled
 with what it did (「新增行程：打工」). 復原 and 重做 work for student and AI changes alike.
@@ -133,31 +133,23 @@ copied in with File Explorer are locked too.
   `actions/` as the UI through `aiChanges(store)`, which labels its undo entry 「AI …」; an
   `ActionError` reaches the model as its message. Actions take `Changes` (the store's `data` and
   `change`) for this. Tool names map to Chinese labels in `APP_TOOL_LABELS` for the chat.
-- **Context block:** every message the student sends goes to Pi as `<context>` lines (現在, and
-  the 作業 or 時段 the panel carries) followed by their text (`context.ts`). The view and titles
-  show only the text; 編輯 keeps the old block with a fresh 現在; a steering message always gets a block of its own, so
-  typed text is never read as one (names are put on one line for the same reason). Context lives in the message, not the
-  system prompt, so it never rebuilds the session.
-- **Attachments** (`attachments.ts`): the box sends absolute paths (`agentSend(text, ctx, paths)`,
-  at most 10; the renderer has them from `pathForFile`). The block gains one `附件：<path>` line
-  per file, and `splitContext` reads them back for the view. Files are referenced where they are,
-  never copied; pasted data without a path goes through `agentSaveAttachment` to
-  `userData/conversations/attachments/<yyyyMMdd-HHmmss>-<n>.<ext>` first. png, jpeg and webp up
-  to 20 MB are also sent inline as Pi `ImageContent` (Pi's `resizeImage`, loaded via `loadPi`,
-  at most 2048 px and 1 MB each, 8 MB per message; later images go by path only); anything else, a larger image or one that cannot be decoded goes by path only, and
-  the model reads it with its tools (教材 stay read-only through the guard). 編輯 reuses the old
-  message's image parts, so a file deleted since still reaches the model. The view's
-  `UserView.attachments` carries name, `missing` and a thumbnail, found out in the background
-  (`createAttachmentCache`: `fs.promises`, then a second `view` event; from the inline image when
-  the message has one, Electron `nativeImage` about 96 px high, injected as
-  `AgentDeps.thumbnail`). `agentOpenAttachment(entryId, path)` opens a path only if that
-  message's block carries it; programs and scripts are shown in Explorer instead. UNC paths are
-  refused.
+- **Context block** (`context.ts`): each message goes to Pi as `<context>` lines (現在, the 作業
+  or 時段 the panel carries, one `附件：<path>` per attachment) before the student's text; the
+  view and titles show only the text. A steering message gets a block of its own and names stay
+  on one line, so typed text is never read as context. Context lives in the message, not the
+  system prompt, so it never rebuilds the session. 編輯 keeps the old block with a fresh 現在.
+- **Attachments** (`attachments.ts`): the box sends absolute paths (from `pathForFile`); files
+  are referenced where they are, never copied. Pasted data without a path is first saved under
+  `userData/conversations/attachments/`. Images small enough also go inline as Pi
+  `ImageContent`, resized by Pi; everything else goes by path and the model reads it with its
+  tools (the guard still protects 教材). The size limits are constants in `attachments.ts`.
+  Thumbnails and missing files are found in the background (`createAttachmentCache`), followed
+  by a second `view` event. `agentOpenAttachment` opens only a path its message's block carries;
+  programs and scripts are shown in Explorer instead, and UNC paths are refused.
 - **Entry points:** the panel carries an `AiContext` (作業, 時段) shown as chips. 「問 AI」 and
   「AI 拆步驟」 on a 作業 start a new conversation with it (the second also sends a request); 「交給
   AI」 in the new-行程 editor carries the selected range. When a run ends the renderer bumps its
   history version, so file lists and forms reload.
-
 - **Python:** a private CPython 3.15 with python-docx, python-pptx, openpyxl, pymupdf, pandas,
   matplotlib and pillow, hash-pinned in `build/python-requirements.txt` and built into
   `build/python` by `pnpm python` (`scripts/fetch-python.mjs`, which also smoke-tests it); the
@@ -169,22 +161,18 @@ copied in with File Explorer are locked too.
   the 工作資料夾, never in a 教材, in a hidden, sandboxed window (no preload, JavaScript off,
   dialogs, permissions, popups and downloads denied). 停止 destroys the window at once.
 - **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
-  Google's Gemini 3 and later (and Pi's `gemini-flash-latest`, `gemini-flash-lite-latest` and
-  `gemini-pro-latest` aliases), `before_provider_request` adds Google's built-in `googleSearch`
-  and `urlContext` to our function tools, with `toolConfig.includeServerSideToolInvocations`
-  (Google refuses the mix without it). Google runs the searches and fetches; Pi drops those
-  server-side parts from the history, which Gemini accepts. `provider_stream_event` collects each
-  message's `groundingMetadata`, and `message_end` stores it on the message (`grounding`); the
-  view merges one reply's grounding into a single 來源 part at its end (links once each, Google's
-  last search suggestions in a sandboxed frame without scripts), also after reopening. Search
-  needs a key with billing (5,000 searches a month free, then US$14 per 1,000). Google's refusal
-  wording is not guessed: when a request that carried the tools ends in an error Pi would not
-  retry itself (`isRetryableAssistantError` or context overflow, loaded from pi-ai), the message
-  is made to look retryable (original text kept as `originalError`) so Pi's auto-retry sends the
-  turn again without the tools. If that works, search stays off for the key until restart and the
-  reply carries a one-line notice; if it fails too, the original error is shown and the tools stay
-  on. The system prompt is built per run, so the retried turn still sees the search line; it is
-  worded "when you can search", and the next run drops it.
+  Gemini 3 and later (and Pi's `gemini-*-latest` aliases), `before_provider_request` adds
+  Google's built-in `googleSearch` and `urlContext` next to our function tools, with
+  `includeServerSideToolInvocations` (Google refuses the mix without it). Google runs the
+  searches; Pi drops those server-side parts from the history. Each reply's `groundingMetadata`
+  is stored on its message and shown as one 來源 part (links, and Google's search suggestions in
+  a sandboxed frame without scripts), also after reopening.
+- **Search without billing:** Google's refusal wording is not guessed. When a request that
+  carried the tools ends in an error Pi would not retry, the error is made to look retryable
+  (`originalError` kept), so Pi's own auto-retry sends the turn again without the tools. If that
+  works, search stays off for that key until restart and the reply carries a one-line notice;
+  otherwise the original error is shown. The system prompt says "when you can search", so the
+  retried turn still reads right.
 
 ## Packaging
 
