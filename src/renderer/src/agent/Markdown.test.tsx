@@ -146,3 +146,9 @@ test.each([
 ])("a half-written reply (%j) does not throw", (text) => {
   expect(() => render(<Markdown text={text} />)).not.toThrow();
 });
+
+test("bold ending in full-width punctuation right before Chinese still bolds", () => {
+  render(<Markdown text={"**2 月（Feb）**出席人數最多，共 **37 人**。"} />);
+  expect(screen.getByText("2 月（Feb）").tagName).toBe("STRONG");
+  expect(screen.getByText("37 人").tagName).toBe("STRONG");
+});
