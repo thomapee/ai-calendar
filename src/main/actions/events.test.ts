@@ -1,5 +1,12 @@
 import type { Store } from "../store";
-import { ActionError, addEvent, deleteEvent, updateEvent } from "./index";
+import {
+  ActionError,
+  addEvent,
+  addEvents,
+  deleteEvent,
+  deleteEvents,
+  updateEvent,
+} from "./index";
 import { input, openTempStore } from "./test-helpers";
 
 let store: Store;
@@ -125,4 +132,59 @@ test("moving a series to another weekday with 全部 moves its skipped dates too
   });
   await updateEvent(store, id, { date: "2026-09-09" }, { mode: "all" });
   expect(store.data.events[0]!.repeat!.skip).toEqual(["2026-11-18"]);
+});
+
+test("addEvents adds several 行程 as one undo entry and returns their ids", async () => {
+  const ids = await addEvents(store, [
+    { ...input, title: "甲" },
+    { ...input, title: "乙", date: "2026-11-19" },
+  ]);
+  expect(ids).toHaveLength(2);
+  expect(store.data.events.map((e) => e.title)).toEqual(["甲", "乙"]);
+  expect(await store.undo()).toBe("新增 2 個行程");
+  expect(store.data.events).toEqual([]);
+});
+
+test("addEvents with one 行程 is labelled like addEvent", async () => {
+  await addEvents(store, [{ ...input, title: "甲" }]);
+  expect(await store.undo()).toBe("新增行程：甲");
+});
+
+test("addEvents changes nothing when one of them is refused", async () => {
+  await expect(
+    addEvents(store, [
+      { ...input, title: "甲" },
+      { ...input, end: "13:00" },
+    ]),
+  ).rejects.toThrow("結束時間要晚於開始時間");
+  expect(store.data.events).toEqual([]);
+  await expect(addEvents(store, [])).rejects.toBeInstanceOf(ActionError);
+});
+
+test("deleteEvents removes several and skips dates as one undo entry", async () => {
+  const a = await addEvent(store, { ...input, title: "甲" });
+  const b = await addEvent(store, weekly);
+  await deleteEvents(store, [
+    { id: a, scope: { mode: "all" } },
+    { id: b, scope: { mode: "single", occurrenceDate: "2026-09-15" } },
+    { id: b, scope: { mode: "single", occurrenceDate: "2026-09-22" } },
+  ]);
+  expect(store.data.events).toHaveLength(1);
+  expect(store.data.events[0]!.repeat!.skip).toEqual([
+    "2026-09-15",
+    "2026-09-22",
+  ]);
+  expect(await store.undo()).toBe("刪除 3 個行程");
+  expect(store.data.events).toHaveLength(2);
+});
+
+test("deleteEvents changes nothing when one id is unknown", async () => {
+  const a = await addEvent(store, { ...input, title: "甲" });
+  await expect(
+    deleteEvents(store, [
+      { id: a, scope: { mode: "all" } },
+      { id: "nope", scope: { mode: "all" } },
+    ]),
+  ).rejects.toThrow("找不到這個行程");
+  expect(store.data.events).toHaveLength(1);
 });

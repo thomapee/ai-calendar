@@ -1,7 +1,13 @@
 import path from "node:path";
 import { PALETTE } from "../../shared/palette";
 import type { Store } from "../store";
-import { addClassTime, addCourse, deleteCourse, updateCourse } from "./courses";
+import {
+  addClassTime,
+  addClassTimes,
+  addCourse,
+  deleteCourse,
+  updateCourse,
+} from "./courses";
 import { input, openTempStore } from "./test-helpers";
 
 let store: Store;
@@ -161,4 +167,45 @@ test("deleting a course removes its 作業 and 行程 in one undoable step", asy
   expect(store.data.courses).toHaveLength(1);
   expect(store.data.assignments).toHaveLength(1);
   expect(store.data.events).toHaveLength(3);
+});
+
+test("addCourse with class times adds them as part of the same undo entry", async () => {
+  const id = await addCourse(store, {
+    name: "國文(一)",
+    classTimes: [
+      { date: "2026-11-23", start: "10:10", end: "12:00" },
+      { date: "2026-11-25", start: "13:00", end: "14:50" },
+    ],
+  });
+  const events = store.data.events.filter((e) => e.courseId === id);
+  expect(events.map((e) => e.date)).toEqual(["2026-11-23", "2026-11-25"]);
+  expect(events[0]).toMatchObject({
+    title: "國文(一)",
+    repeat: { until: null, skip: [] },
+  });
+  expect(await store.undo()).toBe("新增課程：國文(一)");
+  expect(store.data.courses).toEqual([]);
+  expect(store.data.events).toEqual([]);
+});
+
+test("addCourse with a bad class time adds nothing", async () => {
+  await expect(
+    addCourse(store, {
+      name: "國文",
+      classTimes: [{ date: "2026-11-23", start: "12:00", end: "10:00" }],
+    }),
+  ).rejects.toThrow("結束時間要晚於開始時間");
+  expect(store.data.courses).toEqual([]);
+});
+
+test("addClassTimes adds several weekly times to a course as one undo entry", async () => {
+  const id = await addCourse(store, { name: "微積分" });
+  const ids = await addClassTimes(store, id, [
+    { date: "2026-11-23", start: "10:10", end: "12:00" },
+    { date: "2026-11-26", start: "10:10", end: "12:00" },
+  ]);
+  expect(ids).toHaveLength(2);
+  expect(store.data.events).toHaveLength(2);
+  expect(await store.undo()).toBe("新增 2 個上課時間：微積分");
+  expect(store.data.events).toEqual([]);
 });
