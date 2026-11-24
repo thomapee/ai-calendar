@@ -13,6 +13,7 @@ import { normalizeBaseUrl } from "./credentials";
 import { createKeepAlive } from "./keep-alive";
 import type { TronClassTransport, TronClassUser } from "./electron-session";
 import {
+  activeCourses,
   formatActivityDetail,
   formatBulletins,
   formatCourses,
@@ -22,9 +23,12 @@ import {
   formatMaterials,
   formatScores,
   formatTodos,
+  MAX_DOWNLOAD_BYTES,
+  num,
   parseContentDispositionFilename,
   sanitizeDownloadName,
 } from "./format";
+import type { RawCourse, RawSnapshot } from "./sync";
 
 export type CourseSection =
   | "summary"
@@ -39,7 +43,8 @@ const NOT_CONFIGURED =
   "尚未設定 TronClass 帳號，請先到 設定 → TronClass 填入學校網址與帳號密碼";
 const AUTH_FAILED =
   "TronClass 登入失敗或階段已過期，請到 設定 → TronClass 檢查帳號密碼或重新登入";
-const MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024;
+const NO_COURSE_LIST =
+  "找不到 TronClass 課程清單端點，請確認學校網址是否正確。";
 const MAX_PAGES = 5;
 const PAGE_SIZE = 50;
 
@@ -264,6 +269,74 @@ export function createTronClass({
     return items;
   }
 
+  /** A course's bulletins from the first endpoint the school has; null when none. */
+  async function bulletinList(
+    courseId: number,
+    signal?: AbortSignal,
+  ): Promise<unknown[] | null> {
+    for (const ep of [
+      `/api/courses/${courseId}/bulletins`,
+      `/api/courses/${courseId}/notices`,
+      `/api/courses/${courseId}/announcements`,
+    ]) {
+      const list = await fetchPaginated(
+        ep,
+        ["bulletins", "notices", "announcements", "items"],
+        signal,
+      );
+      if (list !== null) return list;
+    }
+    return null;
+  }
+
+  async function courseList(signal?: AbortSignal): Promise<unknown[] | null> {
+    for (const ep of ["/api/my-courses", "/api/courses"]) {
+      const list = await fetchPaginated(ep, ["courses", "items"], signal);
+      if (list !== null) return list;
+    }
+    return null;
+  }
+
+  /** What one current course holds; a failure is kept as the course's error. */
+  async function rawCourse(
+    course: Record<string, unknown>,
+    id: number,
+    signal?: AbortSignal,
+  ): Promise<RawCourse> {
+    try {
+      const [homeworks, scores, activities, bulletins] = await Promise.all([
+        fetchPaginated(
+          `/api/courses/${id}/homework-activities`,
+          ["homework_activities", "activities", "items"],
+          signal,
+        ),
+        tryJson([`/api/courses/${id}/homework-scores`], signal).catch(
+          () => null,
+        ),
+        tryJson([`/api/courses/${id}/activities`], signal),
+        bulletinList(id, signal),
+      ]);
+      return {
+        course,
+        homeworks: homeworks ?? [],
+        scores: pickArray(scores, ["homework_scores", "scores", "items"]),
+        activities: pickArray(activities, ["activities", "items"]),
+        bulletins: bulletins ?? [],
+        error: null,
+      };
+    } catch (err) {
+      if (signal?.aborted) throw new ActionError(STOPPED);
+      return {
+        course,
+        homeworks: [],
+        scores: [],
+        activities: [],
+        bulletins: [],
+        error: err instanceof ActionError ? err.message : "讀取失敗",
+      };
+    }
+  }
+
   /**
    * Keeps the sign-in alive while the app runs: a signed-out probe triggers a silent login
    * (Keycloak SSO usually signs in without the student); one that needs the student waits for
@@ -358,11 +431,35 @@ export function createTronClass({
         return formatTodos(list);
       }
 
-      for (const ep of ["/api/my-courses", "/api/courses"]) {
-        const list = await fetchPaginated(ep, ["courses", "items"], signal);
-        if (list !== null) return formatCourses(list, { allSemesters });
+      const list = await courseList(signal);
+      return list === null
+        ? NO_COURSE_LIST
+        : formatCourses(list, { allSemesters });
+    },
+
+    /**
+     * Everything 檢查 TronClass reads, as TronClass sent it: each current course's homeworks,
+     * homework scores, activities and bulletins (one course failing is kept as its error), and
+     * the school's alert messages.
+     */
+    async snapshot(signal?: AbortSignal): Promise<RawSnapshot> {
+      const list = await courseList(signal);
+      if (list === null) throw new ActionError(NO_COURSE_LIST);
+      const courses: RawCourse[] = [];
+      for (const course of activeCourses(list)) {
+        const id = num(course.id);
+        if (id !== null) courses.push(await rawCourse(course, id, signal));
       }
-      return "找不到 TronClass 課程清單端點，請確認學校網址是否正確。";
+      let alerts: unknown[] | null = null;
+      let alertsError: string | null = null;
+      try {
+        const data = await tryJson(["/api/alert/messages"], signal);
+        alerts = pickArray(data, ["messages", "alerts", "items"]);
+      } catch (err) {
+        if (signal?.aborted) throw new ActionError(STOPPED);
+        alertsError = err instanceof ActionError ? err.message : "讀取失敗";
+      }
+      return { courses, alerts, alertsError };
     },
 
     async course(
@@ -425,19 +522,8 @@ export function createTronClass({
         }
 
         case "bulletins": {
-          for (const ep of [
-            `/api/courses/${courseId}/bulletins`,
-            `/api/courses/${courseId}/notices`,
-            `/api/courses/${courseId}/announcements`,
-          ]) {
-            const list = await fetchPaginated(
-              ep,
-              ["bulletins", "notices", "announcements", "items"],
-              signal,
-            );
-            if (list !== null) return formatBulletins(list);
-          }
-          return "這門課目前沒有公告。";
+          const list = await bulletinList(courseId, signal);
+          return list === null ? "這門課目前沒有公告。" : formatBulletins(list);
         }
 
         case "exams": {

@@ -1,0 +1,547 @@
+import type {
+  TronClassCheckItem,
+  TronClassCheckResult,
+} from "../../shared/tronclass";
+import type { Assignment, Data } from "../../shared/types";
+import {
+  asDict,
+  asList,
+  extractUploads,
+  formatTime,
+  htmlToText,
+  isSubmitted,
+  MAX_DOWNLOAD_BYTES,
+  num,
+  str,
+  type Dict,
+  type TronClassUpload,
+} from "./format";
+
+/** 檢查 TronClass: TronClass JSON → a typed snapshot → a plan of changes, all without IO. */
+
+export type RemoteUpload = {
+  id: number;
+  isReference: boolean;
+  name: string;
+  size: number | null;
+  media: boolean;
+};
+
+export type RemoteHomework = {
+  id: number;
+  title: string;
+  /** `YYYY-MM-DDTHH:MM` in Taipei time, or null. */
+  due: string | null;
+  description: string;
+  submitted: boolean;
+  uploads: RemoteUpload[];
+};
+
+export type RemoteNotice = {
+  /** `alert:<id>` or `bulletin:<id>`. */
+  key: string;
+  /** The course name, or 學校. */
+  where: string;
+  title: string;
+  time: string;
+  /** Milliseconds, for ordering; 0 when unknown. */
+  at: number;
+  text: string;
+};
+
+export type RemoteCourse = {
+  id: number;
+  name: string;
+  /** Why the course's homeworks, materials or bulletins could not be read. */
+  error: string | null;
+  homeworks: RemoteHomework[];
+  materials: RemoteUpload[];
+  bulletins: RemoteNotice[];
+};
+
+export type RemoteSnapshot = {
+  courses: RemoteCourse[];
+  /** The school's alert messages; null when they could not be read. */
+  alerts: RemoteNotice[] | null;
+  alertsError: string | null;
+};
+
+/** What the client fetched for one course, as TronClass sent it. */
+export type RawCourse = {
+  course: unknown;
+  homeworks: unknown[];
+  scores: unknown[];
+  activities: unknown[];
+  bulletins: unknown[];
+  error: string | null;
+};
+
+export type RawSnapshot = {
+  courses: RawCourse[];
+  alerts: unknown[] | null;
+  alertsError: string | null;
+};
+
+/** What the last check wrote into a 作業, so the student's own edits can be told apart. */
+export type Written = {
+  title: string;
+  due: string | null;
+  description: string;
+  /** Whether 已繳交 was set (or seen), so it is set only once. */
+  submitted: boolean;
+};
+
+/** The check's own bookkeeping (`tronclass-sync.json`), outside the undo history. */
+export type SyncBook = {
+  /** TronClass courses ever linked; one whose 課程 was deleted is not re-created. */
+  courses: number[];
+  /** Imported homework ids → what was last written; a deleted 作業 is not re-added. */
+  homeworks: Record<string, Written>;
+  /** Upload ids fetched once. */
+  uploads: number[];
+  /** Notice keys seen. */
+  notices: string[];
+  /** Notice sources read at least once (`alerts`, `course:<id>`). */
+  sources: string[];
+};
+
+export const emptyBook = (): SyncBook => ({
+  courses: [],
+  homeworks: {},
+  uploads: [],
+  notices: [],
+  sources: [],
+});
+
+type Patch = Partial<
+  Pick<Assignment, "title" | "due" | "description" | "status">
+>;
+
+export type NewAssignment = Pick<
+  Assignment,
+  "id" | "courseId" | "title" | "due" | "description" | "status"
+> & { tronclassId: number };
+
+export type Download = {
+  upload: RemoteUpload;
+  kind: "教材" | "附件";
+  /** The local 課程 (教材) or 作業 (附件) id. */
+  targetId: string;
+  course: string;
+};
+
+export type SyncPlan = {
+  newCourses: { id: string; name: string; tronclassId: number }[];
+  links: { courseId: string; tronclassId: number }[];
+  newAssignments: NewAssignment[];
+  updates: { id: string; patch: Patch }[];
+  downloads: Download[];
+  notices: TronClassCheckResult["notices"];
+  errors: TronClassCheckResult["errors"];
+  summary: Pick<
+    TronClassCheckResult,
+    | "newCourses"
+    | "linkedCourses"
+    | "newAssignments"
+    | "updatedAssignments"
+    | "submitted"
+  >;
+  /** The bookkeeping after this check, but for uploads (added once fetched). */
+  book: SyncBook;
+};
+
+const DESCRIPTION_MAX = 2000;
+const FIRST_NOTICES = 5;
+const NOTICE_TEXT_MAX = 200;
+
+const clip = (text: string, max: number): string =>
+  text.length > max ? `${text.slice(0, max)}…` : text;
+
+/** A TronClass time as a 作業 截止 (`YYYY-MM-DDTHH:MM`); a date alone is due at 23:59. */
+function dueOf(raw: unknown): string | null {
+  const t = formatTime(raw);
+  const m = /^(\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?$/.exec(t);
+  return m ? `${m[1]}T${m[2] ?? "23:59"}` : null;
+}
+
+function uploadsOf(...lists: unknown[]): RemoteUpload[] {
+  return lists.flatMap(extractUploads).map((u: TronClassUpload) => ({
+    id: u.id,
+    isReference: u.referenceId !== null && u.id === u.referenceId,
+    name: u.name,
+    size: u.size,
+    media: u.media,
+  }));
+}
+
+function notice(
+  key: string,
+  where: string,
+  title: string,
+  rawTime: unknown,
+  body: string,
+): RemoteNotice {
+  const text = htmlToText(body).replace(/\s+/g, " ").trim();
+  const at = Date.parse(str(rawTime));
+  return {
+    key,
+    where,
+    title: title || clip(text, 40) || "TronClass 通知",
+    time: formatTime(rawTime),
+    at: Number.isNaN(at) ? 0 : at,
+    text: clip(text, NOTICE_TEXT_MAX),
+  };
+}
+
+function parseHomework(hw: Dict, scores: Map<number, Dict>): RemoteHomework {
+  const id = num(hw.id)!;
+  const data = asDict(hw.data);
+  const score = scores.get(id);
+  return {
+    id,
+    title: str(hw.title) || str(hw.name),
+    due: dueOf(hw.end_time ?? hw.deadline ?? hw.due_at),
+    description: clip(
+      htmlToText(str(data?.description) || str(hw.description)),
+      DESCRIPTION_MAX,
+    ),
+    submitted: isSubmitted(hw) || (score ? isSubmitted(score) : false),
+    uploads: uploadsOf(hw.uploads, data?.uploads),
+  };
+}
+
+function parseCourse(raw: RawCourse): RemoteCourse | null {
+  const c = asDict(raw.course);
+  const id = num(c?.id);
+  if (!c || id === null) return null;
+  const name = str(c.name) || str(c.display_name) || `TronClass 課程 ${id}`;
+  const scores = new Map<number, Dict>();
+  for (const s of asList(raw.scores)) {
+    const sid = num(s.activity_id) ?? num(s.homework_id) ?? num(s.id);
+    if (sid !== null) scores.set(sid, s);
+  }
+  return {
+    id,
+    name,
+    error: raw.error,
+    homeworks: asList(raw.homeworks)
+      .filter((hw) => num(hw.id) !== null)
+      .map((hw) => parseHomework(hw, scores)),
+    materials: asList(raw.activities)
+      .filter((a) => str(a.type) === "material")
+      .flatMap((a) => uploadsOf(a.uploads, asDict(a.data)?.uploads)),
+    bulletins: asList(raw.bulletins).flatMap((b) => {
+      const bid = num(b.id);
+      return bid === null
+        ? []
+        : [
+            notice(
+              `bulletin:${bid}`,
+              name,
+              str(b.title),
+              b.created_at ?? b.updated_at,
+              str(b.content) || str(b.body),
+            ),
+          ];
+    }),
+  };
+}
+
+function parseAlert(a: Dict): RemoteNotice | null {
+  const id = num(a.id);
+  if (id === null) return null;
+  const payload = asDict(a.payload) ?? asDict(a.data);
+  const pick = (...keys: string[]) =>
+    keys.map((k) => str(a[k]) || str(payload?.[k])).find(Boolean) ?? "";
+  return notice(
+    `alert:${id}`,
+    pick("course_name", "course_title") || "學校",
+    pick("title", "subject", "activity_title"),
+    a.created_at ?? a.send_time ?? a.updated_at,
+    pick("content", "body", "message"),
+  );
+}
+
+/** The current-semester courses and what they hold, read loosely from TronClass JSON. */
+export function parseSnapshot(raw: RawSnapshot): RemoteSnapshot {
+  return {
+    courses: raw.courses
+      .map(parseCourse)
+      .filter((c): c is RemoteCourse => c !== null),
+    alerts:
+      raw.alerts === null
+        ? null
+        : asList(raw.alerts)
+            .map(parseAlert)
+            .filter((x): x is RemoteNotice => x !== null),
+    alertsError: raw.alertsError,
+  };
+}
+
+/** Names match when equal after trimming, ignoring case and full/half width. */
+const sameName = (s: string): string =>
+  s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
+
+const SKIP_DOWNLOAD = (u: RemoteUpload): boolean =>
+  u.media || (u.size !== null && u.size > MAX_DOWNLOAD_BYTES);
+
+/**
+ * Plans one check: which courses to link or create, which 作業 to add or update, which files to
+ * fetch and which notices are new. Pure: `newId` names what is created.
+ */
+export function planSync(
+  remote: RemoteSnapshot,
+  data: Readonly<Data>,
+  book: SyncBook,
+  newId: () => string = () => crypto.randomUUID(),
+): SyncPlan {
+  const plan: SyncPlan = {
+    newCourses: [],
+    links: [],
+    newAssignments: [],
+    updates: [],
+    downloads: [],
+    notices: [],
+    errors: [],
+    summary: {
+      newCourses: [],
+      linkedCourses: [],
+      newAssignments: [],
+      updatedAssignments: [],
+      submitted: [],
+    },
+    book: {
+      ...book,
+      courses: [...book.courses],
+      homeworks: { ...book.homeworks },
+      notices: [...book.notices],
+      sources: [...book.sources],
+    },
+  };
+  const everLinked = new Set(book.courses);
+  const fetched = new Set(book.uploads);
+  const linkCourse = (tronclassId: number) => {
+    if (!everLinked.has(tronclassId)) {
+      everLinked.add(tronclassId);
+      plan.book.courses.push(tronclassId);
+    }
+  };
+  const download = (
+    upload: RemoteUpload,
+    kind: Download["kind"],
+    targetId: string,
+    course: string,
+  ) => {
+    if (SKIP_DOWNLOAD(upload) || fetched.has(upload.id)) return;
+    fetched.add(upload.id);
+    plan.downloads.push({ upload, kind, targetId, course });
+  };
+
+  // 課程: linked, else an unlinked one of the same name, else new (unless the student deleted it).
+  const unlinked = data.courses.filter((c) => c.tronclassId === undefined);
+  const claimed = new Set<string>();
+  const names = data.courses.map((c) => c.name);
+  const local = new Map<number, { id: string; name: string }>();
+  for (const rc of remote.courses) {
+    const linked = data.courses.find((c) => c.tronclassId === rc.id);
+    if (linked) {
+      local.set(rc.id, linked);
+      linkCourse(rc.id);
+      continue;
+    }
+    const match = unlinked.find(
+      (c) => !claimed.has(c.id) && sameName(c.name) === sameName(rc.name),
+    );
+    if (match) {
+      claimed.add(match.id);
+      plan.links.push({ courseId: match.id, tronclassId: rc.id });
+      plan.summary.linkedCourses.push(match.name);
+      local.set(rc.id, match);
+      linkCourse(rc.id);
+      continue;
+    }
+    if (everLinked.has(rc.id)) continue;
+    const name = uniqueCourseName(rc.name, names);
+    names.push(name);
+    const created = { id: newId(), name, tronclassId: rc.id };
+    plan.newCourses.push(created);
+    plan.summary.newCourses.push(name);
+    local.set(rc.id, created);
+    linkCourse(rc.id);
+  }
+
+  type Shown = TronClassCheckResult["notices"][number] & { at: number };
+  const shown: Shown[] = [];
+  const fresh: Shown[] = [];
+  const seen = new Set(book.notices);
+  const sources = new Set(book.sources);
+  const collect = (source: string, notices: RemoteNotice[]) => {
+    const isNew = !sources.has(source);
+    const unseen = notices
+      .filter((x) => !seen.has(x.key))
+      .sort((a, b) => b.at - a.at);
+    for (const x of unseen) {
+      seen.add(x.key);
+      plan.book.notices.push(x.key);
+      const { where, title, time, text, at } = x;
+      (isNew ? fresh : shown).push({ where, title, time, text, at });
+    }
+    if (isNew) {
+      sources.add(source);
+      plan.book.sources.push(source);
+    }
+  };
+
+  for (const rc of remote.courses) {
+    const course = local.get(rc.id);
+    if (!course) continue;
+    if (rc.error !== null) {
+      plan.errors.push({ course: course.name, message: rc.error });
+      continue;
+    }
+    for (const u of rc.materials) download(u, "教材", course.id, course.name);
+    for (const hw of rc.homeworks)
+      planHomework(plan, data, course, hw, download, newId);
+    collect(`course:${rc.id}`, rc.bulletins);
+  }
+
+  if (remote.alerts !== null) collect("alerts", remote.alerts);
+  else if (remote.alertsError !== null)
+    plan.errors.push({ course: "學校通知", message: remote.alertsError });
+
+  // Sources read for the first time show only their latest few.
+  const byTime = (a: { at: number }, b: { at: number }) => b.at - a.at;
+  fresh.sort(byTime);
+  plan.notices = [...shown, ...fresh.slice(0, FIRST_NOTICES)]
+    .sort(byTime)
+    .map(({ where, title, time, text }) => ({ where, title, time, text }));
+  return plan;
+}
+
+function uniqueCourseName(name: string, taken: readonly string[]): string {
+  if (!taken.includes(name)) return name;
+  for (let i = 2; ; i++) {
+    const candidate = `${name} (${i})`;
+    if (!taken.includes(candidate)) return candidate;
+  }
+}
+
+const FIELDS = ["title", "due", "description"] as const;
+
+function planHomework(
+  plan: SyncPlan,
+  data: Readonly<Data>,
+  course: { id: string; name: string },
+  hw: RemoteHomework,
+  download: (
+    u: RemoteUpload,
+    kind: Download["kind"],
+    targetId: string,
+    course: string,
+  ) => void,
+  newId: () => string,
+): void {
+  const key = String(hw.id);
+  const item = (title: string): TronClassCheckItem => ({
+    course: course.name,
+    title,
+  });
+  const existing = data.assignments.find((a) => a.tronclassId === hw.id);
+  if (!existing) {
+    // Imported once and since deleted by the student: left out.
+    if (plan.book.homeworks[key]) return;
+    const added: NewAssignment = {
+      id: newId(),
+      courseId: course.id,
+      tronclassId: hw.id,
+      title: hw.title || "未命名作業",
+      due: hw.due,
+      description: hw.description,
+      status: hw.submitted ? "已繳交" : "未完成",
+    };
+    plan.newAssignments.push(added);
+    plan.summary.newAssignments.push(item(added.title));
+    plan.book.homeworks[key] = {
+      title: added.title,
+      due: added.due,
+      description: added.description,
+      submitted: hw.submitted,
+    };
+    for (const u of hw.uploads) download(u, "附件", added.id, course.name);
+    return;
+  }
+
+  // Without a record (the book was lost), what the 作業 holds now is the baseline.
+  const last: Written = {
+    ...(plan.book.homeworks[key] ?? {
+      title: existing.title,
+      due: existing.due,
+      description: existing.description,
+      submitted: existing.status === "已繳交",
+    }),
+  };
+  const remote = { ...hw, title: hw.title || last.title };
+  const patch: Patch = {};
+  for (const f of FIELDS) {
+    if (remote[f] !== last[f] && existing[f] === last[f]) {
+      Object.assign(patch, { [f]: remote[f] });
+      Object.assign(last, { [f]: remote[f] });
+    }
+  }
+  const changed = Object.keys(patch).length > 0;
+  if (hw.submitted && !last.submitted) {
+    last.submitted = true;
+    if (existing.status !== "已繳交") patch.status = "已繳交";
+  }
+  plan.book.homeworks[key] = last;
+  if (Object.keys(patch).length > 0) {
+    plan.updates.push({ id: existing.id, patch });
+    const title = patch.title ?? existing.title;
+    if (changed) plan.summary.updatedAssignments.push(item(title));
+    if (patch.status) plan.summary.submitted.push(item(title));
+  }
+  for (const u of hw.uploads) download(u, "附件", existing.id, course.name);
+}
+
+/** Whether applying the plan changes the app's data (one undo entry) at all. */
+export function changesData(plan: SyncPlan): boolean {
+  return (
+    plan.newCourses.length > 0 ||
+    plan.links.length > 0 ||
+    plan.newAssignments.length > 0 ||
+    plan.updates.length > 0
+  );
+}
+
+/** The result as text for the AI. */
+export function formatCheckResult(r: TronClassCheckResult): string {
+  const items = (list: TronClassCheckItem[]) =>
+    list.map((x) => `${x.course}：${x.title}`).join("、");
+  const lines = [
+    r.newCourses.length ? `新增課程：${r.newCourses.join("、")}` : "",
+    r.linkedCourses.length
+      ? `連結到 TronClass 的課程：${r.linkedCourses.join("、")}`
+      : "",
+    r.newAssignments.length ? `新增作業：${items(r.newAssignments)}` : "",
+    r.updatedAssignments.length
+      ? `更新作業：${items(r.updatedAssignments)}`
+      : "",
+    r.submitted.length ? `標為已繳交：${items(r.submitted)}` : "",
+    r.files.length
+      ? `下載檔案：${r.files.map((f) => `${f.course}／${f.name}`).join("、")}`
+      : "",
+    ...(r.notices.length
+      ? [
+          `新通知（${r.notices.length} 則）：`,
+          ...r.notices.map(
+            (x) =>
+              `- [${x.where}] ${x.title}${x.time ? `（${x.time}）` : ""}${x.text ? `：${x.text}` : ""}`,
+          ),
+        ]
+      : []),
+    ...r.errors.map((e) => `無法讀取 ${e.course}：${e.message}`),
+  ].filter(Boolean);
+  return lines.length
+    ? `TronClass 同步完成。\n${lines.join("\n")}`
+    : "TronClass 同步完成，沒有新的課程、作業、檔案或通知。";
+}

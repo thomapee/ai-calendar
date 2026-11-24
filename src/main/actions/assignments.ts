@@ -51,7 +51,7 @@ function findStep(
  * A folder under the course's 作業 folder, numbered when a sibling 作業 or a folder already on
  * disk uses the name.
  */
-function assignmentFolder(
+export function assignmentFolder(
   data: Readonly<Data>,
   disk: Disk,
   courseId: string,

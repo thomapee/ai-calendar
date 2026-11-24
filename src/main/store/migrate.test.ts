@@ -13,14 +13,14 @@ function v1(provider: string, model: string): unknown {
 
 test("new data starts on the automatic model", () => {
   expect(defaultData()).toMatchObject({
-    version: 2,
+    version: 3,
     settings: { ai: { provider: "google", model: "auto" } },
   });
 });
 
 test("version 1 data on Google's old default model moves to auto", () => {
   const data = migrate(v1("google", "gemini-4-hydrogen"));
-  expect(data?.version).toBe(2);
+  expect(data?.version).toBe(3);
   expect(data?.settings.ai.model).toBe("auto");
 });
 
@@ -40,4 +40,17 @@ test("version 2 data is not migrated again: a hand-picked hydrogen stays", () =>
   const d = defaultData();
   d.settings.ai.model = "gemini-4-hydrogen";
   expect(migrate(d)?.settings.ai.model).toBe("gemini-4-hydrogen");
+});
+
+test("version 2 data moves to 3 unchanged: no course or 作業 is linked to TronClass yet", () => {
+  const d = { ...defaultData(), version: 2 };
+  d.courses.push({
+    id: "c1",
+    name: "微積分",
+    color: "#4f7cff",
+    folder: "微積分",
+  });
+  const data = migrate(d);
+  expect(data?.version).toBe(3);
+  expect(data?.courses[0]).toEqual(d.courses[0]);
 });

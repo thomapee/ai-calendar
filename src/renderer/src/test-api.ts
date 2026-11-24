@@ -1,6 +1,9 @@
 import type { AgentView, AiOptions } from "../../shared/agent";
 import type { Api, AppState, Result } from "../../shared/api";
-import type { TronClassStatus } from "../../shared/tronclass";
+import type {
+  TronClassCheckResult,
+  TronClassStatus,
+} from "../../shared/tronclass";
 
 const ok = <T>(value: T): Promise<Result<T>> =>
   Promise.resolve({ ok: true, value });
@@ -35,6 +38,17 @@ export const testTronClassStatus: TronClassStatus = {
   canStore: true,
   loggedIn: false,
   userName: null,
+};
+
+export const testTronClassCheck: TronClassCheckResult = {
+  newCourses: [],
+  linkedCourses: [],
+  newAssignments: [],
+  updatedAssignments: [],
+  submitted: [],
+  files: [],
+  notices: [],
+  errors: [],
 };
 
 /** A test `window.api` where every call succeeds; pass overrides for what a test checks. */
@@ -90,6 +104,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     saveTronClassAccount: () => ok(testTronClassStatus),
     loginTronClass: () => ok(testTronClassStatus),
     removeTronClassAccount: () => ok(undefined),
+    checkTronClass: () => ok(testTronClassCheck),
     undo: () => ok(null),
     redo: () => ok(null),
     ...overrides,

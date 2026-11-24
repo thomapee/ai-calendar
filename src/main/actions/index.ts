@@ -13,12 +13,14 @@ export {
   addClassTimes,
   addCourse,
   deleteCourse,
+  newFolder,
   updateCourse,
 } from "./courses";
 export {
   addAssignment,
   addStep,
   addSteps,
+  assignmentFolder,
   deleteAssignment,
   deleteStep,
   scheduleStep,

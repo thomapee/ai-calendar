@@ -74,6 +74,14 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   materials into a course's 教材 folder (read-only) or assignment attachments into a 作業's 附件
   folder. When the session expires it signs back in automatically, opening a login window only if
   the school asks for a CAPTCHA or 2FA.
+- **檢查 TronClass** (課程 page header, or the AI's `tronclass_check`): one click, no AI. Each
+  current-semester TronClass course is linked to a 課程 (an unlinked one of the same name, else a
+  new one); its homeworks become 作業 (title, 截止, description), new 教材 and homework attachments
+  are downloaded (no video or audio), and new notices (school alerts, course bulletins; the 5
+  latest on the first check) are shown in the result, not stored. Later checks update only what
+  the student has not edited, set 已繳交 when TronClass shows it handed in, and never re-add a
+  deleted 課程 or 作業 or re-download a file. One check is one undo entry 「TronClass 同步」 (files
+  stay).
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a
   作業 (「問 AI」, a new conversation already knowing it) or from a time range on the week
   (「交給 AI」). What it was opened with shows as chips above the message box. Without a key,

@@ -25,7 +25,7 @@ test("input dates must exist on the calendar", () => {
 
 test("saved data with an impossible date still loads", () => {
   const data = {
-    version: 2,
+    version: 3,
     categories: [],
     events: [
       {

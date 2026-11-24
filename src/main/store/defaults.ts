@@ -12,7 +12,7 @@ const DEFAULT_CATEGORIES: [string, string][] = [
 
 export function defaultData(): Data {
   return {
-    version: 2,
+    version: 3,
     categories: DEFAULT_CATEGORIES.map(([name, color]) => ({
       id: crypto.randomUUID(),
       name,

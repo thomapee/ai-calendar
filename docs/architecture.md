@@ -143,9 +143,10 @@ copied in with File Explorer are locked too.
   thinking and tool calls, no key, no network.
 - **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course),
   `read_course`, `read_document`, `tronclass_overview`, `tronclass_course`, `tronclass_download`,
+  `tronclass_check`,
   and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
   `delete_event`, `add_course` (with its class times) and `update_course` (adding class times) take
-  a batch as one undo entry. Their text is kept short (under 5,500 characters in all, and 1,000
+  a batch as one undo entry. Their text is kept short (under 5,500 characters in all, and 1,100
   for the TronClass tools, sent only with a saved account; `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it.
   Parameters are zod schemas sent as plain JSON Schema (`z.toJSONSchema`; Pi validates JSON Schema
   itself, so no `typebox`). Each calls the same `actions/` as the UI through `aiChanges(store)`,
@@ -203,6 +204,11 @@ copied in with File Explorer are locked too.
   After each sign-in or signed-in probe, the school site's session cookies get a 30-day expiry
   (TronClass's own is a browser-session cookie), and every 20 minutes a probe that finds the
   session gone runs a silent login (Keycloak SSO) that fails rather than show a window.
+- **檢查 TronClass** (`tronclass/sync.ts`, `check.ts`): the client's `snapshot` reads courses,
+  homeworks, homework scores, activities, bulletins and `/api/alert/messages`; `planSync` (pure)
+  turns that, the data and the bookkeeping (`userData/tronclass-sync.json`: linked course ids,
+  imported homework ids with the values last written, fetched upload ids, seen notice ids) into
+  one store change, then files are downloaded. `tronclassId` on 課程 and 作業 is the link (data v3).
 - **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
   Gemini 3 and later (and Pi's `gemini-*-latest` aliases), `before_provider_request` adds
   Google's built-in `googleSearch` and `urlContext` next to our function tools, with

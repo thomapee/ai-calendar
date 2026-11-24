@@ -13,6 +13,7 @@ const savedDateSchema = z.string().regex(DATE);
 export const timeSchema = z.string().regex(TIME);
 export const thinkingSchema = z.enum(["off", "low", "medium", "high"]);
 const id = z.string().min(1);
+const tronclassId = z.number().int().positive().optional();
 
 export const categorySchema = z.object({
   id,
@@ -40,11 +41,17 @@ export const eventSchema = z.object({
 });
 
 export const dataSchema = z.object({
-  version: z.literal(2),
+  version: z.literal(3),
   categories: z.array(categorySchema),
   events: z.array(eventSchema),
   courses: z.array(
-    z.object({ id, name: z.string(), color: z.string(), folder: z.string() }),
+    z.object({
+      id,
+      name: z.string(),
+      color: z.string(),
+      folder: z.string(),
+      tronclassId,
+    }),
   ),
   assignments: z.array(
     z.object({
@@ -63,6 +70,7 @@ export const dataSchema = z.object({
           done: z.boolean(),
         }),
       ),
+      tronclassId,
     }),
   ),
   settings: z.object({

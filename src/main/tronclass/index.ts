@@ -9,3 +9,6 @@ export { createElectronTransport } from "./electron-session";
 export type { TronClassTransport, TronClassUser } from "./electron-session";
 export { createTronClass } from "./client";
 export type { CourseSection, TronClass } from "./client";
+export { createTronClassCheck } from "./check";
+export type { TronClassCheck } from "./check";
+export { formatCheckResult } from "./sync";

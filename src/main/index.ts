@@ -30,6 +30,7 @@ import {
   createCredentialStore,
   createElectronTransport,
   createTronClass,
+  createTronClassCheck,
 } from "./tronclass";
 
 const THUMBNAIL_HEIGHT = 96;
@@ -132,6 +133,12 @@ async function start(): Promise<void> {
     transport: createElectronTransport(),
   });
   tronclass.startKeepAlive();
+  const checkTronClass = createTronClassCheck({
+    tronclass,
+    store,
+    disk,
+    file: path.join(userData, "tronclass-sync.json"),
+  });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
   const agent = createAgent({
@@ -145,7 +152,7 @@ async function start(): Promise<void> {
     disk,
     keys,
     browser: { printToPdf },
-    tronclass,
+    tronclass: { ...tronclass, check: checkTronClass },
     thumbnail: thumbnailOf,
     openPath: (p) => shell.openPath(p),
     reveal: (p) => shell.showItemInFolder(p),
@@ -172,6 +179,7 @@ async function start(): Promise<void> {
     runtime: getRuntime,
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
+    checkTronClass,
     version: app.getVersion(),
   });
   // Only the main frame of the app's own window may call in.

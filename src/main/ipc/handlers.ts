@@ -69,7 +69,7 @@ import { AUTO_MODEL } from "../../shared/agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
-import type { TronClass } from "../tronclass";
+import type { TronClass, TronClassCheck } from "../tronclass";
 
 const UNEXPECTED = "發生錯誤，請再試一次";
 
@@ -115,6 +115,8 @@ export type HandlerDeps = {
     TronClass,
     "status" | "saveAccount" | "login" | "clearAccount"
   >;
+  /** 檢查 TronClass: brings TronClass into the app without AI. */
+  checkTronClass: TronClassCheck;
   /** The app version (`app.getVersion()`). */
   version: string;
 };
@@ -132,6 +134,7 @@ export function createHandlers(
     runtime,
     canStoreKeys,
     tronclass,
+    checkTronClass,
     version,
   }: HandlerDeps,
 ) {
@@ -335,6 +338,7 @@ export function createHandlers(
       run(() => tronclass.saveAccount(parse(tronClassInputSchema, input))),
     loginTronClass: () => run(() => tronclass.login()),
     removeTronClassAccount: () => run(() => tronclass.clearAccount()),
+    checkTronClass: () => run(() => checkTronClass()),
 
     undo: () => run(() => store.undo()),
     redo: () => run(() => store.redo()),

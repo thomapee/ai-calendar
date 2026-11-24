@@ -5,7 +5,11 @@ import type {
   AiOptions,
   ConversationSummary,
 } from "./agent";
-import type { TronClassInput, TronClassStatus } from "./tronclass";
+import type {
+  TronClassCheckResult,
+  TronClassInput,
+  TronClassStatus,
+} from "./tronclass";
 import type {
   AiSettings,
   Assignment,
@@ -123,6 +127,8 @@ export interface Api {
   saveTronClassAccount(input: TronClassInput): Promise<Result<TronClassStatus>>;
   loginTronClass(): Promise<Result<TronClassStatus>>;
   removeTronClassAccount(): Promise<Result>;
+  /** 檢查 TronClass: brings the current semester's TronClass into the app, without AI. */
+  checkTronClass(): Promise<Result<TronClassCheckResult>>;
 
   undo(): Promise<Result<string | null>>;
   redo(): Promise<Result<string | null>>;
@@ -185,6 +191,7 @@ const methods = [
   "saveTronClassAccount",
   "loginTronClass",
   "removeTronClassAccount",
+  "checkTronClass",
   "undo",
   "redo",
 ] as const satisfies readonly InvokeMethod[];

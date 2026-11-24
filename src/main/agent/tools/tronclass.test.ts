@@ -31,7 +31,12 @@ test("tronclass_overview and tronclass_course delegate to the TronClass client",
   const downloadFile = vi.fn();
 
   const tools = tronclassTools({
-    tronclass: { overview, course, downloadFile },
+    tronclass: {
+      overview,
+      course,
+      downloadFile,
+      check: () => Promise.reject(new Error("unused")),
+    },
     store,
     defaultRoot: () => root,
   });
@@ -80,6 +85,7 @@ test("tronclass_download resolves 教材 (read-only) and 附件 folders and refu
       overview: () => Promise.resolve(""),
       course: () => Promise.resolve(""),
       downloadFile,
+      check: () => Promise.reject(new Error("unused")),
     },
     store,
     defaultRoot: () => root,
@@ -122,4 +128,39 @@ test("tronclass_download resolves 教材 (read-only) and 附件 folders and refu
       targetId: "missing",
     }),
   ).rejects.toThrow("找不到這個課程");
+});
+
+test("tronclass_check runs 檢查 TronClass and returns its summary as text", async () => {
+  const store = await openTempStore();
+  const check = vi.fn(() =>
+    Promise.resolve({
+      newCourses: ["微積分"],
+      linkedCourses: [],
+      newAssignments: [{ course: "微積分", title: "作業一" }],
+      updatedAssignments: [],
+      submitted: [],
+      files: [{ course: "微積分", name: "ch1.pdf" }],
+      notices: [{ where: "學校", title: "停課", time: "", text: "" }],
+      errors: [
+        { course: "線性代數", message: "TronClass 請求失敗（HTTP 500）" },
+      ],
+    }),
+  );
+  const tools = tronclassTools({
+    tronclass: {
+      overview: () => Promise.resolve(""),
+      course: () => Promise.resolve(""),
+      downloadFile: vi.fn(),
+      check,
+    },
+    store,
+    defaultRoot: () => "",
+  });
+  const out = await runTool(tools, "tronclass_check", {});
+  expect(check).toHaveBeenCalledOnce();
+  expect(out).toContain("新增課程：微積分");
+  expect(out).toContain("新增作業：微積分：作業一");
+  expect(out).toContain("下載檔案：微積分／ch1.pdf");
+  expect(out).toContain("- [學校] 停課");
+  expect(out).toContain("無法讀取 線性代數：TronClass 請求失敗（HTTP 500）");
 });
