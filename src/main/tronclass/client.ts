@@ -144,8 +144,6 @@ export function createTronClass({
   credentials: CredentialStore;
   transport: TronClassTransport;
 }) {
-  let cachedUser: TronClassUser | null = null;
-
   async function requireCreds(): Promise<TronClassCredentials> {
     const creds = await credentials.get();
     if (!creds) throw new ActionError(NOT_CONFIGURED);
@@ -165,7 +163,6 @@ export function createTronClass({
       autoFill: await credentials.autoLoginAllowed(),
       onAutoFillFailed: () => credentials.markAutoLoginFailed(),
     });
-    cachedUser = user;
     return user;
   }
 
@@ -260,31 +257,12 @@ export function createTronClass({
     return items;
   }
 
-  async function currentUserId(signal?: AbortSignal): Promise<number | null> {
-    if (cachedUser?.id != null) return cachedUser.id;
-    const data = await tryJson(["/api/user", "/api/users/me"], signal);
-    if (data && typeof data === "object" && !Array.isArray(data)) {
-      const obj = data as Record<string, unknown>;
-      const id =
-        typeof obj.id === "number"
-          ? obj.id
-          : typeof obj.user_id === "number"
-            ? obj.user_id
-            : null;
-      const name = typeof obj.name === "string" ? obj.name.trim() : null;
-      cachedUser = { id, name };
-      return id;
-    }
-    return null;
-  }
-
   async function status(): Promise<TronClassStatus> {
     const [meta, canStore] = await Promise.all([
       credentials.meta(),
       credentials.canStore(),
     ]);
     if (!meta) {
-      cachedUser = null;
       return {
         configured: false,
         baseUrl: "",
@@ -295,7 +273,6 @@ export function createTronClass({
       };
     }
     const user = await transport.probe(meta.baseUrl).catch(() => null);
-    cachedUser = user;
     return {
       configured: true,
       baseUrl: meta.baseUrl,
@@ -321,7 +298,6 @@ export function createTronClass({
         (prev.baseUrl !== normalizedUrl || prev.username !== username)
       ) {
         await transport.clearSession();
-        cachedUser = null;
       }
       await credentials.set({
         baseUrl: normalizedUrl,
@@ -341,7 +317,6 @@ export function createTronClass({
     },
 
     async clearAccount(): Promise<void> {
-      cachedUser = null;
       await credentials.clear();
       await transport.clearSession();
     },
@@ -354,22 +329,12 @@ export function createTronClass({
       }: { allSemesters?: boolean; signal?: AbortSignal } = {},
     ): Promise<string> {
       if (what === "todos") {
-        const uid = await currentUserId(signal);
-        const data = await tryJson(
-          ["/api/todos", ...(uid !== null ? [`/api/users/${uid}/todos`] : [])],
-          signal,
-        );
+        const data = await tryJson(["/api/todos"], signal);
         const list = pickArray(data, ["todo_list", "todos", "items"]);
         return formatTodos(list);
       }
 
-      const uid = await currentUserId(signal);
-      const candidates = [
-        "/api/my-courses",
-        ...(uid !== null ? [`/api/users/${uid}/courses`] : []),
-        "/api/courses",
-      ];
-      for (const ep of candidates) {
+      for (const ep of ["/api/my-courses", "/api/courses"]) {
         const list = await fetchPaginated(ep, ["courses", "items"], signal);
         if (list !== null) return formatCourses(list, { allSemesters });
       }

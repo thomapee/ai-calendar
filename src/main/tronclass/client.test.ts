@@ -84,7 +84,6 @@ test("unconfigured client tells the student to set up TronClass in settings", as
 
 test("saveAccount encrypts credentials, logs in, and auto-relogs when session expires", async () => {
   const { tc, setLoggedIn, getLoginCalls } = await setup({
-    "/api/user": () => jsonResponse({ id: 7, name: "林小明" }),
     "/api/my-courses?page=1&page_size=50": () =>
       jsonResponse({
         courses: [
