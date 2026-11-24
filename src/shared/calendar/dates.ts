@@ -52,9 +52,10 @@ export function toMinutes(time: string): number {
   return h * 60 + m;
 }
 
+const pad = (n: number) => String(n).padStart(2, "0");
+
 export function fromMinutes(m: number): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${p(Math.floor(m / 60))}:${p(m % 60)}`;
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
 }
 
 /** Weekday names for 週日 ... 週六, indexed like `dayOfWeek`. */
@@ -65,8 +66,6 @@ export const LAST_MINUTE = 23 * 60 + 59;
 
 /** How long a 步驟 is scheduled for when it has no 預估時間. */
 export const DEFAULT_STEP_MINUTES = 60;
-
-const pad = (n: number) => String(n).padStart(2, "0");
 
 /** Today's date in the computer's local time, as "YYYY-MM-DD". */
 export function localToday(now: Date = new Date()): string {
@@ -84,4 +83,9 @@ export function dueLabel(due: string | null): string {
   const [date, time] = due.split("T") as [string, string];
   const [, m, d] = date.split("-").map(Number);
   return `${m}/${d} ${time}`;
+}
+
+/** A local time stamp for file names, as "yyyyMMdd-HHmmss". */
+export function fileStamp(d: Date): string {
+  return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
 }

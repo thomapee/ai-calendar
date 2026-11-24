@@ -25,7 +25,8 @@ time, alone or with the AI.
   optional weekly repeat (with an optional end date). Classes are repeating 行程 linked to a
   課程.
 - **Creating**: drag over a time range on the week, then either type the 行程 or press 交給 AI
-  to tell the AI what happens in that range and let it record it. Times snap to the 時間刻度 (15, 30 or 60 minutes).
+  to tell the AI what happens in that range and let it record it. Times snap to the 時間刻度
+  (15, 30 or 60 minutes).
 - **Editing**: click a 行程 to edit it; drag to move, drag its edge to resize; delete. For a
   repeating 行程 the student chooses 只改這次 or 全部.
 - **Navigating**: previous week, next week, 今天.

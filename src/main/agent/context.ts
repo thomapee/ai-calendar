@@ -1,5 +1,11 @@
 import type { AiContext } from "../../shared/agent";
-import { dayOfWeek } from "../../shared/calendar";
+import {
+  dayOfWeek,
+  fromMinutes,
+  localMinutes,
+  localToday,
+  WEEKDAYS,
+} from "../../shared/calendar";
 import type { Data } from "../../shared/types";
 import { assignmentDir, workspaceRoot } from "../courses";
 
@@ -11,9 +17,6 @@ import { assignmentDir, workspaceRoot } from "../courses";
 const OPEN = "<context>\n";
 const CLOSE = "\n</context>";
 const GAP = "\n\n";
-const WEEKDAYS = "日一二三四五六";
-
-const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "2026-11-25（三）" */
 function dayLabel(date: string): string {
@@ -21,8 +24,7 @@ function dayLabel(date: string): string {
 }
 
 function nowLine(now: Date): string {
-  const date = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-  return `現在：${dayLabel(date)}${pad(now.getHours())}:${pad(now.getMinutes())}`;
+  return `現在：${dayLabel(localToday(now))}${fromMinutes(localMinutes(now))}`;
 }
 
 const ATTACHMENT = "附件：";

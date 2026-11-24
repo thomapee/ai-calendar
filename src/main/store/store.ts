@@ -1,5 +1,6 @@
 import { readFile, rename } from "node:fs/promises";
 import path from "node:path";
+import { fileStamp } from "../../shared/calendar";
 import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
 import { writeAtomic } from "./atomic";
@@ -9,11 +10,6 @@ import { migrate } from "./migrate";
 const HISTORY_LIMIT = 50;
 
 type Entry = { label: string; data: Data };
-
-function stamp(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
-}
 
 /** The app's data file: kept in memory, saved whole on every change, with undo and redo. */
 export class Store {
@@ -56,7 +52,7 @@ export class Store {
     if (data) return { store: new Store(file, data), recovered: null };
 
     const { dir, name } = path.parse(file);
-    const aside = path.join(dir, `${name}.broken-${stamp(now())}.json`);
+    const aside = path.join(dir, `${name}.broken-${fileStamp(now())}.json`);
     await rename(file, aside);
     return { store: new Store(file, defaultData()), recovered: aside };
   }

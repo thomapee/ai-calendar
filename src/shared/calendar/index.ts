@@ -4,6 +4,7 @@ export {
   DEFAULT_STEP_MINUTES,
   daysBetween,
   dueLabel,
+  fileStamp,
   fromMinutes,
   LAST_MINUTE,
   localMinutes,

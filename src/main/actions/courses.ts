@@ -40,7 +40,7 @@ export function newFolder(
 }
 
 /** Renames a folder on disk before the data changes, so a refusal changes nothing. */
-export async function moveOrRefuse(
+async function moveOrRefuse(
   disk: Disk,
   from: string,
   to: string,

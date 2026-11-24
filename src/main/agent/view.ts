@@ -50,7 +50,10 @@ const str = (v: unknown): string => (typeof v === "string" ? v : "");
 const cut = (s: string, n: number) =>
   s.length > n ? `${s.slice(0, n)}\n…（以下省略）` : s;
 
-function textOf(content: Msg["content"]): string {
+/** The text parts of a message's content, joined. */
+export function textOf(
+  content: string | readonly { type: string; text?: unknown }[] | undefined,
+): string {
   if (typeof content === "string") return content;
   return (content ?? [])
     .filter((c) => c.type === "text")

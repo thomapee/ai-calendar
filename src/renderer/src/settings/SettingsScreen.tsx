@@ -1,15 +1,13 @@
 import { useEffect, useState } from "react";
 import type { AppState, Result } from "../../../shared/api";
+import { fromMinutes } from "../../../shared/calendar";
 import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button, Field, inputClass } from "../ui";
 import { displayRoot } from "../courses";
 import { AiSettings } from "./AiSettings";
 import { CategoryList } from "./CategoryList";
 
-const HOURS = Array.from(
-  { length: 24 },
-  (_, h) => `${String(h).padStart(2, "0")}:00`,
-);
+const HOURS = Array.from({ length: 24 }, (_, h) => fromMinutes(h * 60));
 
 export function SettingsScreen({
   state,
