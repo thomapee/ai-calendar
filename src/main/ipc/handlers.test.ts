@@ -38,6 +38,8 @@ function make(notice: string | null) {
     runtime: () => Promise.resolve(runtime),
     canStoreKeys: () => Promise.resolve(true),
     tronclass,
+    checkTronClass: () => Promise.reject(new Error("unused")),
+    submitToTronClass: () => Promise.reject(new Error("unused")),
     version: "1.2.3",
   });
 }

@@ -10,7 +10,7 @@ const state: AppState = {
   canRedo: false,
   notice: "資料檔損毀，已另存為 data.broken-1.json 並重新開始",
   data: {
-    version: 2,
+    version: 3,
     categories: [{ id: "c1", name: "打工", color: "#ff8a3d" }],
     events: [
       {

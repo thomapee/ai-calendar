@@ -4,11 +4,18 @@ import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { ActionError } from "../../actions";
 import { folderOf } from "../../courses";
 import type { Store } from "../../store";
-import type { TronClass } from "../../tronclass";
+import {
+  formatCheckResult,
+  type TronClass,
+  type TronClassCheck,
+} from "../../tronclass";
 import { appTool } from "./define";
 
 export type TronClassToolDeps = {
-  tronclass: Pick<TronClass, "overview" | "course" | "downloadFile">;
+  tronclass: Pick<TronClass, "overview" | "course" | "downloadFile"> & {
+    /** 檢查 TronClass (`main/tronclass/check.ts`). */
+    check: TronClassCheck;
+  };
   store: Pick<Store, "data">;
   defaultRoot: () => string;
 };
@@ -93,6 +100,15 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
         });
         return `已下載到${target}：${saved.name}（${saved.path}）`;
       },
+    }),
+    appTool({
+      name: "tronclass_check",
+      label: APP_TOOL_LABELS.tronclass_check!,
+      description:
+        "Import TronClass courses, assignments, new files and notices into the app; returns what changed.",
+      params: z.object({}),
+      run: async (_args, ctx) =>
+        formatCheckResult(await deps.tronclass.check(ctx?.signal)),
     }),
   ];
 }

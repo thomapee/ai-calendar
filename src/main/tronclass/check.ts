@@ -1,0 +1,164 @@
+import { readFile } from "node:fs/promises";
+import { z } from "zod";
+import { nextColor } from "../../shared/palette";
+import type { TronClassCheckResult } from "../../shared/tronclass";
+import type { Data } from "../../shared/types";
+import { ActionError, assignmentFolder, newFolder } from "../actions";
+import { folderOf, workspaceRoot, type Disk } from "../courses";
+import { writeAtomic, type Changes } from "../store";
+import type { TronClass } from "./client";
+import {
+  changesData,
+  emptyBook,
+  parseSnapshot,
+  planSync,
+  type SyncBook,
+  type SyncPlan,
+} from "./sync";
+
+export type TronClassCheck = (
+  signal?: AbortSignal,
+) => Promise<TronClassCheckResult>;
+
+const LABEL = "TronClass 同步";
+
+const bookSchema = z.object({
+  courses: z.array(z.number()),
+  homeworks: z.record(
+    z.string(),
+    z.object({
+      title: z.string(),
+      due: z.string().nullable(),
+      description: z.string(),
+      submitted: z.boolean(),
+    }),
+  ),
+  uploads: z.array(z.number()),
+  notices: z.array(z.string()),
+  sources: z.array(z.string()),
+}) satisfies z.ZodType<SyncBook>;
+
+/** The bookkeeping file; missing or unreadable as JSON starts over. */
+async function readBook(file: string): Promise<SyncBook> {
+  let text: string;
+  try {
+    text = await readFile(file, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return emptyBook();
+    throw err;
+  }
+  try {
+    return bookSchema.parse(JSON.parse(text));
+  } catch {
+    return emptyBook();
+  }
+}
+
+/** Applies a plan made on `d` itself: new 課程 and 作業 get a colour and a free folder name. */
+function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
+  const root = workspaceRoot(d, disk.defaultRoot);
+  for (const c of plan.newCourses) {
+    d.courses.push({
+      ...c,
+      color: nextColor(d.courses.map((x) => x.color)),
+      folder: newFolder(
+        c.name,
+        d.courses.map((x) => x.folder),
+        disk.entries(root),
+      ),
+    });
+  }
+  for (const link of plan.links) {
+    const c = d.courses.find((x) => x.id === link.courseId);
+    if (c) c.tronclassId = link.tronclassId;
+  }
+  for (const a of plan.newAssignments) {
+    d.assignments.push({
+      ...a,
+      folder: assignmentFolder(d, disk, a.courseId, a.title, null),
+      steps: [],
+    });
+  }
+  for (const { id, patch } of plan.updates) {
+    const a = d.assignments.find((x) => x.id === id);
+    if (!a) continue;
+    // Step 行程 named 「作業：步驟」 follow a new title, as when the student renames it.
+    const oldPrefix = `${a.title}：`;
+    if (patch.title !== undefined)
+      for (const e of d.events)
+        if (e.assignmentId === id && e.title.startsWith(oldPrefix))
+          e.title = `${patch.title}：${e.title.slice(oldPrefix.length)}`;
+    Object.assign(a, patch);
+  }
+}
+
+/**
+ * 檢查 TronClass: brings the current semester's courses, 作業, files and notices into the app,
+ * without AI. All 課程 and 作業 changes are one undo entry; files and bookkeeping are not undone.
+ * A check asked for while one runs gets that one's result.
+ */
+export function createTronClassCheck({
+  tronclass,
+  store,
+  disk,
+  file,
+}: {
+  tronclass: Pick<TronClass, "snapshot" | "downloadFile">;
+  store: Changes;
+  disk: Disk;
+  /** The bookkeeping file (`userData/tronclass-sync.json`). */
+  file: string;
+}): TronClassCheck {
+  let running: Promise<TronClassCheckResult> | null = null;
+
+  async function run(signal?: AbortSignal): Promise<TronClassCheckResult> {
+    const remote = parseSnapshot(await tronclass.snapshot(signal));
+    const book = await readBook(file);
+    let plan = planSync(remote, store.data, book);
+    if (changesData(plan)) {
+      // Planned again on the data the change gets, so nothing done meanwhile is lost.
+      plan = await store.change(LABEL, (d) => {
+        const p = planSync(remote, d, book);
+        applyPlan(d, p, disk);
+        return p;
+      });
+    }
+
+    const uploads = new Set(book.uploads);
+    const files: TronClassCheckResult["files"] = [];
+    const errors = [...plan.errors];
+    try {
+      for (const { upload, kind, targetId, course } of plan.downloads) {
+        const destDir = folderOf(store.data, disk.defaultRoot, kind, targetId);
+        if (!destDir) continue;
+        try {
+          const saved = await tronclass.downloadFile({
+            uploadId: upload.id,
+            isReference: upload.isReference,
+            destDir,
+            fileName: upload.name,
+            readOnly: kind === "教材",
+            signal,
+          });
+          uploads.add(upload.id);
+          files.push({ course, name: saved.name });
+        } catch (err) {
+          if (signal?.aborted) throw err;
+          const why = err instanceof ActionError ? err.message : "下載失敗";
+          errors.push({ course, message: `${upload.name}：${why}` });
+        }
+      }
+    } finally {
+      await writeAtomic(
+        file,
+        JSON.stringify({ ...plan.book, uploads: [...uploads] }),
+      );
+    }
+    return { ...plan.summary, files, notices: plan.notices, errors };
+  }
+
+  return (signal) =>
+    (running ??= run(signal).finally(() => {
+      running = null;
+    }));
+}

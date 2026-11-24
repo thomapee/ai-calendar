@@ -24,6 +24,8 @@ export type Course = {
   name: string;
   color: string;
   folder: string;
+  /** The TronClass course this 課程 is linked to by 檢查 TronClass. */
+  tronclassId?: number;
 };
 
 export type Step = {
@@ -43,6 +45,8 @@ export type Assignment = {
   status: "未完成" | "已繳交";
   folder: string;
   steps: Step[];
+  /** The TronClass homework activity this 作業 was imported from. */
+  tronclassId?: number;
 };
 
 /** Pi's thinking levels offered in 設定: 關 / 低 / 中 / 高. */
@@ -65,7 +69,7 @@ export type Settings = {
 };
 
 export type Data = {
-  version: 2;
+  version: 3;
   categories: Category[];
   events: CalendarEvent[];
   courses: Course[];

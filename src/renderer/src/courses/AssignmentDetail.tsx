@@ -5,6 +5,7 @@ import { Button, Field, inputClass, report, useDraft } from "../ui";
 import { FileList } from "./FileList";
 import { displayAssignmentFolder } from "./folders";
 import { StepList } from "./StepList";
+import { SubmitToTronClass } from "./SubmitToTronClass";
 
 type Props = {
   data: Readonly<Data>;
@@ -179,6 +180,10 @@ export function AssignmentDetail({
           hint="做好、要繳交的檔案。"
           onMessage={onMessage}
         />
+
+        {a.tronclassId !== undefined && (
+          <SubmitToTronClass assignmentId={assignmentId} />
+        )}
       </div>
     </div>
   );

@@ -113,6 +113,7 @@ async function setup(
         overview: () => Promise.resolve(""),
         course: () => Promise.resolve(""),
         downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+        check: () => Promise.reject(new Error("unused")),
       },
       liveInterval: 0,
       now: () => clock,

@@ -17,7 +17,7 @@ import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
-import type { TronClass } from "../tronclass";
+import type { TronClass, TronClassCheck } from "../tronclass";
 import {
   attachedImages,
   runsWhenOpened,
@@ -89,7 +89,7 @@ export type AgentDeps = {
   tronclass?: Pick<
     TronClass,
     "configured" | "overview" | "course" | "downloadFile"
-  >;
+  > & { check: TronClassCheck };
   /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
   supportsSearch?: typeof supportsGoogleTools;
   runtime: () => Promise<ModelRuntime>;

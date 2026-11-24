@@ -14,7 +14,7 @@ import {
 /** What the model is sent for the app tools on every request: descriptions and JSON schemas. */
 const BUDGET = 5500;
 /** Added only when a TronClass account is saved. */
-const TRONCLASS_BUDGET = 1000;
+const TRONCLASS_BUDGET = 1100;
 
 const size = (t: { description: string; parameters: unknown }) =>
   t.description.length + JSON.stringify(t.parameters).length;
@@ -48,6 +48,7 @@ test("the TronClass tools stay under their own budget", async () => {
       overview: () => Promise.resolve(""),
       course: () => Promise.resolve(""),
       downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+      check: () => Promise.reject(new Error("unused")),
     },
     store,
     defaultRoot: () => "",

@@ -1,0 +1,317 @@
+import type { Assignment, Course, Data } from "../../shared/types";
+import { defaultData } from "../store";
+import {
+  emptyBook,
+  parseSnapshot,
+  planSync,
+  type RemoteCourse,
+  type RemoteHomework,
+  type RemoteSnapshot,
+  type SyncBook,
+} from "./sync";
+
+let n = 0;
+const newId = () => `new-${++n}`;
+
+function data(courses: Course[], assignments: Assignment[] = []): Data {
+  return { ...defaultData(), courses, assignments };
+}
+
+const course = (id: string, name: string, tronclassId?: number): Course => ({
+  id,
+  name,
+  color: "#4f7cff",
+  folder: name,
+  ...(tronclassId ? { tronclassId } : {}),
+});
+
+const hw = (
+  id: number,
+  over: Partial<RemoteHomework> = {},
+): RemoteHomework => ({
+  id,
+  title: `HW ${id}`,
+  due: "2026-12-01T23:59",
+  description: "寫第一章",
+  submitted: false,
+  uploads: [],
+  ...over,
+});
+
+const remoteCourse = (
+  id: number,
+  name: string,
+  over: Partial<RemoteCourse> = {},
+): RemoteCourse => ({
+  id,
+  name,
+  error: null,
+  homeworks: [],
+  materials: [],
+  bulletins: [],
+  ...over,
+});
+
+const snapshot = (courses: RemoteCourse[]): RemoteSnapshot => ({
+  courses,
+  alerts: [],
+  alertsError: null,
+});
+
+beforeEach(() => {
+  n = 0;
+});
+
+test("courses: a linked one stays, an unlinked one with the same name is linked, else a new one; a deleted link is not re-created", () => {
+  const local = data([
+    course("c1", "資料結構", 101),
+    course("c2", " ＣＡＬＣＵＬＵＳ "),
+    course("c3", "體育"),
+  ]);
+  const book: SyncBook = { ...emptyBook(), courses: [101, 104] };
+  const plan = planSync(
+    snapshot([
+      remoteCourse(101, "資料結構（甲班）"),
+      remoteCourse(102, "calculus"),
+      remoteCourse(103, "線性代數"),
+      remoteCourse(104, "已刪除的課"),
+    ]),
+    local,
+    book,
+    newId,
+  );
+  expect(plan.links).toEqual([{ courseId: "c2", tronclassId: 102 }]);
+  expect(plan.newCourses).toEqual([
+    { id: "new-1", name: "線性代數", tronclassId: 103 },
+  ]);
+  expect(plan.summary.linkedCourses).toEqual([" ＣＡＬＣＵＬＵＳ "]);
+  expect(plan.book.courses).toEqual([101, 104, 102, 103]);
+});
+
+test("作業: new ones are imported; later checks update only fields the student left alone, set 已繳交 once, and never re-add a deleted one", () => {
+  const first = planSync(
+    snapshot([remoteCourse(101, "資料結構", { homeworks: [hw(1), hw(2)] })]),
+    data([course("c1", "資料結構", 101)]),
+    emptyBook(),
+    newId,
+  );
+  expect(first.newAssignments).toEqual([
+    {
+      id: "new-1",
+      courseId: "c1",
+      tronclassId: 1,
+      title: "HW 1",
+      due: "2026-12-01T23:59",
+      description: "寫第一章",
+      status: "未完成",
+    },
+    expect.objectContaining({ id: "new-2", tronclassId: 2 }),
+  ]);
+
+  // The student renamed HW 1 and marked it 未完成 after a submit; HW 2 was deleted.
+  const local: Assignment = {
+    ...first.newAssignments[0]!,
+    title: "我的標題",
+    folder: "作業/HW 1",
+    steps: [{ id: "s1", title: "讀題", minutes: null, done: false }],
+  };
+  const second = planSync(
+    snapshot([
+      remoteCourse(101, "資料結構", {
+        homeworks: [
+          hw(1, {
+            title: "HW 1（更正）",
+            due: "2026-12-08T23:59",
+            submitted: true,
+          }),
+          hw(2),
+          hw(3),
+        ],
+      }),
+    ]),
+    data([course("c1", "資料結構", 101)], [local]),
+    first.book,
+    newId,
+  );
+  expect(second.updates).toEqual([
+    { id: "new-1", patch: { due: "2026-12-08T23:59", status: "已繳交" } },
+  ]);
+  expect(second.newAssignments.map((a) => a.tronclassId)).toEqual([3]);
+  expect(second.summary.submitted).toEqual([
+    { course: "資料結構", title: "我的標題" },
+  ]);
+
+  // The student set it back to 未完成: TronClass still says submitted, but it stays.
+  const third = planSync(
+    snapshot([
+      remoteCourse(101, "資料結構", {
+        homeworks: [hw(1, { title: "HW 1（更正）", submitted: true })],
+      }),
+    ]),
+    data([course("c1", "資料結構", 101)], [local]),
+    second.book,
+    newId,
+  );
+  expect(third.updates).toEqual([]);
+});
+
+test("files: new material and homework uploads are planned once; video, audio, oversized and fetched ones are skipped", () => {
+  const up = (id: number, name: string, size: number | null = 1000) => ({
+    id,
+    isReference: false,
+    name,
+    size,
+    media: /\.(mp4|mp3)$/.test(name),
+  });
+  const plan = planSync(
+    snapshot([
+      remoteCourse(101, "資料結構", {
+        materials: [
+          up(11, "ch1.pdf"),
+          up(12, "lecture.mp4"),
+          up(13, "song.mp3"),
+          up(14, "huge.zip", 300 * 1024 * 1024),
+          up(15, "old.pdf"),
+          up(11, "ch1.pdf"),
+        ],
+        homeworks: [hw(1, { uploads: [up(21, "題目.docx")] })],
+      }),
+    ]),
+    data([course("c1", "資料結構", 101)]),
+    { ...emptyBook(), uploads: [15] },
+    newId,
+  );
+  expect(
+    plan.downloads.map((d) => [d.upload.id, d.kind, d.targetId, d.course]),
+  ).toEqual([
+    [11, "教材", "c1", "資料結構"],
+    [21, "附件", "new-1", "資料結構"],
+  ]);
+});
+
+test("notices: the first check shows the 5 latest and marks the rest seen; later checks show only new ones", () => {
+  const notice = (key: string, at: number) => ({
+    key,
+    where: "資料結構",
+    title: key,
+    time: "",
+    at,
+    text: "",
+  });
+  const remote = (keys: string[]) => ({
+    ...snapshot([
+      remoteCourse(101, "資料結構", {
+        bulletins: keys.map((k, i) => notice(k, i)),
+      }),
+    ]),
+    alerts: [notice("alert:1", 100)],
+  });
+  const local = data([course("c1", "資料結構", 101)]);
+  const first = planSync(
+    remote(["b:1", "b:2", "b:3", "b:4", "b:5", "b:6"]),
+    local,
+    emptyBook(),
+    newId,
+  );
+  expect(first.notices.map((x) => x.title)).toEqual([
+    "alert:1",
+    "b:6",
+    "b:5",
+    "b:4",
+    "b:3",
+  ]);
+  const later = planSync(
+    remote(["b:1", "b:2", "b:3", "b:4", "b:5", "b:6", "b:7"]),
+    local,
+    first.book,
+    newId,
+  );
+  expect(later.notices.map((x) => x.title)).toEqual(["b:7"]);
+});
+
+test("a failed course is reported and left alone; the others still sync", () => {
+  const plan = planSync(
+    snapshot([
+      remoteCourse(101, "資料結構", {
+        error: "TronClass 請求失敗（HTTP 500）",
+      }),
+      remoteCourse(102, "線性代數", { homeworks: [hw(1)] }),
+    ]),
+    data([course("c1", "資料結構", 101)]),
+    emptyBook(),
+    newId,
+  );
+  expect(plan.errors).toEqual([
+    { course: "資料結構", message: "TronClass 請求失敗（HTTP 500）" },
+  ]);
+  expect(plan.newAssignments.map((a) => a.courseId)).toEqual(["new-1"]);
+});
+
+test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML description, submit status, media uploads", () => {
+  const remote = parseSnapshot({
+    courses: [
+      {
+        course: { id: 101, name: " 資料結構 " },
+        homeworks: [
+          {
+            id: 1,
+            title: "Lab 1",
+            end_time: "2026-12-02T15:59:00Z",
+            data: { description: "<p>寫出&amp;證明</p>" },
+            submitted: true,
+            uploads: [{ id: 5, name: "lab.pdf", size: 10 }],
+          },
+          { id: 2, title: "Lab 2", deadline: "2026-12-09" },
+          { id: 3, title: "Lab 3" },
+        ],
+        scores: [{ activity_id: 3, submit_status: "submitted" }],
+        activities: [
+          {
+            type: "material",
+            uploads: [
+              { id: 7, name: "intro.mp4" },
+              { id: 8, name: "ch1.pdf", type: "document" },
+            ],
+          },
+          { type: "homework", uploads: [{ id: 9, name: "x.pdf" }] },
+        ],
+        bulletins: [{ id: 4, title: "停課", content: "<b>週三</b>停課" }],
+        error: null,
+      },
+    ],
+    alerts: [{ id: 6, title: "新作業", created_at: "2026-11-20T01:00:00Z" }],
+    alertsError: null,
+  });
+  const c = remote.courses[0]!;
+  expect(c.name).toBe("資料結構");
+  expect(c.homeworks).toEqual([
+    {
+      id: 1,
+      title: "Lab 1",
+      due: "2026-12-02T23:59",
+      description: "寫出&證明",
+      submitted: true,
+      uploads: [
+        { id: 5, isReference: false, name: "lab.pdf", size: 10, media: false },
+      ],
+    },
+    expect.objectContaining({ id: 2, due: "2026-12-09T23:59" }),
+    expect.objectContaining({ id: 3, due: null, submitted: true }),
+  ]);
+  expect(c.materials.map((u) => [u.id, u.media])).toEqual([
+    [7, true],
+    [8, false],
+  ]);
+  expect(c.bulletins[0]).toMatchObject({
+    key: "bulletin:4",
+    where: "資料結構",
+    title: "停課",
+    text: "週三停課",
+  });
+  expect(remote.alerts?.[0]).toMatchObject({
+    key: "alert:6",
+    where: "學校",
+    title: "新作業",
+    time: "2026-11-20 09:00",
+  });
+});

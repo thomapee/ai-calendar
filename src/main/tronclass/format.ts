@@ -5,19 +5,25 @@ export type TronClassUpload = {
   referenceId: number | null;
   name: string;
   size: number | null;
+  /** A video or audio file (by its type, MIME type or extension). */
+  media: boolean;
 };
 
-type Dict = Record<string, unknown>;
+/** The largest TronClass file downloaded. */
+export const MAX_DOWNLOAD_BYTES = 200 * 1024 * 1024;
 
-const asDict = (v: unknown): Dict | null =>
+export type Dict = Record<string, unknown>;
+
+export const asDict = (v: unknown): Dict | null =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Dict) : null;
 
-const asList = (v: unknown): Dict[] =>
+export const asList = (v: unknown): Dict[] =>
   Array.isArray(v) ? v.map(asDict).filter((x): x is Dict => x !== null) : [];
 
-const str = (v: unknown): string => (typeof v === "string" ? v.trim() : "");
+export const str = (v: unknown): string =>
+  typeof v === "string" ? v.trim() : "";
 
-const num = (v: unknown): number | null => {
+export const num = (v: unknown): number | null => {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "string" && /^\d+$/.test(v.trim())) return Number(v.trim());
   return null;
@@ -89,6 +95,14 @@ export function formatSize(bytes: number | null): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const MEDIA_EXT =
+  /\.(mp4|m4v|mov|avi|wmv|mkv|webm|flv|mpe?g|3gp|mp3|m4a|wav|aac|flac|ogg|oga|wma|opus)$/i;
+
+function isMedia(u: Dict, name: string): boolean {
+  const kind = `${str(u.type)} ${str(u.mime_type)} ${str(u.content_type)}`;
+  return /\b(video|audio)\b/i.test(kind) || MEDIA_EXT.test(name);
+}
+
 /** Extracts downloadable upload entries from a TronClass activity, homework, or bulletin object. */
 export function extractUploads(raw: unknown): TronClassUpload[] {
   const seen = new Set<number>();
@@ -101,7 +115,13 @@ export function extractUploads(raw: unknown): TronClassUpload[] {
     seen.add(key);
     const name = str(u.name) || str(u.file_name) || `檔案-${key}`;
     const size = num(u.size);
-    out.push({ id: id ?? key, referenceId: refId, name, size });
+    out.push({
+      id: id ?? key,
+      referenceId: refId,
+      name,
+      size,
+      media: isMedia(u, name),
+    });
   }
   return out;
 }
@@ -164,6 +184,13 @@ function clip(text: string, max = 300): string {
   return one.length > max ? `${one.slice(0, max)}…` : one;
 }
 
+/** The open (current-semester) courses; all of them when none says whether it is closed. */
+export function activeCourses(rawCourses: unknown[]): Dict[] {
+  const courses = asList(rawCourses);
+  const active = courses.filter((c) => c.is_closed !== true);
+  return active.length > 0 ? active : courses;
+}
+
 export function formatCourses(
   rawCourses: unknown[],
   { allSemesters }: { allSemesters?: boolean } = {},
@@ -175,8 +202,8 @@ export function formatCourses(
   let shown = courses;
   let filteredNote = "";
   if (!allSemesters) {
-    const active = courses.filter((c) => c.is_closed !== true);
-    if (active.length > 0 && active.length < courses.length) {
+    const active = activeCourses(courses);
+    if (active.length < courses.length) {
       shown = active;
       filteredNote = `（僅顯示進行中課程，共 ${courses.length} 門；加 allSemesters: true 可看歷年課程）`;
     }
@@ -276,10 +303,15 @@ export function formatCourseSummary(
   return lines.join("\n");
 }
 
+/** Whether a homework (or its score entry) says it was handed in. */
+export function isSubmitted(hw: Dict): boolean {
+  const status = str(hw.submit_status) || str(hw.status);
+  return hw.submitted === true || status === "submitted" || status === "graded";
+}
+
 function submitStatusText(hw: Dict): string {
   const status = str(hw.submit_status) || str(hw.status);
-  if (hw.submitted === true || status === "submitted" || status === "graded")
-    return "已繳交";
+  if (isSubmitted(hw)) return "已繳交";
   if (status === "unsubmitted" || hw.submitted === false) return "未繳交";
   return status;
 }

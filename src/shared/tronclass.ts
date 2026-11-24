@@ -16,3 +16,29 @@ export type TronClassInput = {
   username: string;
   password: string;
 };
+
+/** A 作業 named in a 檢查 TronClass result. */
+export type TronClassCheckItem = { course: string; title: string };
+
+/** What one 檢查 TronClass brought in. */
+export type TronClassCheckResult = {
+  newCourses: string[];
+  /** Existing 課程 now linked to a TronClass course. */
+  linkedCourses: string[];
+  newAssignments: TronClassCheckItem[];
+  updatedAssignments: TronClassCheckItem[];
+  /** 作業 newly set to 已繳交. */
+  submitted: TronClassCheckItem[];
+  files: { course: string; name: string }[];
+  /** New notices since the last check; `where` is the course name or 學校. */
+  notices: { where: string; title: string; time: string; text: string }[];
+  /** A course (or the school's notices) that could not be read. */
+  errors: { course: string; message: string }[];
+};
+
+/** 繳交到 TronClass: file names in the 作業's 產出, and an optional comment. */
+export type TronClassSubmitInput = {
+  assignmentId: string;
+  files: string[];
+  comment: string;
+};
