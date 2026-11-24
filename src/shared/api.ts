@@ -4,6 +4,7 @@ import type {
   AiContext,
   AiOptions,
   ConversationSummary,
+  FileRestoreSummary,
 } from "./agent";
 import type { TronClassInput, TronClassStatus } from "./tronclass";
 import type {
@@ -113,6 +114,8 @@ export interface Api {
   agentEdit(entryId: string, text: string): Promise<Result>;
   /** Shows another version of a message (‹ ›). */
   agentShowBranch(entryId: string): Promise<Result>;
+  /** 還原檔案: puts back the files the AI changed from this message's turn on. */
+  agentRestoreFiles(entryId: string): Promise<Result<FileRestoreSummary>>;
   agentStop(): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
   setApiKey(provider: string, key: string): Promise<Result>;
@@ -176,6 +179,7 @@ const methods = [
   "agentOpenAttachment",
   "agentEdit",
   "agentShowBranch",
+  "agentRestoreFiles",
   "agentStop",
   "getAiOptions",
   "setApiKey",

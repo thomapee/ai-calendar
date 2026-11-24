@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
-import type { UserView } from "../../../shared/agent";
+import type { FileRestoreSummary, UserView } from "../../../shared/agent";
 import { Button } from "../ui";
 import { SentChip } from "./AttachmentChip";
+import { FileRestore } from "./FileRestore";
 import { MessageText } from "./MessageText";
 
 type Props = {
@@ -13,6 +14,8 @@ type Props = {
   onShowBranch: (entryId: string) => void;
   /** Opens one of the message's files in its default app. */
   onOpenAttachment: (entryId: string, path: string) => void;
+  /** 還原檔案 from this message's turn on; null when it failed. */
+  onRestoreFiles: (entryId: string) => Promise<FileRestoreSummary | null>;
 };
 
 /** `‹ 2/3 ›`: flips between the versions of an edited message. */
@@ -83,6 +86,7 @@ export function UserMessage({
   onEdit,
   onShowBranch,
   onOpenAttachment,
+  onRestoreFiles,
 }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
   // An edit in flight: a second click must not send it again.
@@ -146,6 +150,10 @@ export function UserMessage({
           </button>
         )}
       </div>
+      <FileRestore
+        available={message.canRestoreFiles === true && !running}
+        onRestore={() => onRestoreFiles(message.id)}
+      />
     </div>
   );
 }

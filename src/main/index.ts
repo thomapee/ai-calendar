@@ -145,6 +145,7 @@ async function start(): Promise<void> {
     disk,
     keys,
     browser: { printToPdf },
+    trashItem: (p) => shell.trashItem(p),
     tronclass,
     thumbnail: thumbnailOf,
     openPath: (p) => shell.openPath(p),

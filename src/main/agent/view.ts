@@ -324,7 +324,13 @@ export function buildItems(
   {
     running,
     attachments: lookup,
-  }: { running: boolean; attachments?: AttachmentLookup },
+    restorable,
+  }: {
+    running: boolean;
+    attachments?: AttachmentLookup;
+    /** The user entries whose turn has files 還原檔案 can put back. */
+    restorable?: ReadonlySet<string>;
+  },
 ): ChatItem[] {
   const branch = manager.getBranch();
   const results = new Map<string, ToolResult>();
@@ -363,6 +369,7 @@ export function buildItems(
           sibs.length > 1
             ? { index, count: sibs.length, ids: sibs.map((s) => s.id) }
             : null,
+        canRestoreFiles: restorable?.has(e.id) ?? false,
       });
     } else if (m.role === "assistant") {
       const last = items.at(-1);

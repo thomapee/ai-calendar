@@ -98,6 +98,7 @@ async function setup(
     pythonDir: path.resolve("build", "python"),
     resourcesDir: path.resolve("resources"),
     browser: { printToPdf: () => Promise.resolve() },
+    trashItem: () => Promise.resolve(),
     supportsSearch: (_provider, model) => {
       judged.push(model);
       return options.search === true;

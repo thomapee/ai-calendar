@@ -92,6 +92,7 @@ const agent: HandlerDeps["agent"] = {
   openAttachment: (id, file) =>
     Promise.resolve(void sent.push(["open", id, file])),
   showBranch: () => Promise.resolve(),
+  restoreFiles: () => Promise.resolve({ restored: [], skipped: [] }),
   stop: () => Promise.resolve(),
   refresh: () => Promise.resolve(),
 };

@@ -42,12 +42,17 @@ export const MATERIALS_REFUSAL = "教材不能修改";
 /**
  * Pi's `write` and `edit` tools with file operations that refuse any 教材 folder. The check
  * runs on the absolute path Pi has already resolved (`/c/…`, `file:///…`, `~`, relative), so
- * no path spelling gets around it. They replace the built-in tools of the same names.
+ * no path spelling gets around it. They replace the built-in tools of the same names. Each write
+ * of a file goes through `track` (the file checkpoints).
  */
 export function guardedFileTools(
   pi: Pi,
   cwd: string,
   materialDirs: () => readonly string[],
+  track: (file: string, write: () => Promise<void>) => Promise<void> = (
+    _file,
+    write,
+  ) => write(),
 ): ToolDefinition[] {
   const allowed = (p: string) => {
     if (insideAny(p, materialDirs())) throw new Error(MATERIALS_REFUSAL);
@@ -56,7 +61,7 @@ export function guardedFileTools(
     operations: {
       writeFile: async (p, content) => {
         allowed(p);
-        await writeFile(p, content, "utf-8");
+        await track(p, () => writeFile(p, content, "utf-8"));
       },
       mkdir: async (dir) => {
         allowed(dir);
@@ -69,7 +74,7 @@ export function guardedFileTools(
       readFile: (p) => readFile(p),
       writeFile: async (p, content) => {
         allowed(p);
-        await writeFile(p, content, "utf-8");
+        await track(p, () => writeFile(p, content, "utf-8"));
       },
       access: async (p) => {
         allowed(p);

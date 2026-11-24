@@ -11,6 +11,7 @@ import type {
   AgentView,
   AiContext,
   ConversationSummary,
+  FileRestoreSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
@@ -29,6 +30,7 @@ import {
   splitContext,
   withContext,
 } from "./context";
+import { createCheckpoints } from "./checkpoints";
 import { guardedFileTools } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
@@ -79,6 +81,8 @@ export type AgentDeps = {
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
+  /** Sends a file to the Recycle Bin (`shell.trashItem`); 還原檔案 removes the AI's new files so. */
+  trashItem: (fullPath: string) => Promise<void>;
   /** The hidden-window helper behind export_pdf (`main/browser`). */
   browser: Pick<PdfDeps, "printToPdf">;
   /** Optional university TronClass client (`main/tronclass`). */
@@ -123,6 +127,10 @@ export function createAgent(deps: AgentDeps) {
   let classifier: Classify | null = deps.classify ?? null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
+  const checkpoints = createCheckpoints({
+    dir: path.join(deps.conversationsDir, "checkpoints"),
+    trashItem: deps.trashItem,
+  });
   /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
   const refusedKeys = new Set<string>();
 
@@ -148,6 +156,23 @@ export function createAgent(deps: AgentDeps) {
     isAuto(a, routing) ? routing.strong : a.model;
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
+  const materials = () => materialDirs(store.data, deps.defaultRoot);
+
+  /** The student messages of the current branch, oldest first. */
+  const userEntries = () =>
+    (manager?.getBranch() ?? []).filter(
+      (e) => e.type === "message" && e.message.role === "user",
+    );
+
+  /**
+   * Runs one of the AI's file writes, keeping the file's earlier state for 還原檔案, under the
+   * turn of the newest student message on the branch.
+   */
+  function track(file: string, write: () => Promise<void>): Promise<void> {
+    const turn = userEntries().at(-1);
+    if (!manager || !turn) return write();
+    return checkpoints.track(manager.getSessionId(), turn.id, file, write);
+  }
 
   async function view(): Promise<AgentView> {
     const status = await keys.status();
@@ -162,7 +187,11 @@ export function createAgent(deps: AgentDeps) {
       conversationId: manager?.getSessionId() ?? null,
       title: manager ? titleOf(firstText) : "新對話",
       items: manager
-        ? buildItems(manager, { running, attachments: attachmentCache.lookup })
+        ? buildItems(manager, {
+            running,
+            attachments: attachmentCache.lookup,
+            restorable: await checkpoints.turns(manager.getSessionId()),
+          })
         : [],
       running,
       costUsd: manager ? costOf(manager) : 0,
@@ -301,16 +330,15 @@ export function createAgent(deps: AgentDeps) {
           }
         : null;
       const tools = [
-        ...guardedFileTools(pi, cwd, () =>
-          materialDirs(store.data, deps.defaultRoot),
-        ),
+        ...guardedFileTools(pi, cwd, materials, track),
         ...appTools({ store, disk: deps.disk }),
         ...documentTools({ root: () => cwd, python }),
         ...summarizeTools({ root: () => cwd, python, complete: summarize }),
         ...pdfTools({
           root: () => cwd,
-          materialDirs: () => materialDirs(store.data, deps.defaultRoot),
-          printToPdf: deps.browser.printToPdf,
+          materialDirs: materials,
+          printToPdf: (html, pdf, opts, signal) =>
+            track(pdf, () => deps.browser.printToPdf(html, pdf, opts, signal)),
         }),
         // Only with a saved account; the account shows in the prompt, so a change rebuilds this.
         ...(deps.tronclass && hasTronClass
@@ -641,6 +669,24 @@ export function createAgent(deps: AgentDeps) {
         () => Promise.resolve(images),
         (s) => s.navigateTree(userEntryId, { summarize: false }),
       );
+    },
+
+    /**
+     * 還原檔案: puts back the files the AI's write, edit and export_pdf changed in this message's
+     * turn and every later turn on the branch. PowerShell's changes are not included.
+     */
+    async restoreFiles(userEntryId: string): Promise<FileRestoreSummary> {
+      refuseWhileRunning();
+      const ids = userEntries().map((e) => e.id);
+      const at = ids.indexOf(userEntryId);
+      if (!manager || at < 0) throw new ActionError("找不到這則訊息");
+      const summary = await checkpoints.restore(
+        manager.getSessionId(),
+        ids.slice(at),
+        materials(),
+      );
+      await emitView();
+      return summary;
     },
 
     /** Shows another version of a message (‹ ›): the newest end of its branch. */

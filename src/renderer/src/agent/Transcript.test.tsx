@@ -48,6 +48,7 @@ function setup(
       onEdit={onEdit}
       onShowBranch={onShowBranch}
       onOpenAttachment={onOpenAttachment}
+      onRestoreFiles={() => Promise.resolve(null)}
       {...extra}
     />,
   );
