@@ -366,7 +366,7 @@ export function latestLeaf(manager: Manager, entryId: string): string {
   const stack = [entryId];
   while (stack.length) {
     const id = stack.pop()!;
-    const children = manager.getChildren(id);
+    const children = manager.getChildren(id).filter((c) => c.type !== "usage");
     if (children.length === 0) {
       if ((order.get(id) ?? -1) > (order.get(best) ?? -1)) best = id;
     } else stack.push(...children.map((c) => c.id));
@@ -374,12 +374,16 @@ export function latestLeaf(manager: Manager, entryId: string): string {
   return best;
 }
 
-/** Money spent on the conversation: every assistant reply in the file, all branches. */
+/**
+ * Money spent on the conversation, all branches: every assistant reply, and the usage entries
+ * for calls made beside the replies (the automatic model's classifier, summarize_files).
+ */
 export function costOf(manager: Manager): number {
   let total = 0;
   for (const e of manager.getEntries()) {
     const m = messageOf(e);
     if (m?.role === "assistant") total += m.usage?.cost?.total ?? 0;
+    else if (e.type === "usage") total += e.usage.cost.total;
   }
   return total;
 }

@@ -40,7 +40,7 @@ export const eventSchema = z.object({
 });
 
 export const dataSchema = z.object({
-  version: z.literal(1),
+  version: z.literal(2),
   categories: z.array(categorySchema),
   events: z.array(eventSchema),
   courses: z.array(

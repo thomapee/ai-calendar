@@ -28,6 +28,14 @@ import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
+import {
+  createClassifier,
+  GOOGLE_ROUTING,
+  isAuto,
+  route,
+  type Classify,
+  type Routing,
+} from "./router";
 import { appTools, documentTools, pdfTools, type PdfDeps } from "./tools";
 import {
   assistantView,
@@ -67,6 +75,10 @@ export type AgentDeps = {
   openPath: (path: string) => Promise<string>;
   /** Shows a file in Explorer; for one that would run if it were opened. */
   reveal: (path: string) => void;
+  /** The automatic model's provider and model ids (Google's by default). */
+  routing?: Routing;
+  /** Sorts a message for the automatic model (the cheap model asks, by default). */
+  classify?: Classify;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -87,6 +99,8 @@ export function createAgent(deps: AgentDeps) {
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
   const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
+  const routing = deps.routing ?? GOOGLE_ROUTING;
+  let classifier: Classify | null = deps.classify ?? null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
@@ -107,6 +121,9 @@ export function createAgent(deps: AgentDeps) {
   let lastLive = 0;
   let pendingLive: unknown = null;
 
+  /** The model id Google's tools are judged by: both models of the automatic mode take them. */
+  const searchModel = (a: { provider: string; model: string }) =>
+    isAuto(a, routing) ? routing.strong : a.model;
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
 
@@ -191,14 +208,18 @@ export function createAgent(deps: AgentDeps) {
         `請先到 設定 → AI 貼上 ${providerName(settings.provider)} 的 API 金鑰`,
       );
     const runtime = await deps.runtime();
-    const model = runtime.getModel(settings.provider, settings.model);
+    const auto = isAuto(settings, routing);
+    const model = runtime.getModel(
+      settings.provider,
+      auto ? startModel() : settings.model,
+    );
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     // The built-in tools go with the model and the key, so the prompt line (and with it the
     // session) changes when either does.
     const searchOn =
-      supportsSearch(settings.provider, settings.model) &&
+      supportsSearch(settings.provider, searchModel(settings)) &&
       !refusedKeys.has(key);
     const prompt = systemPrompt(settings, cwd, deps.hasPython, searchOn);
     const want = [settings.provider, key, prompt, cwd].join("\n");
@@ -225,7 +246,7 @@ export function createAgent(deps: AgentDeps) {
             provider: settings.provider,
             // The model may change without a rebuild, so this is asked at each request.
             enabled: () =>
-              supportsSearch(settings.provider, ai().model) &&
+              supportsSearch(settings.provider, searchModel(ai())) &&
               !refusedKeys.has(key),
             onRefused: () => refusedKeys.add(key),
             isTransient: (message) =>
@@ -287,9 +308,81 @@ export function createAgent(deps: AgentDeps) {
       unsubscribe = session.subscribe(onEvent);
       builtWith = want;
     }
-    if (session.model !== model) await session.setModel(model);
-    session.setThinkingLevel(settings.thinking);
+    // In automatic mode the model is chosen per message (`applyRoute`).
+    if (!auto && session.model !== model) await session.setModel(model);
+    session.setThinkingLevel(
+      auto && session.model?.id !== routing.strong
+        ? routing.cheapThinking
+        : settings.thinking,
+    );
     return session;
+  }
+
+  /**
+   * The model a session starts on in automatic mode: the one it is on, else the strong one when
+   * the conversation (reopened) has moved to it, else the cheap one.
+   */
+  function startModel(): string {
+    if (session?.model?.provider === routing.provider) return session.model.id;
+    const last = manager?.buildSessionContext().model;
+    return last?.provider === routing.provider &&
+      last.modelId === routing.strong
+      ? routing.strong
+      : routing.cheap;
+  }
+
+  /** The last four things the student and the AI said on this branch, tool parts left out. */
+  function recentTexts(): string[] {
+    const lines: string[] = [];
+    for (const e of manager?.getBranch() ?? []) {
+      if (e.type !== "message") continue;
+      const m = e.message;
+      if (m.role !== "user" && m.role !== "assistant") continue;
+      const raw = textOf(m.content);
+      const text = (m.role === "user" ? splitContext(raw).text : raw).trim();
+      if (text)
+        lines.push(
+          `${m.role === "user" ? "學生" : "助理"}：${text.slice(0, 600)}`,
+        );
+    }
+    return lines.slice(-4);
+  }
+
+  /**
+   * Automatic mode, before a student's message (a new one or an edit, never a steering one):
+   * picks the cheap or the strong model, switching at most once. What the sorting cost is saved
+   * in the conversation as a usage entry beside the branch, not in it, so edits keep their
+   * versions.
+   */
+  async function applyRoute(s: AgentSession, text: string): Promise<void> {
+    const runtime = await deps.runtime();
+    classifier ??= createClassifier(runtime, routing);
+    const result = await route(classifier, {
+      history: recentTexts(),
+      message: text,
+      currentModel: s.model?.id,
+      strong: routing.strong,
+      hasAttachments: splitContext(text).attachments.length > 0,
+    });
+    if (result.usage && manager) {
+      const leaf = manager.getLeafId();
+      manager.appendUsage(
+        "router",
+        routing.provider,
+        routing.cheap,
+        result.usage,
+        "classifier",
+      );
+      if (leaf) manager.branch(leaf);
+      else manager.resetLeaf();
+    }
+    const simple = result.choice === "simple";
+    const model = runtime.getModel(
+      routing.provider,
+      simple ? routing.cheap : routing.strong,
+    );
+    if (model && s.model?.id !== model.id) await s.setModel(model);
+    s.setThinkingLevel(simple && model ? routing.cheapThinking : ai().thinking);
   }
 
   /**
@@ -316,6 +409,7 @@ export function createAgent(deps: AgentDeps) {
       s = await ready();
       attached = await images();
       await prepare?.(s);
+      if (isAuto(ai(), routing)) await applyRoute(s, text);
     } catch (err) {
       running = false;
       await emitView();

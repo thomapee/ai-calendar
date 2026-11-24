@@ -116,6 +116,15 @@ copied in with File Explorer are locked too.
   bundled in `resources/skills` (`additionalSkillPaths`; `noSkills` keeps the student's folders out).
   Pi lists them in the prompt whether or not the student has their own system prompt. One run at a time;
   a message sent while running steers it; steering left over from a stopped run is dropped.
+- **Automatic model** (`router.ts`): on Google the model setting `auto` (「自動（建議）」, the default;
+  schema version 2 moved the old default `gemini-4-hydrogen` to it once) starts a conversation on
+  `gemini-3.5-flash-lite` with thinking low. Before each student message (new or 編輯, never a
+  steering one) `route` asks the cheap model, in one call with a 4 s limit, whether the message is
+  `simple` or `complex` (attachments are complex without asking). The first `complex`, or any
+  failure, moves the session to `gemini-4-hydrogen` with the student's 思考程度, and it stays
+  there, also when the conversation is reopened (its recorded model decides the start). What the
+  call cost is saved as a Pi `usage` entry beside the branch (not in it, so edits keep their
+  versions), which `costOf` adds. A hand-picked model and other providers are untouched.
 - **Hard line:** `write` and `edit` are Pi's own tool definitions with our file operations,
   which refuse any path inside a course's 教材 with 「教材不能修改」. The check sees the absolute
   path after Pi has resolved it (`/c/…`, `file:///…`, `~`, relative), compared by real path in

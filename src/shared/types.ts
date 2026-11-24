@@ -65,7 +65,7 @@ export type Settings = {
 };
 
 export type Data = {
-  version: 1;
+  version: 2;
   categories: Category[];
   events: CalendarEvent[];
   courses: Course[];

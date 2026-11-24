@@ -13,5 +13,6 @@ export {
   latestLeaf,
   titleOf,
 } from "./view";
+export { AUTO_MODEL, GOOGLE_ROUTING } from "./router";
 export { createAgent } from "./agent";
 export type { Agent, AgentDeps } from "./agent";

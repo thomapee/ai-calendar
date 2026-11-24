@@ -88,7 +88,9 @@ Everything is a module the student can adjust. In the first version:
 
 - **週曆**: 類別 are the student's own (named by them, coloured automatically); the week's first
   day, visible hours and 時間刻度 are settings.
-- **AI**: the model (any provider the agent supports, each with its own key), the system prompt
+- **AI**: the model (any provider the agent supports, each with its own key; on Google the
+  default 「自動（建議）」 uses a cheap model for simple messages and moves to the strong one once a
+  message is complex), the system prompt
   (shown and editable, with 還原預設), and the thinking level.
 
 ## Rules
