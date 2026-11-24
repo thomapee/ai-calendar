@@ -194,8 +194,9 @@ copied in with File Explorer are locked too.
   encrypted with Electron `safeStorage`, refused when unavailable) live in `userData/tronclass.json`.
   Requests use Electron's dedicated `persist:tronclass` session (`session.fetch`) so cookies persist
   across restarts. On 401/403 or login redirects, a hidden sandboxed `BrowserWindow` auto-fills the
-  login form once; if a CAPTCHA, 2FA, or unrecognized login page appears, the window is shown for
-  the student to finish signing in. The password is typed only on https pages of the school's own
+  login form once; on a CAPTCHA page it fills the account without submitting, and the window is
+  shown (also for 2FA or an unrecognized page) for the student to finish. Signed in means
+  `/api/todos` answers JSON (TronClass has no current-user endpoint). The password is typed only on https pages of the school's own
   site or `*.tronclass.com.tw`, and after one refused attempt it is not auto-filled again until the
   account is saved anew. `tronclass_download` writes into a course's `教材` (setting
   read-only) or a 作業's `附件`, with sanitized unique filenames and a 200 MB cap.

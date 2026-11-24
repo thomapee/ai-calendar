@@ -64,55 +64,31 @@ function isAllowedNav(rawUrl: string): boolean {
   }
 }
 
-export function parseUserJson(raw: unknown): TronClassUser | null {
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
-  const obj = raw as Record<string, unknown>;
-  const id =
-    typeof obj.id === "number" && Number.isFinite(obj.id)
-      ? obj.id
-      : typeof obj.user_id === "number" && Number.isFinite(obj.user_id)
-        ? obj.user_id
-        : null;
-  const name =
-    typeof obj.name === "string" && obj.name.trim()
-      ? obj.name.trim()
-      : typeof obj.user_name === "string" && obj.user_name.trim()
-        ? obj.user_name.trim()
-        : typeof obj.user_no === "string" && obj.user_no.trim()
-          ? obj.user_no.trim()
-          : null;
-  if (id === null && name === null) return null;
-  return { id, name };
-}
-
-async function probeWithFetch(
+/**
+ * Whether the session is signed in: `/api/todos` (an endpoint every TronClass has; there is no
+ * "current user" one) answers JSON when signed in and ends on the school's HTML login page when
+ * not. TronClass gives no user name here, so the user is anonymous.
+ */
+export async function probeWithFetch(
   doFetch: (url: string, init?: RequestInit) => Promise<Response>,
   baseUrl: string,
   signal?: AbortSignal,
 ): Promise<TronClassUser | null> {
-  for (const endpoint of ["/api/user", "/api/users/me"]) {
-    try {
-      const res = await doFetch(`${baseUrl}${endpoint}`, {
-        headers: {
-          Accept: "application/json",
-          "X-Requested-With": "XMLHttpRequest",
-        },
-        signal,
-      });
-      if (res.status === 404) continue;
-      if (!res.ok) return null;
-      const ct = res.headers.get("content-type") ?? "";
-      if (!ct.toLowerCase().includes("json")) return null;
-      const parsed = parseUserJson(await res.json());
-      if (parsed) return parsed;
-      return null;
-    } catch (err) {
-      if (signal?.aborted) throw new ActionError(STOPPED);
-      if (err instanceof ActionError) throw err;
-      return null;
-    }
+  try {
+    const res = await doFetch(`${baseUrl}/api/todos`, {
+      headers: {
+        Accept: "application/json",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      signal,
+    });
+    const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+    return res.ok && ct.includes("json") ? { id: null, name: null } : null;
+  } catch (err) {
+    if (signal?.aborted) throw new ActionError(STOPPED);
+    if (err instanceof ActionError) throw err;
+    return null;
   }
-  return null;
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -135,8 +111,9 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * In-page auto-fill helper run inside the TronClass login window.
- * Detects CAPTCHA/2FA (never attempts to solve or bypass) and otherwise fills username + password
- * using native value setters so SPA frameworks observe the change, then submits the form.
+ * Fills username + password using native value setters so SPA frameworks observe the change, then
+ * submits the form; on a CAPTCHA page (never solved or bypassed) it fills them and leaves the
+ * CAPTCHA and the submit to the student.
  */
 function buildAutoFillScript(
   username: string,
@@ -170,14 +147,11 @@ function buildAutoFillScript(
       '[class*="h-captcha"]',
       '[class*="cf-turnstile"]'
     ];
-    for (const sel of captchaSelectors) {
-      for (const el of document.querySelectorAll(sel)) {
-        if (visible(el)) return "needs_human";
-      }
-    }
+    const isCaptcha = (el) => el.matches(captchaSelectors.join(","));
+    const captcha = Array.from(document.querySelectorAll(captchaSelectors.join(","))).find(visible);
 
     const passInput = Array.from(document.querySelectorAll('input[type="password"]')).find(visible);
-    if (!passInput) return "no_form";
+    if (!passInput) return captcha ? "needs_human" : "no_form";
 
     const form = passInput.form || passInput.closest("form") || document;
     const userSelectors = [
@@ -195,10 +169,10 @@ function buildAutoFillScript(
     ];
     let userInput = null;
     for (const sel of userSelectors) {
-      const found = Array.from(form.querySelectorAll(sel)).find((el) => visible(el) && el !== passInput && !el.disabled && !el.readOnly);
+      const found = Array.from(form.querySelectorAll(sel)).find((el) => visible(el) && el !== passInput && !isCaptcha(el) && !el.disabled && !el.readOnly);
       if (found) { userInput = found; break; }
     }
-    if (!userInput) return "no_form";
+    if (!userInput) return captcha ? "needs_human" : "no_form";
 
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set;
     const fill = (el, val) => {
@@ -211,6 +185,13 @@ function buildAutoFillScript(
 
     fill(userInput, ${userJson});
     fill(passInput, ${passJson});
+
+    // A CAPTCHA is the student's to type: leave the account filled in, the cursor in the CAPTCHA
+    // box, and submit nothing.
+    if (captcha) {
+      if (captcha.tagName === "INPUT") captcha.focus();
+      return "needs_human";
+    }
 
     const submitCandidates = Array.from(form.querySelectorAll('button, input[type="submit"], a[role="button"]')).filter(visible);
     const submitBtn =
