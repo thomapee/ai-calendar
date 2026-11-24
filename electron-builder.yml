@@ -29,6 +29,8 @@ electronFuses:
   enableNodeOptionsEnvironmentVariable: false
   enableNodeCliInspectArguments: false
   onlyLoadAppFromAsar: true
+  # Cookies on disk (the TronClass sign-in) are encrypted with the OS key, like safeStorage.
+  enableCookieEncryption: true
 win:
   icon: build/icon.ico
   target:
