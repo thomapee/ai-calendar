@@ -209,3 +209,15 @@ test("addClassTimes adds several weekly times to a course as one undo entry", as
   expect(await store.undo()).toBe("新增 2 個上課時間：微積分");
   expect(store.data.events).toEqual([]);
 });
+
+test("updateCourse with class times renames and adds them as one undo entry", async () => {
+  const id = await addCourse(store, { name: "微積分" });
+  await updateCourse(store, id, {
+    name: "微積分(二)",
+    classTimes: [{ date: "2026-11-23", start: "10:10", end: "12:00" }],
+  });
+  expect(store.data.events.map((e) => e.title)).toEqual(["微積分(二)"]);
+  await store.undo();
+  expect(store.data.courses[0]!.name).toBe("微積分");
+  expect(store.data.events).toEqual([]);
+});

@@ -132,7 +132,7 @@ copied in with File Explorer are locked too.
 - **App tools** (`agent/tools/`): `read_calendar`, `read_courses` (a line per course), `read_course`,
   `read_document`, and one tool per change (行程, 課程, 作業, 步驟, 安排步驟). `add_event`,
   `delete_event`, `add_course` (with its class times) and `update_course` (adding class times)
-  take a batch as one undo entry. Their text is kept short (under 5,000 characters in all,
+  take a batch as one undo entry. Their text is kept short (under 5,500 characters in all,
   `tools/size.test.ts`) and a result is cut at 8,000 characters with a note on how to narrow it. Parameters are zod schemas sent as plain JSON
   Schema (`z.toJSONSchema`; Pi validates JSON Schema itself, so no `typebox`). Each calls the same
   `actions/` as the UI through `aiChanges(store)`, which labels its undo entry 「AI …」; an

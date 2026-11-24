@@ -131,11 +131,13 @@ export async function addCourse(
 export async function updateCourse(
   store: Changes,
   id: string,
-  patch: Partial<{ name: string }>,
+  patch: Partial<{ name: string; classTimes: readonly ClassTime[] }>,
   disk: Disk = NO_DISK,
 ): Promise<void> {
   parse(idSchema, id);
-  const value = parse(coursePatchSchema, patch);
+  const { classTimes, ...rest } = patch;
+  const value = parse(coursePatchSchema, rest);
+  const times = parseTimes(classTimes ?? [], true);
   // The folder move is planned from the data as it is now, and checked again on the data the
   // change gets; the name and everything else are computed there.
   const current = findCourse(store.data, id);
@@ -170,6 +172,7 @@ export async function updateCourse(
         for (const e of d.events)
           if (e.courseId === id && e.stepId === null && e.title === before)
             e.title = name;
+        for (const time of times) d.events.push(classEvent(d, course, time));
         return name;
       },
     );

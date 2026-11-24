@@ -366,3 +366,29 @@ test("a single change on a day the 行程 does not happen is refused", async () 
   expect(store.data.events).toHaveLength(1);
   expect(store.data.events[0]!.repeat!.skip).toEqual([]);
 });
+
+test("update_event changes the 類別 (an empty one clears it) and stops a weekly repeat", async () => {
+  const id = await repeating();
+  const category = store.data.categories[0]!;
+  await call("update_event", { id, scope: "all", categoryId: category.id });
+  expect(store.data.events[0]!.categoryId).toBe(category.id);
+  await call("update_event", { id, scope: "all", categoryId: "" });
+  expect(store.data.events[0]!.categoryId).toBeNull();
+  await call("update_event", { id, scope: "all", repeat: null });
+  expect(store.data.events[0]!.repeat).toBeNull();
+});
+
+test("update_course with a name and class times is one undo entry", async () => {
+  const courseId = await addCourse(store, { name: "統計學" });
+  await call("update_course", {
+    id: courseId,
+    name: "機率",
+    classTimes: [{ date: "2026-11-23", start: "10:00", end: "12:00" }],
+  });
+  expect(store.data.courses[0]!.name).toBe("機率");
+  expect(store.data.events).toHaveLength(1);
+  expect(store.data.events[0]!.title).toBe("機率");
+  expect(await store.undo()).toBe("AI 修改課程：機率");
+  expect(store.data.courses[0]!.name).toBe("統計學");
+  expect(store.data.events).toEqual([]);
+});

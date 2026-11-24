@@ -154,12 +154,17 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
         start: z.string().optional(),
         end: z.string().optional(),
         notes: z.string().optional(),
-        repeat: z.object({ until: z.string().optional() }).optional(),
+        categoryId: z.string().optional(),
+        repeat: z
+          .object({ until: z.string().optional() })
+          .nullable()
+          .optional(),
       }),
-      async ({ id, scope, occurrenceDate, repeat, ...fields }) => {
+      async ({ id, scope, occurrenceDate, repeat, categoryId, ...fields }) => {
         const where = scopeOf(data().events, id, scope, occurrenceDate);
         const patch: Partial<EventInput> = patchOf({
           ...fields,
+          categoryId: categoryId === undefined ? undefined : categoryId || null,
           repeat: repeat && { until: repeat.until ?? null },
         });
         const current = eventById(id);
@@ -236,8 +241,9 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
       async ({ id, name, classTimes }) => {
         if (name === undefined && !classTimes?.length)
           throw new ActionError(BAD_INPUT);
-        if (name !== undefined) await updateCourse(ai, id, { name }, disk);
-        if (classTimes?.length) await addClassTimes(ai, id, classTimes);
+        if (name !== undefined)
+          await updateCourse(ai, id, { name, classTimes }, disk);
+        else await addClassTimes(ai, id, classTimes!);
         return `已修改課程「${data().courses.find((c) => c.id === id)!.name}」（id: ${id}）`;
       },
     ),

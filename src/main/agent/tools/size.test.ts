@@ -6,7 +6,7 @@ import { realDisk } from "../../courses";
 import { appTools, documentTools, pdfTools } from ".";
 
 /** What the model is sent for the app tools on every request: descriptions and JSON schemas. */
-const BUDGET = 5000;
+const BUDGET = 5500;
 
 test("the app tools' descriptions and parameter schemas stay under the budget", async () => {
   const store = await openTempStore();
