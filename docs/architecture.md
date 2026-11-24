@@ -211,8 +211,9 @@ per-user, one-click NSIS installer for x64, `dist/ai-calendar-setup-<version>.ex
 rights, no code signing, no auto-update: a new version is installed over the old one.
 
 - **Contents:** `package.json`, `out/` and the runtime `node_modules` in `app.asar`; nothing
-  needs unpacking. Only Pi is a runtime dependency: the renderer's packages are bundled by Vite
-  and zod into the main bundle, so they are devDependencies; the renderer is minified.
+  needs unpacking. Only Pi and pi-ai (its model layer, used directly for the retry check and the
+  cheap calls) are runtime dependencies: the renderer's packages are bundled by Vite and zod into
+  the main bundle, so they are devDependencies; the renderer is minified.
   `build/python` goes beside the asar as `resources\python` (about +50 MB to the installer), and
   `resources/skills` and `resources/scripts` as `resources\skills` and `resources\scripts`.
   Electron comes from `node_modules/electron/dist`. Fuses
@@ -226,8 +227,8 @@ rights, no code signing, no auto-update: a new version is installed over the old
 - **Icon and version info:** electron-builder writes them (`build/icon.ico`, drawn from
   `build/icon.svg`; company name from `author`).
 - **Check:** `pnpm package:check` starts the packaged exe with a temporary data folder and checks
-  over CDP that the week shows, Pi loads and the version matches. Run it after every package,
-  above all after updating Pi.
+  over CDP that the week shows, Pi loads, the bundled Python, skills and `read_document.py` run,
+  and the version matches. Run it after every package, above all after updating Pi.
 - The student's install guide is [install.zh-TW.md](install.zh-TW.md).
 
 ## Lifecycle
