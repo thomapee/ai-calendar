@@ -1,0 +1,90 @@
+import { realpath, stat } from "node:fs/promises";
+import path from "node:path";
+import type { TronClassSubmitInput } from "../../shared/tronclass";
+import { ActionError } from "../actions";
+import { folderOf } from "../courses";
+import type { Changes } from "../store";
+import type { TronClass } from "./client";
+import { MAX_DOWNLOAD_BYTES } from "./format";
+
+const LABEL = "繳交到 TronClass";
+const OUTSIDE = "只能繳交這份作業「產出」資料夾裡的檔案";
+
+/** Each named file as a real file directly inside `dir` (links that lead out are refused). */
+async function outputs(dir: string, names: readonly string[]) {
+  let realDir: string;
+  try {
+    realDir = await realpath(dir);
+  } catch {
+    throw new ActionError("找不到這份作業的「產出」資料夾");
+  }
+  const files: { path: string; name: string; size: number }[] = [];
+  for (const name of names) {
+    const full = path.join(dir, name);
+    let real: string;
+    try {
+      real = await realpath(full);
+    } catch {
+      throw new ActionError(`找不到檔案：${name}`);
+    }
+    const rel = path.relative(realDir, real);
+    const info = await stat(real);
+    if (
+      !rel ||
+      rel === ".." ||
+      rel.includes(path.sep) ||
+      path.isAbsolute(rel) ||
+      !info.isFile()
+    )
+      throw new ActionError(OUTSIDE);
+    if (info.size > MAX_DOWNLOAD_BYTES)
+      throw new ActionError(`${name} 超過 200 MB，請直接在 TronClass 網站繳交`);
+    files.push({ path: full, name, size: info.size });
+  }
+  return files;
+}
+
+/**
+ * 繳交到 TronClass: hands in files from a linked 作業's 產出 (only those, by name) with an
+ * optional comment, then marks the 作業 已繳交 as one undo entry. Only the student's click calls
+ * this; the AI has no way to.
+ */
+export function createTronClassSubmit({
+  tronclass,
+  store,
+  defaultRoot,
+}: {
+  tronclass: Pick<TronClass, "submitHomework">;
+  store: Changes;
+  defaultRoot: string;
+}) {
+  return async (
+    { assignmentId, files, comment }: TronClassSubmitInput,
+    signal?: AbortSignal,
+  ): Promise<string> => {
+    const a = store.data.assignments.find((x) => x.id === assignmentId);
+    if (!a) throw new ActionError("找不到這個作業");
+    if (a.tronclassId === undefined)
+      throw new ActionError(
+        "這份作業沒有連結到 TronClass，請先「檢查 TronClass」",
+      );
+    const dir = folderOf(store.data, defaultRoot, "產出", assignmentId);
+    if (!dir) throw new ActionError("找不到這個作業");
+    const chosen = await outputs(dir, files);
+    await tronclass.submitHomework({
+      activityId: a.tronclassId,
+      files: chosen,
+      comment: comment.trim(),
+      signal,
+    });
+    await store.change(LABEL, (d) => {
+      const x = d.assignments.find((y) => y.id === assignmentId);
+      if (x) x.status = "已繳交";
+    });
+    return chosen.length
+      ? `已繳交到 TronClass：${chosen.map((f) => f.name).join("、")}`
+      : "已繳交到 TronClass（只有留言）";
+  };
+}
+
+export type TronClassSubmit = ReturnType<typeof createTronClassSubmit>;

@@ -4,6 +4,7 @@ import {
   dateSchema,
   dataSchema,
   eventInputSchema,
+  tronClassSubmitSchema,
 } from "./schema";
 
 test("input dates must exist on the calendar", () => {
@@ -66,5 +67,23 @@ test("a 作業 deadline must be a real date and time", () => {
   expect(ok("2026-11-28")).toBe(false);
   expect(
     assignmentPatchSchema.safeParse({ due: "2026-02-31T10:00" }).success,
+  ).toBe(false);
+});
+
+test("a TronClass submission names files in 產出 only, with a comment of up to 1,000 characters", () => {
+  const ok = { assignmentId: "a1", files: ["報告.docx"], comment: "" };
+  expect(tronClassSubmitSchema.safeParse(ok).success).toBe(true);
+  for (const name of ["..", ".", "../x.pdf", "sub\\x.pdf", "C:x.pdf", ""])
+    expect(
+      tronClassSubmitSchema.safeParse({ ...ok, files: [name] }).success,
+      name,
+    ).toBe(false);
+  expect(
+    tronClassSubmitSchema.safeParse({ ...ok, comment: "字".repeat(1001) })
+      .success,
+  ).toBe(false);
+  // Nothing to hand in: no file and no comment.
+  expect(
+    tronClassSubmitSchema.safeParse({ ...ok, files: [], comment: " " }).success,
   ).toBe(false);
 });

@@ -31,6 +31,7 @@ import {
   createElectronTransport,
   createTronClass,
   createTronClassCheck,
+  createTronClassSubmit,
 } from "./tronclass";
 
 const THUMBNAIL_HEIGHT = 96;
@@ -180,6 +181,7 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
+    submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),
   });
   // Only the main frame of the app's own window may call in.

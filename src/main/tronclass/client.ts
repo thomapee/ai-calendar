@@ -1,4 +1,11 @@
-import { constants, copyFile, mkdir, readdir, rm } from "node:fs/promises";
+import {
+  constants,
+  copyFile,
+  mkdir,
+  readdir,
+  readFile,
+  rm,
+} from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import path from "node:path";
@@ -48,7 +55,18 @@ const NO_COURSE_LIST =
 const MAX_PAGES = 5;
 const PAGE_SIZE = 50;
 
-type JsonResult = { ok: true; data: unknown } | { ok: false; status: number };
+type JsonResult =
+  { ok: true; data: unknown } | { ok: false; status: number; data: unknown };
+
+/** A write to the TronClass API: the method and its JSON body, if any. */
+type Write = { method: "POST" | "PUT"; json?: unknown };
+
+type LocalFile = { path: string; name: string; size: number };
+
+const field = (d: unknown, key: string): unknown =>
+  d && typeof d === "object" ? (d as Record<string, unknown>)[key] : undefined;
+
+const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function isJson(res: Response): boolean {
   return (res.headers.get("content-type") ?? "").toLowerCase().includes("json");
@@ -148,9 +166,15 @@ const KEEP_ALIVE_MS = 20 * 60_000;
 export function createTronClass({
   credentials,
   transport,
+  upload = (url, init) => fetch(url, init),
 }: {
   credentials: CredentialStore;
   transport: TronClassTransport;
+  /**
+   * Sends a file to the storage URL TronClass returns for an upload: a plain request, never
+   * with the TronClass session.
+   */
+  upload?: (url: string, init: RequestInit) => Promise<Response>;
 }) {
   async function requireCreds(): Promise<TronClassCredentials> {
     const creds = await credentials.get();
@@ -188,18 +212,32 @@ export function createTronClass({
   async function requestJson(
     apiPath: string,
     signal?: AbortSignal,
+    write?: Write,
   ): Promise<JsonResult> {
     checkAbort(signal);
     const creds = await requireCreds();
     const url = `${creds.baseUrl}${apiPath}`;
-    const headers = {
+    const headers: Record<string, string> = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
     };
+    const init: RequestInit = { headers, signal };
+    if (write) {
+      init.method = write.method;
+      if (write.json !== undefined) {
+        headers["Content-Type"] = "application/json";
+        init.body = JSON.stringify(write.json);
+      }
+    }
+    // A write may answer with no body; for it only a page means signed out.
+    const notApi = (res: Response) =>
+      res.ok &&
+      !isJson(res) &&
+      (!write || /html/i.test(res.headers.get("content-type") ?? ""));
 
     const call = async (): Promise<Response> => {
       try {
-        return await transport.fetch(url, { headers, signal });
+        return await transport.fetch(url, init);
       } catch (err) {
         if (signal?.aborted) throw new ActionError(STOPPED);
         if (err instanceof ActionError) throw err;
@@ -207,21 +245,144 @@ export function createTronClass({
       }
     };
 
+    // A write TronClass refuses with a JSON 403 is a refusal, not a lost session.
+    const signedOut = (res: Response) =>
+      !(write && res.status === 403 && isJson(res)) &&
+      (looksUnauthenticated(res, creds.baseUrl) || notApi(res));
     let res = await call();
-    if (looksUnauthenticated(res, creds.baseUrl) || (res.ok && !isJson(res))) {
+    if (signedOut(res)) {
       await ensureLoggedIn(creds, signal);
       checkAbort(signal);
       res = await call();
-      if (looksUnauthenticated(res, creds.baseUrl) || (res.ok && !isJson(res)))
-        throw new ActionError(AUTH_FAILED);
+      if (signedOut(res)) throw new ActionError(AUTH_FAILED);
     }
 
-    if (!res.ok) return { ok: false, status: res.status };
+    if (!res.ok) {
+      const data: unknown = isJson(res)
+        ? await res.json().catch(() => null)
+        : null;
+      return { ok: false, status: res.status, data };
+    }
+    if (!isJson(res)) return { ok: true, data: null };
     try {
       return { ok: true, data: await res.json() };
     } catch {
       throw new ActionError("TronClass 回傳了無法解析的資料");
     }
+  }
+
+  let userIds = new Map<string, number>();
+
+  /**
+   * The signed-in student's TronClass user id, which the submission path needs. nelson.py gets
+   * it from its app login; a browser session has none, so `/api/profile` is asked, then the
+   * home page's markup is searched (both guessed).
+   */
+  async function userId(signal?: AbortSignal): Promise<number> {
+    const creds = await requireCreds();
+    const known = userIds.get(creds.baseUrl);
+    if (known) return known;
+    let id: number | null = null;
+    const profile = await requestJson("/api/profile", signal);
+    if (profile.ok)
+      id =
+        num(field(profile.data, "id")) ?? num(field(profile.data, "user_id"));
+    if (id === null) {
+      const page = await transport
+        .fetch(`${creds.baseUrl}/user/index`, { signal })
+        .then((r) => (r.ok ? r.text() : ""))
+        .catch(() => "");
+      const m =
+        /currentUserId"?\s*(?:value=|:)\s*"?(\d+)/.exec(page) ??
+        /["']?user_?id["']?\s*[:=]\s*["']?(\d+)/i.exec(page);
+      id = m ? Number(m[1]) : null;
+    }
+    if (id === null)
+      throw new ActionError(
+        "無法取得 TronClass 使用者編號，請改到 TronClass 網站繳交",
+      );
+    userIds = new Map([[creds.baseUrl, id]]);
+    return id;
+  }
+
+  /** Why TronClass refused a write, for the student. */
+  function refusal(what: string, r: { status: number; data: unknown }): string {
+    if (r.status === 403)
+      return `TronClass 不接受這次${what}（可能已過截止時間或不開放繳交）`;
+    const message =
+      text(field(r.data, "message")) || text(field(r.data, "error"));
+    return message
+      ? `TronClass 拒絕這次${what}：${message.slice(0, 200)}`
+      : `TronClass ${what}失敗（HTTP ${r.status}）`;
+  }
+
+  /**
+   * Uploads one file as nelson.py does: create the upload, PUT the file as multipart `file` to
+   * the storage URL TronClass returns (https only, without the session), then mark it uploaded.
+   */
+  async function uploadFile(
+    file: LocalFile,
+    signal?: AbortSignal,
+  ): Promise<number> {
+    const creds = await requireCreds();
+    const created = await requestJson("/api/uploads", signal, {
+      method: "POST",
+      json: {
+        name: file.name,
+        size: file.size,
+        parent_type: null,
+        parent_id: 0,
+        is_scorm: false,
+        is_wmpkg: false,
+        source: "",
+        is_marked_attachment: false,
+        embed_material_type: "",
+      },
+    });
+    if (!created.ok)
+      throw new ActionError(refusal(`上傳 ${file.name}`, created));
+    const id = num(field(created.data, "id"));
+    const rawUrl =
+      text(field(created.data, "upload_url")) ||
+      text(field(created.data, "url"));
+    let target: URL | null = null;
+    try {
+      target = rawUrl ? new URL(rawUrl, creds.baseUrl) : null;
+    } catch {
+      target = null;
+    }
+    if (id === null || !target || target.protocol !== "https:")
+      throw new ActionError(`TronClass 沒有給出 ${file.name} 的上傳位置`);
+
+    const form = new FormData();
+    form.append(
+      "file",
+      new Blob([await readFile(file.path)], {
+        type: "application/octet-stream",
+      }),
+      file.name,
+    );
+    let sent: Response;
+    try {
+      sent = await upload(target.href, {
+        method: "PUT",
+        body: form,
+        credentials: "omit",
+        redirect: "error",
+        signal,
+      });
+    } catch {
+      if (signal?.aborted) throw new ActionError(STOPPED);
+      throw new ActionError(`上傳 ${file.name} 時連線失敗，請檢查網路`);
+    }
+    if (!sent.ok)
+      throw new ActionError(`上傳 ${file.name} 失敗（HTTP ${sent.status}）`);
+
+    const done = await requestJson(`/api/uploads/${id}/uploaded`, signal, {
+      method: "PUT",
+    });
+    if (!done.ok) throw new ActionError(refusal(`上傳 ${file.name}`, done));
+    return id;
   }
 
   /** Tries candidate TronClass endpoints in order, falling back only on 404/405. */
@@ -571,6 +732,50 @@ export function createTronClass({
           return formatActivityDetail(data);
         }
       }
+    },
+
+    /**
+     * Hands in a homework as nelson.py does: each file is uploaded, then the upload ids and the
+     * comment are POSTed to the student's submission (PUT when POST is refused, for a
+     * resubmission). Throws a message for the student when TronClass refuses.
+     */
+    async submitHomework({
+      activityId,
+      files,
+      comment,
+      signal,
+    }: {
+      activityId: number;
+      files: LocalFile[];
+      comment: string;
+      signal?: AbortSignal;
+    }): Promise<void> {
+      if (!Number.isInteger(activityId) || activityId <= 0)
+        throw new ActionError("作業編號不正確");
+      for (const f of files)
+        if (f.size > MAX_DOWNLOAD_BYTES)
+          throw new ActionError(
+            `${f.name} 超過 200 MB，請直接在 TronClass 網站繳交`,
+          );
+      const student = await userId(signal);
+      const ids: number[] = [];
+      for (const f of files) ids.push(await uploadFile(f, signal));
+      const submission = `/api/course/activities/${activityId}/students/${student}/submission`;
+      const body = {
+        comment,
+        uploads: ids.map((id) => ({ id })),
+        is_draft: false,
+      };
+      let r = await requestJson(submission, signal, {
+        method: "POST",
+        json: body,
+      });
+      if (!r.ok)
+        r = await requestJson(submission, signal, {
+          method: "PUT",
+          json: body,
+        });
+      if (!r.ok) throw new ActionError(refusal("繳交", r));
     },
 
     /**

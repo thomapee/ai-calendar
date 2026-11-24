@@ -105,6 +105,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     loginTronClass: () => ok(testTronClassStatus),
     removeTronClassAccount: () => ok(undefined),
     checkTronClass: () => ok(testTronClassCheck),
+    submitToTronClass: () => ok("已繳交到 TronClass"),
     undo: () => ok(null),
     redo: () => ok(null),
     ...overrides,

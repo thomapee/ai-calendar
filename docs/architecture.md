@@ -209,6 +209,11 @@ copied in with File Explorer are locked too.
   turns that, the data and the bookkeeping (`userData/tronclass-sync.json`: linked course ids,
   imported homework ids with the values last written, fetched upload ids, seen notice ids) into
   one store change, then files are downloaded. `tronclassId` on 課程 and 作業 is the link (data v3).
+- **繳交到 TronClass** (`tronclass/submit.ts`, IPC only): names are resolved (realpath) directly inside
+  the 作業's 產出, 200 MB each; as nelson.py does, `POST /api/uploads`, a multipart PUT of the file
+  to the returned https `upload_url` without the session, `PUT /api/uploads/{id}/uploaded`, then
+  `POST` (else `PUT`) `/api/course/activities/{id}/students/{userId}/submission`. The user id
+  (guessed: `/api/profile`, else the `/user/index` page) is the one part not taken from nelson.py.
 - **Search and links, as in the Gemini app** (`google-tools.ts`, an inline Pi extension): for
   Gemini 3 and later (and Pi's `gemini-*-latest` aliases), `before_provider_request` adds
   Google's built-in `googleSearch` and `urlContext` next to our function tools, with

@@ -9,6 +9,7 @@ import type {
   TronClassCheckResult,
   TronClassInput,
   TronClassStatus,
+  TronClassSubmitInput,
 } from "./tronclass";
 import type {
   AiSettings,
@@ -129,6 +130,8 @@ export interface Api {
   removeTronClassAccount(): Promise<Result>;
   /** 檢查 TronClass: brings the current semester's TronClass into the app, without AI. */
   checkTronClass(): Promise<Result<TronClassCheckResult>>;
+  /** 繳交到 TronClass: hands in files from a linked 作業's 產出; resolves to a short summary. */
+  submitToTronClass(input: TronClassSubmitInput): Promise<Result<string>>;
 
   undo(): Promise<Result<string | null>>;
   redo(): Promise<Result<string | null>>;
@@ -192,6 +195,7 @@ const methods = [
   "loginTronClass",
   "removeTronClassAccount",
   "checkTronClass",
+  "submitToTronClass",
   "undo",
   "redo",
 ] as const satisfies readonly InvokeMethod[];

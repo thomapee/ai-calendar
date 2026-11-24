@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS, MAX_PASTED_BYTES } from "./attachments";
 import { ABSOLUTE_PATH } from "./paths";
+import type { TronClassSubmitInput } from "./tronclass";
 import type { Data } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -246,3 +247,21 @@ export const tronClassInputSchema = z.object({
   username: z.string().trim().min(1).max(200),
   password: z.string().min(1).max(500),
 });
+
+/** A plain file name: no folder part, not `.` or `..`, no drive. */
+const fileNameSchema = z
+  .string()
+  .min(1)
+  .max(260)
+  .refine((n) => !/[\\/:]/.test(n) && n !== "." && n !== "..", "file name");
+
+export const tronClassSubmitSchema = z
+  .object({
+    assignmentId: id.max(200),
+    files: z.array(fileNameSchema).max(20),
+    comment: z.string().max(1000),
+  })
+  .refine(
+    (v) => v.files.length > 0 || v.comment.trim() !== "",
+    "nothing to submit",
+  ) satisfies z.ZodType<TronClassSubmitInput>;

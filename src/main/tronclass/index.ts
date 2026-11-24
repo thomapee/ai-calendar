@@ -12,3 +12,5 @@ export type { CourseSection, TronClass } from "./client";
 export { createTronClassCheck } from "./check";
 export type { TronClassCheck } from "./check";
 export { formatCheckResult } from "./sync";
+export { createTronClassSubmit } from "./submit";
+export type { TronClassSubmit } from "./submit";

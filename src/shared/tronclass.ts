@@ -35,3 +35,10 @@ export type TronClassCheckResult = {
   /** A course (or the school's notices) that could not be read. */
   errors: { course: string; message: string }[];
 };
+
+/** 繳交到 TronClass: file names in the 作業's 產出, and an optional comment. */
+export type TronClassSubmitInput = {
+  assignmentId: string;
+  files: string[];
+  comment: string;
+};

@@ -9,7 +9,10 @@ import type {
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AiContext, AiOptions } from "../../shared/agent";
-import type { TronClassInput } from "../../shared/tronclass";
+import type {
+  TronClassInput,
+  TronClassSubmitInput,
+} from "../../shared/tronclass";
 import {
   aiContextSchema,
   agentMessageSchema,
@@ -23,6 +26,7 @@ import {
   providerSchema,
   relinkInputSchema,
   tronClassInputSchema,
+  tronClassSubmitSchema,
 } from "../../shared/schema";
 import type {
   AiSettings,
@@ -69,7 +73,7 @@ import { AUTO_MODEL } from "../../shared/agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
-import type { TronClass, TronClassCheck } from "../tronclass";
+import type { TronClass, TronClassCheck, TronClassSubmit } from "../tronclass";
 
 const UNEXPECTED = "發生錯誤，請再試一次";
 
@@ -117,6 +121,8 @@ export type HandlerDeps = {
   >;
   /** 檢查 TronClass: brings TronClass into the app without AI. */
   checkTronClass: TronClassCheck;
+  /** 繳交到 TronClass: only from the student's click, never the AI. */
+  submitToTronClass: TronClassSubmit;
   /** The app version (`app.getVersion()`). */
   version: string;
 };
@@ -135,6 +141,7 @@ export function createHandlers(
     canStoreKeys,
     tronclass,
     checkTronClass,
+    submitToTronClass,
     version,
   }: HandlerDeps,
 ) {
@@ -339,6 +346,8 @@ export function createHandlers(
     loginTronClass: () => run(() => tronclass.login()),
     removeTronClassAccount: () => run(() => tronclass.clearAccount()),
     checkTronClass: () => run(() => checkTronClass()),
+    submitToTronClass: (input: TronClassSubmitInput) =>
+      run(() => submitToTronClass(parse(tronClassSubmitSchema, input))),
 
     undo: () => run(() => store.undo()),
     redo: () => run(() => store.redo()),

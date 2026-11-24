@@ -30,7 +30,7 @@ const SEARCH_ON =
 const PYTHON_MISSING = "這台電腦沒有可用的 Python。";
 
 const TRONCLASS_ON =
-  "已連接學校的 TronClass 平台，可用 tronclass_* 工具查詢課程、待辦、作業、教材、公告、測驗與成績，並下載教材或作業附件到本地課程資料夾。";
+  "已連接學校的 TronClass 平台，可用 tronclass_* 工具查詢課程、待辦、作業、教材、公告、測驗與成績，並下載教材或作業附件到本地課程資料夾。繳交只能由學生按作業上的「繳交到 TronClass」。";
 
 /**
  * The prompt Pi gets: the student's own or the default, what Python offers (or that it is
