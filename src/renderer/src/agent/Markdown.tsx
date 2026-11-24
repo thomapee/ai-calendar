@@ -5,14 +5,12 @@ import remarkCjkFriendly from "remark-cjk-friendly";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import "katex/dist/katex.min.css";
+import { webUrlOnly } from "./web-url";
 
 const remarkPlugins = [remarkGfm, remarkCjkFriendly, remarkMath];
 const rehypePlugins = [
   [rehypeKatex, { throwOnError: false, strict: "ignore" }],
 ] as never;
-
-/** Only web links are kept; anything else (relative, #anchor, footnote, mailto:) is text. */
-const webUrlOnly = (url: string) => (/^https?:\/\//i.test(url) ? url : "");
 
 /**
  * remark-math reads `$…$` as a formula, so "NT$190 … NT$3,800" would become math. A `$` right

@@ -1,5 +1,4 @@
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -9,8 +8,8 @@ import {
 import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses";
 import { SettingsScreen } from "./settings";
-import { AgentPanel, type Handover } from "./agent";
-import { AppHeader, type Page } from "./ui";
+import { AgentPanel, useAiRunning, type Handover } from "./agent";
+import { AppHeader, useToast, type Page } from "./ui";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week";
 
@@ -32,14 +31,7 @@ export function App() {
     courseId: null,
     assignmentId: null,
   });
-  // The id tells two toasts with the same text apart, so each gets its full time.
-  const [toast, setToast] = useState<{ text: string; id: number } | null>(null);
-  const showMessage = useCallback(
-    (text: string | null) =>
-      setToast((t) => (text === null ? null : { text, id: (t?.id ?? 0) + 1 })),
-    [],
-  );
-  const [historyVersion, setHistoryVersion] = useState(0);
+  const { toast, show: showMessage } = useToast();
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
   // Stays open across pages.
@@ -50,29 +42,8 @@ export function App() {
   const [handover, setHandover] = useState<Handover | null>(null);
   const handoverId = useRef(0);
   const [aiFocusKey, setAiFocusKey] = useState(0);
-  const aiRunning = useRef(false);
+  const aiRunning = useAiRunning();
   const aiOpening = useRef(false);
-  const dataAtRunStart = useRef(state?.data);
-
-  // Follows the conversation's running flag. When a run that changed the data ends, bump
-  // historyVersion so open forms show the AI's changes. A run that changed nothing leaves them
-  // alone: a form may hold what the student is typing. (File lists reload on their own.)
-  const note = useEffectEvent((running: boolean) => {
-    const was = aiRunning.current;
-    aiRunning.current = running;
-    if (!was && running) dataAtRunStart.current = state?.data;
-    if (was && !running && state?.data !== dataAtRunStart.current)
-      setHistoryVersion((v) => v + 1);
-  });
-  useEffect(() => {
-    const off = window.api.onAgent((e) => {
-      if (e.type === "view") note(e.view.running);
-    });
-    void window.api.agentView().then((r) => {
-      if (r.ok && !aiRunning.current) aiRunning.current = r.value.running;
-    });
-    return off;
-  }, []);
 
   /** Opens the panel; nothing is started or sent while the AI is running. */
   async function openAi({
@@ -89,13 +60,12 @@ export function App() {
     aiOpening.current = true;
     try {
       setAiOpen(true);
-      const running = aiRunning.current;
-      if (fresh && !running) {
+      if (fresh && !aiRunning) {
         const r = await window.api.agentNew();
         if (!r.ok) return showMessage(r.error);
         setAiContext(context ?? {});
       } else if (context) setAiContext((c) => ({ ...c, ...context }));
-      if (send && !running)
+      if (send && !aiRunning)
         setHandover({ text: send, mode: "send", id: ++handoverId.current });
       else if (!send) setAiFocusKey((k) => k + 1);
     } finally {
@@ -106,7 +76,6 @@ export function App() {
   async function undoRedo(which: "undo" | "redo") {
     const r = await window.api[which]();
     if (r.ok && r.value) {
-      setHistoryVersion((v) => v + 1);
       showMessage(`${which === "undo" ? "已復原" : "已重做"}：${r.value}`);
     } else if (!r.ok) showMessage(r.error);
   }
@@ -119,7 +88,7 @@ export function App() {
     const onKey = (e: KeyboardEvent) => {
       if (!e.ctrlKey || e.repeat || isTyping(e.target)) return;
       // An open dialog (the 行程 editor) keeps the shortcut to itself.
-      if (document.querySelector('[role="dialog"]')) return;
+      if (document.querySelector("dialog[open]")) return;
       const key = e.key.toLowerCase();
       if (key === "z" && !e.shiftKey) onUndoRedo("undo");
       else if (key === "y" || (key === "z" && e.shiftKey)) onUndoRedo("redo");
@@ -189,7 +158,6 @@ export function App() {
             header={header}
             courseId={screen.courseId}
             assignmentId={screen.assignmentId}
-            historyVersion={historyVersion}
             onAskAi={(assignmentId, send) =>
               void openAi({ context: { assignmentId }, fresh: true, send })
             }

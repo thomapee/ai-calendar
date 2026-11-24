@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { AssistantView, ChatItem } from "../../../shared/agent";
 import { Markdown } from "./Markdown";
 import { Sources } from "./Sources";
@@ -11,7 +11,7 @@ type Props = {
   live: AssistantView | null;
   running: boolean;
   costUsd: number;
-  onEdit: (entryId: string, text: string) => void;
+  onEdit: (entryId: string, text: string) => Promise<boolean>;
   onShowBranch: (entryId: string) => void;
   onOpenAttachment: (entryId: string, path: string) => void;
 };
@@ -80,7 +80,7 @@ function withLive(items: ChatItem[], live: AssistantView | null): ChatItem[] {
 export function Transcript(p: Props) {
   const scroller = useRef<HTMLDivElement>(null);
   const following = useRef(true);
-  const shown = withLive(p.items, p.live);
+  const shown = useMemo(() => withLive(p.items, p.live), [p.items, p.live]);
 
   // Follow new text unless the student scrolled up to read.
   useEffect(() => {

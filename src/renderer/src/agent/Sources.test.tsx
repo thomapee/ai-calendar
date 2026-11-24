@@ -42,3 +42,11 @@ test("works with suggestions only, and with sources only", () => {
   rerender(<Sources sources={sources} />);
   expect(container.querySelector("iframe")).toBeNull();
 });
+
+test("a source that is not a web address is named but not linked", () => {
+  render(
+    <Sources sources={[{ title: "壞連結", uri: "javascript:alert(1)" }]} />,
+  );
+  expect(screen.getByText("壞連結")).toBeInTheDocument();
+  expect(screen.queryByRole("link")).toBeNull();
+});

@@ -1,11 +1,26 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useState } from "react";
 
 const SHOW_MS = 4000;
 
+export type ToastMessage = { text: string; id: number };
+
+/**
+ * The message a page shows as a toast. Each `show` gets a new id, which the page uses as the
+ * Toast's `key`, so even the same text again gets a fresh 4 s; `show(null)` hides it.
+ */
+export function useToast() {
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const show = useCallback(
+    (text: string | null) =>
+      setToast((t) => (text === null ? null : { text, id: (t?.id ?? 0) + 1 })),
+    [],
+  );
+  return { toast, show };
+}
+
 /**
  * A short message at the bottom of the window, such as 「已復原：新增行程：打工」.
- * It closes itself after 4 s, counted from when it appears: to show another message (even the
- * same text) the parent gives it a new `key`, which mounts a fresh toast with a fresh 4 s.
+ * It closes itself after 4 s, counted from when it appears (see useToast for showing another).
  * While the pointer is over it or focus is inside it, the timer is held; on leaving, a fresh
  * 4 s starts.
  */
@@ -20,13 +35,10 @@ export function Toast({
   const [focused, setFocused] = useState(false);
   const held = hovered || focused;
   // The latest callback, so a parent re-rendering does not restart the timer.
-  const close = useRef(onClose);
-  useEffect(() => {
-    close.current = onClose;
-  });
+  const close = useEffectEvent(onClose);
   useEffect(() => {
     if (held) return;
-    const timer = setTimeout(() => close.current(), SHOW_MS);
+    const timer = setTimeout(() => close(), SHOW_MS);
     return () => clearTimeout(timer);
   }, [held]);
 

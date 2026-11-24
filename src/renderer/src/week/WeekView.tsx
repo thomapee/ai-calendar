@@ -1,14 +1,15 @@
 import {
   useEffect,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type PointerEvent,
   type Ref,
 } from "react";
 import {
+  dayOfWeek,
   fromMinutes,
-  localMinutes,
   occurrencesInWeek,
   toMinutes,
   WEEKDAYS,
@@ -36,6 +37,8 @@ type Props = {
   data: Readonly<Data>;
   weekStart: string;
   today: string;
+  /** Minutes since midnight today, for the now-line; read with `today` from one clock. */
+  now: number;
   onCreate: (date: string, range: Range) => void;
   onOpen: (occ: Occurrence) => void;
   onMove: (occ: Occurrence, date: string, range: Range) => void;
@@ -77,6 +80,7 @@ export function WeekView({
   data,
   weekStart,
   today,
+  now,
   onCreate,
   onOpen,
   onMove,
@@ -86,15 +90,47 @@ export function WeekView({
   onOpenAssignment,
   handle,
 }: Props) {
-  const { settings } = data;
-  const dates = weekDates(weekStart);
-  const occs = occurrencesInWeek(data.events, weekStart);
-  const markers = dueMarkers(data, dates);
-  const visible = visibleHours(
-    settings.dayStart,
-    settings.dayEnd,
-    occs,
-    markers.map((m) => m.time),
+  const { settings, events, assignments } = data;
+  // Worked out again only when the data or the week changes, not on every pointer move.
+  const dates = useMemo(() => weekDates(weekStart), [weekStart]);
+  const occs = useMemo(
+    () => occurrencesInWeek(events, weekStart),
+    [events, weekStart],
+  );
+  const markers = useMemo(
+    () => dueMarkers({ assignments }, dates),
+    [assignments, dates],
+  );
+  const visible = useMemo(
+    () =>
+      visibleHours(
+        settings.dayStart,
+        settings.dayEnd,
+        occs,
+        markers.map((m) => m.time),
+      ),
+    [settings.dayStart, settings.dayEnd, occs, markers],
+  );
+  const placedByDay = useMemo(
+    () =>
+      dates.map((date) =>
+        layoutDay(
+          occs.filter((o) => o.occurrenceDate === date),
+          visible.start,
+          visible.end,
+          PX_PER_MIN,
+        ),
+      ),
+    [dates, occs, visible],
+  );
+  const doneSteps = useMemo(
+    () =>
+      new Set(
+        assignments.flatMap((a) =>
+          a.steps.filter((s) => s.done).map((s) => s.id),
+        ),
+      ),
+    [assignments],
   );
   const metrics: GridMetrics = {
     dayStart: visible.start,
@@ -106,10 +142,7 @@ export function WeekView({
   const height = (toMinutes(visible.end) - dayStartMin) * PX_PER_MIN;
   const colorOf = (occ: Occurrence) => occurrenceColor(data, occ);
   const stepDone = (occ: Occurrence) =>
-    occ.stepId !== null &&
-    data.assignments.some((a) =>
-      a.steps.some((s) => s.id === occ.stepId && s.done),
-    );
+    occ.stepId !== null && doneSteps.has(occ.stepId);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -118,12 +151,6 @@ export function WeekView({
     dragRef.current = d;
     setDragState(d);
   };
-
-  const [now, setNow] = useState(() => localMinutes());
-  useEffect(() => {
-    const t = setInterval(() => setNow(localMinutes()), 60_000);
-    return () => clearInterval(t);
-  }, []);
 
   useImperativeHandle(handle, () => ({
     slotAt: (x, y) => {
@@ -279,7 +306,7 @@ export function WeekView({
         {dates.map((date) => {
           const isToday = date === today;
           const day = Number(date.slice(8));
-          const wd = WEEKDAYS[new Date(`${date}T00:00:00Z`).getUTCDay()];
+          const wd = WEEKDAYS[dayOfWeek(date)];
           return (
             <div
               key={date}
@@ -321,12 +348,7 @@ export function WeekView({
           >
             {dates.map((date, day) => {
               const isToday = date === today;
-              const placed = layoutDay(
-                occs.filter((o) => o.occurrenceDate === date),
-                visible.start,
-                visible.end,
-                PX_PER_MIN,
-              );
+              const placed = placedByDay[day]!;
               return (
                 <div
                   key={date}

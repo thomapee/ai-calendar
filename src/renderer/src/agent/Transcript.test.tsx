@@ -34,7 +34,9 @@ function setup(
   items: ChatItem[],
   extra: Partial<Parameters<typeof Transcript>[0]> = {},
 ) {
-  const onEdit = vi.fn();
+  const onEdit = vi
+    .fn<(id: string, text: string) => Promise<boolean>>()
+    .mockResolvedValue(true);
   const onShowBranch = vi.fn();
   const onOpenAttachment = vi.fn();
   render(
@@ -140,6 +142,20 @@ test("編輯 changes the text and sends it with the message id", async () => {
   await userEvent.click(screen.getByRole("button", { name: "送出" }));
   expect(onEdit).toHaveBeenCalledWith("u1", "改過的");
   expect(screen.queryByLabelText("編輯訊息")).toBeNull();
+});
+
+test("an edit that fails keeps the edited text in the box", async () => {
+  const { onEdit } = setup([
+    { role: "user", id: "u1", text: "原來的", attachments: [], branch: null },
+  ]);
+  onEdit.mockResolvedValue(false);
+  await userEvent.click(screen.getByRole("button", { name: "編輯" }));
+  const box = screen.getByLabelText("編輯訊息");
+  await userEvent.clear(box);
+  await userEvent.type(box, "改過的");
+  await userEvent.click(screen.getByRole("button", { name: "送出" }));
+  expect(onEdit).toHaveBeenCalledWith("u1", "改過的");
+  expect(screen.getByLabelText("編輯訊息")).toHaveValue("改過的");
 });
 
 test("取消 leaves the message as it was; 編輯 is hidden while running", async () => {

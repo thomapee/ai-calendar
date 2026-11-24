@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { UserView } from "../../../shared/agent";
 import { Button } from "../ui";
 import { SentChip } from "./AttachmentChip";
@@ -8,7 +8,8 @@ type Props = {
   message: UserView;
   /** 編輯 is hidden while the AI works. */
   running: boolean;
-  onEdit: (entryId: string, text: string) => void;
+  /** Resolves true when the edit was accepted; until then the draft stays. */
+  onEdit: (entryId: string, text: string) => Promise<boolean>;
   onShowBranch: (entryId: string) => void;
   /** Opens one of the message's files in its default app. */
   onOpenAttachment: (entryId: string, path: string) => void;
@@ -84,6 +85,19 @@ export function UserMessage({
   onOpenAttachment,
 }: Props) {
   const [draft, setDraft] = useState<string | null>(null);
+  // An edit in flight: a second click must not send it again.
+  const sending = useRef(false);
+
+  async function send(text: string) {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      // A failed edit keeps the text, as the message box does.
+      if (await onEdit(message.id, text)) setDraft(null);
+    } finally {
+      sending.current = false;
+    }
+  }
 
   if (draft !== null)
     return (
@@ -102,10 +116,7 @@ export function UserMessage({
           <Button
             variant="primary"
             disabled={draft.trim() === "" && message.attachments.length === 0}
-            onClick={() => {
-              onEdit(message.id, draft.trim());
-              setDraft(null);
-            }}
+            onClick={() => void send(draft.trim())}
           >
             送出
           </Button>

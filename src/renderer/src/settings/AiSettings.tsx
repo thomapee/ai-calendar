@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AiOptions } from "../../../shared/agent";
 import type { Result } from "../../../shared/api";
 import type { AiSettings as AiSettingsData } from "../../../shared/types";
-import { Button, Field, inputClass } from "../ui";
+import { Button, Field, inputClass, useInlineError } from "../ui";
 
 const THINKING: [AiSettingsData["thinking"], string][] = [
   ["off", "關"],
@@ -68,7 +68,7 @@ function KeyRow({
 /** 設定 → AI: model, API keys, 思考程度 and the system prompt. */
 export function AiSettings({ settings }: { settings: AiSettingsData }) {
   const [options, setOptions] = useState<AiOptions | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { error, setError, run: runCall } = useInlineError();
   // The prompt being typed; null while it shows the saved text.
   const [promptDraft, setPromptDraft] = useState<string | null>(null);
 
@@ -78,18 +78,17 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
         if (r.ok) setOptions(r.value);
         else setError(r.error);
       }),
-    [],
+    [setError],
   );
   useEffect(() => {
     void load();
   }, [load]);
 
-  /** Runs a change, shows its error, and reports whether it worked. */
-  async function run(r: Promise<Result>, reload = false) {
-    const result = await r;
-    setError(result.ok ? null : result.error);
-    if (result.ok && reload) await load();
-    return result.ok;
+  /** Runs a change and reports whether it worked; `reload` reads the options again after. */
+  async function run(call: Promise<Result>, reload = false) {
+    const ok = await runCall(call);
+    if (ok && reload) await load();
+    return ok;
   }
 
   const update = (patch: Partial<AiSettingsData>) =>

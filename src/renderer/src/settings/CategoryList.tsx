@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { Result } from "../../../shared/api";
 import type { Category } from "../../../shared/types";
-import { Button, inputClass } from "../ui";
+import { Button, inputClass, useDraft, useInlineError } from "../ui";
 
 type Props = {
   categories: Category[];
@@ -17,14 +17,15 @@ function Row({
   category,
   onUpdate,
   onDelete,
-  onError,
+  run,
 }: {
   category: Category;
   onUpdate: Props["onUpdate"];
   onDelete: Props["onDelete"];
-  onError: (r: Result<unknown>) => void;
+  /** Shows the call's error under the list; resolves to whether it worked. */
+  run: (call: Promise<Result<unknown>>) => Promise<boolean>;
 }) {
-  const [name, setName] = useState(category.name);
+  const name = useDraft(category.name);
   return (
     <li className="flex items-center gap-2">
       <span
@@ -35,20 +36,13 @@ function Row({
       <input
         aria-label="類別名稱"
         className={inputClass}
-        value={name}
-        onChange={(e) => setName(e.target.value)}
-        onBlur={() => {
-          if (name === category.name) return;
-          void onUpdate(category.id, { name }).then((r) => {
-            if (!r.ok) setName(category.name);
-            onError(r);
-          });
-        }}
+        value={name.value}
+        onChange={(e) => name.set(e.target.value)}
+        onBlur={() =>
+          void name.commit((next) => run(onUpdate(category.id, { name: next })))
+        }
       />
-      <Button
-        variant="danger"
-        onClick={() => void onDelete(category.id).then(onError)}
-      >
+      <Button variant="danger" onClick={() => void run(onDelete(category.id))}>
         刪除
       </Button>
     </li>
@@ -57,19 +51,18 @@ function Row({
 
 export function CategoryList({ categories, onAdd, onUpdate, onDelete }: Props) {
   const [name, setName] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const report = (r: Result<unknown>) => setError(r.ok ? null : r.error);
+  const { error, run } = useInlineError();
 
   return (
     <div>
       <ul className="flex flex-col gap-2">
         {categories.map((c) => (
           <Row
-            key={`${c.id}-${c.name}`}
+            key={c.id}
             category={c}
             onUpdate={onUpdate}
             onDelete={onDelete}
-            onError={report}
+            run={run}
           />
         ))}
       </ul>
@@ -77,10 +70,7 @@ export function CategoryList({ categories, onAdd, onUpdate, onDelete }: Props) {
         className="mt-3 flex items-center gap-2"
         onSubmit={(e) => {
           e.preventDefault();
-          void onAdd({ name }).then((r) => {
-            report(r);
-            if (r.ok) setName("");
-          });
+          void run(onAdd({ name })).then((ok) => ok && setName(""));
         }}
       >
         <input

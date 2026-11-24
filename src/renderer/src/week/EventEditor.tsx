@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { Result } from "../../../shared/api";
 import type { Category, EventInput, Scope } from "../../../shared/types";
 import { Button, Field, inputClass } from "../ui";
@@ -37,13 +37,18 @@ export function EventEditor({
   const working = useRef(false);
   const repeating = existing?.repeating ?? false;
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
+  // A modal dialog: focus stays inside, the page behind is inert, and Esc asks to cancel.
+  const dialog = useRef<HTMLDialogElement>(null);
+  useLayoutEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+
+  /** Esc or a click outside: backs out of 只改這次/全部 first, and waits for a save to finish. */
+  function dismiss() {
+    if (busy) return;
+    if (asking) setAsking(null);
+    else onClose();
+  }
 
   const set = <K extends keyof EventInput>(key: K, value: EventInput[K]) =>
     setForm((f) => ({ ...f, [key]: value }));
@@ -83,16 +88,23 @@ export function EventEditor({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-20 flex items-center justify-center bg-ink/20"
+    <dialog
+      ref={dialog}
+      aria-label={existing ? "編輯行程" : "新增行程"}
+      className="m-auto w-[480px] rounded-xl border border-line bg-surface p-0 text-ink shadow-[0_12px_40px_-12px_rgb(31_43_46/0.35)] backdrop:bg-ink/20"
+      onCancel={(e) => {
+        e.preventDefault();
+        dismiss();
+      }}
+      // Closed by the browser itself (an Esc it would not let the page hold back).
+      onClose={onClose}
+      // The form fills the dialog, so a press on the dialog itself is on the backdrop.
       onPointerDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
+        if (e.target === e.currentTarget) dismiss();
       }}
     >
       <form
-        role="dialog"
-        aria-label={existing ? "編輯行程" : "新增行程"}
-        className="w-[480px] rounded-xl border border-line bg-surface p-5 shadow-[0_12px_40px_-12px_rgb(31_43_46/0.35)]"
+        className="p-5"
         onSubmit={(e) => {
           e.preventDefault();
           save();
@@ -248,6 +260,6 @@ export function EventEditor({
           )}
         </div>
       </form>
-    </div>
+    </dialog>
   );
 }

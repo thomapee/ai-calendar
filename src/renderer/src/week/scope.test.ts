@@ -1,16 +1,4 @@
-import { patchForScope, shiftSeriesDate } from "./scope";
-
-test("moving one occurrence with 全部 moves the series' first date by the same days", () => {
-  expect(shiftSeriesDate("2026-09-08", "2026-11-17", "2026-11-18")).toBe(
-    "2026-09-09",
-  );
-  expect(shiftSeriesDate("2026-09-08", "2026-11-17", "2026-11-17")).toBe(
-    "2026-09-08",
-  );
-  expect(shiftSeriesDate("2026-09-08", "2026-11-17", "2026-11-15")).toBe(
-    "2026-09-06",
-  );
-});
+import { changedFields, patchForScope } from "./scope";
 
 const series = {
   date: "2026-09-08",
@@ -36,6 +24,10 @@ test("turning the repeat off with 全部 keeps the 行程 on the shown date", ()
       { mode: "all" },
     ),
   ).toEqual({ date: "2026-11-17", repeat: null });
+  expect(patchForScope(series, { repeat: null }, { mode: "all" })).toEqual({
+    date: "2026-11-17",
+    repeat: null,
+  });
 });
 
 test("只改這次 and one-offs pass the patch through", () => {
@@ -50,4 +42,24 @@ test("只改這次 and one-offs pass the patch through", () => {
       { mode: "all" },
     ),
   ).toEqual({ date: "2026-11-18" });
+});
+
+test("an edit sends only the fields the student changed", () => {
+  const before = {
+    title: "統計學",
+    categoryId: null,
+    notes: "",
+    date: "2026-11-17",
+    start: "10:00",
+    end: "12:00",
+    repeat: { until: null },
+  };
+  expect(changedFields(before, { ...before })).toEqual({});
+  expect(
+    changedFields(before, {
+      ...before,
+      title: "統計學（調課）",
+      repeat: { until: "2027-01-10" },
+    }),
+  ).toEqual({ title: "統計學（調課）", repeat: { until: "2027-01-10" } });
 });

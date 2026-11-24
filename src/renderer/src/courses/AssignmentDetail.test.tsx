@@ -31,7 +31,6 @@ function setup(a: Assignment = assignment, overrides: Partial<Api> = {}) {
       assignmentId="a1"
       onBack={onBack}
       onMessage={vi.fn()}
-      historyVersion={0}
       onAskAi={vi.fn()}
     />,
   );

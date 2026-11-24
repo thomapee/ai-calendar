@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { APP_TOOL_LABELS, type ToolStepView } from "../../../shared/agent";
 import { lineDiff, type DiffLine } from "./line-diff";
 
@@ -48,6 +48,16 @@ export function ToolStep({ step }: { step: ToolStepView }) {
   const [open, setOpen] = useState(false);
   const label =
     TOOL_LABELS[step.tool] ?? APP_TOOL_LABELS[step.tool] ?? step.tool;
+  // Worked out when opened and when the texts change, not on every streamed update.
+  const before = step.change?.before;
+  const after = step.change?.after;
+  const diff = useMemo(
+    () =>
+      open && before !== undefined && after !== undefined
+        ? lineDiff(before, after)
+        : null,
+    [open, before, after],
+  );
 
   return (
     <div className="my-1.5 rounded-md border border-line text-[13px]">
@@ -65,8 +75,8 @@ export function ToolStep({ step }: { step: ToolStepView }) {
       </button>
       {open && (
         <pre className="max-h-72 overflow-auto border-t border-line px-2.5 py-2 font-mono text-[12px] leading-relaxed whitespace-pre-wrap">
-          {step.change
-            ? lineDiff(step.change.before, step.change.after).map((l, i) => (
+          {diff
+            ? diff.map((l, i) => (
                 <span key={i} className={`block ${LINE_STYLE[l.kind]}`}>
                   <span aria-hidden>{LINE_MARK[l.kind]} </span>
                   {l.text}

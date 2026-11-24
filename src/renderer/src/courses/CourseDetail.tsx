@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { dueLabel } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button, inputClass } from "../ui";
+import { Button, inputClass, report, useDraft } from "../ui";
+import { byDue } from "../week";
 import { ClassTimes } from "./ClassTimes";
 import { FileList } from "./FileList";
 import { displayCourseFolder } from "./folders";
@@ -23,7 +24,7 @@ export function CourseDetail({
   onMessage,
 }: Props) {
   const course = data.courses.find((c) => c.id === courseId)!;
-  const [name, setName] = useState(course.name);
+  const name = useDraft(course.name);
   const [confirming, setConfirming] = useState(false);
   const [title, setTitle] = useState("");
   const assignments = data.assignments
@@ -31,7 +32,7 @@ export function CourseDetail({
     .sort(
       (a, b) =>
         Number(a.status === "已繳交") - Number(b.status === "已繳交") ||
-        (a.due ?? "9999").localeCompare(b.due ?? "9999"),
+        byDue(a, b),
     );
 
   async function remove() {
@@ -49,22 +50,20 @@ export function CourseDetail({
           <input
             aria-label="課程名稱"
             className={`${inputClass} h-10 border-transparent text-[20px] font-semibold hover:border-line-strong`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => {
-              if (name === course.name) return;
-              void window.api.updateCourse(courseId, { name }).then((r) => {
-                if (r.ok) return;
-                setName(course.name);
-                onMessage(r.error);
-              });
-            }}
+            value={name.value}
+            onChange={(e) => name.set(e.target.value)}
+            onBlur={() =>
+              void name.commit((next) =>
+                report(
+                  window.api.updateCourse(courseId, { name: next }),
+                  onMessage,
+                ),
+              )
+            }
           />
           <Button
             onClick={() =>
-              void window.api
-                .openFolder("課程", courseId)
-                .then((r) => !r.ok && onMessage(r.error))
+              void report(window.api.openFolder("課程", courseId), onMessage)
             }
           >
             開啟資料夾

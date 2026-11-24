@@ -7,7 +7,7 @@ import {
   weekStart,
 } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button, inputClass } from "../ui";
+import { Button, inputClass, report } from "../ui";
 
 type Props = {
   data: Readonly<Data>;
@@ -37,8 +37,10 @@ export function ClassTimes({ data, courseId, onMessage }: Props) {
       weekStart(localToday(), data.settings.weekStartsOn),
     );
     const date = dates.find((d) => dayOfWeek(d) === weekday)!;
-    const r = await window.api.addClassTime(courseId, { date, start, end });
-    if (!r.ok) onMessage(r.error);
+    await report(
+      window.api.addClassTime(courseId, { date, start, end }),
+      onMessage,
+    );
   }
 
   return (
@@ -56,9 +58,10 @@ export function ClassTimes({ data, courseId, onMessage }: Props) {
                 variant="danger"
                 className="ml-auto"
                 onClick={() =>
-                  void window.api
-                    .deleteEvent(e.id, { mode: "all" })
-                    .then((r) => !r.ok && onMessage(r.error))
+                  void report(
+                    window.api.deleteEvent(e.id, { mode: "all" }),
+                    onMessage,
+                  )
                 }
               >
                 刪除

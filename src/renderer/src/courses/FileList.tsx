@@ -1,7 +1,7 @@
-import { useRef, useState, type DragEvent } from "react";
+import { useRef } from "react";
 import type { Result } from "../../../shared/api";
 import type { FileKind } from "../../../shared/types";
-import { Button } from "../ui";
+import { Button, report, useFileDrop } from "../ui";
 import { useFiles } from "./use-files";
 
 type Props = {
@@ -29,26 +29,19 @@ function size(bytes: number): string {
 /** A folder's files: add by dropping or picking (copies), open, or send to the Recycle Bin. */
 export function FileList({ kind, id, title, onMessage, hint }: Props) {
   const { listing, reload } = useFiles(kind, id, onMessage);
-  const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
   const owner = kind === "教材" ? "課程" : "作業";
 
-  async function run<T>(r: Promise<Result<T>>): Promise<void> {
-    const result = await r;
-    if (!result.ok) onMessage(result.error);
-    reload();
-  }
+  /** Opening changes nothing in the folder; anything else reads the list again. */
+  const open = (call: Promise<Result<unknown>>) => void report(call, onMessage);
+  const change = (call: Promise<Result<unknown>>) =>
+    void report(call, onMessage).then(reload);
 
   const add = (files: FileList | File[]) => {
     const paths = [...files].map((f) => window.api.pathForFile(f));
-    if (paths.length > 0) void run(window.api.addFiles(kind, id, paths));
+    if (paths.length > 0) change(window.api.addFiles(kind, id, paths));
   };
-
-  const onDrop = (e: DragEvent) => {
-    e.preventDefault();
-    setOver(false);
-    add(e.dataTransfer.files);
-  };
+  const drop = useFileDrop(add);
 
   return (
     <section>
@@ -58,7 +51,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
           <>
             <Button
               className="ml-auto"
-              onClick={() => void run(window.api.openFolder(kind, id))}
+              onClick={() => open(window.api.openFolder(kind, id))}
             >
               開啟資料夾
             </Button>
@@ -89,11 +82,11 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
           </span>
           <Button
             className="ml-auto"
-            onClick={() => void run(window.api.relinkFolder(owner, id))}
+            onClick={() => change(window.api.relinkFolder(owner, id))}
           >
             重新指定
           </Button>
-          <Button onClick={() => void run(window.api.ensureFolder(owner, id))}>
+          <Button onClick={() => change(window.api.ensureFolder(owner, id))}>
             重新建立
           </Button>
         </div>
@@ -101,15 +94,10 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
 
       {listing && !listing.missing && (
         <div
-          onDragOver={(e) => {
-            e.preventDefault();
-            setOver(true);
-          }}
-          onDragLeave={() => setOver(false)}
-          onDrop={onDrop}
+          {...drop.handlers}
           className={
             "rounded-lg border border-dashed transition-colors " +
-            (over ? "border-ink bg-today" : "border-line-strong")
+            (drop.over ? "border-ink bg-today" : "border-line-strong")
           }
         >
           {listing.files.length === 0 ? (
@@ -127,9 +115,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
                     type="button"
                     className="min-w-0 flex-1 truncate text-left hover:underline"
                     title="開啟"
-                    onClick={() =>
-                      void run(window.api.openFile(kind, id, f.name))
-                    }
+                    onClick={() => open(window.api.openFile(kind, id, f.name))}
                   >
                     {f.isFolder ? `${f.name}\\` : f.name}
                   </button>
@@ -144,7 +130,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
                     title="移到資源回收筒"
                     className="rounded px-1.5 text-ink-faint opacity-0 group-hover:opacity-100 hover:bg-danger/8 hover:text-danger focus:opacity-100"
                     onClick={() =>
-                      void run(window.api.trashFile(kind, id, f.name))
+                      change(window.api.trashFile(kind, id, f.name))
                     }
                   >
                     ✕

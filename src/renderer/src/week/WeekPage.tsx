@@ -4,7 +4,6 @@ import {
   DEFAULT_STEP_MINUTES,
   fromMinutes,
   LAST_MINUTE,
-  localToday,
   toMinutes,
   weekStart as startOfWeek,
   type Occurrence,
@@ -15,11 +14,12 @@ import type {
   Scope,
   Step,
 } from "../../../shared/types";
-import { Button, Toast } from "../ui";
+import { Button, report as reportTo, Toast, type ToastMessage } from "../ui";
 import { AssignmentPanel } from "./AssignmentPanel";
+import { useClock } from "./clock";
 import { occurrenceColor } from "./colors";
 import { EventEditor } from "./EventEditor";
-import { patchForScope } from "./scope";
+import { changedFields, patchForScope } from "./scope";
 import { WeekHeader } from "./WeekHeader";
 import { WeekView, type GridHandle } from "./WeekView";
 
@@ -46,7 +46,7 @@ type Props = {
   /** The app header, with this page's controls inside. */
   header: (controls?: ReactNode) => ReactNode;
   /** A message to show; a new `id` shows it again with a fresh timer. */
-  toast: { text: string; id: number } | null;
+  toast: ToastMessage | null;
   /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
@@ -83,12 +83,14 @@ export function WeekPage({
   onAskAi,
 }: Props) {
   const { data } = state;
-  const today = localToday();
+  const { today, minutes: now } = useClock();
   // Any date in the week on screen; the week itself follows the 每週第一天 setting.
   const [anchor, setAnchor] = useState(today);
   const weekStart = startOfWeek(anchor, data.settings.weekStartsOn);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [pending, setPending] = useState<PendingMove | null>(null);
+
+  const report = (call: Promise<Result<unknown>>) => reportTo(call, setMessage);
 
   const grid = useRef<GridHandle>(null);
   const [stepDrag, setStepDragState] = useState<StepDrag | null>(null);
@@ -146,22 +148,19 @@ export function WeekPage({
       }
     : null;
 
-  async function report<T>(r: Promise<Result<T>>): Promise<Result<T>> {
-    const result = await r;
-    if (!result.ok) setMessage(result.error);
-    return result;
-  }
-
-  /** Saves a change to an occurrence; see patchForScope for what 全部 means. */
-  function saveOccurrence(
+  /** Changes an occurrence; see patchForScope for what 全部 means. */
+  const updateOccurrence = (
     occ: Occurrence,
     patch: Partial<EventInput>,
     scope: Scope,
-  ) {
-    return report(
-      window.api.updateEvent(occ.id, patchForScope(occ, patch, scope), scope),
-    );
-  }
+  ) => window.api.updateEvent(occ.id, patchForScope(occ, patch, scope), scope);
+
+  /** A change made on the grid; a failure shows as a toast. */
+  const saveOccurrence = (
+    occ: Occurrence,
+    patch: Partial<EventInput>,
+    scope: Scope,
+  ) => report(updateOccurrence(occ, patch, scope));
 
   function moveOrAsk(occ: Occurrence, patch: Partial<EventInput>) {
     if (occ.repeat) setPending({ occ, patch });
@@ -195,6 +194,7 @@ export function WeekPage({
           data={data}
           weekStart={weekStart}
           today={today}
+          now={now}
           onCreate={(date, range) =>
             setEditing({
               kind: "new",
@@ -295,14 +295,15 @@ export function WeekPage({
                 }
               : null
           }
-          onSave={(input, scope) =>
-            editing.kind === "new"
-              ? window.api.addEvent(input)
-              : saveOccurrence(editing.occ, input, scope).then((r) => {
-                  if (!r.ok) setMessage(null); // the editor shows the error itself
-                  return r;
-                })
-          }
+          // The editor shows its own errors. An edit sends only what the student changed, so
+          // a change the AI made meanwhile to another field stays.
+          onSave={(input, scope) => {
+            if (editing.kind === "new") return window.api.addEvent(input);
+            const patch = changedFields(editing.initial, input);
+            return Object.keys(patch).length === 0
+              ? Promise.resolve({ ok: true, value: undefined })
+              : updateOccurrence(editing.occ, patch, scope);
+          }}
           onDelete={(scope) =>
             editing.kind === "edit"
               ? window.api.deleteEvent(editing.occ.id, scope)

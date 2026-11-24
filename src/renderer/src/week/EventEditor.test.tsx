@@ -104,8 +104,28 @@ test("交給 AI is only offered for a new 行程", () => {
 test("submitting twice while the first save is pending saves once", () => {
   const onSave = vi.fn(() => new Promise<never>(() => {}));
   setup({ onSave, existing: null });
-  const form = screen.getByRole("dialog");
+  const form = screen.getByRole("button", { name: "儲存" }).closest("form")!;
   fireEvent.submit(form);
   fireEvent.submit(form);
   expect(onSave).toHaveBeenCalledTimes(1);
+});
+
+test("Esc while asking 只改這次 or 全部 backs out of the question; mid-save it waits", async () => {
+  const onSave = vi.fn(() => new Promise<never>(() => {}));
+  const { onClose } = setup({ onSave });
+  const cancel = () =>
+    fireEvent(
+      screen.getByRole("dialog"),
+      new Event("cancel", { cancelable: true }),
+    );
+  await userEvent.click(screen.getByRole("button", { name: "儲存" }));
+  cancel();
+  expect(screen.queryByRole("button", { name: "只改這次" })).toBeNull();
+  expect(onClose).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "儲存" }));
+  await userEvent.click(screen.getByRole("button", { name: "全部" }));
+  cancel();
+  expect(onClose).not.toHaveBeenCalled();
+  cancel();
+  expect(onClose).not.toHaveBeenCalled();
 });
