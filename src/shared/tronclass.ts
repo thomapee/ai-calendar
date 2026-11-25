@@ -29,6 +29,8 @@ export type TronClassCheckResult = {
   updatedAssignments: TronClassCheckItem[];
   /** 作業 newly set to 已繳交. */
   submitted: TronClassCheckItem[];
+  /** 課程 whose weekly class times were put on the calendar. */
+  scheduledCourses: string[];
   files: { course: string; name: string }[];
   /** New notices since the last check; `where` is the course name or 學校. */
   notices: { where: string; title: string; time: string; text: string }[];

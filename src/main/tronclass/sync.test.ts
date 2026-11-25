@@ -1,5 +1,11 @@
-import type { Assignment, Course, Data } from "../../shared/types";
+import type {
+  Assignment,
+  CalendarEvent,
+  Course,
+  Data,
+} from "../../shared/types";
 import { defaultData } from "../store";
+import { NCUE_TRONCLASS, ncueTerm } from "./ncue";
 import {
   emptyBook,
   parseSnapshot,
@@ -49,6 +55,8 @@ const remoteCourse = (
   homeworks: [],
   materials: [],
   bulletins: [],
+  term: null,
+  meetings: null,
   ...over,
 });
 
@@ -249,6 +257,7 @@ test("a failed course is reported and left alone; the others still sync", () => 
 
 test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML description, submit status, media uploads", () => {
   const remote = parseSnapshot({
+    baseUrl: "https://eclass.school.edu.tw",
     courses: [
       {
         course: { id: 101, name: " 資料結構 " },
@@ -314,4 +323,122 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
     title: "新作業",
     time: "2026-11-20 09:00",
   });
+});
+
+const term = ncueTerm(NCUE_TRONCLASS, "115_1_41005")!;
+const MON = { weekday: 1, start: "13:10", end: "14:55", room: "13102" };
+const FRI = { weekday: 5, start: "10:15", end: "12:00", room: "" };
+
+const event = (over: Partial<CalendarEvent>): CalendarEvent => ({
+  id: "e1",
+  title: "基礎寫作",
+  categoryId: null,
+  notes: "",
+  date: "2026-09-14",
+  start: "13:10",
+  end: "14:55",
+  repeat: { until: null, skip: [] },
+  courseId: "c1",
+  assignmentId: null,
+  stepId: null,
+  ...over,
+});
+
+test("class times: a course with a semester is looked up, then gets weekly 行程 within the semester without its days off, once", () => {
+  const local = data([course("c1", "基礎寫作", 101)]);
+  const remote = (over: Partial<RemoteCourse>) =>
+    snapshot([remoteCourse(101, "1151-基礎寫作-41005", { term, ...over })]);
+
+  const before = planSync(remote({}), local, emptyBook(), newId);
+  expect(before.lookups).toEqual([
+    { tronclassId: 101, course: "基礎寫作", term },
+  ]);
+  expect(before.newEvents).toEqual([]);
+
+  const plan = planSync(
+    remote({ meetings: [MON, FRI] }),
+    local,
+    emptyBook(),
+    newId,
+  );
+  const category = local.categories.find((c) => c.name === "課程")!.id;
+  expect(plan.lookups).toEqual([]);
+  expect(plan.newEvents).toEqual([
+    event({
+      id: "new-1",
+      categoryId: category,
+      notes: "教室：13102",
+      repeat: { until: "2027-01-15", skip: ["2026-09-28", "2026-10-26"] },
+    }),
+    event({
+      id: "new-2",
+      categoryId: category,
+      date: "2026-09-18",
+      start: "10:15",
+      end: "12:00",
+      repeat: {
+        until: "2027-01-15",
+        skip: ["2026-09-25", "2026-10-09", "2026-12-25", "2027-01-01"],
+      },
+    }),
+  ]);
+  expect(plan.summary.scheduledCourses).toEqual(["基礎寫作"]);
+  expect(plan.book.scheduled).toEqual([101]);
+
+  // The student deleted those 行程: they are not added again, and nothing is looked up.
+  const again = planSync(remote({}), local, plan.book, newId);
+  expect(again.lookups).toEqual([]);
+  expect(again.newEvents).toEqual([]);
+});
+
+test("class times: none found is not recorded, so the next check looks again", () => {
+  const local = data([course("c1", "基礎寫作", 101)]);
+  const plan = planSync(
+    snapshot([remoteCourse(101, "基礎寫作", { term, meetings: [] })]),
+    local,
+    emptyBook(),
+    newId,
+  );
+  expect(plan.newEvents).toEqual([]);
+  expect(plan.book.scheduled).toEqual([]);
+  const next = planSync(
+    snapshot([remoteCourse(101, "基礎寫作", { term })]),
+    local,
+    plan.book,
+    newId,
+  );
+  expect(next.lookups).toHaveLength(1);
+});
+
+test("class times: open-ended weekly 行程 the student entered are bounded to the semester without a lookup; a step's or a one-off 行程 is not a class", () => {
+  const local: Data = {
+    ...data([course("c1", "基礎寫作", 101), course("c2", "體育", 102)]),
+    events: [
+      event({ repeat: { until: null, skip: ["2026-10-05"] } }),
+      event({ id: "e2", repeat: { until: "2026-12-31", skip: [] } }),
+      event({ id: "e3", courseId: "c2", assignmentId: "a1", repeat: null }),
+      event({ id: "e4", courseId: "c2", repeat: null }),
+    ],
+  };
+  const plan = planSync(
+    snapshot([
+      remoteCourse(101, "基礎寫作", { term }),
+      remoteCourse(102, "體育", { term }),
+    ]),
+    local,
+    emptyBook(),
+    newId,
+  );
+  expect(plan.eventUpdates).toEqual([
+    {
+      id: "e1",
+      repeat: {
+        until: "2027-01-15",
+        skip: ["2026-10-05", "2026-09-28", "2026-10-26"],
+      },
+    },
+  ]);
+  expect(plan.lookups.map((l) => l.tronclassId)).toEqual([102]);
+  expect(plan.summary.scheduledCourses).toEqual(["基礎寫作"]);
+  expect(plan.book.scheduled).toEqual([101]);
 });

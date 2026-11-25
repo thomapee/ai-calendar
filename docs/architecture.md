@@ -215,8 +215,11 @@ copied in with File Explorer are locked too.
 - **檢查 TronClass** (`tronclass/sync.ts`, `check.ts`): the client's `snapshot` reads courses,
   homeworks, homework scores, activities, bulletins and `/api/alert/messages`; `planSync` (pure)
   turns that, the data and the bookkeeping (`userData/tronclass-sync.json`: linked course ids,
-  imported homework ids with the values last written, fetched upload ids, seen notice ids) into
-  one store change, then files are downloaded. `tronclassId` on 課程 and 作業 is the link (data v3).
+  imported homework ids with the values last written, fetched upload ids, seen notice ids,
+  scheduled course ids) into one store change, then files are downloaded. `tronclassId` on 課程
+  and 作業 is the link (data v3). TronClass has no class times: for NCUE (`tronclass/ncue.ts`)
+  they come from the school's public course query (plain `fetch`, no login), looked up before
+  planning, and become weekly 行程 bounded by the semester table kept in that file.
 - **繳交到 TronClass** (`tronclass/submit.ts`, IPC only): names are resolved (realpath) directly inside
   the 作業's 產出, 200 MB each; as nelson.py does, `POST /api/uploads`, a multipart PUT of the file
   to the returned https `upload_url` without the session, `PUT /api/uploads/{id}/uploaded`, then

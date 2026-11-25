@@ -139,6 +139,7 @@ test("tronclass_check runs 檢查 TronClass and returns its summary as text", as
       newAssignments: [{ course: "微積分", title: "作業一" }],
       updatedAssignments: [],
       submitted: [],
+      scheduledCourses: [],
       files: [{ course: "微積分", name: "ch1.pdf" }],
       notices: [{ where: "學校", title: "停課", time: "", text: "" }],
       errors: [

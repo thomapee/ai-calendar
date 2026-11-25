@@ -604,6 +604,7 @@ export function createTronClass({
      * the school's alert messages.
      */
     async snapshot(signal?: AbortSignal): Promise<RawSnapshot> {
+      const { baseUrl } = await requireCreds();
       const list = await courseList(signal);
       if (list === null) throw new ActionError(NO_COURSE_LIST);
       const courses: RawCourse[] = [];
@@ -620,7 +621,7 @@ export function createTronClass({
         if (signal?.aborted) throw new ActionError(STOPPED);
         alertsError = err instanceof ActionError ? err.message : "讀取失敗";
       }
-      return { courses, alerts, alertsError };
+      return { baseUrl, courses, alerts, alertsError };
     },
 
     async course(

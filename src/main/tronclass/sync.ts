@@ -2,7 +2,12 @@ import type {
   TronClassCheckItem,
   TronClassCheckResult,
 } from "../../shared/tronclass";
-import type { Assignment, Data } from "../../shared/types";
+import type {
+  Assignment,
+  CalendarEvent,
+  Data,
+  Repeat,
+} from "../../shared/types";
 import {
   asDict,
   asList,
@@ -16,6 +21,13 @@ import {
   type Dict,
   type TronClassUpload,
 } from "./format";
+import {
+  firstOn,
+  ncueTerm,
+  termRepeat,
+  type ClassTerm,
+  type Meeting,
+} from "./ncue";
 
 /** 檢查 TronClass: TronClass JSON → a typed snapshot → a plan of changes, all without IO. */
 
@@ -57,6 +69,10 @@ export type RemoteCourse = {
   homeworks: RemoteHomework[];
   materials: RemoteUpload[];
   bulletins: RemoteNotice[];
+  /** The school's semester for this course, when its class times can be looked up. */
+  term: ClassTerm | null;
+  /** Weekly meetings found by that lookup; null when not looked up. */
+  meetings: Meeting[] | null;
 };
 
 export type RemoteSnapshot = {
@@ -77,6 +93,8 @@ export type RawCourse = {
 };
 
 export type RawSnapshot = {
+  /** The TronClass origin read from. */
+  baseUrl: string;
   courses: RawCourse[];
   alerts: unknown[] | null;
   alertsError: string | null;
@@ -103,6 +121,8 @@ export type SyncBook = {
   notices: string[];
   /** Notice sources read at least once (`alerts`, `course:<id>`). */
   sources: string[];
+  /** TronClass courses whose class times were put on the calendar; a deleted 行程 is not re-added. */
+  scheduled: number[];
 };
 
 export const emptyBook = (): SyncBook => ({
@@ -111,6 +131,7 @@ export const emptyBook = (): SyncBook => ({
   uploads: [],
   notices: [],
   sources: [],
+  scheduled: [],
 });
 
 type Patch = Partial<
@@ -135,6 +156,12 @@ export type SyncPlan = {
   links: { courseId: string; tronclassId: number }[];
   newAssignments: NewAssignment[];
   updates: { id: string; patch: Patch }[];
+  /** Weekly class 行程 to add. */
+  newEvents: CalendarEvent[];
+  /** Hand-entered class 行程 bounded to the semester. */
+  eventUpdates: { id: string; repeat: Repeat }[];
+  /** Courses whose class times must be looked up before they can be scheduled. */
+  lookups: { tronclassId: number; course: string; term: ClassTerm }[];
   downloads: Download[];
   notices: TronClassCheckResult["notices"];
   errors: TronClassCheckResult["errors"];
@@ -145,6 +172,7 @@ export type SyncPlan = {
     | "newAssignments"
     | "updatedAssignments"
     | "submitted"
+    | "scheduledCourses"
   >;
   /** The bookkeeping after this check, but for uploads (added once fetched). */
   book: SyncBook;
@@ -210,7 +238,7 @@ function parseHomework(hw: Dict, scores: Map<number, Dict>): RemoteHomework {
   };
 }
 
-function parseCourse(raw: RawCourse): RemoteCourse | null {
+function parseCourse(raw: RawCourse, baseUrl: string): RemoteCourse | null {
   const c = asDict(raw.course);
   const id = num(c?.id);
   if (!c || id === null) return null;
@@ -224,6 +252,8 @@ function parseCourse(raw: RawCourse): RemoteCourse | null {
     id,
     name,
     error: raw.error,
+    term: ncueTerm(baseUrl, str(c.course_code) || null),
+    meetings: null,
     homeworks: asList(raw.homeworks)
       .filter((hw) => num(hw.id) !== null)
       .map((hw) => parseHomework(hw, scores)),
@@ -266,7 +296,7 @@ function parseAlert(a: Dict): RemoteNotice | null {
 export function parseSnapshot(raw: RawSnapshot): RemoteSnapshot {
   return {
     courses: raw.courses
-      .map(parseCourse)
+      .map((c) => parseCourse(c, raw.baseUrl))
       .filter((c): c is RemoteCourse => c !== null),
     alerts:
       raw.alerts === null
@@ -300,6 +330,9 @@ export function planSync(
     links: [],
     newAssignments: [],
     updates: [],
+    newEvents: [],
+    eventUpdates: [],
+    lookups: [],
     downloads: [],
     notices: [],
     errors: [],
@@ -309,6 +342,7 @@ export function planSync(
       newAssignments: [],
       updatedAssignments: [],
       submitted: [],
+      scheduledCourses: [],
     },
     book: {
       ...book,
@@ -316,6 +350,7 @@ export function planSync(
       homeworks: { ...book.homeworks },
       notices: [...book.notices],
       sources: [...book.sources],
+      scheduled: [...book.scheduled],
     },
   };
   const everLinked = new Set(book.courses);
@@ -395,6 +430,7 @@ export function planSync(
   for (const rc of remote.courses) {
     const course = local.get(rc.id);
     if (!course) continue;
+    planClassTimes(plan, data, course, rc, newId);
     if (rc.error !== null) {
       plan.errors.push({ course: course.name, message: rc.error });
       continue;
@@ -424,6 +460,65 @@ function uniqueCourseName(name: string, taken: readonly string[]): string {
     const candidate = `${name} (${i})`;
     if (!taken.includes(candidate)) return candidate;
   }
+}
+
+/**
+ * Weekly class 行程 for a course with a known semester, once: open-ended ones the student entered
+ * are bounded to the semester; with none, the looked-up meetings are added (none found: next time).
+ */
+function planClassTimes(
+  plan: SyncPlan,
+  data: Readonly<Data>,
+  course: { id: string; name: string },
+  rc: RemoteCourse,
+  newId: () => string,
+): void {
+  const { term } = rc;
+  if (!term || plan.book.scheduled.includes(rc.id)) return;
+  // Class times the student entered: weekly 行程 of the 課程. A 作業 step's 行程 or a one-off
+  // (an exam, say) carries the 課程 too, but is not a class.
+  const own = data.events.filter(
+    (e) =>
+      e.courseId === course.id && e.assignmentId === null && e.repeat !== null,
+  );
+  if (own.length > 0) {
+    let bounded = false;
+    for (const e of own) {
+      if (e.repeat?.until !== null || e.date > term.end) continue;
+      plan.eventUpdates.push({
+        id: e.id,
+        repeat: termRepeat(term, e.date, e.repeat.skip),
+      });
+      bounded = true;
+    }
+    if (bounded) plan.summary.scheduledCourses.push(course.name);
+    plan.book.scheduled.push(rc.id);
+    return;
+  }
+  if (rc.meetings === null) {
+    plan.lookups.push({ tronclassId: rc.id, course: course.name, term });
+    return;
+  }
+  if (rc.meetings.length === 0) return;
+  const categoryId = data.categories.find((c) => c.name === "課程")?.id ?? null;
+  for (const m of rc.meetings) {
+    const date = firstOn(term.start, m.weekday);
+    plan.newEvents.push({
+      id: newId(),
+      title: course.name,
+      categoryId,
+      notes: m.room ? `教室：${m.room}` : "",
+      date,
+      start: m.start,
+      end: m.end,
+      repeat: termRepeat(term, date),
+      courseId: course.id,
+      assignmentId: null,
+      stepId: null,
+    });
+  }
+  plan.summary.scheduledCourses.push(course.name);
+  plan.book.scheduled.push(rc.id);
 }
 
 const FIELDS = ["title", "due", "description"] as const;
@@ -509,7 +604,9 @@ export function changesData(plan: SyncPlan): boolean {
     plan.newCourses.length > 0 ||
     plan.links.length > 0 ||
     plan.newAssignments.length > 0 ||
-    plan.updates.length > 0
+    plan.updates.length > 0 ||
+    plan.newEvents.length > 0 ||
+    plan.eventUpdates.length > 0
   );
 }
 
@@ -527,6 +624,9 @@ export function formatCheckResult(r: TronClassCheckResult): string {
       ? `更新作業：${items(r.updatedAssignments)}`
       : "",
     r.submitted.length ? `標為已繳交：${items(r.submitted)}` : "",
+    r.scheduledCourses.length
+      ? `排進日曆：${r.scheduledCourses.join("、")}`
+      : "",
     r.files.length
       ? `下載檔案：${r.files.map((f) => `${f.course}／${f.name}`).join("、")}`
       : "",
