@@ -139,6 +139,10 @@ async function start(): Promise<void> {
     store,
     disk,
     file: path.join(userData, "tronclass-sync.json"),
+    onProgress: (progress) => {
+      if (win && !win.isDestroyed())
+        win.webContents.send(EVENT_CHANNELS.tronclass, progress);
+    },
   });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));

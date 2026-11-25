@@ -68,13 +68,35 @@ export type Settings = {
   workspaceRoot: string | null;
 };
 
+/** What 檢查 TronClass last wrote into a 作業, so the student's own edits can be told apart. */
+export type Written = {
+  title: string;
+  due: string | null;
+  description: string;
+  /** Whether 已繳交 was set (or seen), so it is set only once. */
+  submitted: boolean;
+};
+
+/**
+ * What 檢查 TronClass brought in, kept in the data so 復原 undoes it with the 課程, 作業 and 行程
+ * it created: TronClass course ids ever linked (a deleted 課程 is not re-created), homework ids →
+ * what was last written (a deleted 作業 is not re-added), and course ids whose class times were
+ * put on the calendar (deleted class 行程 are not re-added).
+ */
+export type TronClassSync = {
+  courses: number[];
+  homeworks: Record<string, Written>;
+  scheduled: number[];
+};
+
 export type Data = {
-  version: 3;
+  version: 4;
   categories: Category[];
   events: CalendarEvent[];
   courses: Course[];
   assignments: Assignment[];
   settings: Settings;
+  tronclassSync: TronClassSync;
 };
 
 /** What the student (or the AI) supplies to create or edit a 行程. */

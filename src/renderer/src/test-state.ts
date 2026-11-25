@@ -8,7 +8,8 @@ export function testState(data: Partial<Data> = {}): AppState {
     canRedo: false,
     notice: null,
     data: {
-      version: 3,
+      version: 4,
+      tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
       categories: [{ id: "k-course", name: "課程", color: "#4f7cff" }],
       events: [],
       courses: [],

@@ -76,7 +76,7 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   the school asks for a CAPTCHA or 2FA.
 - **檢查 TronClass** (課程 page header, or the AI's `tronclass_check`): one click, no AI. Each
   current-semester TronClass course is linked to a 課程 (an unlinked one of the same name, else a
-  new one); its homeworks become 作業 (title, 截止, description), new 教材 and homework attachments
+  new one), named without TronClass's semester and course number (`國文(一)`); its homeworks become 作業 (title, 截止, description), new 教材 and homework attachments
   are downloaded (no video or audio), and new notices (school alerts, course bulletins; the 5
   latest on the first check) are shown in the result, not stored. Later checks update only what
   the student has not edited, set 已繳交 when TronClass shows it handed in, and never re-add a

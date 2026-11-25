@@ -58,11 +58,11 @@ test("a corrupt or invalid file is set aside, never overwritten", async () => {
 });
 
 test("a file with a newer version is set aside too", async () => {
-  await writeFile(file, JSON.stringify({ version: 3 }));
+  await writeFile(file, JSON.stringify({ version: 5 }));
   const { recovered } = await Store.open(file);
   expect(recovered).not.toBeNull();
   expect(JSON.parse(await readFile(recovered!, "utf8"))).toEqual({
-    version: 3,
+    version: 5,
   });
 });
 

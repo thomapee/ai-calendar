@@ -26,7 +26,8 @@ test("input dates must exist on the calendar", () => {
 
 test("saved data with an impossible date still loads", () => {
   const data = {
-    version: 3,
+    version: 4,
+    tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
     categories: [],
     events: [
       {

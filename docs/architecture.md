@@ -212,12 +212,18 @@ copied in with File Explorer are locked too.
   After each sign-in or signed-in probe, the school site's session cookies get a 30-day expiry
   (TronClass's own is a browser-session cookie), and every 20 minutes a probe that finds the
   session gone runs a silent login (Keycloak SSO) that fails rather than show a window.
-- **檢查 TronClass** (`tronclass/sync.ts`, `check.ts`): the client's `snapshot` reads courses,
-  homeworks, homework scores, activities, bulletins and `/api/alert/messages`; `planSync` (pure)
-  turns that, the data and the bookkeeping (`userData/tronclass-sync.json`: linked course ids,
-  imported homework ids with the values last written, fetched upload ids, seen notice ids,
-  scheduled course ids) into one store change, then files are downloaded. `tronclassId` on 課程
-  and 作業 is the link (data v3). TronClass has no class times: for NCUE (`tronclass/ncue.ts`)
+- **檢查 TronClass** (`tronclass/sync.ts`, `check.ts`): the client's `snapshot` reads
+  `/api/my-courses`, then four courses at a time each one's `homework-activities` (submit status
+  included), `activities` and bulletins, and `/api/alert/messages`; `parseSnapshot` reads that
+  once into typed courses, and `planSync` (pure) turns them, the data and the bookkeeping into one
+  store change (none when nothing changes), then files are downloaded three at a time. Progress
+  (「讀取課程 3/10」, 「下載檔案 23/84」) goes to the renderer on `tronclass:progress`.
+  `tronclassId` on 課程 and 作業 is the link (data v3). What the check brought in is in the data
+  (`tronclassSync`, v4: course ids ever linked, homework ids with the values last written,
+  scheduled course ids), so 復原 undoes it with the 課程 and 作業; only fetched upload ids and seen
+  notice ids stay in `userData/tronclass-sync.json` (older files' other fields are carried into the
+  data by the next check). Course names drop TronClass's semester and number
+  (`1151-國文(一)-00309` → `國文(一)`). TronClass has no class times: for NCUE (`tronclass/ncue.ts`)
   they come from the school's public course query (plain `fetch`, no login), looked up before
   planning, and become weekly 行程 bounded by the semester table kept in that file.
 - **繳交到 TronClass** (`tronclass/submit.ts`, IPC only): names are resolved (realpath) directly inside

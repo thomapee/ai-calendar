@@ -9,6 +9,7 @@ import type {
 import type {
   TronClassCheckResult,
   TronClassInput,
+  TronClassProgress,
   TronClassStatus,
   TronClassSubmitInput,
 } from "./tronclass";
@@ -140,13 +141,15 @@ export interface Api {
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
   onAgent(cb: (event: AgentEvent) => void): () => void;
+  /** How far a running 檢查 TronClass is. */
+  onTronClassProgress(cb: (progress: TronClassProgress) => void): () => void;
   /** The disk path of a file dropped on the window. */
   pathForFile(file: File): string;
 }
 
 export type InvokeMethod = Exclude<
   keyof Api,
-  "onState" | "onAgent" | "pathForFile"
+  "onState" | "onAgent" | "onTronClassProgress" | "pathForFile"
 >;
 
 const methods = [
@@ -214,4 +217,8 @@ export const INVOKE_CHANNELS = Object.fromEntries(
 ) as Record<InvokeMethod, string>;
 
 /** Main-to-renderer events. */
-export const EVENT_CHANNELS = { state: "app:state", agent: "agent:event" };
+export const EVENT_CHANNELS = {
+  state: "app:state",
+  agent: "agent:event",
+  tronclass: "tronclass:progress",
+};
