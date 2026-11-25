@@ -1,4 +1,5 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
+import path from "node:path";
 import { z } from "zod";
 import { nextColor } from "../../shared/palette";
 import type { TronClassCheckResult } from "../../shared/tronclass";
@@ -51,6 +52,23 @@ async function readBook(file: string): Promise<SyncBook> {
     return bookSchema.parse(JSON.parse(text));
   } catch {
     return emptyBook();
+  }
+}
+
+/**
+ * Whether `destDir` already holds this upload: a file with its exact name and, when TronClass
+ * gave a size, that size.
+ */
+async function alreadyThere(
+  destDir: string,
+  upload: { name: string; size: number | null },
+): Promise<boolean> {
+  if (path.basename(upload.name) !== upload.name) return false;
+  try {
+    const s = await stat(path.join(destDir, upload.name));
+    return s.isFile() && (upload.size === null || s.size === upload.size);
+  } catch {
+    return false;
   }
 }
 
@@ -125,34 +143,42 @@ export function createTronClassCheck({
     }
 
     const uploads = new Set(book.uploads);
+    // Saved after every file too, so a check cut short keeps what it fetched.
+    const save = () =>
+      writeAtomic(
+        file,
+        JSON.stringify({ ...plan.book, uploads: [...uploads] }),
+      );
     const files: TronClassCheckResult["files"] = [];
     const errors = [...plan.errors];
     try {
       for (const { upload, kind, targetId, course } of plan.downloads) {
         const destDir = folderOf(store.data, disk.defaultRoot, kind, targetId);
         if (!destDir) continue;
-        try {
-          const saved = await tronclass.downloadFile({
-            uploadId: upload.id,
-            isReference: upload.isReference,
-            destDir,
-            fileName: upload.name,
-            readOnly: kind === "教材",
-            signal,
-          });
-          uploads.add(upload.id);
-          files.push({ course, name: saved.name });
-        } catch (err) {
-          if (signal?.aborted) throw err;
-          const why = err instanceof ActionError ? err.message : "下載失敗";
-          errors.push({ course, message: `${upload.name}：${why}` });
+        // A file already there came from an earlier download that was not recorded.
+        if (!(await alreadyThere(destDir, upload))) {
+          try {
+            const saved = await tronclass.downloadFile({
+              uploadId: upload.id,
+              isReference: upload.isReference,
+              destDir,
+              fileName: upload.name,
+              readOnly: kind === "教材",
+              signal,
+            });
+            files.push({ course, name: saved.name });
+          } catch (err) {
+            if (signal?.aborted) throw err;
+            const why = err instanceof ActionError ? err.message : "下載失敗";
+            errors.push({ course, message: `${upload.name}：${why}` });
+            continue;
+          }
         }
+        uploads.add(upload.id);
+        await save();
       }
     } finally {
-      await writeAtomic(
-        file,
-        JSON.stringify({ ...plan.book, uploads: [...uploads] }),
-      );
+      await save();
     }
     return { ...plan.summary, files, notices: plan.notices, errors };
   }

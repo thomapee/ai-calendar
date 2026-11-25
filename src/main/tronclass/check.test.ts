@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, stat } from "node:fs/promises";
+import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { openTempStore } from "../actions/test-helpers";
@@ -14,7 +14,9 @@ const json = (body: unknown, status = 200) =>
     headers: { "content-type": "application/json" },
   });
 
-const ROUTES: Record<string, () => Response> = {
+type Routes = Record<string, () => Response | Promise<Response>>;
+
+const ROUTES: Routes = {
   "/api/my-courses": () =>
     json({
       courses: [
@@ -56,14 +58,16 @@ const ROUTES: Record<string, () => Response> = {
   "/api/uploads/901/blob": () => new Response("LAB"),
 };
 
-async function setup() {
+async function setup(extra: (book: string) => Routes = () => ({})) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "tc-check-"));
+  const book = path.join(dir, "tronclass-sync.json");
+  const routes = { ...ROUTES, ...extra(book) };
   const requests: string[] = [];
   const transport: TronClassTransport = {
     fetch: (url) => {
       const { pathname } = new URL(url);
       requests.push(pathname);
-      const route = ROUTES[pathname];
+      const route = routes[pathname];
       return Promise.resolve(route ? route() : json({}, 404));
     },
     probe: () => Promise.resolve({ id: 7, name: "林小明" }),
@@ -86,9 +90,9 @@ async function setup() {
     tronclass: createTronClass({ credentials, transport }),
     store,
     disk,
-    file: path.join(dir, "tronclass-sync.json"),
+    file: book,
   });
-  return { dir, store, check, requests };
+  return { dir, book, store, check, requests };
 }
 
 test("a check brings in courses, 作業, files and notices as one undo entry, and a second check repeats nothing", async () => {
@@ -138,4 +142,36 @@ test("a check brings in courses, 作業, files and notices as one undo entry, an
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
   expect(await store.undo()).toBe("TronClass 同步");
   expect(store.canUndo()).toBe(false);
+});
+
+test("a file already in its folder with the same name and size is recorded, not downloaded again", async () => {
+  const { book, check, requests } = await setup();
+  await check();
+  // The bookkeeping lost its uploads, as when an earlier check was cut short.
+  const saved = JSON.parse(await readFile(book, "utf8")) as {
+    uploads: number[];
+  };
+  await writeFile(book, JSON.stringify({ ...saved, uploads: [] }));
+
+  expect((await check()).files).toEqual([]);
+  expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
+  const again = JSON.parse(await readFile(book, "utf8")) as {
+    uploads: number[];
+  };
+  expect(again.uploads.sort()).toEqual([801, 901]);
+});
+
+test("a check stopped mid-way has already recorded the files it fetched", async () => {
+  const stop = new AbortController();
+  let bookDuring: unknown = null;
+  const { check } = await setup((book) => ({
+    "/api/uploads/901/blob": async () => {
+      bookDuring = JSON.parse(await readFile(book, "utf8"));
+      stop.abort();
+      throw new Error("aborted");
+    },
+  }));
+
+  await expect(check(stop.signal)).rejects.toThrow();
+  expect(bookDuring).toMatchObject({ uploads: [801] });
 });
