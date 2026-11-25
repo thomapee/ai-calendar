@@ -105,22 +105,16 @@ export type RawSnapshot = {
 
 /**
  * The check's own bookkeeping (`tronclass-sync.json`), outside the undo history: what is not app
- * data. What is (courses linked, 作業 written, class times scheduled) is `Data.tronclassSync`.
+ * data. What is (作業 written, class times scheduled) is `Data.tronclassSync`.
  */
 export type SyncBook = {
-  /** Upload ids fetched once. */
-  uploads: number[];
   /** Notice keys seen. */
   notices: string[];
   /** Notice sources read at least once (`alerts`, `course:<id>`). */
   sources: string[];
 };
 
-export const emptyBook = (): SyncBook => ({
-  uploads: [],
-  notices: [],
-  sources: [],
-});
+export const emptyBook = (): SyncBook => ({ notices: [], sources: [] });
 
 type Patch = Partial<
   Pick<Assignment, "title" | "due" | "description" | "status">
@@ -166,7 +160,7 @@ export type SyncPlan = {
   >;
   /** `Data.tronclassSync` after this check. */
   sync: TronClassSync;
-  /** The bookkeeping after this check, but for uploads (added once fetched). */
+  /** The bookkeeping after this check. */
   book: SyncBook;
 };
 
@@ -316,8 +310,9 @@ const SKIP_DOWNLOAD = (u: RemoteUpload): boolean =>
   u.media || (u.size !== null && u.size > MAX_DOWNLOAD_BYTES);
 
 /**
- * Plans one check: which courses to link or create, which 作業 to add or update, which files to
- * fetch and which notices are new. Pure: `newId` names what is created.
+ * Plans one check: which courses to link or create, which 作業 to add or update, which files
+ * should be there and which notices are new. What TronClass has and this app lacks (a 課程, a 作業,
+ * a file) comes back, even if the student deleted it. Pure: `newId` names what is created.
  */
 export function planSync(
   remote: RemoteSnapshot,
@@ -347,36 +342,24 @@ export function planSync(
       scheduledCourses: [],
     },
     sync: {
-      courses: [...record.courses],
       homeworks: { ...record.homeworks },
       scheduled: [...record.scheduled],
     },
-    book: {
-      ...book,
-      notices: [...book.notices],
-      sources: [...book.sources],
-    },
+    book: { notices: [...book.notices], sources: [...book.sources] },
   };
-  const everLinked = new Set(record.courses);
-  const fetched = new Set(book.uploads);
-  const linkCourse = (tronclassId: number) => {
-    if (!everLinked.has(tronclassId)) {
-      everLinked.add(tronclassId);
-      plan.sync.courses.push(tronclassId);
-    }
-  };
+  const planned = new Set<number>();
   const download = (
     upload: RemoteUpload,
     kind: Download["kind"],
     targetId: string,
     course: string,
   ) => {
-    if (SKIP_DOWNLOAD(upload) || fetched.has(upload.id)) return;
-    fetched.add(upload.id);
+    if (SKIP_DOWNLOAD(upload) || planned.has(upload.id)) return;
+    planned.add(upload.id);
     plan.downloads.push({ upload, kind, targetId, course });
   };
 
-  // 課程: linked, else an unlinked one of the same name, else new (unless the student deleted it).
+  // 課程: linked, else an unlinked one of the same name, else new.
   const unlinked = data.courses.filter((c) => c.tronclassId === undefined);
   const claimed = new Set<string>();
   const names = data.courses.map((c) => c.name);
@@ -399,7 +382,6 @@ export function planSync(
     const linked = data.courses.find((c) => c.tronclassId === rc.id);
     if (linked) {
       keep(linked, rc);
-      linkCourse(rc.id);
       continue;
     }
     const match = unlinked.find(
@@ -413,17 +395,16 @@ export function planSync(
       plan.links.push({ courseId: match.id, tronclassId: rc.id });
       plan.summary.linkedCourses.push(match.name);
       keep(match, rc);
-      linkCourse(rc.id);
       continue;
     }
-    if (everLinked.has(rc.id)) continue;
     const name = uniqueCourseName(rc.name, names);
     names.push(name);
     const created = { id: newId(), name, tronclassId: rc.id };
     plan.newCourses.push(created);
     plan.summary.newCourses.push(name);
     local.set(rc.id, created);
-    linkCourse(rc.id);
+    // A 課程 made again gets its class times again.
+    plan.sync.scheduled = plan.sync.scheduled.filter((x) => x !== rc.id);
   }
 
   type Shown = TronClassCheckResult["notices"][number] & { at: number };
@@ -564,8 +545,7 @@ function planHomework(
   });
   const existing = data.assignments.find((a) => a.tronclassId === hw.id);
   if (!existing) {
-    // Imported once and since deleted by the student: left out.
-    if (plan.sync.homeworks[key]) return;
+    // New, or deleted here: imported (again), its record written afresh.
     const added: NewAssignment = {
       id: newId(),
       courseId: course.id,

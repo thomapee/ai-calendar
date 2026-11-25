@@ -79,9 +79,10 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   new one), named without TronClass's semester and course number (`國文(一)`); its homeworks become 作業 (title, 截止, description), new 教材 and homework attachments
   are downloaded (no video or audio), and new notices (school alerts, course bulletins; the 5
   latest on the first check) are shown in the result, not stored. Later checks update only what
-  the student has not edited, set 已繳交 when TronClass shows it handed in, and never re-add a
-  deleted 課程 or 作業 or re-download a file. One check is one undo entry 「TronClass 同步」 (files
-  stay).
+  the student has not edited and set 已繳交 when TronClass shows it handed in. 檢查 TronClass
+  會把 TronClass 上有、但這裡沒有的課程、作業和檔案補回來 (a 課程 brought back gets its class
+  times again; class 行程 deleted from a 課程 still here stay deleted). One check is one undo
+  entry 「TronClass 同步」 (files stay).
 - **繳交到 TronClass** (on a linked 作業, or the AI's `tronclass_submit`): pick files
   from its 產出 (all checked) and an optional 留言, then 送出; on success the 作業 is 已繳交 (one
   undo entry 「繳交到 TronClass」), otherwise TronClass's refusal is shown and nothing changes.

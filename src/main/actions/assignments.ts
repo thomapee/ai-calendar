@@ -18,6 +18,7 @@ import type { Assignment, CalendarEvent, Data, Step } from "../../shared/types";
 import {
   assignmentDir,
   courseDir,
+  folderName,
   NO_DISK,
   workspaceRoot,
   type Disk,
@@ -49,7 +50,8 @@ function findStep(
 
 /**
  * A folder under the course's 作業 folder, numbered when a sibling 作業 or a folder already on
- * disk uses the name.
+ * disk uses the name. With `reuse`, a folder on disk of exactly that name that no 作業 uses is
+ * taken as it is (a 作業 brought back gets the folder it left).
  */
 export function assignmentFolder(
   data: Readonly<Data>,
@@ -57,6 +59,7 @@ export function assignmentFolder(
   courseId: string,
   title: string,
   self: Assignment | null,
+  reuse = false,
 ): string {
   const siblings = data.assignments
     .filter((a) => a.courseId === courseId && a.id !== self?.id)
@@ -65,7 +68,11 @@ export function assignmentFolder(
   const course = findCourse(data, courseId);
   const root = workspaceRoot(data, disk.defaultRoot);
   const onDisk = disk.entries(path.join(courseDir(root, course), ASSIGNMENTS));
-  const own = self ? path.relative(ASSIGNMENTS, self.folder) : null;
+  const own = self
+    ? path.relative(ASSIGNMENTS, self.folder)
+    : reuse
+      ? folderName(title)
+      : null;
   return path.join(ASSIGNMENTS, newFolder(title, siblings, onDisk, own));
 }
 

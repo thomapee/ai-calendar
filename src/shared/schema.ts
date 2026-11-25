@@ -88,7 +88,6 @@ export const dataSchema = z.object({
     workspaceRoot: z.string().nullable(),
   }),
   tronclassSync: z.object({
-    courses: z.array(z.number()),
     homeworks: z.record(
       z.string(),
       z.object({

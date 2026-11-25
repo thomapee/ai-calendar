@@ -79,12 +79,11 @@ export type Written = {
 
 /**
  * What 檢查 TronClass brought in, kept in the data so 復原 undoes it with the 課程, 作業 and 行程
- * it created: TronClass course ids ever linked (a deleted 課程 is not re-created), homework ids →
- * what was last written (a deleted 作業 is not re-added), and course ids whose class times were
- * put on the calendar (deleted class 行程 are not re-added).
+ * it created: homework ids → what was last written (the student's own edits are kept), and course
+ * ids whose class times were put on the calendar (deleted class 行程 of a 課程 still here are not
+ * re-added).
  */
 export type TronClassSync = {
-  courses: number[];
   homeworks: Record<string, Written>;
   scheduled: number[];
 };

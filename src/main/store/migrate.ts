@@ -34,7 +34,7 @@ function fromV3(raw: Raw): Raw {
   return {
     ...raw,
     version: 4,
-    tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
+    tronclassSync: { homeworks: {}, scheduled: [] },
   };
 }
 

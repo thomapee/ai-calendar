@@ -68,3 +68,9 @@ test("version 3 data moves to 4 with an empty TronClass sync record", () => {
   delete v3.tronclassSync;
   expect(migrate(v3)).toEqual(d);
 });
+
+test("version 4 data with the old list of TronClass courses ever linked loads without it", () => {
+  const d = defaultData();
+  const old = { ...d, tronclassSync: { ...d.tronclassSync, courses: [101] } };
+  expect(migrate(old)).toEqual(d);
+});

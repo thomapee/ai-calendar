@@ -1,4 +1,11 @@
-import { mkdtemp, readFile, stat, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdtemp,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { openTempStore } from "../actions/test-helpers";
@@ -221,46 +228,67 @@ test("at NCUE a check puts looked-up class times on the calendar in the same und
   expect(store.data.events).toEqual([]);
 });
 
-test("a file already in its folder with the same name and size is recorded, not downloaded again", async () => {
-  const { book, check, requests } = await setup();
+test("a file still in its folder is not fetched again; a deleted one is, and only it counts in the progress", async () => {
+  const progress: TronClassProgress[] = [];
+  const { dir, check, requests } = await setup(undefined, {
+    onProgress: (p) => progress.push(p),
+  });
   await check();
-  // The bookkeeping lost its uploads, as when an earlier check was cut short.
-  const saved = JSON.parse(await readFile(book, "utf8")) as {
-    uploads: number[];
-  };
-  await writeFile(book, JSON.stringify({ ...saved, uploads: [] }));
+  const material = path.join(dir, "AI日曆", "資料結構", "教材", "ch1.pdf");
+  await chmod(material, 0o666);
+  await rm(material);
+  progress.length = 0;
 
-  expect((await check()).files).toEqual([]);
-  expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
-  const again = JSON.parse(await readFile(book, "utf8")) as {
-    uploads: number[];
-  };
-  expect(again.uploads.sort()).toEqual([801, 901]);
+  expect((await check()).files).toEqual([
+    { course: "資料結構", name: "ch1.pdf" },
+  ]);
+  expect(await readFile(material, "utf8")).toBe("PDF");
+  const blobs = requests.filter((r) => r.endsWith("/blob"));
+  expect(blobs.filter((r) => r === "/api/uploads/801/blob")).toHaveLength(2);
+  expect(blobs).toHaveLength(3);
+  expect(progress.filter((p) => p.phase === "下載")).toEqual([
+    { phase: "下載", done: 0, total: 1 },
+    { phase: "下載", done: 1, total: 1 },
+  ]);
 });
 
-test("a check stopped mid-way has already recorded the files it fetched", async () => {
-  const stop = new AbortController();
-  let bookDuring: unknown = null;
-  const { check } = await setup((book) => ({
-    // Fetched alongside 801: stops once 801 is recorded.
-    "/api/uploads/901/blob": async () => {
-      for (let i = 0; i < 100; i++) {
-        bookDuring = await readFile(book, "utf8")
-          .then((t) => JSON.parse(t) as unknown)
-          .catch(() => null);
-        if (JSON.stringify(bookDuring).includes("801")) break;
-        await new Promise((r) => setTimeout(r, 10));
-      }
-      stop.abort();
-      throw new Error("aborted");
-    },
+test("uploads saved under another name (a second of the same name, characters Windows refuses) are found there next time", async () => {
+  const { dir, check, requests } = await setup(() => ({
+    "/api/courses/101/activities": () =>
+      json({
+        activities: [
+          {
+            type: "material",
+            uploads: [
+              { id: 801, name: "ch1.pdf", size: 3 },
+              { id: 803, name: "ch1.pdf", size: 4 },
+              { id: 804, name: "a?b.pdf", size: 3 },
+            ],
+          },
+        ],
+      }),
+    "/api/uploads/803/blob": () => new Response("PDF2"),
+    "/api/uploads/804/blob": () => new Response("A_B"),
   }));
 
-  await expect(check(stop.signal)).rejects.toThrow();
-  expect(bookDuring).toMatchObject({ uploads: [801] });
+  expect((await check()).files.map((f) => f.name).sort()).toEqual([
+    "a_b.pdf",
+    "ch1 (2).pdf",
+    "ch1.pdf",
+    "lab1.pdf",
+  ]);
+  // Which of the two gets 「ch1.pdf」 depends on which download ends first.
+  const read = (name: string) =>
+    readFile(path.join(dir, "AI日曆", "資料結構", "教材", name), "utf8");
+  expect([await read("ch1.pdf"), await read("ch1 (2).pdf")].sort()).toEqual([
+    "PDF",
+    "PDF2",
+  ]);
+  expect((await check()).files).toEqual([]);
+  expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(4);
 });
 
-test("courses are read four at a time and files fetched three at a time, with progress; every fetched file is recorded", async () => {
+test("courses are read four at a time and files fetched three at a time, with progress", async () => {
   const flight = { activities: 0, blob: 0 };
   const most = { activities: 0, blob: 0 };
   const slow = (kind: keyof typeof flight, res: () => Response) => async () => {
@@ -271,7 +299,7 @@ test("courses are read four at a time and files fetched three at a time, with pr
   };
   const ids = [201, 202, 203, 204, 205, 206];
   const progress: TronClassProgress[] = [];
-  const { book, check } = await setup(
+  const { check } = await setup(
     () => ({
       "/api/my-courses": () =>
         json({ courses: ids.map((id) => ({ id, name: `課 ${id}` })) }),
@@ -305,12 +333,6 @@ test("courses are read four at a time and files fetched three at a time, with pr
 
   expect((await check()).files).toHaveLength(12);
   expect(most).toEqual({ activities: 4, blob: 3 });
-  const saved = JSON.parse(await readFile(book, "utf8")) as {
-    uploads: number[];
-  };
-  expect(saved.uploads.sort()).toEqual(
-    ids.flatMap((id) => [id * 10, id * 10 + 1]),
-  );
   expect(progress[0]).toEqual({ phase: "讀取", done: 0, total: 6 });
   expect(progress).toContainEqual({ phase: "讀取", done: 6, total: 6 });
   expect(progress).toContainEqual({ phase: "下載", done: 0, total: 12 });
@@ -329,7 +351,6 @@ test("after 復原 of 「TronClass 同步」 the next check brings the 課程 an
   ]);
   await store.undo();
   expect(store.data.courses).toEqual([]);
-  expect(store.data.tronclassSync.courses).toEqual([]);
 
   const again = await check();
   expect(again.newCourses).toEqual(["資料結構"]);
@@ -341,26 +362,101 @@ test("after 復原 of 「TronClass 同步」 the next check brings the 課程 an
   expect(await readFile(material, "utf8")).toBe("PDF");
 });
 
-test("what an older bookkeeping file holds is carried into the data and kept in the file: a 課程 deleted before is not re-created, also after 復原", async () => {
-  const { book, store, check } = await setup();
+test("a 課程 and 作業 deleted here while their folders stay are brought back into those folders, nothing fetched again", async () => {
+  const { dir, store, check, requests } = await setup();
+  await check();
+  await store.change("刪除", (d) => {
+    d.courses = d.courses.filter((c) => c.tronclassId !== 101);
+    d.assignments = [];
+  });
+  // Another 課程 now uses the folder 線性代數 left: the one brought back gets a new one.
+  await store.change("改名", (d) => {
+    const c = d.courses.find((x) => x.tronclassId === 102)!;
+    c.name = "線代（舊）";
+    delete c.tronclassId;
+  });
+
+  const again = await check();
+  expect(again.newCourses).toEqual(["資料結構", "線性代數"]);
+  expect(again.files).toEqual([]);
+  expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
+  expect(store.data.courses.map((c) => [c.tronclassId, c.folder])).toEqual([
+    [undefined, "線性代數"],
+    [101, "資料結構"],
+    [102, "線性代數 (2)"],
+  ]);
+  expect(store.data.assignments).toMatchObject([
+    { tronclassId: 401, folder: path.join("作業", "Lab 1") },
+  ]);
+  expect(
+    await readFile(
+      path.join(dir, "AI日曆", "資料結構", "作業", "Lab 1", "附件", "lab1.pdf"),
+      "utf8",
+    ),
+  ).toBe("LAB");
+});
+
+test("after the student deletes a 課程 with its 作業 and files, a check brings them back and schedules its classes; a 課程 still here does not get its deleted class 行程 back", async () => {
+  const publicFetch: Fetch = (_url, init) => {
+    if (!init?.method)
+      return Promise.resolve(
+        new Response('<input name="__RequestVerificationToken" value="t">'),
+      );
+    const code = new URLSearchParams(init.body as string).get("scr_selcode");
+    return Promise.resolve(
+      new Response(
+        `<tr><td data-th="課程代碼">${code}</td><td data-th="時間地點">(一) 05-06 13102</td></tr>`,
+      ),
+    );
+  };
+  const { dir, book, store, check, requests } = await setup(
+    () => ({
+      "/api/my-courses": () =>
+        json({
+          courses: [
+            { id: 101, name: "資料結構", course_code: "115_1_41005" },
+            { id: 102, name: "線性代數", course_code: "115_1_00309" },
+          ],
+        }),
+    }),
+    { baseUrl: "https://tronclass.ncue.edu.tw", publicFetch },
+  );
+  expect((await check()).scheduledCourses).toEqual(["資料結構", "線性代數"]);
+
+  const deleted = store.data.courses.find((c) => c.tronclassId === 101)!;
+  await store.change("刪除", (d) => {
+    d.courses = d.courses.filter((c) => c.id !== deleted.id);
+    d.assignments = [];
+    d.events = [];
+  });
+  await rm(path.join(dir, "AI日曆", "資料結構"), {
+    recursive: true,
+    force: true,
+  });
+  // An older bookkeeping file's other fields are ignored.
+  const saved = JSON.parse(await readFile(book, "utf8")) as object;
   await writeFile(
     book,
-    JSON.stringify({
-      courses: [102],
-      homeworks: {},
-      uploads: [],
-      notices: [],
-      sources: [],
-      scheduled: [],
-    }),
+    JSON.stringify({ ...saved, uploads: [801, 901], courses: [101] }),
   );
 
-  expect((await check()).newCourses).toEqual(["資料結構"]);
-  expect(store.data.tronclassSync.courses).toEqual([102, 101]);
-  expect(JSON.parse(await readFile(book, "utf8"))).toMatchObject({
-    courses: [102],
+  expect(await check()).toMatchObject({
+    newCourses: ["資料結構"],
+    newAssignments: [{ course: "資料結構", title: "Lab 1" }],
+    scheduledCourses: ["資料結構"],
+    files: [
+      { course: "資料結構", name: "ch1.pdf" },
+      { course: "資料結構", name: "lab1.pdf" },
+    ],
+    notices: [],
   });
-  await store.undo();
-  expect((await check()).newCourses).toEqual(["資料結構"]);
-  expect(store.data.courses.map((c) => c.tronclassId)).toEqual([101]);
+  const restored = store.data.courses.find((c) => c.tronclassId === 101)!;
+  expect(store.data.events.map((e) => e.courseId)).toEqual([restored.id]);
+  expect(store.data.assignments).toMatchObject([
+    { courseId: restored.id, tronclassId: 401 },
+  ]);
+  expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(4);
+  expect(
+    Object.keys(JSON.parse(await readFile(book, "utf8")) as object),
+  ).toEqual(["notices", "sources"]);
 });
