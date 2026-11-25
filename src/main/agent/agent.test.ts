@@ -910,14 +910,21 @@ describe("attachments", () => {
     const s = await setup({ tokensPerSecond: 50 });
     const f = await files(s);
     const seen: Seen[] = [];
+    // The first reply waits for the steer, so a slow machine cannot finish the run before it.
+    let steered!: () => void;
+    const steer = new Promise<void>((resolve) => (steered = resolve));
     s.fake.respond([
-      fauxAssistantMessage([fauxToolCall("ls", { path: "." })], {
-        stopReason: "toolUse",
-      }),
+      async () => {
+        await steer;
+        return fauxAssistantMessage([fauxToolCall("ls", { path: "." })], {
+          stopReason: "toolUse",
+        });
+      },
       answering(seen),
     ]);
     await s.agent.send("整理");
     await s.agent.send("看這張", undefined, [f.shot]);
+    steered();
     const view = await settled(s.agent);
     expect(seen[0]!.text).toContain(`附件：${f.shot}`);
     expect(seen[0]!.images).toHaveLength(1);
