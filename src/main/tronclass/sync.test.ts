@@ -410,13 +410,14 @@ test("class times: none found is not recorded, so the next check looks again", (
   expect(next.lookups).toHaveLength(1);
 });
 
-test("class times: open-ended weekly 行程 the student entered are bounded to the semester without a lookup; a step's 行程 is not a class", () => {
+test("class times: open-ended weekly 行程 the student entered are bounded to the semester without a lookup; a step's or a one-off 行程 is not a class", () => {
   const local: Data = {
     ...data([course("c1", "基礎寫作", 101), course("c2", "體育", 102)]),
     events: [
       event({ repeat: { until: null, skip: ["2026-10-05"] } }),
       event({ id: "e2", repeat: { until: "2026-12-31", skip: [] } }),
       event({ id: "e3", courseId: "c2", assignmentId: "a1", repeat: null }),
+      event({ id: "e4", courseId: "c2", repeat: null }),
     ],
   };
   const plan = planSync(

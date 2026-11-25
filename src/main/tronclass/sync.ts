@@ -475,9 +475,11 @@ function planClassTimes(
 ): void {
   const { term } = rc;
   if (!term || plan.book.scheduled.includes(rc.id)) return;
-  // A 作業 step's 行程 carries the 課程 too, but is not a class.
+  // Class times the student entered: weekly 行程 of the 課程. A 作業 step's 行程 or a one-off
+  // (an exam, say) carries the 課程 too, but is not a class.
   const own = data.events.filter(
-    (e) => e.courseId === course.id && e.assignmentId === null,
+    (e) =>
+      e.courseId === course.id && e.assignmentId === null && e.repeat !== null,
   );
   if (own.length > 0) {
     let bounded = false;
