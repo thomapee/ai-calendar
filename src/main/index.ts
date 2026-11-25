@@ -133,7 +133,6 @@ async function start(): Promise<void> {
     ),
     transport: createElectronTransport(),
   });
-  tronclass.startKeepAlive();
   const checkTronClass = createTronClassCheck({
     tronclass,
     store,

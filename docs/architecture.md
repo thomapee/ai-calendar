@@ -202,16 +202,19 @@ copied in with File Explorer are locked too.
 - **TronClass** (`main/tronclass/`): credentials (HTTPS school origin, username, and password
   encrypted with Electron `safeStorage`, refused when unavailable) live in `userData/tronclass.json`.
   Requests use Electron's dedicated `persist:tronclass` session (`session.fetch`) so cookies persist
-  across restarts. On 401/403 or login redirects, a hidden sandboxed `BrowserWindow` auto-fills the
-  login form once; on a CAPTCHA page it fills the account without submitting, and the window is
-  shown (also for 2FA or an unrecognized page) for the student to finish. Signed in means
-  `/api/todos` answers JSON (TronClass has no current-user endpoint). The password is typed only on https pages of the school's own
-  site or `*.tronclass.com.tw`, and after one refused attempt it is not auto-filled again until the
-  account is saved anew. `tronclass_download` writes into a course's `教材` (setting
-  read-only) or a 作業's `附件`, with sanitized unique filenames and a 200 MB cap.
-  After each sign-in or signed-in probe, the school site's session cookies get a 30-day expiry
-  (TronClass's own is a browser-session cookie), and every 20 minutes a probe that finds the
-  session gone runs a silent login (Keycloak SSO) that fails rather than show a window.
+  across restarts. On 401/403 or login redirects, a hidden sandboxed `BrowserWindow` (https
+  navigation only) signs in. Only schools listed in `shared/tronclass-schools.ts` are auto-filled:
+  each names its sign-in host and field selectors, and the password is injected only while the
+  window is on exactly `https://<host>` (checked before the script is sent and again inside the
+  page). The form is submitted even with its CAPTCHA box empty; if the page comes back asking
+  for the CAPTCHA, the account is filled in again and the window shown; any other failure marks
+  the password refused, and it is not auto-filled again until the account is saved anew. Any
+  other school, 2FA or an unknown page: the window is shown for the student to finish. Signed in
+  means `/api/todos` answers JSON (TronClass has no current-user endpoint). There is no
+  keep-alive: a request that finds the session gone signs in again. `tronclass_download` writes
+  into a course's `教材` (setting read-only) or a 作業's `附件`, with sanitized unique filenames
+  and a 200 MB cap. After each sign-in or signed-in probe, the session cookies sent to TronClass
+  or its sign-in host get a 30-day expiry (TronClass's own is a browser-session cookie).
 - **檢查 TronClass** (`tronclass/sync.ts`, `check.ts`): the client's `snapshot` reads courses,
   homeworks, homework scores, activities, bulletins and `/api/alert/messages`; `planSync` (pure)
   turns that, the data and the bookkeeping (`userData/tronclass-sync.json`: linked course ids,

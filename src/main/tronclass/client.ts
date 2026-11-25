@@ -17,7 +17,6 @@ import { STOPPED } from "../browser";
 import { setReadOnly, uniqueName } from "../courses";
 import type { CredentialStore, TronClassCredentials } from "./credentials";
 import { normalizeBaseUrl } from "./credentials";
-import { createKeepAlive } from "./keep-alive";
 import type { TronClassTransport, TronClassUser } from "./electron-session";
 import {
   activeCourses,
@@ -161,8 +160,6 @@ function checkAbort(signal?: AbortSignal): void {
  * read-only REST queries across courses/homeworks/materials/bulletins/exams/scores/todos, and
  * safe file downloads into course 教材 or assignment 附件 folders.
  */
-const KEEP_ALIVE_MS = 20 * 60_000;
-
 export function createTronClass({
   credentials,
   transport,
@@ -498,18 +495,6 @@ export function createTronClass({
     }
   }
 
-  /**
-   * Keeps the sign-in alive while the app runs: a signed-out probe triggers a silent login
-   * (Keycloak SSO usually signs in without the student); one that needs the student waits for
-   * the next real use.
-   */
-  const keepAlive = createKeepAlive(async () => {
-    const creds = await credentials.get();
-    if (!creds) return;
-    if (await transport.probe(creds.baseUrl).catch(() => null)) return;
-    await signIn(creds, { silent: true });
-  }, KEEP_ALIVE_MS);
-
   async function status(): Promise<TronClassStatus> {
     const [meta, canStore] = await Promise.all([
       credentials.meta(),
@@ -539,9 +524,6 @@ export function createTronClass({
   return {
     status,
 
-    startKeepAlive: (): void => keepAlive.start(),
-    stopKeepAlive: (): void => keepAlive.stop(),
-
     configured: async (): Promise<boolean> =>
       (await credentials.meta()) !== null,
 
@@ -560,7 +542,6 @@ export function createTronClass({
         username,
         password: input.password,
       });
-      keepAlive.start();
       await signIn(await requireCreds(), { interactive: false });
       return status();
     },
@@ -574,7 +555,6 @@ export function createTronClass({
     },
 
     async clearAccount(): Promise<void> {
-      keepAlive.stop();
       await credentials.clear();
       await transport.clearSession();
     },
