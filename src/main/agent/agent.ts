@@ -88,7 +88,7 @@ export type AgentDeps = {
   /** Optional university TronClass client (`main/tronclass`). */
   tronclass?: Pick<
     TronClass,
-    "configured" | "overview" | "course" | "downloadFile"
+    "configured" | "overview" | "course" | "downloadFile" | "submitHomework"
   > & { check: TronClassCheck };
   /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
   supportsSearch?: typeof supportsGoogleTools;

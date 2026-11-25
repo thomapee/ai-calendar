@@ -3,34 +3,38 @@ import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { ActionError } from "../../actions";
 import { folderOf } from "../../courses";
-import type { Store } from "../../store";
+import type { Changes } from "../../store";
 import {
+  createTronClassSubmit,
   formatCheckResult,
   type TronClass,
   type TronClassCheck,
 } from "../../tronclass";
-import { appTool } from "./define";
+import { aiChanges, appTool } from "./define";
 
 export type TronClassToolDeps = {
-  tronclass: Pick<TronClass, "overview" | "course" | "downloadFile"> & {
+  tronclass: Pick<
+    TronClass,
+    "overview" | "course" | "downloadFile" | "submitHomework"
+  > & {
     /** 檢查 TronClass (`main/tronclass/check.ts`). */
     check: TronClassCheck;
   };
-  store: Pick<Store, "data">;
+  store: Changes;
   defaultRoot: () => string;
 };
 
 /**
- * The AI's tools for reading the student's university TronClass platform and downloading
- * materials or assignment attachments straight into AI日曆 folders.
+ * The AI's tools for reading the student's university TronClass platform, downloading
+ * materials or assignment attachments straight into AI日曆 folders, and handing in a 作業's 產出
+ * through the same 繳交到 TronClass as the button.
  */
 export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
   return [
     appTool({
       name: "tronclass_overview",
       label: APP_TOOL_LABELS.tronclass_overview!,
-      description:
-        "TronClass courses (active by default; allSemesters for past) or todos.",
+      description: "TronClass courses (allSemesters: past too) or todos.",
       params: z.object({
         what: z.enum(["courses", "todos"]).default("courses"),
         allSemesters: z.boolean().optional(),
@@ -41,8 +45,7 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
     appTool({
       name: "tronclass_course",
       label: APP_TOOL_LABELS.tronclass_course!,
-      description:
-        "Read one TronClass course: summary, homeworks, materials, bulletins, exams, scores, or activity (with activityId).",
+      description: "TronClass course section; activity needs activityId.",
       params: z.object({
         courseId: z.number(),
         section: z.enum([
@@ -66,7 +69,7 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
       name: "tronclass_download",
       label: APP_TOOL_LABELS.tronclass_download!,
       description:
-        "Download a TronClass file (uploadId) to a course's 教材 or an assignment's 附件 (targetId = local id).",
+        "Save an upload to a course's 教材 or assignment's 附件 (local targetId).",
       params: z.object({
         uploadId: z.number(),
         target: z.enum(["教材", "附件"]),
@@ -104,11 +107,26 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
     appTool({
       name: "tronclass_check",
       label: APP_TOOL_LABELS.tronclass_check!,
-      description:
-        "Import TronClass courses, assignments, new files and notices into the app; returns what changed.",
+      description: "Sync TronClass into the app; returns changes.",
       params: z.object({}),
       run: async (_args, ctx) =>
         formatCheckResult(await deps.tronclass.check(ctx?.signal)),
+    }),
+    appTool({
+      name: "tronclass_submit",
+      label: APP_TOOL_LABELS.tronclass_submit!,
+      description: "Hand in a linked assignment's 產出 files (names).",
+      params: z.object({
+        assignmentId: z.string(),
+        files: z.array(z.string()),
+        comment: z.string().optional(),
+      }),
+      run: ({ assignmentId, files, comment }, ctx) =>
+        createTronClassSubmit({
+          tronclass: deps.tronclass,
+          store: aiChanges(deps.store),
+          defaultRoot: deps.defaultRoot(),
+        })({ assignmentId, files, comment: comment ?? "" }, ctx?.signal),
     }),
   ];
 }

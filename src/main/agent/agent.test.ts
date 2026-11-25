@@ -113,6 +113,7 @@ async function setup(
         overview: () => Promise.resolve(""),
         course: () => Promise.resolve(""),
         downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+        submitHomework: () => Promise.reject(new Error("unused")),
         check: () => Promise.reject(new Error("unused")),
       },
       liveInterval: 0,
@@ -189,6 +190,7 @@ describe("agent", () => {
     async (tronclass) => {
       const names = await offered(await setup({ tronclass }));
       expect(names.includes("tronclass_course")).toBe(tronclass);
+      expect(names.includes("tronclass_submit")).toBe(tronclass);
     },
   );
 
