@@ -18,6 +18,9 @@ function lines(r: TronClassCheckResult): string[] {
       ? `更新作業：${items(r.updatedAssignments)}`
       : "",
     r.submitted.length ? `已繳交：${items(r.submitted)}` : "",
+    r.scheduledCourses.length
+      ? `排進日曆：${r.scheduledCourses.join("、")}`
+      : "",
     r.files.length
       ? `下載檔案：${r.files.map((f) => `${f.course}／${f.name}`).join("、")}`
       : "",

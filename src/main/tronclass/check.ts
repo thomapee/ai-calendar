@@ -5,9 +5,11 @@ import { nextColor } from "../../shared/palette";
 import type { TronClassCheckResult } from "../../shared/tronclass";
 import type { Data } from "../../shared/types";
 import { ActionError, assignmentFolder, newFolder } from "../actions";
+import { STOPPED } from "../browser";
 import { folderOf, workspaceRoot, type Disk } from "../courses";
 import { writeAtomic, type Changes } from "../store";
 import type { TronClass } from "./client";
+import { lookupMeetings, type Fetch } from "./ncue";
 import {
   changesData,
   emptyBook,
@@ -37,6 +39,7 @@ const bookSchema = z.object({
   uploads: z.array(z.number()),
   notices: z.array(z.string()),
   sources: z.array(z.string()),
+  scheduled: z.array(z.number()).default([]),
 }) satisfies z.ZodType<SyncBook>;
 
 /** The bookkeeping file; missing or unreadable as JSON starts over. */
@@ -108,6 +111,11 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
           e.title = `${patch.title}：${e.title.slice(oldPrefix.length)}`;
     Object.assign(a, patch);
   }
+  d.events.push(...plan.newEvents);
+  for (const { id, repeat } of plan.eventUpdates) {
+    const e = d.events.find((x) => x.id === id);
+    if (e) e.repeat = repeat;
+  }
 }
 
 /**
@@ -120,18 +128,36 @@ export function createTronClassCheck({
   store,
   disk,
   file,
+  publicFetch = (url, init) => fetch(url, init),
 }: {
   tronclass: Pick<TronClass, "snapshot" | "downloadFile">;
   store: Changes;
   disk: Disk;
   /** The bookkeeping file (`userData/tronclass-sync.json`). */
   file: string;
+  /** For the school's public class-time query: a plain request, never with the TronClass session. */
+  publicFetch?: Fetch;
 }): TronClassCheck {
   let running: Promise<TronClassCheckResult> | null = null;
 
   async function run(signal?: AbortSignal): Promise<TronClassCheckResult> {
     const remote = parseSnapshot(await tronclass.snapshot(signal));
     const book = await readBook(file);
+    // Class times are looked up one course at a time, only for courses about to be scheduled.
+    const lookupErrors: TronClassCheckResult["errors"] = [];
+    for (const { tronclassId, course, term } of planSync(
+      remote,
+      store.data,
+      book,
+    ).lookups) {
+      const rc = remote.courses.find((c) => c.id === tronclassId)!;
+      try {
+        rc.meetings = await lookupMeetings(term, publicFetch, signal);
+      } catch {
+        if (signal?.aborted) throw new ActionError(STOPPED);
+        lookupErrors.push({ course, message: "查不到上課時間" });
+      }
+    }
     let plan = planSync(remote, store.data, book);
     if (changesData(plan)) {
       // Planned again on the data the change gets, so nothing done meanwhile is lost.
@@ -150,7 +176,7 @@ export function createTronClassCheck({
         JSON.stringify({ ...plan.book, uploads: [...uploads] }),
       );
     const files: TronClassCheckResult["files"] = [];
-    const errors = [...plan.errors];
+    const errors = [...plan.errors, ...lookupErrors];
     try {
       for (const { upload, kind, targetId, course } of plan.downloads) {
         const destDir = folderOf(store.data, disk.defaultRoot, kind, targetId);

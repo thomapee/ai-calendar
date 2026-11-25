@@ -7,6 +7,7 @@ import { createTronClassCheck } from "./check";
 import { createTronClass } from "./client";
 import { createCredentialStore } from "./credentials";
 import type { TronClassTransport } from "./electron-session";
+import type { Fetch } from "./ncue";
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
@@ -58,7 +59,13 @@ const ROUTES: Routes = {
   "/api/uploads/901/blob": () => new Response("LAB"),
 };
 
-async function setup(extra: (book: string) => Routes = () => ({})) {
+async function setup(
+  extra: (book: string) => Routes = () => ({}),
+  {
+    baseUrl = "https://eclass.school.edu.tw",
+    publicFetch,
+  }: { baseUrl?: string; publicFetch?: Fetch } = {},
+) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "tc-check-"));
   const book = path.join(dir, "tronclass-sync.json");
   const routes = { ...ROUTES, ...extra(book) };
@@ -80,7 +87,7 @@ async function setup(extra: (book: string) => Routes = () => ({})) {
     decrypt: (b) => Promise.resolve(b.toString()),
   });
   await credentials.set({
-    baseUrl: "https://eclass.school.edu.tw",
+    baseUrl,
     username: "u",
     password: "p",
   });
@@ -91,6 +98,7 @@ async function setup(extra: (book: string) => Routes = () => ({})) {
     store,
     disk,
     file: book,
+    publicFetch,
   });
   return { dir, book, store, check, requests };
 }
@@ -142,6 +150,60 @@ test("a check brings in courses, 作業, files and notices as one undo entry, an
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
   expect(await store.undo()).toBe("TronClass 同步");
   expect(store.canUndo()).toBe(false);
+});
+
+test("at NCUE a check puts looked-up class times on the calendar in the same undo entry; a failed lookup is a note and is tried again", async () => {
+  const queried: string[] = [];
+  const publicFetch: Fetch = (_url, init) => {
+    if (!init?.method)
+      return Promise.resolve(
+        new Response('<input name="__RequestVerificationToken" value="t">'),
+      );
+    const code = new URLSearchParams(init.body as string).get("scr_selcode");
+    queried.push(code ?? "");
+    return Promise.resolve(
+      code === "41005"
+        ? new Response(
+            '<tr><td data-th="課程代碼">41005</td><td data-th="時間地點">(一) 05-06 13102</td></tr>',
+          )
+        : new Response("", { status: 500 }),
+    );
+  };
+  const { store, check } = await setup(
+    () => ({
+      "/api/my-courses": () =>
+        json({
+          courses: [
+            { id: 101, name: "資料結構", course_code: "115_1_41005" },
+            { id: 102, name: "線性代數", course_code: "115_1_00309" },
+          ],
+        }),
+    }),
+    { baseUrl: "https://tronclass.ncue.edu.tw", publicFetch },
+  );
+
+  const first = await check();
+  expect(first.scheduledCourses).toEqual(["資料結構"]);
+  expect(first.errors).toContainEqual({
+    course: "線性代數",
+    message: "查不到上課時間",
+  });
+  expect(store.data.events).toMatchObject([
+    {
+      title: "資料結構",
+      date: "2026-09-14",
+      start: "13:10",
+      end: "14:55",
+      notes: "教室：13102",
+      courseId: store.data.courses[0]!.id,
+    },
+  ]);
+
+  expect((await check()).scheduledCourses).toEqual([]);
+  expect(queried).toEqual(["41005", "00309", "00309"]);
+  expect(await store.undo()).toBe("TronClass 同步");
+  expect(store.canUndo()).toBe(false);
+  expect(store.data.events).toEqual([]);
 });
 
 test("a file already in its folder with the same name and size is recorded, not downloaded again", async () => {

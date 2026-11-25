@@ -46,6 +46,7 @@ export const testTronClassCheck: TronClassCheckResult = {
   newAssignments: [],
   updatedAssignments: [],
   submitted: [],
+  scheduledCourses: [],
   files: [],
   notices: [],
   errors: [],
