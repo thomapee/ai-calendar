@@ -1,4 +1,10 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentEvent, AgentView } from "../../shared/agent";
 import type { Api, AppState } from "../../shared/api";
@@ -190,8 +196,9 @@ test("two quick AI 拆步驟 clicks start one conversation and send once", async
   fireEvent.click(button);
   act(() => release());
   await screen.findByText("作業：期中報告");
+  // The conversation shows before its first message is sent.
+  await waitFor(() => expect(agentSend).toHaveBeenCalledTimes(1));
   expect(agentNew).toHaveBeenCalledTimes(1);
-  expect(agentSend).toHaveBeenCalledTimes(1);
 });
 
 /** A fake with no key until `addKey()`: the main process reports it on each view read. */
