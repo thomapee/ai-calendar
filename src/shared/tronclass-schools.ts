@@ -1,6 +1,11 @@
-/** Where a school's TronClass signs in: the only page the saved password is ever typed into. */
+/**
+ * A school's fixed route to signing in: the only pages the login window acts on, and the only
+ * page the saved password is ever typed into.
+ */
 export type TronClassLogin = {
-  /** The sign-in page's host; auto-fill runs only on `https://<host>`. */
+  /** A page on the way whose `link` (followed only within `host`) leads to the sign-in page. */
+  entry?: { host: string; link: string };
+  /** The sign-in page's host; the password is filled only on `https://<host>`. */
   host: string;
   /** CSS selectors of the account and password fields. */
   username: string;
@@ -19,10 +24,13 @@ export const TRONCLASS_SCHOOLS: readonly {
   {
     name: "國立彰化師範大學",
     url: "https://tronclass.ncue.edu.tw",
+    // Keycloak's own form asks for a CAPTCHA; its 統一身份認證登入 link leads to the school's
+    // NetIQ sign-in, which does not.
     login: {
-      host: "identity.ncue.edu.tw",
-      username: "#username",
-      password: "#password",
+      entry: { host: "identity.ncue.edu.tw", link: "a.sso-login-link" },
+      host: "nam.ncue.edu.tw",
+      username: "#Ecom_User_ID",
+      password: "#Ecom_Password",
     },
   },
 ];

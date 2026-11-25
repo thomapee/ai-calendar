@@ -34,10 +34,9 @@ export type TronClassTransport = {
   probe(baseUrl: string, signal?: AbortSignal): Promise<TronClassUser | null>;
   /**
    * Signs into TronClass using `creds`. For a listed school (and unless `autoFill` is false) it
-   * first fills and submits the school's sign-in page in a hidden window; otherwise, or when that
-   * does not sign in, it shows the window so the student can finish signing in.
-   * `onAutoFillFailed` runs when a submitted password did not sign in, unless the page asked
-   * for its CAPTCHA.
+   * first follows the school's fixed route to its sign-in page and fills and submits it in a
+   * hidden window; otherwise, or when that does not sign in, it shows the window so the student
+   * can finish signing in. `onAutoFillFailed` runs when a submitted password did not sign in.
    */
   login(
     creds: TronClassCredentials,
@@ -115,20 +114,24 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-/** Set on the password field a submit was sent from, to tell its page from the one after. */
-const SENT = "__aiCalendarSent";
+/** In-page script giving the href of the school's link to its sign-in page, or "". */
+function linkScript(entry: { host: string; link: string }): string {
+  return `(() => {
+    if (location.origin !== ${JSON.stringify(`https://${entry.host}`)}) return "";
+    const a = document.querySelector(${JSON.stringify(entry.link)});
+    return a instanceof HTMLAnchorElement ? a.href : "";
+  })()`;
+}
 
 /**
  * In-page script filling the school's account and password fields (native setter, so page
- * frameworks see the change) and, when `submit`, sending the form even with the CAPTCHA box
- * empty: the school signs in without it in practice. It re-checks the origin, since the page
+ * frameworks see the change) and submitting the form. It re-checks the origin, since the page
  * may have moved on after its address was read.
  */
 function fillScript(
   login: TronClassLogin,
   username: string,
   password: string,
-  submit: boolean,
 ): string {
   return `(() => {
     if (location.origin !== ${JSON.stringify(`https://${login.host}`)}) return "no_form";
@@ -142,29 +145,10 @@ function fillScript(
       el.dispatchEvent(new Event("input", { bubbles: true }));
       el.dispatchEvent(new Event("change", { bubbles: true }));
     }
-    // A form that will not send as it is (a required CAPTCHA) is left filled for the student.
-    if (!${submit} || !pass.form.checkValidity()) return "filled";
-    pass.${SENT} = true;
-    pass.form.requestSubmit();
+    const button = pass.form.querySelector('[type="submit"]');
+    if (button) button.click();
+    else pass.form.requestSubmit();
     return "submitted";
-  })()`;
-}
-
-/**
- * In-page script reading the outcome of a submit: "pending" until the sign-in form is back on a
- * new page, then "captcha" when a short error text (or an error field's value) names the
- * CAPTCHA, else "refused". The exact error markup is unknown, so it is read by text.
- */
-function resultScript(login: TronClassLogin): string {
-  return `(() => {
-    const pass = document.querySelector(${JSON.stringify(login.password)});
-    if (location.origin !== ${JSON.stringify(`https://${login.host}`)} || !pass ||
-      pass.${SENT} || document.readyState === "loading") return "pending";
-    const errors = Array.from(
-      document.querySelectorAll('[role="alert"], [class*="error" i], [class*="alert" i], [id*="error" i]'),
-      (el) => (el instanceof HTMLInputElement ? el.value : el.innerText || ""),
-    ).filter((t) => t.length < 200);
-    return /驗證碼|captcha/i.test(errors.join(" ")) ? "captcha" : "refused";
   })()`;
 }
 
@@ -187,13 +171,16 @@ function showRunWindow(run: LoginRun): void {
 }
 
 /**
- * Gives the session cookies of TronClass and its sign-in page a fixed expiry and writes them to
+ * Gives the session cookies of TronClass and its sign-in route a fixed expiry and writes them to
  * disk, so TronClass's own browser-session cookie survives an app restart.
  */
 async function persistSession(baseUrl: string): Promise<void> {
   const cookies = getSession().cookies;
   const login = schoolLogin(baseUrl);
-  const hosts = [new URL(baseUrl).hostname, ...(login ? [login.host] : [])];
+  const hosts = [
+    new URL(baseUrl).hostname,
+    ...(login ? [login.host, ...(login.entry ? [login.entry.host] : [])] : []),
+  ];
   const copies = persistentCopies(await cookies.get({}), hosts, Date.now());
   for (const c of copies) await cookies.set(c).catch(() => undefined);
   await cookies.flushStore();
@@ -267,57 +254,67 @@ export function createElectronTransport(): TronClassTransport {
       const already = await probe(creds.baseUrl, signal);
       if (already) return already;
 
-      // Auto-fill only a listed school's own sign-in page, and only while this saved password has
-      // not been refused before.
+      // Auto-fill only along a listed school's own route to its sign-in page, and only while this
+      // saved password has not been refused before.
       const login = autoFill ? schoolLogin(creds.baseUrl) : null;
       if (login) {
         const live = () => !closedByUser && !win.isDestroyed();
-        // The password goes into a script only while the window is on the exact sign-in origin.
-        const onLoginPage = async (script: () => string): Promise<string> => {
+        const isOn = (url: string, host: string) => {
           try {
-            if (new URL(wc.getURL()).origin !== `https://${login.host}`)
-              return "";
-            const r: unknown = await wc.executeJavaScript(script());
+            return new URL(url).origin === `https://${host}`;
+          } catch {
+            return false;
+          }
+        };
+        // A script (the password's above all) goes only to a page on exactly its host.
+        const runOn = async (host: string, script: string): Promise<string> => {
+          if (!isOn(wc.getURL(), host)) return "";
+          try {
+            const r: unknown = await wc.executeJavaScript(script);
             return typeof r === "string" ? r : "";
           } catch {
             return "";
           }
         };
-        const fill = (submit: boolean) => () =>
-          fillScript(login, creds.username, creds.password, submit);
 
         let sent = false;
+        let followed = false;
         const formDeadline = Date.now() + FORM_WAIT_MS;
         while (!sent && live() && Date.now() < formDeadline) {
           const user = await probe(creds.baseUrl, signal);
           if (user) return user;
-          const filled = await onLoginPage(fill(true));
-          sent = filled === "submitted";
-          if (filled === "filled") break;
+          const { entry } = login;
+          if (entry && !followed) {
+            // The link leads on only within the entry page's own host.
+            const href = await runOn(entry.host, linkScript(entry));
+            if (isOn(href, entry.host)) {
+              followed = true;
+              await wc.loadURL(href).catch(() => undefined);
+              continue;
+            }
+          }
+          sent =
+            (await runOn(
+              login.host,
+              fillScript(login, creds.username, creds.password),
+            )) === "submitted";
           if (!sent) await delay(300, signal);
         }
 
         if (sent) {
-          let result = "pending";
           const deadline = Date.now() + AUTO_WAIT_MS;
-          while (result === "pending" && live() && Date.now() < deadline) {
+          while (live() && Date.now() < deadline) {
             await delay(POLL_MS, signal);
             const user = await probe(creds.baseUrl, signal);
             if (user) return user;
-            result =
-              (await onLoginPage(() => resultScript(login))) || "pending";
           }
           if (signal.aborted) throw new ActionError(STOPPED);
-          // A CAPTCHA the school did ask for says nothing about the password: fill it in again
-          // and leave the CAPTCHA to the student.
-          if (result === "captcha") await onLoginPage(fill(false));
           // Never re-send a refused password on its own: school SSOs lock the account.
-          else
-            await Promise.resolve(onAutoFillFailed?.()).catch(() => undefined);
+          await Promise.resolve(onAutoFillFailed?.()).catch(() => undefined);
         }
       }
 
-      // If auto-login did not sign in (CAPTCHA, 2FA, wrong password, unlisted school), the student finishes.
+      // If auto-login did not sign in (2FA, wrong password, unlisted school), the student finishes.
       if (run.silent && !run.interactive) throw new ActionError(NEEDS_STUDENT);
       showRunWindow(run);
       const interactiveDeadline = Date.now() + INTERACTIVE_TIMEOUT_MS;

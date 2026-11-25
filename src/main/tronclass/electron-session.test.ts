@@ -1,5 +1,4 @@
 // @vitest-environment jsdom
-// @vitest-environment-options {"url":"https://identity.ncue.edu.tw/auth/realms/ncue/protocol/cas/login"}
 import {
   createElectronTransport,
   NEEDS_STUDENT,
@@ -8,9 +7,8 @@ import {
 
 /** The few DOM parts used here (the main process is typed without the DOM). */
 type Field = { name: string; value: string };
-const { document, location, HTMLElement } = globalThis as unknown as {
-  location: { href: string };
-  HTMLElement: { prototype: object };
+const { document, jsdom } = globalThis as unknown as {
+  jsdom: { reconfigure(options: { url: string }): void };
   document: {
     body: { innerHTML: string };
     querySelector(selector: string): Field | null;
@@ -26,22 +24,33 @@ const { document, location, HTMLElement } = globalThis as unknown as {
 
 const BASE = "https://tronclass.school.edu.tw";
 const NCUE = "https://tronclass.ncue.edu.tw";
-const SIGN_IN = location.href;
+const KEYCLOAK =
+  "https://identity.ncue.edu.tw/auth/realms/ncue/protocol/cas/login?service=x";
+const BROKER =
+  "https://identity.ncue.edu.tw/auth/realms/ncue/broker/oauth2-client/login?x=1";
+const NAM = "https://nam.ncue.edu.tw/nidp/app/login?id=NCUE";
 
-/** NCUE's sign-in form as seen on the real page: account, password and a visible CAPTCHA box. */
-const FORM = `<form id="kc-form-login" action="#" method="post">
-  <input id="username" name="username"><input id="password" name="password" type="password">
-  <input id="captchaCode" name="captchaCode"><img class="captcha-image" alt="">
-  <input id="captcha-key" name="captchaKey" type="hidden" value="k">
-  <input id="request_error_message" type="hidden" value="">
+/** Keycloak's page: its own form with a CAPTCHA, and the link to the school's sign-in. */
+const keycloak = (link: string) =>
+  `<a class="sso-login-link" href="${link}">統一身份認證登入</a>
+  <form action="#" method="post"><input id="username" name="username">
+  <input id="password" name="password" type="password"><input id="captchaCode" name="captchaCode">
   <button type="submit">登入</button></form>`;
+
+/** The school's NetIQ sign-in, which has no CAPTCHA. */
+const NAM_FORM = `<form name="IDPLogin" action="#" method="post">
+  <input id="Ecom_User_ID" name="Ecom_User_ID" type="text">
+  <input id="Ecom_Password" name="Ecom_Password" type="password">
+  <input type="submit" value="登　入"></form>`;
 
 /** A fake Electron: the login window's page is this test's jsdom document. */
 const fake = vi.hoisted(() => {
   const state = {
     url: "",
     signedIn: false,
-    scripts: [] as string[],
+    loaded: [] as string[],
+    /** Where loading a URL takes the window. */
+    load: (() => undefined) as (url: string) => void,
     /** What the school answers to a submitted form. */
     answer: (): void => undefined,
   };
@@ -50,13 +59,15 @@ const fake = vi.hoisted(() => {
     webContents = {
       setWindowOpenHandler: () => undefined,
       on: () => undefined,
-      loadURL: () => Promise.resolve(),
-      getURL: () => state.url,
-      executeJavaScript: (script: string) => {
-        state.scripts.push(script);
-        // Runs in the page like Electron does: an indirect eval sees only globals.
-        return Promise.resolve((0, eval)(script) as unknown);
+      loadURL: (url: string) => {
+        state.loaded.push(url);
+        state.load(url);
+        return Promise.resolve();
       },
+      getURL: () => state.url,
+      // Runs in the page like Electron does: an indirect eval sees only globals.
+      executeJavaScript: (script: string) =>
+        Promise.resolve((0, eval)(script) as unknown),
     };
     on = () => undefined;
     isDestroyed = () => this.destroyed;
@@ -95,13 +106,12 @@ vi.mock("electron", () => ({
   },
 }));
 
-// jsdom has no layout, so no innerText; the page's text stands in for it.
-if (!("innerText" in HTMLElement.prototype))
-  Object.defineProperty(HTMLElement.prototype, "innerText", {
-    get(this: { textContent: string | null }) {
-      return this.textContent;
-    },
-  });
+/** Puts `html` at `url` in the window, as a navigation would. */
+function show(url: string, html: string): void {
+  jsdom.reconfigure({ url });
+  fake.state.url = url;
+  document.body.innerHTML = html;
+}
 
 const sent: Record<string, string>[] = [];
 document.addEventListener("submit", (e) => {
@@ -111,17 +121,19 @@ document.addEventListener("submit", (e) => {
   fake.state.answer();
 });
 
-/** The school shows its sign-in form again, with `error`. */
-const formAgain = (error: string) => () => {
-  document.body.innerHTML = `<div class="alert-error"><span class="kc-feedback-text">${error}</span></div>${FORM}`;
-};
-
-const PASSWORD = `p'"\\</script>`;
+const PASSWORD = `p'"\</script>`;
 
 beforeEach(() => {
-  document.body.innerHTML = FORM;
   sent.length = 0;
-  Object.assign(fake.state, { url: SIGN_IN, signedIn: false, scripts: [] });
+  Object.assign(fake.state, {
+    signedIn: false,
+    loaded: [],
+    answer: () => undefined,
+    load: (url: string) => {
+      if (url === `${NCUE}/login`) show(KEYCLOAK, keycloak(BROKER));
+      if (url === BROKER) show(NAM, NAM_FORM);
+    },
+  });
 });
 
 function signIn(baseUrl: string) {
@@ -133,59 +145,71 @@ function signIn(baseUrl: string) {
   return { login, onAutoFillFailed };
 }
 
-test("fills the account and submits even with the CAPTCHA box showing", async () => {
+/** Runs `login` to its end with the clock skipped past every wait. */
+async function settle(login: Promise<unknown>): Promise<unknown> {
+  vi.useFakeTimers();
+  try {
+    const done = login.then(
+      () => null,
+      (err: unknown) => err,
+    );
+    await vi.advanceTimersByTimeAsync(30_000);
+    return await done;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+test("follows the school's link past Keycloak's CAPTCHA, then fills and submits its sign-in", async () => {
   fake.state.answer = () => {
     fake.state.signedIn = true;
     fake.state.url = `${NCUE}/user/index`;
   };
   const { login, onAutoFillFailed } = signIn(NCUE);
   await expect(login).resolves.not.toBeNull();
-  expect(sent).toEqual([
-    {
-      username: "s1234567",
-      password: PASSWORD,
-      captchaCode: "",
-      captchaKey: "k",
-    },
-  ]);
+  expect(fake.state.loaded).toEqual([`${NCUE}/login`, BROKER]);
+  expect(sent).toEqual([{ Ecom_User_ID: "s1234567", Ecom_Password: PASSWORD }]);
   expect(onAutoFillFailed).not.toHaveBeenCalled();
 });
 
-test("a CAPTCHA the school asks for goes to the student, the password still trusted", async () => {
-  fake.state.answer = formAgain("驗證碼錯誤，請重新輸入");
+test("a password that does not sign in is marked so it is not sent again", async () => {
   const { login, onAutoFillFailed } = signIn(NCUE);
-  await expect(login).rejects.toThrow(NEEDS_STUDENT);
-  expect(sent).toHaveLength(1);
-  expect(onAutoFillFailed).not.toHaveBeenCalled();
-  expect(document.querySelector("#password")?.value).toBe(PASSWORD);
-});
-
-test("a refused password is marked so it is not sent again", async () => {
-  fake.state.answer = formAgain("無效的使用者名稱或密碼。");
-  const { login, onAutoFillFailed } = signIn(NCUE);
-  await expect(login).rejects.toThrow(NEEDS_STUDENT);
+  expect(await settle(login)).toHaveProperty("message", NEEDS_STUDENT);
   expect(sent).toHaveLength(1);
   expect(onAutoFillFailed).toHaveBeenCalledOnce();
 });
 
-test("the password goes to no page but the listed school's own sign-in host", async () => {
-  // An unlisted school, even one sending the window to a known sign-in page.
+test("the password goes to no page off the listed school's own route", async () => {
+  const EVIL = "https://nam.ncue.edu.tw.evil.com/nidp/app/login";
+  const routes: Record<string, () => void> = {
+    // The link leads off Keycloak's host.
+    link: () => show(KEYCLOAK, keycloak(EVIL)),
+    // The window is on another host showing the same form.
+    window: () => {
+      show(NAM, NAM_FORM);
+      fake.state.url = EVIL;
+    },
+    // The page itself has moved on to another host.
+    page: () => {
+      show(EVIL, NAM_FORM);
+      fake.state.url = NAM;
+    },
+  };
+  for (const route of Object.values(routes)) {
+    fake.state.load = route;
+    expect(await settle(signIn(NCUE).login)).toHaveProperty(
+      "message",
+      NEEDS_STUDENT,
+    );
+  }
+  // An unlisted school, even one whose window shows the listed school's sign-in.
+  fake.state.load = () => show(NAM, NAM_FORM);
   await expect(signIn("https://tronclass.other.edu.tw").login).rejects.toThrow(
     NEEDS_STUDENT,
   );
-  // A listed school whose window ends up on another host.
-  vi.useFakeTimers();
-  try {
-    fake.state.url = "https://identity.ncue.edu.tw.evil.com/login";
-    const { login } = signIn(NCUE);
-    const done = expect(login).rejects.toThrow(NEEDS_STUDENT);
-    await vi.advanceTimersByTimeAsync(20_000);
-    await done;
-  } finally {
-    vi.useRealTimers();
-  }
+  expect(fake.state.loaded).not.toContain(EVIL);
   expect(sent).toEqual([]);
-  expect(fake.state.scripts.filter((s) => s.includes("s1234567"))).toEqual([]);
+  expect(document.querySelector("#Ecom_Password")?.value).toBe("");
 });
 
 /** A signed-in TronClass: only real endpoints answer; unknown ones are 404. */

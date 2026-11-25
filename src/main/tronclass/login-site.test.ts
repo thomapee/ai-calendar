@@ -2,7 +2,7 @@ import { persistentCopies, schoolLogin } from "./login-site";
 
 test("only a listed school has a sign-in page to auto-fill", () => {
   expect(schoolLogin("https://tronclass.ncue.edu.tw")?.host).toBe(
-    "identity.ncue.edu.tw",
+    "nam.ncue.edu.tw",
   );
   expect(schoolLogin("https://elearn2.fju.edu.tw")).toBeNull();
   expect(schoolLogin("https://tronclass.ncue.edu.tw.evil.com")).toBeNull();
@@ -35,7 +35,7 @@ test("cookies sent to TronClass or its sign-in host get a 30-day expiry; others 
       { name: "kept", value: "v3", domain: "ncue.edu.tw", session: false },
       { name: "other", value: "v4", domain: "ntu.edu.tw", session: true },
     ],
-    ["tronclass.ncue.edu.tw", "identity.ncue.edu.tw"],
+    ["tronclass.ncue.edu.tw", "identity.ncue.edu.tw", "nam.ncue.edu.tw"],
     now,
   );
   const exp = now / 1000 + 30 * 86_400;
