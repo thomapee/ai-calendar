@@ -26,7 +26,23 @@ function fromV2(raw: Raw): Raw {
   return { ...raw, version: 3 };
 }
 
-const STEPS: Record<number, (raw: Raw) => Raw> = { 1: fromV1, 2: fromV2 };
+/**
+ * Version 3 to 4: what 檢查 TronClass brought in moves into the data (`tronclassSync`), so 復原
+ * undoes it too. It starts empty; the next check carries over what `tronclass-sync.json` held.
+ */
+function fromV3(raw: Raw): Raw {
+  return {
+    ...raw,
+    version: 4,
+    tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
+  };
+}
+
+const STEPS: Record<number, (raw: Raw) => Raw> = {
+  1: fromV1,
+  2: fromV2,
+  3: fromV3,
+};
 
 /**
  * Turns whatever was read from disk into current Data, or null when it cannot: unparseable,

@@ -12,7 +12,7 @@ const DEFAULT_CATEGORIES: [string, string][] = [
 
 export function defaultData(): Data {
   return {
-    version: 3,
+    version: 4,
     categories: DEFAULT_CATEGORIES.map(([name, color]) => ({
       id: crypto.randomUUID(),
       name,
@@ -34,5 +34,6 @@ export function defaultData(): Data {
       },
       workspaceRoot: null,
     },
+    tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
   };
 }

@@ -42,7 +42,7 @@ export const eventSchema = z.object({
 });
 
 export const dataSchema = z.object({
-  version: z.literal(3),
+  version: z.literal(4),
   categories: z.array(categorySchema),
   events: z.array(eventSchema),
   courses: z.array(
@@ -86,6 +86,19 @@ export const dataSchema = z.object({
       thinking: thinkingSchema,
     }),
     workspaceRoot: z.string().nullable(),
+  }),
+  tronclassSync: z.object({
+    courses: z.array(z.number()),
+    homeworks: z.record(
+      z.string(),
+      z.object({
+        title: z.string(),
+        due: z.string().nullable(),
+        description: z.string(),
+        submitted: z.boolean(),
+      }),
+    ),
+    scheduled: z.array(z.number()),
   }),
 }) satisfies z.ZodType<Data>;
 

@@ -2,6 +2,7 @@ import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { nextColor } from "../../shared/palette";
+import { dataSchema } from "../../shared/schema";
 import type { TronClassCheckResult } from "../../shared/tronclass";
 import type { Data } from "../../shared/types";
 import { ActionError, assignmentFolder, newFolder } from "../actions";
@@ -26,24 +27,19 @@ export type TronClassCheck = (
 const LABEL = "TronClass 同步";
 
 const bookSchema = z.object({
-  courses: z.array(z.number()),
-  homeworks: z.record(
-    z.string(),
-    z.object({
-      title: z.string(),
-      due: z.string().nullable(),
-      description: z.string(),
-      submitted: z.boolean(),
-    }),
-  ),
   uploads: z.array(z.number()),
   notices: z.array(z.string()),
   sources: z.array(z.string()),
-  scheduled: z.array(z.number()).default([]),
-}) satisfies z.ZodType<SyncBook>;
+  // Kept here before data version 4; carried into `Data.tronclassSync` by the next check.
+  courses: z.array(z.number()).optional(),
+  homeworks: dataSchema.shape.tronclassSync.shape.homeworks.optional(),
+  scheduled: z.array(z.number()).optional(),
+});
+
+type Book = z.infer<typeof bookSchema>;
 
 /** The bookkeeping file; missing or unreadable as JSON starts over. */
-async function readBook(file: string): Promise<SyncBook> {
+async function readBook(file: string): Promise<Book> {
   let text: string;
   try {
     text = await readFile(file, "utf8");
@@ -56,6 +52,25 @@ async function readBook(file: string): Promise<SyncBook> {
   } catch {
     return emptyBook();
   }
+}
+
+/** `d` with what an older bookkeeping file still holds added to its `tronclassSync`. */
+function withOldBook(d: Data, book: Book): Data {
+  const sync = d.tronclassSync;
+  const add = (ids: number[], old: number[] = []) => [
+    ...ids,
+    ...old.filter((x) => !ids.includes(x)),
+  ];
+  const homeworks = { ...sync.homeworks };
+  for (const [k, v] of Object.entries(book.homeworks ?? {})) homeworks[k] ??= v;
+  return {
+    ...d,
+    tronclassSync: {
+      courses: add(sync.courses, book.courses),
+      homeworks,
+      scheduled: add(sync.scheduled, book.scheduled),
+    },
+  };
 }
 
 /**
@@ -93,6 +108,16 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
     const c = d.courses.find((x) => x.id === link.courseId);
     if (c) c.tronclassId = link.tronclassId;
   }
+  for (const { courseId, name } of plan.renames) {
+    const c = d.courses.find((x) => x.id === courseId);
+    if (!c) continue;
+    // Class 行程 still named after the 課程 follow, as when the student renames it.
+    for (const e of d.events)
+      if (e.courseId === courseId && e.stepId === null && e.title === c.name)
+        e.title = name;
+    c.name = name;
+  }
+  d.tronclassSync = plan.sync;
   for (const a of plan.newAssignments) {
     d.assignments.push({
       ...a,
@@ -147,7 +172,7 @@ export function createTronClassCheck({
     const lookupErrors: TronClassCheckResult["errors"] = [];
     for (const { tronclassId, course, term } of planSync(
       remote,
-      store.data,
+      withOldBook(store.data, book),
       book,
     ).lookups) {
       const rc = remote.courses.find((c) => c.id === tronclassId)!;
@@ -158,22 +183,27 @@ export function createTronClassCheck({
         lookupErrors.push({ course, message: "查不到上課時間" });
       }
     }
-    let plan = planSync(remote, store.data, book);
-    if (changesData(plan)) {
+    let plan = planSync(remote, withOldBook(store.data, book), book);
+    if (changesData(plan, store.data)) {
       // Planned again on the data the change gets, so nothing done meanwhile is lost.
       plan = await store.change(LABEL, (d) => {
-        const p = planSync(remote, d, book);
+        const p = planSync(remote, withOldBook(d, book), book);
         applyPlan(d, p, disk);
         return p;
       });
     }
 
     const uploads = new Set(book.uploads);
-    // Saved after every file too, so a check cut short keeps what it fetched.
+    // Saved after every file too, so a check cut short keeps what it fetched. Only what is not
+    // app data: the older fields are in the data now.
     const save = () =>
       writeAtomic(
         file,
-        JSON.stringify({ ...plan.book, uploads: [...uploads] }),
+        JSON.stringify({
+          uploads: [...uploads],
+          notices: plan.book.notices,
+          sources: plan.book.sources,
+        } satisfies SyncBook),
       );
     const files: TronClassCheckResult["files"] = [];
     const errors = [...plan.errors, ...lookupErrors];

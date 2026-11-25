@@ -3,24 +3,35 @@ import type {
   CalendarEvent,
   Course,
   Data,
+  TronClassSync,
 } from "../../shared/types";
 import { defaultData } from "../store";
 import { NCUE_TRONCLASS, ncueTerm } from "./ncue";
 import {
+  cleanCourseName,
   emptyBook,
   parseSnapshot,
   planSync,
   type RemoteCourse,
   type RemoteHomework,
   type RemoteSnapshot,
-  type SyncBook,
 } from "./sync";
 
 let n = 0;
 const newId = () => `new-${++n}`;
 
-function data(courses: Course[], assignments: Assignment[] = []): Data {
-  return { ...defaultData(), courses, assignments };
+function data(
+  courses: Course[],
+  assignments: Assignment[] = [],
+  tronclassSync: Partial<TronClassSync> = {},
+): Data {
+  const d = defaultData();
+  return {
+    ...d,
+    courses,
+    assignments,
+    tronclassSync: { ...d.tronclassSync, ...tronclassSync },
+  };
 }
 
 const course = (id: string, name: string, tronclassId?: number): Course => ({
@@ -51,6 +62,7 @@ const remoteCourse = (
 ): RemoteCourse => ({
   id,
   name,
+  rawName: name,
   error: null,
   homeworks: [],
   materials: [],
@@ -71,12 +83,15 @@ beforeEach(() => {
 });
 
 test("courses: a linked one stays, an unlinked one with the same name is linked, else a new one; a deleted link is not re-created", () => {
-  const local = data([
-    course("c1", "資料結構", 101),
-    course("c2", " ＣＡＬＣＵＬＵＳ "),
-    course("c3", "體育"),
-  ]);
-  const book: SyncBook = { ...emptyBook(), courses: [101, 104] };
+  const local = data(
+    [
+      course("c1", "資料結構", 101),
+      course("c2", " ＣＡＬＣＵＬＵＳ "),
+      course("c3", "體育"),
+    ],
+    [],
+    { courses: [101, 104] },
+  );
   const plan = planSync(
     snapshot([
       remoteCourse(101, "資料結構（甲班）"),
@@ -85,7 +100,7 @@ test("courses: a linked one stays, an unlinked one with the same name is linked,
       remoteCourse(104, "已刪除的課"),
     ]),
     local,
-    book,
+    emptyBook(),
     newId,
   );
   expect(plan.links).toEqual([{ courseId: "c2", tronclassId: 102 }]);
@@ -93,7 +108,34 @@ test("courses: a linked one stays, an unlinked one with the same name is linked,
     { id: "new-1", name: "線性代數", tronclassId: 103 },
   ]);
   expect(plan.summary.linkedCourses).toEqual([" ＣＡＬＣＵＬＵＳ "]);
-  expect(plan.book.courses).toEqual([101, 104, 102, 103]);
+  expect(plan.sync.courses).toEqual([101, 104, 102, 103]);
+  expect(plan.renames).toEqual([]);
+});
+
+test("course names: new 課程 get the clean name and unlinked ones are linked by it; a linked one still named as TronClass shows it is renamed once", () => {
+  const raw = (id: number, rawName: string) =>
+    remoteCourse(id, cleanCourseName(rawName), { rawName });
+  expect(cleanCourseName("1151-國文(一)-00309")).toBe("國文(一)");
+  expect(cleanCourseName("國文(一)")).toBe("國文(一)");
+
+  const local = data([
+    course("c1", "1151-基礎寫作-41005", 101),
+    course("c2", "微積分 "),
+  ]);
+  const plan = planSync(
+    snapshot([
+      raw(101, "1151-基礎寫作-41005"),
+      raw(102, "1151-微積分-00100"),
+      raw(103, "1151-國文(一)-00309"),
+      raw(104, "通識講座"),
+    ]),
+    local,
+    emptyBook(),
+    newId,
+  );
+  expect(plan.renames).toEqual([{ courseId: "c1", name: "基礎寫作" }]);
+  expect(plan.links).toEqual([{ courseId: "c2", tronclassId: 102 }]);
+  expect(plan.newCourses.map((c) => c.name)).toEqual(["國文(一)", "通識講座"]);
 });
 
 test("作業: new ones are imported; later checks update only fields the student left alone, set 已繳交 once, and never re-add a deleted one", () => {
@@ -137,7 +179,7 @@ test("作業: new ones are imported; later checks update only fields the student
         ],
       }),
     ]),
-    data([course("c1", "資料結構", 101)], [local]),
+    data([course("c1", "資料結構", 101)], [local], first.sync),
     first.book,
     newId,
   );
@@ -156,7 +198,7 @@ test("作業: new ones are imported; later checks update only fields the student
         homeworks: [hw(1, { title: "HW 1（更正）", submitted: true })],
       }),
     ]),
-    data([course("c1", "資料結構", 101)], [local]),
+    data([course("c1", "資料結構", 101)], [local], second.sync),
     second.book,
     newId,
   );
@@ -383,10 +425,15 @@ test("class times: a course with a semester is looked up, then gets weekly 行�
     }),
   ]);
   expect(plan.summary.scheduledCourses).toEqual(["基礎寫作"]);
-  expect(plan.book.scheduled).toEqual([101]);
+  expect(plan.sync.scheduled).toEqual([101]);
 
   // The student deleted those 行程: they are not added again, and nothing is looked up.
-  const again = planSync(remote({}), local, plan.book, newId);
+  const again = planSync(
+    remote({}),
+    { ...local, tronclassSync: plan.sync },
+    plan.book,
+    newId,
+  );
   expect(again.lookups).toEqual([]);
   expect(again.newEvents).toEqual([]);
 });
@@ -400,10 +447,10 @@ test("class times: none found is not recorded, so the next check looks again", (
     newId,
   );
   expect(plan.newEvents).toEqual([]);
-  expect(plan.book.scheduled).toEqual([]);
+  expect(plan.sync.scheduled).toEqual([]);
   const next = planSync(
     snapshot([remoteCourse(101, "基礎寫作", { term })]),
-    local,
+    { ...local, tronclassSync: plan.sync },
     plan.book,
     newId,
   );
@@ -440,5 +487,5 @@ test("class times: open-ended weekly 行程 the student entered are bounded to t
   ]);
   expect(plan.lookups.map((l) => l.tronclassId)).toEqual([102]);
   expect(plan.summary.scheduledCourses).toEqual(["基礎寫作"]);
-  expect(plan.book.scheduled).toEqual([101]);
+  expect(plan.sync.scheduled).toEqual([101]);
 });

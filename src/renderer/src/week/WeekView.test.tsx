@@ -4,7 +4,8 @@ import type { Data } from "../../../shared/types";
 import { WeekView, type GridHandle } from "./WeekView";
 
 const data: Data = {
-  version: 3,
+  version: 4,
+  tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
   categories: [],
   events: [],
   courses: [],

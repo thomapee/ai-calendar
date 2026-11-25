@@ -237,3 +237,47 @@ test("a check stopped mid-way has already recorded the files it fetched", async 
   await expect(check(stop.signal)).rejects.toThrow();
   expect(bookDuring).toMatchObject({ uploads: [801] });
 });
+
+test("after 復原 of 「TronClass 同步」 the next check brings the 課程 and 作業 back, under the clean name", async () => {
+  const { dir, store, check } = await setup(() => ({
+    "/api/my-courses": () =>
+      json({ courses: [{ id: 101, name: "1151-資料結構-41005" }] }),
+  }));
+
+  await check();
+  expect(store.data.courses).toMatchObject([
+    { name: "資料結構", folder: "資料結構", tronclassId: 101 },
+  ]);
+  await store.undo();
+  expect(store.data.courses).toEqual([]);
+  expect(store.data.tronclassSync.courses).toEqual([]);
+
+  const again = await check();
+  expect(again.newCourses).toEqual(["資料結構"]);
+  expect(again.newAssignments).toEqual([
+    { course: "資料結構", title: "Lab 1" },
+  ]);
+  expect(store.data.assignments).toHaveLength(1);
+  const material = path.join(dir, "AI日曆", "資料結構", "教材", "ch1.pdf");
+  expect(await readFile(material, "utf8")).toBe("PDF");
+});
+
+test("what an older bookkeeping file holds is carried into the data once: a 課程 deleted before is not re-created", async () => {
+  const { book, store, check } = await setup();
+  await writeFile(
+    book,
+    JSON.stringify({
+      courses: [102],
+      homeworks: {},
+      uploads: [],
+      notices: [],
+      sources: [],
+      scheduled: [],
+    }),
+  );
+
+  expect((await check()).newCourses).toEqual(["資料結構"]);
+  expect(store.data.tronclassSync.courses).toEqual([102, 101]);
+  const saved = JSON.parse(await readFile(book, "utf8")) as object;
+  expect(Object.keys(saved)).toEqual(["uploads", "notices", "sources"]);
+});
