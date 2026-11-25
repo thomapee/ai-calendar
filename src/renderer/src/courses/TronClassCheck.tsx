@@ -1,7 +1,8 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type {
   TronClassCheckItem,
   TronClassCheckResult,
+  TronClassProgress,
 } from "../../../shared/tronclass";
 import { Button, useInlineError } from "../ui";
 
@@ -33,11 +34,15 @@ function lines(r: TronClassCheckResult): string[] {
  */
 export function TronClassCheck() {
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState<TronClassProgress | null>(null);
   const [result, setResult] = useState<TronClassCheckResult | null>(null);
   const { error, setError } = useInlineError();
 
+  useEffect(() => window.api.onTronClassProgress(setProgress), []);
+
   async function check() {
     setBusy(true);
+    setProgress(null);
     setError(null);
     setResult(null);
     try {
@@ -51,10 +56,15 @@ export function TronClassCheck() {
 
   const open = result !== null || error !== null;
   const summary = result ? lines(result) : [];
+  const label = !busy
+    ? "檢查 TronClass"
+    : progress
+      ? `${progress.phase === "讀取" ? "讀取課程" : "下載檔案"} ${progress.done}/${progress.total}`
+      : "檢查中…";
   return (
     <div className="relative">
       <Button onClick={() => void check()} disabled={busy}>
-        {busy ? "檢查中…" : "檢查 TronClass"}
+        {label}
       </Button>
       {open && (
         <section

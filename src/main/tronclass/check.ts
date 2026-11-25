@@ -3,13 +3,17 @@ import path from "node:path";
 import { z } from "zod";
 import { nextColor } from "../../shared/palette";
 import { dataSchema } from "../../shared/schema";
-import type { TronClassCheckResult } from "../../shared/tronclass";
+import type {
+  TronClassCheckResult,
+  TronClassProgress,
+} from "../../shared/tronclass";
 import type { Data } from "../../shared/types";
 import { ActionError, assignmentFolder, newFolder } from "../actions";
 import { STOPPED } from "../browser";
 import { folderOf, workspaceRoot, type Disk } from "../courses";
 import { writeAtomic, type Changes } from "../store";
 import type { TronClass } from "./client";
+import { mapLimit } from "./limit";
 import { lookupMeetings, type Fetch } from "./ncue";
 import {
   changesData,
@@ -25,6 +29,13 @@ export type TronClassCheck = (
 ) => Promise<TronClassCheckResult>;
 
 const LABEL = "TronClass 同步";
+
+/** Ends a store change whose plan changes nothing, carrying that plan out. */
+class Unchanged extends Error {
+  constructor(readonly plan: SyncPlan) {
+    super("unchanged");
+  }
+}
 
 const bookSchema = z.object({
   uploads: z.array(z.number()),
@@ -154,6 +165,7 @@ export function createTronClassCheck({
   disk,
   file,
   publicFetch = (url, init) => fetch(url, init),
+  onProgress,
 }: {
   tronclass: Pick<TronClass, "snapshot" | "downloadFile">;
   store: Changes;
@@ -162,19 +174,25 @@ export function createTronClassCheck({
   file: string;
   /** For the school's public class-time query: a plain request, never with the TronClass session. */
   publicFetch?: Fetch;
+  /** How far a running check is, whoever started it (the student or the AI). */
+  onProgress?: (progress: TronClassProgress) => void;
 }): TronClassCheck {
   let running: Promise<TronClassCheckResult> | null = null;
 
   async function run(signal?: AbortSignal): Promise<TronClassCheckResult> {
-    const remote = parseSnapshot(await tronclass.snapshot(signal));
+    const remote = parseSnapshot(
+      await tronclass.snapshot(signal, (done, total) =>
+        onProgress?.({ phase: "讀取", done, total }),
+      ),
+    );
     const book = await readBook(file);
-    // Class times are looked up one course at a time, only for courses about to be scheduled.
+    // Class times are looked up one course at a time, only for courses about to be scheduled,
+    // which takes a plan of its own; only NCUE courses have a semester to look up.
     const lookupErrors: TronClassCheckResult["errors"] = [];
-    for (const { tronclassId, course, term } of planSync(
-      remote,
-      withOldBook(store.data, book),
-      book,
-    ).lookups) {
+    const lookups = remote.courses.some((c) => c.term)
+      ? planSync(remote, withOldBook(store.data, book), book).lookups
+      : [];
+    for (const { tronclassId, course, term } of lookups) {
       const rc = remote.courses.find((c) => c.id === tronclassId)!;
       try {
         rc.meetings = await lookupMeetings(term, publicFetch, signal);
@@ -183,59 +201,95 @@ export function createTronClassCheck({
         lookupErrors.push({ course, message: "查不到上課時間" });
       }
     }
-    let plan = planSync(remote, withOldBook(store.data, book), book);
-    if (changesData(plan, store.data)) {
-      // Planned again on the data the change gets, so nothing done meanwhile is lost.
-      plan = await store.change(LABEL, (d) => {
+    // Planned on the data the change gets, so nothing done meanwhile is lost; a plan that
+    // changes nothing is thrown out of the change, which then saves nothing and records no entry.
+    const plan = await store
+      .change(LABEL, (d) => {
         const p = planSync(remote, withOldBook(d, book), book);
+        if (!changesData(p, d)) throw new Unchanged(p);
         applyPlan(d, p, disk);
         return p;
+      })
+      .catch((err: unknown) => {
+        if (err instanceof Unchanged) return err.plan;
+        throw err;
       });
-    }
 
     const uploads = new Set(book.uploads);
-    // Saved after every file too, so a check cut short keeps what it fetched. Only what is not
-    // app data: the older fields are in the data now.
+    // Saved after every file too, so a check cut short keeps what it fetched; one write at a
+    // time, each with everything fetched so far. Only what is not app data: the older fields
+    // are in the data now.
+    let saving: Promise<void> = Promise.resolve();
     const save = () =>
-      writeAtomic(
-        file,
-        JSON.stringify({
-          uploads: [...uploads],
-          notices: plan.book.notices,
-          sources: plan.book.sources,
-        } satisfies SyncBook),
-      );
-    const files: TronClassCheckResult["files"] = [];
-    const errors = [...plan.errors, ...lookupErrors];
+      (saving = saving
+        .catch(() => undefined)
+        .then(() =>
+          writeAtomic(
+            file,
+            JSON.stringify({
+              uploads: [...uploads],
+              notices: plan.book.notices,
+              sources: plan.book.sources,
+            } satisfies SyncBook),
+          ),
+        ));
+    let done = 0;
+    const total = plan.downloads.length;
+    if (total > 0) onProgress?.({ phase: "下載", done, total });
+    type Outcome = { file?: { course: string; name: string }; error?: string };
+    let outcomes: (Outcome | null)[] = [];
     try {
-      for (const { upload, kind, targetId, course } of plan.downloads) {
-        const destDir = folderOf(store.data, disk.defaultRoot, kind, targetId);
-        if (!destDir) continue;
-        // A file already there came from an earlier download that was not recorded.
-        if (!(await alreadyThere(destDir, upload))) {
-          try {
-            const saved = await tronclass.downloadFile({
-              uploadId: upload.id,
-              isReference: upload.isReference,
-              destDir,
-              fileName: upload.name,
-              readOnly: kind === "教材",
-              signal,
-            });
-            files.push({ course, name: saved.name });
-          } catch (err) {
-            if (signal?.aborted) throw err;
-            const why = err instanceof ActionError ? err.message : "下載失敗";
-            errors.push({ course, message: `${upload.name}：${why}` });
-            continue;
+      outcomes = await mapLimit(
+        plan.downloads,
+        3,
+        async ({ upload, kind, targetId, course }) => {
+          const destDir = folderOf(
+            store.data,
+            disk.defaultRoot,
+            kind,
+            targetId,
+          );
+          if (!destDir) return null;
+          const outcome: Outcome = {};
+          // A file already there came from an earlier download that was not recorded.
+          if (!(await alreadyThere(destDir, upload))) {
+            try {
+              const saved = await tronclass.downloadFile({
+                uploadId: upload.id,
+                isReference: upload.isReference,
+                destDir,
+                fileName: upload.name,
+                readOnly: kind === "教材",
+                signal,
+              });
+              outcome.file = { course, name: saved.name };
+            } catch (err) {
+              if (signal?.aborted) throw err;
+              const why = err instanceof ActionError ? err.message : "下載失敗";
+              outcome.error = `${upload.name}：${why}`;
+            }
           }
-        }
-        uploads.add(upload.id);
-        await save();
-      }
+          if (!outcome.error) {
+            uploads.add(upload.id);
+            await save();
+          }
+          onProgress?.({ phase: "下載", done: ++done, total });
+          return outcome;
+        },
+      );
     } finally {
       await save();
     }
+    const files = outcomes.flatMap((o) => (o?.file ? [o.file] : []));
+    const errors = [
+      ...plan.errors,
+      ...lookupErrors,
+      ...outcomes.flatMap((o, i) =>
+        o?.error
+          ? [{ course: plan.downloads[i]!.course, message: o.error }]
+          : [],
+      ),
+    ];
     return { ...plan.summary, files, notices: plan.notices, errors };
   }
 

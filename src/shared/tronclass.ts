@@ -38,6 +38,13 @@ export type TronClassCheckResult = {
   errors: { course: string; message: string }[];
 };
 
+/** How far a running 檢查 TronClass is: courses read, then files downloaded. */
+export type TronClassProgress = {
+  phase: "讀取" | "下載";
+  done: number;
+  total: number;
+};
+
 /** 繳交到 TronClass: file names in the 作業's 產出, and an optional comment. */
 export type TronClassSubmitInput = {
   assignmentId: string;

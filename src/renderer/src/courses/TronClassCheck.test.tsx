@@ -1,5 +1,6 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { TronClassProgress } from "../../../shared/tronclass";
 import { fakeApi, testTronClassCheck } from "../test-api";
 import { testState } from "../test-state";
 import { TronClassCheck } from "./TronClassCheck";
@@ -36,4 +37,31 @@ test("檢查 TronClass shows what came in, and a failure's message", async () =>
   expect(await screen.findByRole("alert")).toHaveTextContent(
     "尚未設定 TronClass 帳號",
   );
+});
+
+test("a running check shows how many courses are read, then files downloaded", async () => {
+  let report: (p: TronClassProgress) => void = () => {};
+  let finish: () => void = () => {};
+  window.api = fakeApi(testState(), {
+    onTronClassProgress: (cb) => {
+      report = cb;
+      return () => {};
+    },
+    checkTronClass: () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: true, value: testTronClassCheck });
+      }),
+  });
+
+  render(<TronClassCheck />);
+  await userEvent.click(screen.getByRole("button", { name: "檢查 TronClass" }));
+  expect(screen.getByRole("button")).toHaveTextContent("檢查中…");
+  act(() => report({ phase: "讀取", done: 3, total: 10 }));
+  expect(screen.getByRole("button")).toHaveTextContent("讀取課程 3/10");
+  act(() => report({ phase: "下載", done: 23, total: 84 }));
+  expect(screen.getByRole("button")).toHaveTextContent("下載檔案 23/84");
+  finish();
+  expect(
+    (await screen.findAllByRole("button", { name: "檢查 TronClass" }))[0],
+  ).toBeEnabled();
 });

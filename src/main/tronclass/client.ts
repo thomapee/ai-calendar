@@ -35,6 +35,7 @@ import {
   parseContentDispositionFilename,
   sanitizeDownloadName,
 } from "./format";
+import { mapLimit } from "./limit";
 import type { RawCourse, RawSnapshot } from "./sync";
 
 export type CourseSection =
@@ -450,29 +451,25 @@ export function createTronClass({
     return null;
   }
 
-  async function courseList(signal?: AbortSignal): Promise<unknown[] | null> {
-    for (const ep of ["/api/my-courses", "/api/courses"]) {
-      const list = await fetchPaginated(ep, ["courses", "items"], signal);
-      if (list !== null) return list;
-    }
-    return null;
-  }
+  /** The student's courses: `/api/my-courses` answers `{ courses: [...] }`. */
+  const courseList = (signal?: AbortSignal): Promise<unknown[] | null> =>
+    fetchPaginated("/api/my-courses", ["courses"], signal);
 
-  /** What one current course holds; a failure is kept as the course's error. */
+  /**
+   * What one current course holds; a failure is kept as the course's error. Submit status comes
+   * with each homework (`submitted`), so homework scores are not read.
+   */
   async function rawCourse(
     course: Record<string, unknown>,
     id: number,
     signal?: AbortSignal,
   ): Promise<RawCourse> {
     try {
-      const [homeworks, scores, activities, bulletins] = await Promise.all([
+      const [homeworks, activities, bulletins] = await Promise.all([
         fetchPaginated(
           `/api/courses/${id}/homework-activities`,
-          ["homework_activities", "activities", "items"],
+          ["homework_activities"],
           signal,
-        ),
-        tryJson([`/api/courses/${id}/homework-scores`], signal).catch(
-          () => null,
         ),
         tryJson([`/api/courses/${id}/activities`], signal),
         bulletinList(id, signal),
@@ -480,8 +477,7 @@ export function createTronClass({
       return {
         course,
         homeworks: homeworks ?? [],
-        scores: pickArray(scores, ["homework_scores", "scores", "items"]),
-        activities: pickArray(activities, ["activities", "items"]),
+        activities: pickArray(activities, ["activities"]),
         bulletins: bulletins ?? [],
         error: null,
       };
@@ -490,7 +486,6 @@ export function createTronClass({
       return {
         course,
         homeworks: [],
-        scores: [],
         activities: [],
         bulletins: [],
         error: err instanceof ActionError ? err.message : "讀取失敗",
@@ -600,18 +595,27 @@ export function createTronClass({
 
     /**
      * Everything 檢查 TronClass reads, as TronClass sent it: each current course's homeworks,
-     * homework scores, activities and bulletins (one course failing is kept as its error), and
-     * the school's alert messages.
+     * activities and bulletins, four courses at a time (one course failing is kept as its
+     * error), and the school's alert messages. `onCourse` hears how many courses are read.
      */
-    async snapshot(signal?: AbortSignal): Promise<RawSnapshot> {
+    async snapshot(
+      signal?: AbortSignal,
+      onCourse?: (done: number, total: number) => void,
+    ): Promise<RawSnapshot> {
       const { baseUrl } = await requireCreds();
       const list = await courseList(signal);
       if (list === null) throw new ActionError(NO_COURSE_LIST);
-      const courses: RawCourse[] = [];
-      for (const course of activeCourses(list)) {
+      const current = activeCourses(list).flatMap((course) => {
         const id = num(course.id);
-        if (id !== null) courses.push(await rawCourse(course, id, signal));
-      }
+        return id === null ? [] : [{ course, id }];
+      });
+      let done = 0;
+      onCourse?.(0, current.length);
+      const courses = await mapLimit(current, 4, async ({ course, id }) => {
+        const raw = await rawCourse(course, id, signal);
+        onCourse?.(++done, current.length);
+        return raw;
+      });
       let alerts: unknown[] | null = null;
       let alertsError: string | null = null;
       try {

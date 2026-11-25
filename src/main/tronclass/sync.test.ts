@@ -302,7 +302,7 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
     baseUrl: "https://eclass.school.edu.tw",
     courses: [
       {
-        course: { id: 101, name: " 資料結構 " },
+        course: { id: 101, name: " 1151-資料結構-41005 " },
         homeworks: [
           {
             id: 1,
@@ -313,9 +313,8 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
             uploads: [{ id: 5, name: "lab.pdf", size: 10 }],
           },
           { id: 2, title: "Lab 2", deadline: "2026-12-09" },
-          { id: 3, title: "Lab 3" },
+          { id: 3, title: "Lab 3", submitted: false, extra: { x: 1 } },
         ],
-        scores: [{ activity_id: 3, submit_status: "submitted" }],
         activities: [
           {
             type: "material",
@@ -334,7 +333,7 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
     alertsError: null,
   });
   const c = remote.courses[0]!;
-  expect(c.name).toBe("資料結構");
+  expect([c.name, c.rawName]).toEqual(["資料結構", "1151-資料結構-41005"]);
   expect(c.homeworks).toEqual([
     {
       id: 1,
@@ -347,7 +346,7 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
       ],
     },
     expect.objectContaining({ id: 2, due: "2026-12-09T23:59" }),
-    expect.objectContaining({ id: 3, due: null, submitted: true }),
+    expect.objectContaining({ id: 3, due: null, submitted: false }),
   ]);
   expect(c.materials.map((u) => [u.id, u.media])).toEqual([
     [7, true],

@@ -2,6 +2,7 @@ import { contextBridge, ipcRenderer, webUtils } from "electron";
 import type { AgentEvent } from "../shared/agent";
 import type { Api, AppState, InvokeMethod } from "../shared/api";
 import { EVENT_CHANNELS, INVOKE_CHANNELS } from "../shared/api";
+import type { TronClassProgress } from "../shared/tronclass";
 
 const invokers = Object.fromEntries(
   (Object.keys(INVOKE_CHANNELS) as InvokeMethod[]).map((m) => [
@@ -20,6 +21,8 @@ const api: Api = {
   ...invokers,
   onState: (cb) => listen<AppState>(EVENT_CHANNELS.state, cb),
   onAgent: (cb) => listen<AgentEvent>(EVENT_CHANNELS.agent, cb),
+  onTronClassProgress: (cb) =>
+    listen<TronClassProgress>(EVENT_CHANNELS.tronclass, cb),
   pathForFile: (file) => webUtils.getPathForFile(file),
 };
 

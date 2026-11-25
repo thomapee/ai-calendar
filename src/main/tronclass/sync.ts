@@ -16,7 +16,6 @@ import {
   extractUploads,
   formatTime,
   htmlToText,
-  isSubmitted,
   MAX_DOWNLOAD_BYTES,
   num,
   str,
@@ -91,7 +90,6 @@ export type RemoteSnapshot = {
 export type RawCourse = {
   course: unknown;
   homeworks: unknown[];
-  scores: unknown[];
   activities: unknown[];
   bulletins: unknown[];
   error: string | null;
@@ -186,8 +184,8 @@ function dueOf(raw: unknown): string | null {
   return m ? `${m[1]}T${m[2] ?? "23:59"}` : null;
 }
 
-function uploadsOf(...lists: unknown[]): RemoteUpload[] {
-  return lists.flatMap(extractUploads).map((u: TronClassUpload) => ({
+function uploadsOf(list: unknown): RemoteUpload[] {
+  return extractUploads(list).map((u: TronClassUpload) => ({
     id: u.id,
     isReference: u.referenceId !== null && u.id === u.referenceId,
     name: u.name,
@@ -215,20 +213,21 @@ function notice(
   };
 }
 
-function parseHomework(hw: Dict, scores: Map<number, Dict>): RemoteHomework {
-  const id = num(hw.id)!;
-  const data = asDict(hw.data);
-  const score = scores.get(id);
+/**
+ * One of `/api/courses/{id}/homework-activities`' `homework_activities`: `id`, `title`,
+ * `end_time`/`deadline`, `data.description`, `submitted` and `uploads`.
+ */
+function parseHomework(hw: Dict, id: number): RemoteHomework {
   return {
     id,
-    title: str(hw.title) || str(hw.name),
-    due: dueOf(hw.end_time ?? hw.deadline ?? hw.due_at),
+    title: str(hw.title),
+    due: dueOf(hw.end_time ?? hw.deadline),
     description: clip(
-      htmlToText(str(data?.description) || str(hw.description)),
+      htmlToText(str(asDict(hw.data)?.description)),
       DESCRIPTION_MAX,
     ),
-    submitted: isSubmitted(hw) || (score ? isSubmitted(score) : false),
-    uploads: uploadsOf(hw.uploads, data?.uploads),
+    submitted: hw.submitted === true,
+    uploads: uploadsOf(hw.uploads),
   };
 }
 
@@ -246,11 +245,6 @@ function parseCourse(raw: RawCourse, baseUrl: string): RemoteCourse | null {
   if (!c || id === null) return null;
   const rawName = str(c.name) || str(c.display_name) || `TronClass 課程 ${id}`;
   const name = cleanCourseName(rawName);
-  const scores = new Map<number, Dict>();
-  for (const s of asList(raw.scores)) {
-    const sid = num(s.activity_id) ?? num(s.homework_id) ?? num(s.id);
-    if (sid !== null) scores.set(sid, s);
-  }
   return {
     id,
     name,
@@ -258,12 +252,14 @@ function parseCourse(raw: RawCourse, baseUrl: string): RemoteCourse | null {
     error: raw.error,
     term: ncueTerm(baseUrl, str(c.course_code) || null),
     meetings: null,
-    homeworks: asList(raw.homeworks)
-      .filter((hw) => num(hw.id) !== null)
-      .map((hw) => parseHomework(hw, scores)),
+    homeworks: asList(raw.homeworks).flatMap((hw) => {
+      const hid = num(hw.id);
+      return hid === null ? [] : [parseHomework(hw, hid)];
+    }),
+    // `/api/courses/{id}/activities`: each has a `type`; a `material`'s files are its `uploads`.
     materials: asList(raw.activities)
       .filter((a) => str(a.type) === "material")
-      .flatMap((a) => uploadsOf(a.uploads, asDict(a.data)?.uploads)),
+      .flatMap((a) => uploadsOf(a.uploads)),
     bulletins: asList(raw.bulletins).flatMap((b) => {
       const bid = num(b.id);
       return bid === null

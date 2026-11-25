@@ -6,6 +6,7 @@ import { realDisk } from "../courses";
 import { createTronClassCheck } from "./check";
 import { createTronClass } from "./client";
 import { createCredentialStore } from "./credentials";
+import type { TronClassProgress } from "../../shared/tronclass";
 import type { TronClassTransport } from "./electron-session";
 import type { Fetch } from "./ncue";
 
@@ -64,7 +65,12 @@ async function setup(
   {
     baseUrl = "https://eclass.school.edu.tw",
     publicFetch,
-  }: { baseUrl?: string; publicFetch?: Fetch } = {},
+    onProgress,
+  }: {
+    baseUrl?: string;
+    publicFetch?: Fetch;
+    onProgress?: (p: TronClassProgress) => void;
+  } = {},
 ) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "tc-check-"));
   const book = path.join(dir, "tronclass-sync.json");
@@ -99,6 +105,7 @@ async function setup(
     disk,
     file: book,
     publicFetch,
+    onProgress,
   });
   return { dir, book, store, check, requests };
 }
@@ -139,6 +146,14 @@ test("a check brings in courses, 作業, files and notices as one undo entry, an
   ).toBe("LAB");
   expect(requests).not.toContain("/api/uploads/802/blob");
   expect(requests).not.toContain("/api/courses/99/homework-activities");
+  // Per course: homeworks, activities and bulletins, nothing else.
+  expect(
+    requests.filter((r) => r.startsWith("/api/courses/101/")).sort(),
+  ).toEqual([
+    "/api/courses/101/activities",
+    "/api/courses/101/bulletins",
+    "/api/courses/101/homework-activities",
+  ]);
 
   const second = await check();
   expect(second).toMatchObject({
@@ -227,8 +242,15 @@ test("a check stopped mid-way has already recorded the files it fetched", async 
   const stop = new AbortController();
   let bookDuring: unknown = null;
   const { check } = await setup((book) => ({
+    // Fetched alongside 801: stops once 801 is recorded.
     "/api/uploads/901/blob": async () => {
-      bookDuring = JSON.parse(await readFile(book, "utf8"));
+      for (let i = 0; i < 100; i++) {
+        bookDuring = await readFile(book, "utf8")
+          .then((t) => JSON.parse(t) as unknown)
+          .catch(() => null);
+        if (JSON.stringify(bookDuring).includes("801")) break;
+        await new Promise((r) => setTimeout(r, 10));
+      }
       stop.abort();
       throw new Error("aborted");
     },
@@ -236,6 +258,63 @@ test("a check stopped mid-way has already recorded the files it fetched", async 
 
   await expect(check(stop.signal)).rejects.toThrow();
   expect(bookDuring).toMatchObject({ uploads: [801] });
+});
+
+test("courses are read four at a time and files fetched three at a time, with progress; every fetched file is recorded", async () => {
+  const flight = { activities: 0, blob: 0 };
+  const most = { activities: 0, blob: 0 };
+  const slow = (kind: keyof typeof flight, res: () => Response) => async () => {
+    most[kind] = Math.max(most[kind], ++flight[kind]);
+    await new Promise((r) => setTimeout(r, 5));
+    flight[kind]--;
+    return res();
+  };
+  const ids = [201, 202, 203, 204, 205, 206];
+  const progress: TronClassProgress[] = [];
+  const { book, check } = await setup(
+    () => ({
+      "/api/my-courses": () =>
+        json({ courses: ids.map((id) => ({ id, name: `課 ${id}` })) }),
+      ...(Object.fromEntries(
+        ids.flatMap((id) => [
+          [
+            `/api/courses/${id}/activities`,
+            slow("activities", () =>
+              json({
+                activities: [
+                  {
+                    type: "material",
+                    uploads: [
+                      { id: id * 10, name: `${id}a.pdf` },
+                      { id: id * 10 + 1, name: `${id}b.pdf` },
+                    ],
+                  },
+                ],
+              }),
+            ),
+          ],
+          ...[0, 1].map((k) => [
+            `/api/uploads/${id * 10 + k}/blob`,
+            slow("blob", () => new Response("x")),
+          ]),
+        ]),
+      ) as Routes),
+    }),
+    { onProgress: (p) => progress.push(p) },
+  );
+
+  expect((await check()).files).toHaveLength(12);
+  expect(most).toEqual({ activities: 4, blob: 3 });
+  const saved = JSON.parse(await readFile(book, "utf8")) as {
+    uploads: number[];
+  };
+  expect(saved.uploads.sort()).toEqual(
+    ids.flatMap((id) => [id * 10, id * 10 + 1]),
+  );
+  expect(progress[0]).toEqual({ phase: "讀取", done: 0, total: 6 });
+  expect(progress).toContainEqual({ phase: "讀取", done: 6, total: 6 });
+  expect(progress).toContainEqual({ phase: "下載", done: 0, total: 12 });
+  expect(progress.at(-1)).toEqual({ phase: "下載", done: 12, total: 12 });
 });
 
 test("after 復原 of 「TronClass 同步」 the next check brings the 課程 and 作業 back, under the clean name", async () => {
