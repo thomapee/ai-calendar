@@ -220,14 +220,16 @@ copied in with File Explorer are locked too.
   `/api/my-courses`, then four courses at a time each one's `homework-activities` (submit status
   included), `activities` and bulletins, and `/api/alert/messages`; `parseSnapshot` reads that
   once into typed courses, and `planSync` (pure) turns them, the data and the bookkeeping into one
-  store change (none when nothing changes), then files are downloaded three at a time. Progress
-  (「讀取課程 3/10」, 「下載檔案 23/84」) goes to the renderer on `tronclass:progress`.
-  `tronclassId` on 課程 and 作業 is the link (data v3). What the check brought in is in the data
-  (`tronclassSync`, v4: course ids ever linked, homework ids with the values last written,
-  scheduled course ids), so 復原 undoes it with the 課程 and 作業; only fetched upload ids and seen
-  notice ids stay in `userData/tronclass-sync.json` (older files' other fields are carried into the
-  data by the next check). Course names drop TronClass's semester and number
-  (`1151-國文(一)-00309` → `國文(一)`). TronClass has no class times: for NCUE (`tronclass/ncue.ts`)
+  store change (none when nothing changes). The check mirrors TronClass: a course or homework with
+  no local 課程 or 作業 is created again, and an upload whose file (its name, or that name with
+  ` (n)`, at TronClass's size) is not in its folder is fetched again; missing files are found
+  first, then downloaded three at a time. Progress (「讀取課程 3/10」, 「下載檔案 23/84」, missing
+  files only) goes to the renderer on `tronclass:progress`. `tronclassId` on 課程 and 作業 is the
+  link (data v3). What the check wrote is in the data (`tronclassSync`, v4: homework ids with the
+  values last written, scheduled course ids, so a 課程 still here does not get deleted class 行程
+  back), so 復原 undoes it with the 課程 and 作業; only seen notice ids and sources stay in
+  `userData/tronclass-sync.json` (older files' other fields are ignored). Course names drop
+  TronClass's semester and number (`1151-國文(一)-00309` → `國文(一)`). TronClass has no class times: for NCUE (`tronclass/ncue.ts`)
   they come from the school's public course query (plain `fetch`, no login), looked up before
   planning, and become weekly 行程 bounded by the semester table kept in that file.
 - **繳交到 TronClass** (`tronclass/submit.ts`, IPC and the AI's `tronclass_submit`): names are resolved (realpath) directly inside

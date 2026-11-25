@@ -9,7 +9,7 @@ export function testState(data: Partial<Data> = {}): AppState {
     notice: null,
     data: {
       version: 4,
-      tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
+      tronclassSync: { homeworks: {}, scheduled: [] },
       categories: [{ id: "k-course", name: "課程", color: "#4f7cff" }],
       events: [],
       courses: [],

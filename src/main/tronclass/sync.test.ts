@@ -82,7 +82,7 @@ beforeEach(() => {
   n = 0;
 });
 
-test("courses: a linked one stays, an unlinked one with the same name is linked, else a new one; a deleted link is not re-created", () => {
+test("courses: a linked one stays, an unlinked one with the same name is linked, else a new one, also when deleted here; one made again is scheduled again", () => {
   const local = data(
     [
       course("c1", "資料結構", 101),
@@ -90,7 +90,7 @@ test("courses: a linked one stays, an unlinked one with the same name is linked,
       course("c3", "體育"),
     ],
     [],
-    { courses: [101, 104] },
+    { scheduled: [101, 104] },
   );
   const plan = planSync(
     snapshot([
@@ -106,9 +106,10 @@ test("courses: a linked one stays, an unlinked one with the same name is linked,
   expect(plan.links).toEqual([{ courseId: "c2", tronclassId: 102 }]);
   expect(plan.newCourses).toEqual([
     { id: "new-1", name: "線性代數", tronclassId: 103 },
+    { id: "new-2", name: "已刪除的課", tronclassId: 104 },
   ]);
   expect(plan.summary.linkedCourses).toEqual([" ＣＡＬＣＵＬＵＳ "]);
-  expect(plan.sync.courses).toEqual([101, 104, 102, 103]);
+  expect(plan.sync.scheduled).toEqual([101]);
   expect(plan.renames).toEqual([]);
 });
 
@@ -159,7 +160,7 @@ test("course names: an unlinked 課程 named as TronClass shows it is linked and
   expect(plan.newCourses).toEqual([]);
 });
 
-test("作業: new ones are imported; later checks update only fields the student left alone, set 已繳交 once, and never re-add a deleted one", () => {
+test("作業: new ones are imported; later checks update only fields the student left alone, set 已繳交 once, and import a deleted one again", () => {
   const first = planSync(
     snapshot([remoteCourse(101, "資料結構", { homeworks: [hw(1), hw(2)] })]),
     data([course("c1", "資料結構", 101)]),
@@ -207,7 +208,8 @@ test("作業: new ones are imported; later checks update only fields the student
   expect(second.updates).toEqual([
     { id: "new-1", patch: { due: "2026-12-08T23:59", status: "已繳交" } },
   ]);
-  expect(second.newAssignments.map((a) => a.tronclassId)).toEqual([3]);
+  expect(second.newAssignments.map((a) => a.tronclassId)).toEqual([2, 3]);
+  expect(second.sync.homeworks["2"]).toMatchObject({ title: "HW 2" });
   expect(second.summary.submitted).toEqual([
     { course: "資料結構", title: "我的標題" },
   ]);
@@ -226,7 +228,7 @@ test("作業: new ones are imported; later checks update only fields the student
   expect(third.updates).toEqual([]);
 });
 
-test("files: new material and homework uploads are planned once; video, audio, oversized and fetched ones are skipped", () => {
+test("files: material and homework uploads are planned once each; video, audio and oversized ones are skipped", () => {
   const up = (id: number, name: string, size: number | null = 1000) => ({
     id,
     isReference: false,
@@ -249,13 +251,14 @@ test("files: new material and homework uploads are planned once; video, audio, o
       }),
     ]),
     data([course("c1", "資料結構", 101)]),
-    { ...emptyBook(), uploads: [15] },
+    emptyBook(),
     newId,
   );
   expect(
     plan.downloads.map((d) => [d.upload.id, d.kind, d.targetId, d.course]),
   ).toEqual([
     [11, "教材", "c1", "資料結構"],
+    [15, "教材", "c1", "資料結構"],
     [21, "附件", "new-1", "資料結構"],
   ]);
 });

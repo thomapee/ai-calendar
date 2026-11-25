@@ -5,7 +5,7 @@ import { WeekView, type GridHandle } from "./WeekView";
 
 const data: Data = {
   version: 4,
-  tronclassSync: { courses: [], homeworks: {}, scheduled: [] },
+  tronclassSync: { homeworks: {}, scheduled: [] },
   categories: [],
   events: [],
   courses: [],
