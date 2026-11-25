@@ -362,6 +362,40 @@ test("after 復原 of 「TronClass 同步」 the next check brings the 課程 an
   expect(await readFile(material, "utf8")).toBe("PDF");
 });
 
+test("a 課程 and 作業 deleted here while their folders stay are brought back into those folders, nothing fetched again", async () => {
+  const { dir, store, check, requests } = await setup();
+  await check();
+  await store.change("刪除", (d) => {
+    d.courses = d.courses.filter((c) => c.tronclassId !== 101);
+    d.assignments = [];
+  });
+  // Another 課程 now uses the folder 線性代數 left: the one brought back gets a new one.
+  await store.change("改名", (d) => {
+    const c = d.courses.find((x) => x.tronclassId === 102)!;
+    c.name = "線代（舊）";
+    delete c.tronclassId;
+  });
+
+  const again = await check();
+  expect(again.newCourses).toEqual(["資料結構", "線性代數"]);
+  expect(again.files).toEqual([]);
+  expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
+  expect(store.data.courses.map((c) => [c.tronclassId, c.folder])).toEqual([
+    [undefined, "線性代數"],
+    [101, "資料結構"],
+    [102, "線性代數 (2)"],
+  ]);
+  expect(store.data.assignments).toMatchObject([
+    { tronclassId: 401, folder: path.join("作業", "Lab 1") },
+  ]);
+  expect(
+    await readFile(
+      path.join(dir, "AI日曆", "資料結構", "作業", "Lab 1", "附件", "lab1.pdf"),
+      "utf8",
+    ),
+  ).toBe("LAB");
+});
+
 test("after the student deletes a 課程 with its 作業 and files, a check brings them back and schedules its classes; a 課程 still here does not get its deleted class 行程 back", async () => {
   const publicFetch: Fetch = (_url, init) => {
     if (!init?.method)

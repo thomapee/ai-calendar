@@ -221,7 +221,8 @@ copied in with File Explorer are locked too.
   included), `activities` and bulletins, and `/api/alert/messages`; `parseSnapshot` reads that
   once into typed courses, and `planSync` (pure) turns them, the data and the bookkeeping into one
   store change (none when nothing changes). The check mirrors TronClass: a course or homework with
-  no local 課程 or 作業 is created again, and an upload whose file (its name, or that name with
+  no local 課程 or 作業 is created again (in the folder of its name still on disk, when no other
+  uses it), and an upload whose file (its name, or that name with
   ` (n)`, at TronClass's size) is not in its folder is fetched again; missing files are found
   first, then downloaded three at a time. Progress (「讀取課程 3/10」, 「下載檔案 23/84」, missing
   files only) goes to the renderer on `tronclass:progress`. `tronclassId` on 課程 and 作業 is the

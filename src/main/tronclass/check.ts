@@ -9,7 +9,7 @@ import type {
 import type { Data } from "../../shared/types";
 import { ActionError, assignmentFolder, newFolder } from "../actions";
 import { STOPPED } from "../browser";
-import { folderOf, workspaceRoot, type Disk } from "../courses";
+import { folderName, folderOf, workspaceRoot, type Disk } from "../courses";
 import { writeAtomic, type Changes } from "../store";
 import type { TronClass } from "./client";
 import { sanitizeDownloadName } from "./format";
@@ -86,7 +86,11 @@ async function alreadyThere(
   return false;
 }
 
-/** Applies a plan made on `d` itself: new 課程 and 作業 get a colour and a free folder name. */
+/**
+ * Applies a plan made on `d` itself: new 課程 and 作業 get a colour and a folder. A folder on disk
+ * named as theirs would be and used by no other is taken as it is, so one deleted here and brought
+ * back finds its files; otherwise the name is numbered.
+ */
 function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
   const root = workspaceRoot(d, disk.defaultRoot);
   for (const c of plan.newCourses) {
@@ -97,6 +101,7 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
         c.name,
         d.courses.map((x) => x.folder),
         disk.entries(root),
+        folderName(c.name),
       ),
     });
   }
@@ -117,7 +122,7 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
   for (const a of plan.newAssignments) {
     d.assignments.push({
       ...a,
-      folder: assignmentFolder(d, disk, a.courseId, a.title, null),
+      folder: assignmentFolder(d, disk, a.courseId, a.title, null, true),
       steps: [],
     });
   }
