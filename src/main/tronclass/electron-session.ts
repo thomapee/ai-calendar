@@ -6,7 +6,8 @@ import type { TronClassCredentials } from "./credentials";
 import { persistentCopies, schoolLogin } from "./login-site";
 
 const PARTITION = "persist:tronclass";
-const AUTO_WAIT_MS = 8_000;
+// NetIQ → Keycloak → TronClass can take a while; too short a wait marks a good password refused.
+const AUTO_WAIT_MS = 20_000;
 const INTERACTIVE_TIMEOUT_MS = 180_000;
 const FORM_WAIT_MS = 15_000;
 const POLL_MS = 450;
