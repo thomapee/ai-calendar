@@ -46,8 +46,8 @@ async function outputs(dir: string, names: readonly string[]) {
 
 /**
  * 繳交到 TronClass: hands in files from a linked 作業's 產出 (only those, by name) with an
- * optional comment, then marks the 作業 已繳交 as one undo entry. Only the student's click calls
- * this; the AI has no way to.
+ * optional comment, then marks the 作業 已繳交 as one undo entry. The button (IPC) and the AI's
+ * `tronclass_submit` both call this.
  */
 export function createTronClassSubmit({
   tronclass,

@@ -1,9 +1,9 @@
-import { mkdtemp } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { addAssignment, addCourse } from "../../actions";
 import { openTempStore } from "../../actions/test-helpers";
-import { realDisk } from "../../courses";
+import { folderOf, realDisk } from "../../courses";
 import { tronclassTools } from "./tronclass";
 
 async function runTool(
@@ -35,6 +35,7 @@ test("tronclass_overview and tronclass_course delegate to the TronClass client",
       overview,
       course,
       downloadFile,
+      submitHomework: vi.fn(),
       check: () => Promise.reject(new Error("unused")),
     },
     store,
@@ -85,6 +86,7 @@ test("tronclass_download resolves 教材 (read-only) and 附件 folders and refu
       overview: () => Promise.resolve(""),
       course: () => Promise.resolve(""),
       downloadFile,
+      submitHomework: vi.fn(),
       check: () => Promise.reject(new Error("unused")),
     },
     store,
@@ -152,6 +154,7 @@ test("tronclass_check runs 檢查 TronClass and returns its summary as text", as
       overview: () => Promise.resolve(""),
       course: () => Promise.resolve(""),
       downloadFile: vi.fn(),
+      submitHomework: vi.fn(),
       check,
     },
     store,
@@ -164,4 +167,62 @@ test("tronclass_check runs 檢查 TronClass and returns its summary as text", as
   expect(out).toContain("下載檔案：微積分／ch1.pdf");
   expect(out).toContain("- [學校] 停課");
   expect(out).toContain("無法讀取 線性代數：TronClass 請求失敗（HTTP 500）");
+});
+
+test("tronclass_submit hands in 產出 files through 繳交到 TronClass and refuses others", async () => {
+  const store = await openTempStore();
+  const root = await mkdtemp(path.join(os.tmpdir(), "tc-tools-"));
+  const disk = realDisk(root);
+  const courseId = await addCourse(store, { name: "微積分" }, disk);
+  const assignmentId = await addAssignment(
+    store,
+    courseId,
+    { title: "作業一" },
+    disk,
+  );
+  await store.change("link", (d) => {
+    d.assignments.find((a) => a.id === assignmentId)!.tronclassId = 401;
+  });
+  const out = folderOf(store.data, root, "產出", assignmentId)!;
+  await mkdir(out, { recursive: true });
+  await writeFile(path.join(out, "報告.docx"), "DOCX");
+  await writeFile(path.join(root, "secret.txt"), "x");
+
+  const submitHomework = vi.fn(() => Promise.resolve());
+  const tools = tronclassTools({
+    tronclass: {
+      overview: () => Promise.resolve(""),
+      course: () => Promise.resolve(""),
+      downloadFile: vi.fn(),
+      submitHomework,
+      check: () => Promise.reject(new Error("unused")),
+    },
+    store,
+    defaultRoot: () => root,
+  });
+
+  await expect(
+    runTool(tools, "tronclass_submit", {
+      assignmentId,
+      files: [path.relative(out, path.join(root, "secret.txt"))],
+    }),
+  ).rejects.toThrow("只能繳交這份作業「產出」資料夾裡的檔案");
+  expect(submitHomework).not.toHaveBeenCalled();
+
+  expect(
+    await runTool(tools, "tronclass_submit", {
+      assignmentId,
+      files: ["報告.docx"],
+      comment: " 請查收 ",
+    }),
+  ).toBe("已繳交到 TronClass：報告.docx");
+  expect(submitHomework).toHaveBeenCalledWith({
+    activityId: 401,
+    files: [{ path: path.join(out, "報告.docx"), name: "報告.docx", size: 4 }],
+    comment: "請查收",
+    signal: undefined,
+  });
+  expect(
+    store.data.assignments.find((a) => a.id === assignmentId)!.status,
+  ).toBe("已繳交");
 });

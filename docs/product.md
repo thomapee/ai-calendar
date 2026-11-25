@@ -82,7 +82,7 @@ An agent in the spirit of Claude Code and Antigravity, working in Traditional Ch
   the student has not edited, set 已繳交 when TronClass shows it handed in, and never re-add a
   deleted 課程 or 作業 or re-download a file. One check is one undo entry 「TronClass 同步」 (files
   stay).
-- **繳交到 TronClass** (on a linked 作業; only the student, by clicking, never the AI): pick files
+- **繳交到 TronClass** (on a linked 作業, or the AI's `tronclass_submit`): pick files
   from its 產出 (all checked) and an optional 留言, then 送出; on success the 作業 is 已繳交 (one
   undo entry 「繳交到 TronClass」), otherwise TronClass's refusal is shown and nothing changes.
 - It opens in a panel on the right of the week or the 課程 page (「AI」 in the header), from a

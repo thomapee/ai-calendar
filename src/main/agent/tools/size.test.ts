@@ -48,11 +48,13 @@ test("the TronClass tools stay under their own budget", async () => {
       overview: () => Promise.resolve(""),
       course: () => Promise.resolve(""),
       downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+      submitHomework: () => Promise.reject(new Error("unused")),
       check: () => Promise.reject(new Error("unused")),
     },
     store,
     defaultRoot: () => "",
   });
+  const sizes = tools.map((t) => `${t.name}:${size(t)}`).join(" ");
   const total = tools.reduce((n, t) => n + size(t), 0);
-  expect(total).toBeLessThan(TRONCLASS_BUDGET);
+  expect(total, sizes).toBeLessThan(TRONCLASS_BUDGET);
 });
