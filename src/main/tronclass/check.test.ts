@@ -341,7 +341,7 @@ test("after 復原 of 「TronClass 同步」 the next check brings the 課程 an
   expect(await readFile(material, "utf8")).toBe("PDF");
 });
 
-test("what an older bookkeeping file holds is carried into the data once: a 課程 deleted before is not re-created", async () => {
+test("what an older bookkeeping file holds is carried into the data and kept in the file: a 課程 deleted before is not re-created, also after 復原", async () => {
   const { book, store, check } = await setup();
   await writeFile(
     book,
@@ -357,6 +357,10 @@ test("what an older bookkeeping file holds is carried into the data once: a 課�
 
   expect((await check()).newCourses).toEqual(["資料結構"]);
   expect(store.data.tronclassSync.courses).toEqual([102, 101]);
-  const saved = JSON.parse(await readFile(book, "utf8")) as object;
-  expect(Object.keys(saved)).toEqual(["uploads", "notices", "sources"]);
+  expect(JSON.parse(await readFile(book, "utf8"))).toMatchObject({
+    courses: [102],
+  });
+  await store.undo();
+  expect((await check()).newCourses).toEqual(["資料結構"]);
+  expect(store.data.courses.map((c) => c.tronclassId)).toEqual([101]);
 });

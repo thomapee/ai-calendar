@@ -20,7 +20,6 @@ import {
   emptyBook,
   parseSnapshot,
   planSync,
-  type SyncBook,
   type SyncPlan,
 } from "./sync";
 
@@ -217,8 +216,9 @@ export function createTronClassCheck({
 
     const uploads = new Set(book.uploads);
     // Saved after every file too, so a check cut short keeps what it fetched; one write at a
-    // time, each with everything fetched so far. Only what is not app data: the older fields
-    // are in the data now.
+    // time, each with everything fetched so far. An older file's app-data fields are kept as
+    // they were, so 復原 of the check that carried them into the data does not lose them.
+    const { courses, homeworks, scheduled } = book;
     let saving: Promise<void> = Promise.resolve();
     const save = () =>
       (saving = saving
@@ -230,7 +230,10 @@ export function createTronClassCheck({
               uploads: [...uploads],
               notices: plan.book.notices,
               sources: plan.book.sources,
-            } satisfies SyncBook),
+              courses,
+              homeworks,
+              scheduled,
+            } satisfies Book),
           ),
         ));
     let done = 0;
@@ -249,7 +252,10 @@ export function createTronClassCheck({
             kind,
             targetId,
           );
-          if (!destDir) return null;
+          if (!destDir) {
+            onProgress?.({ phase: "下載", done: ++done, total });
+            return null;
+          }
           const outcome: Outcome = {};
           // A file already there came from an earlier download that was not recorded.
           if (!(await alreadyThere(destDir, upload))) {

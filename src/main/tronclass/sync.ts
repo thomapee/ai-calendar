@@ -381,30 +381,38 @@ export function planSync(
   const claimed = new Set<string>();
   const names = data.courses.map((c) => c.name);
   const local = new Map<number, { id: string; name: string }>();
+  /**
+   * A 課程 still named as TronClass shows it (made by an earlier version or the AI) gets the
+   * clean name, once, unless another 課程 has it; its folder stays.
+   */
+  const keep = (c: { id: string; name: string }, rc: RemoteCourse) => {
+    const renamed =
+      rc.name !== rc.rawName &&
+      sameName(c.name) === sameName(rc.rawName) &&
+      !names.includes(rc.name);
+    if (!renamed) return local.set(rc.id, c);
+    plan.renames.push({ courseId: c.id, name: rc.name });
+    names.push(rc.name);
+    local.set(rc.id, { id: c.id, name: rc.name });
+  };
   for (const rc of remote.courses) {
     const linked = data.courses.find((c) => c.tronclassId === rc.id);
     if (linked) {
-      // Named as TronClass shows it (made by an earlier version): the clean name, once.
-      const renamed =
-        linked.name === rc.rawName &&
-        rc.name !== rc.rawName &&
-        !names.includes(rc.name);
-      if (renamed) {
-        plan.renames.push({ courseId: linked.id, name: rc.name });
-        names.push(rc.name);
-      }
-      local.set(rc.id, renamed ? { id: linked.id, name: rc.name } : linked);
+      keep(linked, rc);
       linkCourse(rc.id);
       continue;
     }
     const match = unlinked.find(
-      (c) => !claimed.has(c.id) && sameName(c.name) === sameName(rc.name),
+      (c) =>
+        !claimed.has(c.id) &&
+        (sameName(c.name) === sameName(rc.name) ||
+          sameName(c.name) === sameName(rc.rawName)),
     );
     if (match) {
       claimed.add(match.id);
       plan.links.push({ courseId: match.id, tronclassId: rc.id });
       plan.summary.linkedCourses.push(match.name);
-      local.set(rc.id, match);
+      keep(match, rc);
       linkCourse(rc.id);
       continue;
     }

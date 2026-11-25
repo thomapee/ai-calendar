@@ -138,6 +138,27 @@ test("course names: new 課程 get the clean name and unlinked ones are linked b
   expect(plan.newCourses.map((c) => c.name)).toEqual(["國文(一)", "通識講座"]);
 });
 
+test("course names: an unlinked 課程 named as TronClass shows it is linked and renamed to the clean name, unless that name is taken", () => {
+  const raw = (id: number, rawName: string) =>
+    remoteCourse(id, cleanCourseName(rawName), { rawName });
+  const plan = planSync(
+    snapshot([raw(103, "1151-國文(一)-00309"), raw(105, "1151-英文-00400")]),
+    data([
+      course("c3", "1151-國文(一)-00309"),
+      course("c4", "1151-英文-00400"),
+      course("c5", "英文"),
+    ]),
+    emptyBook(),
+    newId,
+  );
+  expect(plan.links).toEqual([
+    { courseId: "c3", tronclassId: 103 },
+    { courseId: "c4", tronclassId: 105 },
+  ]);
+  expect(plan.renames).toEqual([{ courseId: "c3", name: "國文(一)" }]);
+  expect(plan.newCourses).toEqual([]);
+});
+
 test("作業: new ones are imported; later checks update only fields the student left alone, set 已繳交 once, and never re-add a deleted one", () => {
   const first = planSync(
     snapshot([remoteCourse(101, "資料結構", { homeworks: [hw(1), hw(2)] })]),
