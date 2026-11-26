@@ -1,5 +1,6 @@
 // PostToolUse hook: format and lint-fix the file Claude just edited, and flag that
-// the Stop gate has work to check. Never blocks: the Stop hook is the real gate.
+// the Stop gate has work to check unless it is Markdown. Never blocks: the Stop hook
+// is the real gate.
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -43,5 +44,6 @@ if (filePath && !path.relative(projectDir, filePath).startsWith("..")) {
       ["prettier", "bin", "prettier.cjs"],
       ["--write", "--ignore-unknown", filePath],
     );
-  writeFileSync(path.join(projectDir, ".claude", ".checks-pending"), "");
+  if (ext !== ".md")
+    writeFileSync(path.join(projectDir, ".claude", ".checks-pending"), "");
 }
