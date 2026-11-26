@@ -23,20 +23,17 @@ const changed = () => {
 const keyOf = (input: TronClassDownloadInput) =>
   input === "all" ? "all" : `${input.courseId}:${input.kind}`;
 
-/** One line for the toast: what came in, and the first thing that failed. */
-export function downloadMessage(r: TronClassDownloadResult): string {
-  const got = r.files.length
-    ? `已下載 ${r.files.length} 個檔案`
-    : "沒有新的檔案";
+/** What failed, for the toast; null when everything came in. */
+export function downloadError(r: TronClassDownloadResult): string | null {
   const first = r.errors[0];
-  return first
-    ? `${got}；${r.errors.length} 項失敗（${first.course}：${first.message}）`
-    : got;
+  if (!first) return null;
+  const more = r.errors.length > 1 ? `等 ${r.errors.length} 項` : "";
+  return `下載失敗：${first.course}：${first.message}${more}`;
 }
 
 /**
  * A 下載 button: 下載所有資料, 下載教材 or 下載作業. Each may run while the others do; one
- * already running shows 下載中… and is not started twice.
+ * already running shows 下載中… and is not started twice. Only a failure shows a message.
  */
 export function DownloadButton({
   input,
@@ -55,8 +52,10 @@ export function DownloadButton({
     running.add(key);
     changed();
     try {
+      // A 下載 that worked says nothing: the files show in their lists.
       const r = await window.api.downloadTronClass(input);
-      onMessage(r.ok ? downloadMessage(r.value) : r.error);
+      const error = r.ok ? downloadError(r.value) : r.error;
+      if (error) onMessage(error);
     } finally {
       running.delete(key);
       changed();
