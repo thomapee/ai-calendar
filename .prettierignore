@@ -3,3 +3,5 @@ out/
 dist/
 .superpowers/
 .claude/worktrees/
+# Owner-only: written as the owner likes it, never reformatted.
+docs/vision.md
