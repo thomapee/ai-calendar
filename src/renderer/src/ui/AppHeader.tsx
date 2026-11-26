@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { Button } from "./Button";
 import { RedoIcon, UndoIcon } from "./icons";
 
-export type Page = "week" | "courses" | "notices";
+export type Page = "week" | "courses";
 
 type Props = {
   page: Page;
@@ -21,7 +21,6 @@ type Props = {
 const PAGES: [Page, string][] = [
   ["week", "週曆"],
   ["courses", "課程"],
-  ["notices", "TronClass 通知"],
 ];
 
 export function AppHeader(p: Props) {

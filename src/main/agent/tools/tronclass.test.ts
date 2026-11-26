@@ -142,7 +142,6 @@ test("tronclass_check runs 登入課程 and returns its summary as text", async 
       updatedAssignments: [],
       submitted: [],
       scheduledCourses: [],
-      notices: [{ where: "學校", title: "停課", time: "", text: "" }],
       errors: [
         { course: "線性代數", message: "TronClass 請求失敗（HTTP 500）" },
       ],
@@ -163,7 +162,6 @@ test("tronclass_check runs 登入課程 and returns its summary as text", async 
   expect(check).toHaveBeenCalledOnce();
   expect(out).toContain("新增課程：微積分");
   expect(out).toContain("新增作業：微積分：作業一");
-  expect(out).toContain("- [學校] 停課");
   expect(out).toContain("無法讀取 線性代數：TronClass 請求失敗（HTTP 500）");
 });
 

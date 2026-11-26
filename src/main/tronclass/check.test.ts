@@ -1,16 +1,9 @@
-import {
-  chmod,
-  mkdtemp,
-  readFile,
-  rm,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { chmod, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { openTempStore } from "../actions/test-helpers";
 import { realDisk } from "../courses";
-import { createTronClassCheck, readNotices } from "./check";
+import { createTronClassCheck } from "./check";
 import { createTronClass } from "./client";
 import { createTronClassDownload } from "./download";
 import { createCredentialStore } from "./credentials";
@@ -59,17 +52,13 @@ const ROUTES: Routes = {
         },
       ],
     }),
-  "/api/courses/101/bulletins": () =>
-    json({ bulletins: [{ id: 7, title: "停課通知", content: "週三停課" }] }),
   "/api/courses/102/homework-activities": () => json({}, 500),
-  "/api/alert/messages": () =>
-    json({ messages: [{ id: 3, title: "新作業 Lab 1" }] }),
   "/api/uploads/801/blob": () => new Response("PDF"),
   "/api/uploads/901/blob": () => new Response("LAB"),
 };
 
 async function setup(
-  extra: (book: string) => Routes = () => ({}),
+  extra: () => Routes = () => ({}),
   {
     baseUrl = "https://eclass.school.edu.tw",
     publicFetch,
@@ -81,8 +70,7 @@ async function setup(
   } = {},
 ) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "tc-check-"));
-  const book = path.join(dir, "tronclass-sync.json");
-  const routes = { ...ROUTES, ...extra(book) };
+  const routes = { ...ROUTES, ...extra() };
   const requests: string[] = [];
   const transport: TronClassTransport = {
     fetch: (url) => {
@@ -113,24 +101,19 @@ async function setup(
     tronclass,
     store,
     disk,
-    file: book,
     publicFetch,
     onProgress,
   });
-  return { dir, book, store, check, download, requests };
+  return { dir, store, check, download, requests };
 }
 
-test("a check brings in courses, 作業 and notices as one undo entry, no files, and a second check repeats nothing", async () => {
+test("a check brings in courses and 作業 as one undo entry, no files or notices, and a second check repeats nothing", async () => {
   const { store, check, requests } = await setup();
 
   const first = await check();
   expect(first).toMatchObject({
     newCourses: ["資料結構", "線性代數"],
     newAssignments: [{ course: "資料結構", title: "Lab 1" }],
-    notices: [
-      { where: "資料結構", title: "停課通知", text: "週三停課" },
-      { where: "學校", title: "新作業 Lab 1" },
-    ],
     errors: [{ course: "線性代數", message: "TronClass 請求失敗（HTTP 500）" }],
   });
   const [course] = store.data.courses;
@@ -142,20 +125,17 @@ test("a check brings in courses, 作業 and notices as one undo entry, no files,
     tronclassId: 401,
   });
   expect(requests).not.toContain("/api/courses/99/homework-activities");
-  // Per course: homeworks and bulletins, nothing else.
-  expect(
-    requests.filter((r) => r.startsWith("/api/courses/101/")).sort(),
-  ).toEqual([
-    "/api/courses/101/bulletins",
+  // Per course: homeworks, nothing else; no school messages.
+  expect(requests.filter((r) => r.startsWith("/api/courses/101/"))).toEqual([
     "/api/courses/101/homework-activities",
   ]);
+  expect(requests).not.toContain("/api/alert/messages");
   expect(requests.filter((r) => r.endsWith("/blob"))).toEqual([]);
 
   const second = await check();
   expect(second).toMatchObject({
     newCourses: [],
     newAssignments: [],
-    notices: [],
   });
   expect(await store.undo()).toBe("TronClass 同步");
   expect(store.canUndo()).toBe(false);
@@ -468,7 +448,7 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
       ),
     );
   };
-  const { dir, book, store, check, download, requests } = await setup(
+  const { dir, store, check, download, requests } = await setup(
     () => ({
       "/api/my-courses": () =>
         json({
@@ -492,18 +472,11 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
     recursive: true,
     force: true,
   });
-  // An older bookkeeping file's other fields are ignored.
-  const saved = JSON.parse(await readFile(book, "utf8")) as object;
-  await writeFile(
-    book,
-    JSON.stringify({ ...saved, uploads: [801, 901], courses: [101] }),
-  );
 
   expect(await check()).toMatchObject({
     newCourses: ["資料結構"],
     newAssignments: [{ course: "資料結構", title: "Lab 1" }],
     scheduledCourses: ["資料結構"],
-    notices: [],
   });
   expect((await download("all")).files).toEqual([
     { course: "資料結構", name: "ch1.pdf" },
@@ -515,40 +488,4 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
     { courseId: restored.id, tronclassId: 401 },
   ]);
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
-  expect(
-    Object.keys(JSON.parse(await readFile(book, "utf8")) as object),
-  ).toEqual(["notices", "sources", "recent"]);
-});
-
-test("the 通知 page keeps every notice read, newest first, also once it is no longer new", async () => {
-  const { book, check } = await setup(() => ({
-    "/api/courses/101/bulletins": () =>
-      json({
-        bulletins: [
-          {
-            id: 7,
-            title: "停課通知",
-            content: "週三停課",
-            created_at: "2026-11-20T01:00:00Z",
-          },
-          {
-            id: 8,
-            title: "期中考",
-            content: "",
-            created_at: "2026-11-25T01:00:00Z",
-          },
-        ],
-      }),
-  }));
-  expect(await readNotices(book)).toEqual([]);
-
-  await check();
-  const first = await readNotices(book);
-  expect(first.map((n) => [n.where, n.title])).toEqual([
-    ["資料結構", "期中考"],
-    ["資料結構", "停課通知"],
-    ["學校", "新作業 Lab 1"],
-  ]);
-  expect((await check()).notices).toEqual([]);
-  expect(await readNotices(book)).toEqual(first);
 });

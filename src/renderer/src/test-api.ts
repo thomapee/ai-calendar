@@ -42,7 +42,6 @@ export const testTronClassCheck: TronClassCheckResult = {
   updatedAssignments: [],
   submitted: [],
   scheduledCourses: [],
-  notices: [],
   errors: [],
 };
 
@@ -91,7 +90,6 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     removeTronClassAccount: () => ok(undefined),
     checkTronClass: () => ok(testTronClassCheck),
     downloadTronClass: () => ok({ files: [], errors: [] }),
-    getTronClassNotices: () => ok([]),
     submitToTronClass: () => ok("已繳交到 TronClass"),
     clearAllData: () => ok(undefined),
     undo: () => ok(null),

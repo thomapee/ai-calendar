@@ -35,7 +35,6 @@ function make(notice: string | null) {
     tronclass,
     checkTronClass: () => Promise.reject(new Error("unused")),
     downloadTronClass: () => Promise.reject(new Error("unused")),
-    tronclassNotices: () => Promise.resolve([]),
     submitToTronClass: () => Promise.reject(new Error("unused")),
     version: "1.2.3",
     clearAllData: () => Promise.resolve(),

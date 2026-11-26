@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import type { TronClassProgress } from "../../../shared/tronclass";
-import { NOTICES_CHANGED } from "../notices";
 import { Button } from "../ui";
 
 /**
@@ -31,7 +30,6 @@ export function TronClassCheck({
       }
     } finally {
       setBusy(false);
-      window.dispatchEvent(new Event(NOTICES_CHANGED));
     }
   }
 

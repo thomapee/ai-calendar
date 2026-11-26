@@ -7,7 +7,6 @@ import {
 } from "react";
 import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses";
-import { NoticesPage } from "./notices";
 import { SettingsScreen } from "./settings";
 import { AgentPanel, useAiRunning } from "./agent";
 import { AppHeader, useToast, type Page } from "./ui";
@@ -133,9 +132,7 @@ export function App() {
   return (
     <div className="flex h-full">
       <div className="flex min-w-0 flex-1 flex-col">
-        {page === "notices" ? (
-          <NoticesPage header={header} />
-        ) : page === "courses" ? (
+        {page === "courses" ? (
           <CoursesPage
             state={state}
             header={header}

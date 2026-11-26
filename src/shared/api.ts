@@ -11,7 +11,6 @@ import type {
   TronClassDownloadInput,
   TronClassDownloadResult,
   TronClassInput,
-  TronClassNotice,
   TronClassProgress,
   TronClassStatus,
   TronClassSubmitInput,
@@ -109,8 +108,6 @@ export interface Api {
   removeTronClassAccount(): Promise<Result>;
   /** 登入課程: brings the current semester's courses and 作業 into the app, without AI. */
   checkTronClass(): Promise<Result<TronClassCheckResult>>;
-  /** The TronClass 通知 page's list, as the last 登入課程 left it. */
-  getTronClassNotices(): Promise<Result<TronClassNotice[]>>;
   downloadTronClass(
     input: TronClassDownloadInput,
   ): Promise<Result<TronClassDownloadResult>>;
@@ -172,7 +169,6 @@ const methods = [
   "loginTronClass",
   "removeTronClassAccount",
   "checkTronClass",
-  "getTronClassNotices",
   "downloadTronClass",
   "submitToTronClass",
   "clearAllData",

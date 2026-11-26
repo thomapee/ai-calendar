@@ -1,26 +1,16 @@
-import { readFile } from "node:fs/promises";
-import { z } from "zod";
 import { nextColor } from "../../shared/palette";
 import type {
   TronClassCheckResult,
-  TronClassNotice,
   TronClassProgress,
 } from "../../shared/tronclass";
 import type { Data } from "../../shared/types";
 import { ActionError, assignmentFolder, newFolder } from "../actions";
 import { STOPPED } from "../browser";
 import { folderName, workspaceRoot, type Disk } from "../courses";
-import { writeAtomic, type Changes } from "../store";
+import type { Changes } from "../store";
 import type { TronClass } from "./client";
 import { lookupMeetings, type Fetch } from "./ncue";
-import {
-  changesData,
-  emptyBook,
-  parseSnapshot,
-  planSync,
-  type SyncBook,
-  type SyncPlan,
-} from "./sync";
+import { changesData, parseSnapshot, planSync, type SyncPlan } from "./sync";
 
 export type TronClassCheck = (
   signal?: AbortSignal,
@@ -33,52 +23,6 @@ class Unchanged extends Error {
   constructor(readonly plan: SyncPlan) {
     super("unchanged");
   }
-}
-
-// An older file's other fields (uploads fetched, what data version 4 took over) are dropped.
-const bookSchema = z.object({
-  notices: z.array(z.string()),
-  sources: z.array(z.string()),
-  recent: z
-    .array(
-      z.object({
-        key: z.string(),
-        where: z.string(),
-        title: z.string(),
-        time: z.string(),
-        text: z.string(),
-        at: z.number(),
-      }),
-    )
-    .default([]),
-}) satisfies z.ZodType<SyncBook, unknown>;
-
-/** The bookkeeping file; missing or unreadable as JSON starts over. */
-async function readBook(file: string): Promise<SyncBook> {
-  let text: string;
-  try {
-    text = await readFile(file, "utf8");
-  } catch (err) {
-    if ((err as NodeJS.ErrnoException).code === "ENOENT") return emptyBook();
-    throw err;
-  }
-  try {
-    return bookSchema.parse(JSON.parse(text));
-  } catch {
-    return emptyBook();
-  }
-}
-
-/** The TronClass 通知 page: the notices kept by the last 登入課程, newest first. */
-export async function readNotices(file: string): Promise<TronClassNotice[]> {
-  const { recent } = await readBook(file);
-  return recent.map(({ key, where, title, time, text }) => ({
-    key,
-    where,
-    title,
-    time,
-    text,
-  }));
 }
 
 /**
@@ -141,23 +85,20 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
 }
 
 /**
- * 登入課程: brings the current semester's courses, 作業 and notices into the app, without AI. All
- * 課程 and 作業 changes are one undo entry; the bookkeeping is not undone. A check asked for while
- * one runs gets that one's result. Files come with 下載 (`download.ts`).
+ * 登入課程: brings the current semester's courses and 作業 into the app, without AI. All
+ * 課程 and 作業 changes are one undo entry. A check asked for while one runs gets that one's
+ * result. Files come with 下載 (`download.ts`).
  */
 export function createTronClassCheck({
   tronclass,
   store,
   disk,
-  file,
   publicFetch = (url, init) => fetch(url, init),
   onProgress,
 }: {
   tronclass: Pick<TronClass, "snapshot">;
   store: Changes;
   disk: Disk;
-  /** The bookkeeping file (`userData/tronclass-sync.json`). */
-  file: string;
   /** For the school's public class-time query: a plain request, never with the TronClass session. */
   publicFetch?: Fetch;
   /** How many courses a running check has read, whoever started it (the student or the AI). */
@@ -171,12 +112,11 @@ export function createTronClassCheck({
         onProgress?.({ done, total }),
       ),
     );
-    const book = await readBook(file);
     // Class times are looked up one course at a time, only for courses about to be scheduled,
     // which takes a plan of its own; only NCUE courses have a semester to look up.
     const lookupErrors: TronClassCheckResult["errors"] = [];
     const lookups = remote.courses.some((c) => c.term)
-      ? planSync(remote, store.data, book).lookups
+      ? planSync(remote, store.data).lookups
       : [];
     for (const { tronclassId, course, term } of lookups) {
       const rc = remote.courses.find((c) => c.id === tronclassId)!;
@@ -191,7 +131,7 @@ export function createTronClassCheck({
     // changes nothing is thrown out of the change, which then saves nothing and records no entry.
     const plan = await store
       .change(LABEL, (d) => {
-        const p = planSync(remote, d, book);
+        const p = planSync(remote, d);
         if (!changesData(p, d)) throw new Unchanged(p);
         applyPlan(d, p, disk);
         return p;
@@ -201,12 +141,7 @@ export function createTronClassCheck({
         throw err;
       });
 
-    await writeAtomic(file, JSON.stringify(plan.book));
-    return {
-      ...plan.summary,
-      notices: plan.notices,
-      errors: [...plan.errors, ...lookupErrors],
-    };
+    return { ...plan.summary, errors: [...plan.errors, ...lookupErrors] };
   }
 
   return (signal) =>

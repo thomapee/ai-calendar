@@ -469,14 +469,9 @@ export function createTronClass({
     signal?: AbortSignal,
   ): Promise<RawCourse> {
     try {
-      const [homeworks, bulletins] = await Promise.all([
-        homeworkList(id, signal),
-        bulletinList(id, signal),
-      ]);
       return {
         course,
-        homeworks: homeworks ?? [],
-        bulletins: bulletins ?? [],
+        homeworks: (await homeworkList(id, signal)) ?? [],
         error: null,
       };
     } catch (err) {
@@ -484,7 +479,6 @@ export function createTronClass({
       return {
         course,
         homeworks: [],
-        bulletins: [],
         error: err instanceof ActionError ? err.message : "讀取失敗",
       };
     }
@@ -578,9 +572,9 @@ export function createTronClass({
     },
 
     /**
-     * Everything 登入課程 reads, as TronClass sent it: each current course's homeworks and
-     * bulletins, four courses at a time (one course failing is kept as its
-     * error), and the school's alert messages. `onCourse` hears how many courses are read.
+     * Everything 登入課程 reads, as TronClass sent it: each current course's homeworks, four
+     * courses at a time (one course failing is kept as its error). `onCourse` hears how many
+     * courses are read.
      */
     async snapshot(
       signal?: AbortSignal,
@@ -600,16 +594,7 @@ export function createTronClass({
         onCourse?.(++done, current.length);
         return raw;
       });
-      let alerts: unknown[] | null = null;
-      let alertsError: string | null = null;
-      try {
-        const data = await tryJson(["/api/alert/messages"], signal);
-        alerts = pickArray(data, ["messages", "alerts", "items"]);
-      } catch (err) {
-        if (signal?.aborted) throw new ActionError(STOPPED);
-        alertsError = err instanceof ActionError ? err.message : "讀取失敗";
-      }
-      return { baseUrl, courses, alerts, alertsError };
+      return { baseUrl, courses };
     },
 
     /** A course's homeworks and activities as TronClass sent them, for 下載教材 and 下載作業. */

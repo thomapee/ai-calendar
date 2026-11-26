@@ -35,7 +35,6 @@ import {
   createTronClass,
   createTronClassCheck,
   createTronClassDownload,
-  readNotices,
   createTronClassSubmit,
 } from "./tronclass";
 
@@ -147,7 +146,6 @@ async function start(): Promise<void> {
     tronclass,
     store,
     disk,
-    file: path.join(userData, "tronclass-sync.json"),
     onProgress: (progress) => {
       if (win && !win.isDestroyed())
         win.webContents.send(EVENT_CHANNELS.tronclass, progress);
@@ -194,8 +192,6 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
-    tronclassNotices: () =>
-      readNotices(path.join(userData, "tronclass-sync.json")),
     downloadTronClass: createTronClassDownload({ tronclass, store, disk }),
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),

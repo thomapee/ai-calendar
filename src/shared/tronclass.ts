@@ -31,19 +31,8 @@ export type TronClassCheckResult = {
   submitted: TronClassCheckItem[];
   /** 課程 whose weekly class times were put on the calendar. */
   scheduledCourses: string[];
-  /** New notices since the last check; `where` is the course name or 學校. */
-  notices: { where: string; title: string; time: string; text: string }[];
-  /** A course (or the school's notices) that could not be read. */
+  /** A course that could not be read. */
   errors: { course: string; message: string }[];
-};
-
-/** A notice on the TronClass 通知 page; `where` is the course name or 學校. */
-export type TronClassNotice = {
-  key: string;
-  where: string;
-  title: string;
-  time: string;
-  text: string;
 };
 
 /** How far a running 登入課程 is: courses read. */
