@@ -5,7 +5,7 @@ import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
 import { writeAtomic } from "./atomic";
 import { defaultData } from "./defaults";
-import { migrate } from "./migrate";
+import { isNewer, migrate } from "./migrate";
 
 const HISTORY_LIMIT = 50;
 
@@ -27,9 +27,10 @@ export class Store {
   }
 
   /**
-   * Opens the data file. A missing file starts from defaults. A file that cannot be read as
-   * current data is moved aside as `data.broken-<timestamp>.json` before starting fresh, so the
-   * only copy is never overwritten; `recovered` is that copy's path.
+   * Opens the data file. A missing file starts from defaults. A file written by a newer app is
+   * refused and left as it is. A file that cannot be read as current data is moved aside as
+   * `data.broken-<timestamp>.json` before starting fresh, so the only copy is never overwritten;
+   * `recovered` is that copy's path.
    */
   static async open(
     file: string,
@@ -50,6 +51,8 @@ export class Store {
     }
     const data = migrate(raw);
     if (data) return { store: new Store(file, data), recovered: null };
+    if (isNewer(raw))
+      throw new Error("資料檔是較新版本的 AI日曆 寫的，請安裝最新版再開啟。");
 
     const { dir, name } = path.parse(file);
     const aside = path.join(dir, `${name}.broken-${fileStamp(now())}.json`);

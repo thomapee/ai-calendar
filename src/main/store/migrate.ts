@@ -61,12 +61,24 @@ function fromV4(raw: Raw): Raw {
   };
 }
 
+/** The data version this app writes. */
+const CURRENT = 5;
+
 const STEPS: Record<number, (raw: Raw) => Raw> = {
   1: fromV1,
   2: fromV2,
   3: fromV3,
   4: fromV4,
 };
+
+/** Whether data read from disk was written by a newer app than this one. */
+export function isNewer(raw: unknown): boolean {
+  const version =
+    raw && typeof raw === "object"
+      ? (raw as { version?: unknown }).version
+      : undefined;
+  return typeof version === "number" && version > CURRENT;
+}
 
 /**
  * Turns whatever was read from disk into current Data, or null when it cannot: unparseable,

@@ -56,13 +56,10 @@ test("a corrupt or invalid file is set aside, never overwritten", async () => {
   expect(store.data.events).toEqual([]);
 });
 
-test("a file with a newer version is set aside too", async () => {
-  await writeFile(file, JSON.stringify({ version: 5 }));
-  const { recovered } = await Store.open(file);
-  expect(recovered).not.toBeNull();
-  expect(JSON.parse(await readFile(recovered!, "utf8"))).toEqual({
-    version: 5,
-  });
+test("a file from a newer app is refused and left as it is", async () => {
+  await writeFile(file, JSON.stringify({ version: 6 }));
+  await expect(Store.open(file)).rejects.toThrow("請安裝最新版");
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ version: 6 });
 });
 
 test("change saves to disk and reopening reads it back", async () => {
