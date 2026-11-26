@@ -415,8 +415,9 @@ export function latestLeaf(manager: Manager, entryId: string): string {
 }
 
 /**
- * Money spent on the conversation, all branches: every assistant reply, and the usage entries
- * for calls made beside the replies (older conversations' model sorting and file summaries).
+ * Money spent on the conversation, all branches: every assistant reply, the usage entries for
+ * calls made beside the replies (older conversations' model sorting and file summaries), and the
+ * summaries Pi writes when it compacts a long conversation.
  */
 export function costOf(manager: Manager): number {
   let total = 0;
@@ -424,6 +425,8 @@ export function costOf(manager: Manager): number {
     const m = messageOf(e);
     if (m?.role === "assistant") total += m.usage?.cost?.total ?? 0;
     else if (e.type === "usage") total += e.usage.cost.total;
+    else if (e.type === "compaction" || e.type === "branch_summary")
+      total += e.usage?.cost.total ?? 0;
   }
   return total;
 }

@@ -6,24 +6,23 @@ describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;
 
   it("uses the default and adds the 工作資料夾", () => {
-    const text = systemPrompt(
-      { ...ai, systemPrompt: null },
-      "D:\\x",
-      false,
-      false,
-    );
+    const text = systemPrompt({ ...ai, systemPrompt: null }, "D:\\x", {
+      python: false,
+      windowsPowerShell: false,
+      tronClass: false,
+    });
     expect(text).toBe(`${DEFAULT_SYSTEM_PROMPT}\n\n工作資料夾：D:\\x`);
   });
 
-  it("uses the student's own prompt and adds Python and TronClass when there", () => {
-    const text = systemPrompt(
-      { ...ai, systemPrompt: "只用英文" },
-      "D:\\x",
-      true,
-      true,
-    );
+  it("uses the student's own prompt and adds what the system knows", () => {
+    const text = systemPrompt({ ...ai, systemPrompt: "只用英文" }, "D:\\x", {
+      python: true,
+      windowsPowerShell: true,
+      tronClass: true,
+    });
     expect(text.startsWith("只用英文\n\n")).toBe(true);
     expect(text).toContain("Python 3.15");
+    expect(text).toContain("Windows PowerShell 5.1");
     expect(text).toContain("TronClass");
     expect(text.endsWith("工作資料夾：D:\\x")).toBe(true);
   });

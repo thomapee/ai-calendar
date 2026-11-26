@@ -41,7 +41,7 @@ describe("insideAny", () => {
   });
 });
 
-describe("guarded write and edit in a Pi session", () => {
+describe("guarded file tools in a Pi session", () => {
   type Calls = (root: string) => ReturnType<typeof fauxToolCall>[];
   /** Runs one scripted turn of tool calls, built from the temp root. */
   async function run(calls: Calls) {
@@ -50,6 +50,11 @@ describe("guarded write and edit in a Pi session", () => {
     const materials = path.join(root, "微積分", "教材");
     await mkdir(materials, { recursive: true });
     await writeFile(path.join(materials, "講義.md"), "原文", "utf8");
+    const app = path.join(root, "app");
+    const attachments = path.join(app, "conversations", "attachments");
+    await mkdir(attachments, { recursive: true });
+    await writeFile(path.join(app, "keys.json"), "祕密", "utf8");
+    await writeFile(path.join(attachments, "截圖.txt"), "貼上的", "utf8");
     const agentDir = path.join(root, ".pi");
     const pi = await loadPi();
     const fake = await fakeModel(agentDir);
@@ -74,8 +79,11 @@ describe("guarded write and edit in a Pi session", () => {
       agentDir,
       model: fake.model,
       modelRuntime: fake.runtime,
-      tools: ["write", "edit"],
-      customTools: guardedFileTools(pi, root, () => [materials]),
+      tools: ["read", "ls", "write", "edit"],
+      customTools: guardedFileTools(pi, root, {
+        materialDirs: () => [materials],
+        privateArea: { dir: app, except: [attachments] },
+      }),
       sessionManager: pi.SessionManager.inMemory(root),
       settingsManager,
       resourceLoader,
@@ -83,8 +91,26 @@ describe("guarded write and edit in a Pi session", () => {
     await session.prompt("寫檔");
     const results = session.messages.filter((m) => m.role === "toolResult");
     session.dispose();
-    return { root, materials, results };
+    return { root, materials, app, results };
   }
+
+  it("never reads, lists or writes the app's own folder, but pasted attachments", async () => {
+    const { app, results } = await run((r) => [
+      fauxToolCall("read", { path: path.join(r, "app", "keys.json") }),
+      fauxToolCall("read", { path: "APP/Keys.json" }),
+      fauxToolCall("ls", { path: "app" }),
+      fauxToolCall("write", { path: "app/data.json", content: "{}" }),
+      fauxToolCall("read", {
+        path: "app/conversations/attachments/截圖.txt",
+      }),
+    ]);
+    const texts = results.map((r) => JSON.stringify(r.content));
+    expect(texts.slice(0, 4)).toEqual(
+      Array(4).fill(expect.stringContaining("AI日曆 自己的資料")),
+    );
+    expect(texts[4]).toContain("貼上的");
+    expect(existsSync(path.join(app, "data.json"))).toBe(false);
+  });
 
   it("blocks every spelling of a 教材 path and allows 產出", async () => {
     const { root, materials, results } = await run((r) => {

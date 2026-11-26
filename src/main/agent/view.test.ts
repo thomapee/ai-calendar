@@ -385,6 +385,14 @@ describe("buildItems", () => {
     });
     expect(costOf(m)).toBeCloseTo(0.03);
   });
+
+  it("counts what compacting a long conversation cost", () => {
+    const m = SessionManager.inMemory("C:\\");
+    const first = m.appendMessage(user("a"));
+    m.appendMessage(assistant([text("b")], { cost: 0.01 }));
+    m.appendCompaction("摘要", first, 1000, undefined, false, usage(0.005));
+    expect(costOf(m)).toBeCloseTo(0.015);
+  });
 });
 
 describe("helpers", () => {

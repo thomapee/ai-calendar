@@ -78,6 +78,7 @@ async function setup(
   let clock = new Date(2026, 10, 22, 15, 30);
   const make = () =>
     createAgent({
+      privateDir: path.join(dir, "app"),
       agentDir: path.join(dir, "pi"),
       conversationsDir: path.join(dir, "conversations"),
       store,

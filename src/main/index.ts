@@ -154,6 +154,7 @@ async function start(): Promise<void> {
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
   const agent = createAgent({
+    privateDir: userData,
     agentDir,
     conversationsDir: path.join(userData, "conversations"),
     store,

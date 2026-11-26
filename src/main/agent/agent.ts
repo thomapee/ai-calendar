@@ -30,11 +30,12 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints } from "./checkpoints";
-import { guardedFileTools } from "./guard";
+import { guardedFileTools, type PrivateArea } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
+import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
 import {
   appTools,
@@ -55,6 +56,11 @@ import {
 } from "./view";
 
 export type AgentDeps = {
+  /**
+   * The app's own folder (`userData`): keys, the TronClass account, cookies, data. The AI's tools
+   * never read or write it, but for pasted attachments (`conversationsDir/attachments`).
+   */
+  privateDir: string;
   /** Where Pi's own files go (`userData/pi`). */
   agentDir: string;
   /** Where conversation files go (`userData/conversations`). */
@@ -104,7 +110,6 @@ export type Agent = ReturnType<typeof createAgent>;
 /** The AI runs on Google's Gemini models, which search the web. */
 export const AI_PROVIDER = "google";
 
-const TOOLS = ["read", "write", "edit", "ls", "powershell"];
 const BUSY = "AI 還在做事，請先停止";
 
 /** The open conversation and its Pi session; one run at a time. */
@@ -144,6 +149,10 @@ export function createAgent(deps: AgentDeps) {
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
   const materials = () => materialDirs(store.data, deps.defaultRoot);
+  const privateArea: PrivateArea = {
+    dir: deps.privateDir,
+    except: [path.join(deps.conversationsDir, "attachments")],
+  };
 
   /** The student messages of the current branch, oldest first. */
   const userEntries = () =>
@@ -252,7 +261,12 @@ export function createAgent(deps: AgentDeps) {
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     const hasTronClass = Boolean(await deps.tronclass?.configured());
-    const prompt = systemPrompt(settings, cwd, deps.hasPython, hasTronClass);
+    const pi = await loadPi();
+    const prompt = systemPrompt(settings, cwd, {
+      python: deps.hasPython,
+      windowsPowerShell: isWindowsPowerShell(pi),
+      tronClass: hasTronClass,
+    });
     const want = [key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(provider, key);
@@ -263,7 +277,6 @@ export function createAgent(deps: AgentDeps) {
 
     if (!session || builtWith !== want) {
       dropSession();
-      const pi = await loadPi();
       const transient = await loadTransientCheck();
       const m = await conversationManager();
       const settingsManager = pi.SettingsManager.inMemory({});
@@ -301,9 +314,14 @@ export function createAgent(deps: AgentDeps) {
           }
         : null;
       const tools = [
-        ...guardedFileTools(pi, cwd, materials, track),
+        ...guardedFileTools(pi, cwd, {
+          materialDirs: materials,
+          privateArea,
+          track,
+        }),
+        guardedPowerShell(pi, cwd, privateArea),
         ...appTools({ store, disk: deps.disk }),
-        ...documentTools({ root: () => cwd, python }),
+        ...documentTools({ root: () => cwd, privateArea, python }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: materials,
@@ -325,7 +343,7 @@ export function createAgent(deps: AgentDeps) {
         model,
         modelRuntime: runtime,
         thinkingLevel: settings.thinking,
-        tools: [...TOOLS, ...tools.map((t) => t.name)],
+        tools: tools.map((t) => t.name),
         customTools: tools,
         sessionManager: m,
         settingsManager,

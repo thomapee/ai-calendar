@@ -10,11 +10,14 @@ import { imageMime } from "../../../shared/attachments";
 import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
 import { resizedImage } from "../attachments";
+import { isPrivate, PRIVATE_REFUSAL, type PrivateArea } from "../guard";
 import { appTool, MAX_OUTPUT } from "./define";
 
 export type DocumentDeps = {
   /** The 工作資料夾; a relative path starts here. */
   root: () => string;
+  /** The app's own folder, which is never read. */
+  privateArea: PrivateArea;
   /** The bundled Python and the script that reads documents; null when there is no Python. */
   python: { exe: string; script: string; env?: NodeJS.ProcessEnv } | null;
 };
@@ -97,6 +100,8 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
       run: async (args, ctx) => {
         if (!deps.python) throw new ActionError(NO_PYTHON);
         const file = path.resolve(deps.root(), args.path);
+        if (isPrivate(file, deps.privateArea))
+          throw new ActionError(PRIVATE_REFUSAL);
         if (!(await stat(file).catch(() => null))?.isFile())
           throw new ActionError(`找不到檔案：${path.basename(file)}`);
         const [first, last] = parsePages(args.pages);
