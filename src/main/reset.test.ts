@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { defaultData } from "./store/defaults";
-import { appFolders, resetApp, type ResetDeps } from "./reset";
+import { appFolders, removeAfterExit, resetApp, type ResetDeps } from "./reset";
 
 let dir: string;
 let userData: string;
@@ -102,4 +102,58 @@ test("in a 工作資料夾 the student chose, only the app's own folders go", as
     path.join(root, "微積分"),
     elsewhere,
   ]);
+});
+
+test("after quitting, a hidden PowerShell removes userData and starts the app again", () => {
+  const calls: {
+    cmd: string;
+    args: readonly string[];
+    env: NodeJS.ProcessEnv;
+  }[] = [];
+  const spawn = ((
+    cmd: string,
+    args: readonly string[],
+    opts: { env: NodeJS.ProcessEnv },
+  ) => {
+    calls.push({ cmd, args, env: opts.env });
+    return { unref: () => {} };
+  }) as unknown as Parameters<typeof removeAfterExit>[1];
+  const target = path.join(dir, "Roaming", "AI日曆");
+
+  removeAfterExit(
+    {
+      pid: 42,
+      userData: target,
+      exe: "C:\app\ai-calendar.exe",
+      args: [],
+      cwd: dir,
+    },
+    spawn,
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]!.cmd).toBe("powershell.exe");
+  expect(calls[0]!.args.at(-1)).toContain(
+    "Remove-Item -LiteralPath $env:AIC_DIR",
+  );
+  expect(calls[0]!.env).toMatchObject({
+    AIC_PID: "42",
+    AIC_DIR: target,
+    AIC_EXE: "C:\app\ai-calendar.exe",
+    AIC_ARGS: "[]",
+  });
+
+  // Never any other folder.
+  expect(() =>
+    removeAfterExit(
+      {
+        pid: 42,
+        userData: path.join(dir, "Roaming"),
+        exe: "x",
+        args: [],
+        cwd: dir,
+      },
+      spawn,
+    ),
+  ).toThrow("Not the app's userData");
+  expect(calls).toHaveLength(1);
 });

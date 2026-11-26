@@ -4,6 +4,7 @@ import { Toast, type ToastMessage } from "../ui";
 import { AssignmentDetail } from "./AssignmentDetail";
 import { CourseDetail } from "./CourseDetail";
 import { CourseList } from "./CourseList";
+import { DownloadButton } from "./download";
 import { TronClassCheck } from "./TronClassCheck";
 
 type Props = {
@@ -39,7 +40,16 @@ export function CoursesPage({
 
   return (
     <div className="flex h-full flex-col">
-      {header(<TronClassCheck />)}
+      {header(
+        <>
+          <TronClassCheck onMessage={onMessage} />
+          <DownloadButton
+            input="all"
+            label="下載所有資料"
+            onMessage={onMessage}
+          />
+        </>,
+      )}
       <div className="flex min-h-0 flex-1">
         <CourseList
           courses={courses}

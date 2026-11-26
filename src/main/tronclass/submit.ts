@@ -65,9 +65,7 @@ export function createTronClassSubmit({
     const a = store.data.assignments.find((x) => x.id === assignmentId);
     if (!a) throw new ActionError("找不到這個作業");
     if (a.tronclassId === undefined)
-      throw new ActionError(
-        "這份作業沒有連結到 TronClass，請先「檢查 TronClass」",
-      );
+      throw new ActionError("這份作業沒有連結到 TronClass，請先按「登入課程」");
     const dir = folderOf(store.data, defaultRoot, "產出", assignmentId);
     if (!dir) throw new ActionError("找不到這個作業");
     const chosen = await outputs(dir, files);

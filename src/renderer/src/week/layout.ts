@@ -7,25 +7,18 @@ import {
 
 /**
  * The hours the grid shows: the 顯示時間 setting, widened to whole hours so that every
- * occurrence of the week, and every extra time (such as a 截止), is visible.
+ * occurrence of the week is visible.
  */
 export function visibleHours(
   dayStart: string,
   dayEnd: string,
   occs: Occurrence[],
-  extraTimes: string[] = [],
 ): { start: string; end: string } {
   let lo = toMinutes(dayStart);
   let hi = toMinutes(dayEnd);
   for (const o of occs) {
     lo = Math.min(lo, Math.floor(toMinutes(o.start) / 60) * 60);
     hi = Math.max(hi, Math.ceil(toMinutes(o.end) / 60) * 60);
-  }
-  for (const t of extraTimes) {
-    const m = toMinutes(t);
-    lo = Math.min(lo, Math.floor(m / 60) * 60);
-    // One minute past, so a mark exactly on the hour is not on the grid's bottom edge.
-    hi = Math.max(hi, Math.ceil((m + 1) / 60) * 60);
   }
   return {
     start: fromMinutes(lo),

@@ -6,3 +6,4 @@ export { useFileDrop } from "./file-drop";
 export { FileIcon, PaperclipIcon } from "./icons";
 export { report, useInlineError } from "./report";
 export { Toast, useToast, type ToastMessage } from "./Toast";
+export { useDismiss } from "./dismiss";

@@ -81,14 +81,3 @@ test("the visible hours widen to show every 行程 of the week, on whole hours",
     end: "23:59",
   });
 });
-
-test("visibleHours widens to show extra times such as a 23:59 截止", () => {
-  expect(visibleHours("08:00", "23:00", [], ["23:59"])).toEqual({
-    start: "08:00",
-    end: "23:59",
-  });
-  expect(visibleHours("08:00", "20:00", [], ["06:30"])).toEqual({
-    start: "06:00",
-    end: "20:00",
-  });
-});

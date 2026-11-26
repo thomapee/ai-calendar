@@ -44,8 +44,8 @@ nsis:
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
   shortcutName: AI日曆
-  # Uninstalling keeps the student's data (%APPDATA%\AI日曆 and the 工作資料夾). Must stay
-  # false: electron-builder would delete %APPDATA%\<executableName> (ai-calendar, the dev
-  # data), not %APPDATA%\AI日曆. Remove data in installer.nsh if that is ever wanted.
+  # The uninstaller removes the student's data itself (installer.nsh). Must stay false:
+  # electron-builder would delete %APPDATA%\<executableName> (ai-calendar, the dev data),
+  # not %APPDATA%\AI日曆.
   deleteAppDataOnUninstall: false
   include: build/installer.nsh

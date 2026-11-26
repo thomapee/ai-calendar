@@ -38,6 +38,8 @@ export type Assignment = {
   folder: string;
   /** The TronClass homework activity this 作業 was imported from. */
   tronclassId?: number;
+  /** "YYYY-MM-DDTHH:MM": TronClass still takes it after 截止 (補繳) until then. */
+  makeUpUntil?: string;
 };
 
 /** Pi's thinking levels offered in 設定: 關 / 低 / 中 / 高. */

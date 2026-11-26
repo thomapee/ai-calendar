@@ -132,7 +132,7 @@ test("tronclass_download resolves 教材 (read-only) and 附件 folders and refu
   ).rejects.toThrow("找不到這個課程");
 });
 
-test("tronclass_check runs 檢查 TronClass and returns its summary as text", async () => {
+test("tronclass_check runs 登入課程 and returns its summary as text", async () => {
   const store = await openTempStore();
   const check = vi.fn(() =>
     Promise.resolve({
@@ -142,8 +142,6 @@ test("tronclass_check runs 檢查 TronClass and returns its summary as text", as
       updatedAssignments: [],
       submitted: [],
       scheduledCourses: [],
-      files: [{ course: "微積分", name: "ch1.pdf" }],
-      notices: [{ where: "學校", title: "停課", time: "", text: "" }],
       errors: [
         { course: "線性代數", message: "TronClass 請求失敗（HTTP 500）" },
       ],
@@ -164,8 +162,6 @@ test("tronclass_check runs 檢查 TronClass and returns its summary as text", as
   expect(check).toHaveBeenCalledOnce();
   expect(out).toContain("新增課程：微積分");
   expect(out).toContain("新增作業：微積分：作業一");
-  expect(out).toContain("下載檔案：微積分／ch1.pdf");
-  expect(out).toContain("- [學校] 停課");
   expect(out).toContain("無法讀取 線性代數：TronClass 請求失敗（HTTP 500）");
 });
 
