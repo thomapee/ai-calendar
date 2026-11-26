@@ -46,6 +46,8 @@ export type RemoteHomework = {
   due: string | null;
   description: string;
   submitted: boolean;
+  /** When TronClass allows 補繳: until when, as `due` is written; else null. */
+  makeUpUntil: string | null;
 };
 
 export type RemoteNotice = {
@@ -113,12 +115,12 @@ export type SyncBook = {
 export const emptyBook = (): SyncBook => ({ notices: [], sources: [] });
 
 type Patch = Partial<
-  Pick<Assignment, "title" | "due" | "description" | "status">
+  Pick<Assignment, "title" | "due" | "description" | "status" | "makeUpUntil">
 >;
 
 export type NewAssignment = Pick<
   Assignment,
-  "id" | "courseId" | "title" | "due" | "description" | "status"
+  "id" | "courseId" | "title" | "due" | "description" | "status" | "makeUpUntil"
 > & { tronclassId: number };
 
 export type SyncPlan = {
@@ -215,7 +217,8 @@ function notice(
 
 /**
  * One of `/api/courses/{id}/homework-activities`' `homework_activities`: `id`, `title`,
- * `end_time`/`deadline`, `data.description` and `submitted`.
+ * `end_time`/`deadline`, `data.description`, `submitted`, and for 補繳 `can_make_up_homework`
+ * with `make_up_closed_time` (then `deadline` is that time too, so `end_time` comes first).
  */
 function parseHomework(hw: Dict, id: number): RemoteHomework {
   return {
@@ -227,6 +230,8 @@ function parseHomework(hw: Dict, id: number): RemoteHomework {
       DESCRIPTION_MAX,
     ),
     submitted: hw.submitted === true,
+    makeUpUntil:
+      hw.can_make_up_homework === true ? dueOf(hw.make_up_closed_time) : null,
   };
 }
 
@@ -530,6 +535,7 @@ function planHomework(
       due: hw.due,
       description: hw.description,
       status: hw.submitted ? "已繳交" : "未完成",
+      ...(hw.makeUpUntil && { makeUpUntil: hw.makeUpUntil }),
     };
     plan.newAssignments.push(added);
     plan.summary.newAssignments.push(item(added.title));
@@ -560,6 +566,9 @@ function planHomework(
     }
   }
   const changed = Object.keys(patch).length > 0;
+  // 補繳 is TronClass's alone (the student cannot edit it), so it simply follows.
+  if ((existing.makeUpUntil ?? null) !== hw.makeUpUntil)
+    patch.makeUpUntil = hw.makeUpUntil ?? undefined;
   if (hw.submitted && !last.submitted) {
     last.submitted = true;
     if (existing.status !== "已繳交") patch.status = "已繳交";

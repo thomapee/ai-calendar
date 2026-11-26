@@ -4,7 +4,7 @@ import { Button, report } from "../ui";
 import { useClock } from "../week";
 import { DownloadButton } from "./download";
 import { FileList } from "./FileList";
-import { groupAssignments } from "./groups";
+import { canMakeUp, groupAssignments } from "./groups";
 
 type Props = {
   data: Readonly<Data>;
@@ -22,9 +22,10 @@ export function CourseDetail({
 }: Props) {
   const course = data.courses.find((c) => c.id === courseId)!;
   const { today, minutes } = useClock();
+  const now = `${today}T${fromMinutes(minutes)}`;
   const groups = groupAssignments(
     data.assignments.filter((a) => a.courseId === courseId),
-    `${today}T${fromMinutes(minutes)}`,
+    now,
   );
   const none =
     groups.todo.length + groups.overdue.length + groups.done.length === 0;
@@ -84,6 +85,7 @@ export function CourseDetail({
                 title="已過期"
                 list={groups.overdue}
                 tone="text-danger"
+                now={now}
                 onOpen={onOpenAssignment}
               />
               <AssignmentGroup
@@ -105,12 +107,15 @@ function AssignmentGroup({
   title,
   list,
   tone = "text-ink-soft",
+  now,
   onOpen,
 }: {
   title: string;
   list: Assignment[];
   /** The colour of each 截止. */
   tone?: string;
+  /** Given for 已過期, so one still open for 補繳 says until when. */
+  now?: string;
   onOpen: (assignmentId: string) => void;
 }) {
   if (list.length === 0) return null;
@@ -128,9 +133,15 @@ function AssignmentGroup({
               className="flex w-full items-center gap-3 px-3 py-2 text-left text-[14px] hover:bg-ink/4"
             >
               <span className="min-w-0 flex-1 truncate">{a.title}</span>
-              <span className={`font-num text-[13px] tabular-nums ${tone}`}>
-                {dueLabel(a.due)}
-              </span>
+              {now !== undefined && canMakeUp(a, now) ? (
+                <span className="font-num text-[13px] text-ink tabular-nums">
+                  可補繳至 {dueLabel(a.makeUpUntil!)}
+                </span>
+              ) : (
+                <span className={`font-num text-[13px] tabular-nums ${tone}`}>
+                  {dueLabel(a.due)}
+                </span>
+              )}
             </button>
           </li>
         ))}

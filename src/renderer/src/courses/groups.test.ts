@@ -1,5 +1,5 @@
 import type { Assignment } from "../../../shared/types";
-import { groupAssignments } from "./groups";
+import { canMakeUp, groupAssignments } from "./groups";
 
 const a = (
   id: string,
@@ -32,4 +32,17 @@ test("作業 split into 未繳交, 已過期 and 已繳交, each by 截止 with 
   expect(ids(g.todo)).toEqual(["soon", "later", "none"]);
   expect(ids(g.overdue)).toEqual(["missed", "justMissed"]);
   expect(ids(g.done)).toEqual(["handedIn", "handedInLater"]);
+});
+
+test("補繳 is open after 截止 until its time, and never once handed in", () => {
+  const now = "2026-11-27T10:00";
+  const open = {
+    ...a("open", "2026-11-20T23:59"),
+    makeUpUntil: "2026-11-27T23:59",
+  };
+  expect(canMakeUp(open, now)).toBe(true);
+  expect(canMakeUp(open, "2026-11-28T00:00")).toBe(false);
+  expect(canMakeUp({ ...open, status: "已繳交" }, now)).toBe(false);
+  expect(canMakeUp(a("none", "2026-11-20T23:59"), now)).toBe(false);
+  expect(canMakeUp({ ...open, due: "2026-11-30T23:59" }, now)).toBe(false);
 });

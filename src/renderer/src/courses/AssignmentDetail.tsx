@@ -1,8 +1,10 @@
 import type { AssignmentPatch } from "../../../shared/api";
 import type { Data } from "../../../shared/types";
-import { dueLabel } from "../../../shared/calendar";
+import { dueLabel, fromMinutes } from "../../../shared/calendar";
 import { Button, report } from "../ui";
+import { useClock } from "../week";
 import { FileList } from "./FileList";
+import { canMakeUp } from "./groups";
 import { SubmitToTronClass } from "./SubmitToTronClass";
 
 type Props = {
@@ -24,6 +26,8 @@ export function AssignmentDetail({
 }: Props) {
   const a = data.assignments.find((x) => x.id === assignmentId)!;
   const course = data.courses.find((c) => c.id === a.courseId)!;
+  const { today, minutes } = useClock();
+  const now = `${today}T${fromMinutes(minutes)}`;
 
   const update = (patch: AssignmentPatch) =>
     report(window.api.updateAssignment(assignmentId, patch), onMessage);
@@ -76,6 +80,7 @@ export function AssignmentDetail({
 
         <p className="font-num text-[14px]">
           {a.due ? `截止 ${dueLabel(a.due)}` : "沒有截止"}
+          {canMakeUp(a, now) && `，可補繳至 ${dueLabel(a.makeUpUntil!)}`}
         </p>
 
         {a.description && (

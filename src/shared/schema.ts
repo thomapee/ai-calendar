@@ -11,6 +11,7 @@ export const dateSchema = z.iso.date();
 /** Saved dates only need the shape, so a file written before the check still loads. */
 const savedDateSchema = z.string().regex(DATE);
 export const timeSchema = z.string().regex(TIME);
+const savedDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 export const thinkingSchema = z.enum(["off", "low", "medium", "high"]);
 const id = z.string().min(1);
 const tronclassId = z.number().int().positive().optional();
@@ -62,6 +63,7 @@ export const dataSchema = z.object({
       status: z.enum(["未完成", "已繳交"]),
       folder: z.string(),
       tronclassId,
+      makeUpUntil: savedDueSchema.optional(),
     }),
   ),
   settings: z.object({

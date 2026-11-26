@@ -13,6 +13,7 @@ import {
   parseCourseFiles,
   parseSnapshot,
   planSync,
+  type NewAssignment,
   type RemoteCourse,
   type RemoteHomework,
   type RemoteSnapshot,
@@ -52,6 +53,7 @@ const hw = (
   due: "2026-12-01T23:59",
   description: "寫第一章",
   submitted: false,
+  makeUpUntil: null,
   ...over,
 });
 
@@ -284,7 +286,7 @@ test("a failed course is reported and left alone; the others still sync", () => 
   expect(plan.newAssignments.map((a) => a.courseId)).toEqual(["new-1"]);
 });
 
-test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML description, submit status, media uploads", () => {
+test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML description, submit status", () => {
   const remote = parseSnapshot({
     baseUrl: "https://eclass.school.edu.tw",
     courses: [
@@ -317,6 +319,7 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
       due: "2026-12-02T23:59",
       description: "寫出&證明",
       submitted: true,
+      makeUpUntil: null,
     },
     expect.objectContaining({ id: 2, due: "2026-12-09T23:59" }),
     expect.objectContaining({ id: 3, due: null, submitted: false }),
@@ -485,3 +488,85 @@ test("parseCourseFiles reads 教材 from material activities and each homework's
     ],
   ]);
 });
+
+test("補繳: TronClass's make-up time comes in with a new 作業 and follows it afterwards", () => {
+  const parsed = parseSnapshot({
+    baseUrl: "https://eclass.school.edu.tw",
+    courses: [
+      {
+        course: { id: 101, name: "人工智慧" },
+        homeworks: [
+          {
+            id: 8,
+            title: "CHAPTER 08",
+            end_time: "2026-11-20T15:59:00Z",
+            deadline: "2026-11-27T15:59:00Z",
+            can_make_up_homework: true,
+            make_up_closed_time: "2026-11-27T15:59:00Z",
+          },
+          {
+            id: 9,
+            title: "CHAPTER 09",
+            end_time: "2026-11-20T15:59:00Z",
+            can_make_up_homework: false,
+            make_up_closed_time: null,
+          },
+        ],
+        bulletins: [],
+        error: null,
+      },
+    ],
+    alerts: [],
+    alertsError: null,
+  });
+  expect(
+    parsed.courses[0]!.homeworks.map((h) => [h.due, h.makeUpUntil]),
+  ).toEqual([
+    ["2026-11-20T23:59", "2026-11-27T23:59"],
+    ["2026-11-20T23:59", null],
+  ]);
+
+  const first = planSync(
+    snapshot([
+      remoteCourse(101, "人工智慧", {
+        homeworks: [hw(8, { makeUpUntil: "2026-11-27T23:59" }), hw(9)],
+      }),
+    ]),
+    data([course("c1", "人工智慧", 101)]),
+    emptyBook(),
+    newId,
+  );
+  expect(first.newAssignments.map((a) => a.makeUpUntil)).toEqual([
+    "2026-11-27T23:59",
+    undefined,
+  ]);
+
+  const d = data([course("c1", "人工智慧", 101)]);
+  d.assignments = [
+    {
+      ...assignmentOf(first.newAssignments[0]!),
+      makeUpUntil: "2026-11-27T23:59",
+    },
+    assignmentOf(first.newAssignments[1]!),
+  ];
+  d.tronclassSync = first.sync;
+  const later = planSync(
+    snapshot([
+      remoteCourse(101, "人工智慧", {
+        homeworks: [hw(8), hw(9, { makeUpUntil: "2026-12-01T23:59" })],
+      }),
+    ]),
+    d,
+    emptyBook(),
+    newId,
+  );
+  expect(later.updates.map((u) => u.patch)).toEqual([
+    { makeUpUntil: undefined },
+    { makeUpUntil: "2026-12-01T23:59" },
+  ]);
+  expect(later.summary.updatedAssignments).toEqual([]);
+});
+
+function assignmentOf(a: NewAssignment): Assignment {
+  return { ...a, folder: a.title };
+}
