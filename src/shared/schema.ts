@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS, MAX_PASTED_BYTES } from "./attachments";
-import { ABSOLUTE_PATH } from "./paths";
 import type { TronClassSubmitInput } from "./tronclass";
 import type { Data } from "./types";
 
@@ -177,6 +176,8 @@ export const scheduleInputSchema = z.object({
   end: timeSchema.optional(),
 });
 
+/** A Windows drive path, a UNC path or a POSIX absolute path. */
+const ABSOLUTE_PATH = /^([A-Za-z]:[\\/]|\\\\|\/)/;
 const absolutePath = z.string().regex(ABSOLUTE_PATH, "absolute path");
 
 /** A local file: network (UNC) paths are refused, so a file never leaves for a stranger's share. */

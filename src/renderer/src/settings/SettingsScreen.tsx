@@ -3,10 +3,13 @@ import type { AppState, Result } from "../../../shared/api";
 import { fromMinutes } from "../../../shared/calendar";
 import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button, Field, inputClass, useInlineError } from "../ui";
-import { displayRoot } from "../courses";
 import { AiSettings } from "./AiSettings";
 import { CategoryList } from "./CategoryList";
 import { TronClassSettings } from "./TronClassSettings";
+
+/** The 工作資料夾 as the student knows it. */
+const displayRoot = (data: AppState["data"]) =>
+  data.settings.workspaceRoot ?? "文件\\AI日曆";
 
 const HOURS = Array.from({ length: 24 }, (_, h) => fromMinutes(h * 60));
 
