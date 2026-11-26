@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import {
   app,
   BrowserWindow,
@@ -25,7 +26,7 @@ import { printToPdf } from "./browser";
 import { createFiles } from "./files";
 import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
-import { resetApp } from "./reset";
+import { removeAfterExit, resetApp } from "./reset";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
 import {
@@ -209,7 +210,16 @@ async function start(): Promise<void> {
         clearTronClass: () => tronclass.clearAccount(),
         clearBrowserData: () => session.defaultSession.clearStorageData(),
         relaunch: () => {
-          app.relaunch();
+          removeAfterExit(
+            {
+              pid: process.pid,
+              userData,
+              exe: process.execPath,
+              args: process.argv.slice(1),
+              cwd: process.cwd(),
+            },
+            spawn,
+          );
           app.exit(0);
         },
       }),

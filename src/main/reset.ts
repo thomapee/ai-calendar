@@ -1,10 +1,14 @@
+import type { spawn as nodeSpawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Data } from "../shared/types";
 import { assignmentDir, courseDir, workspaceRoot } from "./courses";
 
-/** What 清空所有資料 deletes in `userData`: the app's own files, not Electron's caches. */
+/**
+ * The app's own files in `userData`, deleted while the app still runs, so the keys and the account
+ * are gone even if the folder itself cannot be removed after it quits.
+ */
 const APP_FILES = [
   "data.json",
   "keys.json",
@@ -57,14 +61,14 @@ export type ResetDeps = {
   clearTronClass: () => Promise<void>;
   /** Clears the app window's cookies and storage. */
   clearBrowserData: () => Promise<void>;
-  /** Starts the app again from nothing. */
+  /** Quits; `userData` as a whole is then removed and the app starts again from nothing. */
   relaunch: () => void;
 };
 
 /**
  * 清空所有資料: the student's folders go to the Recycle Bin first (if that fails, nothing else is
  * touched), then the AI and the data file stop, the app's files are deleted for good, and the app
- * starts again as new.
+ * quits so that the rest of `userData` (Electron's caches, which it holds open) can go too.
  */
 export async function resetApp(deps: ResetDeps): Promise<void> {
   for (const folder of appFolders(deps.data(), deps.defaultRoot))
@@ -77,4 +81,73 @@ export async function resetApp(deps: ResetDeps): Promise<void> {
   for (const name of [...APP_FILES, ...broken])
     await rm(path.join(deps.userData, name), { recursive: true, force: true });
   deps.relaunch();
+}
+
+/** userData folder names `removeAfterExit` may delete: the installed app's and `pnpm dev`'s. */
+const USER_DATA_NAMES = new Set(["AI日曆", "ai-calendar"]);
+
+// Run by a hidden PowerShell once the app is gone; the values come in through the environment, so
+// no path is ever quoted into the script.
+const CLEANUP = `
+$ErrorActionPreference = 'SilentlyContinue'
+Wait-Process -Id ([int]$env:AIC_PID) -Timeout 60
+for ($i = 0; $i -lt 20 -and (Test-Path -LiteralPath $env:AIC_DIR); $i++) {
+  Remove-Item -LiteralPath $env:AIC_DIR -Recurse -Force
+  if (Test-Path -LiteralPath $env:AIC_DIR) { Start-Sleep -Milliseconds 500 }
+}
+$a = @($env:AIC_ARGS | ConvertFrom-Json)
+if ($a.Count -gt 0) { Start-Process -FilePath $env:AIC_EXE -ArgumentList $a -WorkingDirectory $env:AIC_CWD }
+else { Start-Process -FilePath $env:AIC_EXE -WorkingDirectory $env:AIC_CWD }
+`;
+
+/**
+ * Leaves behind a hidden PowerShell that waits for this process (`pid`) to end, deletes
+ * `userData` (retrying while Windows still holds its files) and starts the app again with the
+ * same command. Refuses any folder that is not the app's userData.
+ */
+export function removeAfterExit(
+  {
+    pid,
+    userData,
+    exe,
+    args,
+    cwd,
+  }: {
+    pid: number;
+    userData: string;
+    exe: string;
+    args: string[];
+    cwd: string;
+  },
+  spawn: typeof nodeSpawn,
+): void {
+  if (
+    !path.isAbsolute(userData) ||
+    !USER_DATA_NAMES.has(path.basename(userData))
+  )
+    throw new Error(`Not the app's userData: ${userData}`);
+  spawn(
+    "powershell.exe",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-ExecutionPolicy",
+      "Bypass",
+      "-Command",
+      CLEANUP,
+    ],
+    {
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+      env: {
+        ...process.env,
+        AIC_PID: String(pid),
+        AIC_DIR: userData,
+        AIC_EXE: exe,
+        AIC_ARGS: JSON.stringify(args),
+        AIC_CWD: cwd,
+      },
+    },
+  ).unref();
 }
