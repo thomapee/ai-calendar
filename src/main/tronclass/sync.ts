@@ -1,6 +1,7 @@
 import type {
   TronClassCheckItem,
   TronClassCheckResult,
+  TronClassNotice,
 } from "../../shared/tronclass";
 import type {
   Assignment,
@@ -110,9 +111,17 @@ export type SyncBook = {
   notices: string[];
   /** Notice sources read at least once (`alerts`, `course:<id>`). */
   sources: string[];
+  /** What the 通知 page lists: every notice read so far, newest first, at most `KEPT_NOTICES`. */
+  recent: (TronClassNotice & { at: number })[];
 };
 
-export const emptyBook = (): SyncBook => ({ notices: [], sources: [] });
+export const emptyBook = (): SyncBook => ({
+  notices: [],
+  sources: [],
+  recent: [],
+});
+
+const KEPT_NOTICES = 200;
 
 type Patch = Partial<
   Pick<Assignment, "title" | "due" | "description" | "status" | "makeUpUntil">
@@ -347,7 +356,11 @@ export function planSync(
       homeworks: { ...record.homeworks },
       scheduled: [...record.scheduled],
     },
-    book: { notices: [...book.notices], sources: [...book.sources] },
+    book: {
+      notices: [...book.notices],
+      sources: [...book.sources],
+      recent: [...book.recent],
+    },
   };
   // 課程: linked, else an unlinked one of the same name, else new.
   const unlinked = data.courses.filter((c) => c.tronclassId === undefined);
@@ -402,7 +415,9 @@ export function planSync(
   const fresh: Shown[] = [];
   const seen = new Set(book.notices);
   const sources = new Set(book.sources);
+  const read: RemoteNotice[] = [];
   const collect = (source: string, notices: RemoteNotice[]) => {
+    read.push(...notices);
     const isNew = !sources.has(source);
     const unseen = notices
       .filter((x) => !seen.has(x.key))
@@ -437,6 +452,21 @@ export function planSync(
 
   // Sources read for the first time show only their latest few.
   const byTime = (a: { at: number }, b: { at: number }) => b.at - a.at;
+  // The 通知 page: what was read now replaces its earlier copy; what was not read now stays.
+  const now = new Map(read.map((x) => [x.key, x]));
+  plan.book.recent = [
+    ...[...now.values()].map(({ key, where, title, time, text, at }) => ({
+      key,
+      where,
+      title,
+      time,
+      text,
+      at,
+    })),
+    ...book.recent.filter((x) => !now.has(x.key)),
+  ]
+    .sort(byTime)
+    .slice(0, KEPT_NOTICES);
   fresh.sort(byTime);
   plan.notices = [...shown, ...fresh.slice(0, FIRST_NOTICES)]
     .sort(byTime)

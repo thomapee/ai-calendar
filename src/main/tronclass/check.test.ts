@@ -10,7 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { openTempStore } from "../actions/test-helpers";
 import { realDisk } from "../courses";
-import { createTronClassCheck } from "./check";
+import { createTronClassCheck, readNotices } from "./check";
 import { createTronClass } from "./client";
 import { createTronClassDownload } from "./download";
 import { createCredentialStore } from "./credentials";
@@ -517,5 +517,38 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
   expect(
     Object.keys(JSON.parse(await readFile(book, "utf8")) as object),
-  ).toEqual(["notices", "sources"]);
+  ).toEqual(["notices", "sources", "recent"]);
+});
+
+test("the 通知 page keeps every notice read, newest first, also once it is no longer new", async () => {
+  const { book, check } = await setup(() => ({
+    "/api/courses/101/bulletins": () =>
+      json({
+        bulletins: [
+          {
+            id: 7,
+            title: "停課通知",
+            content: "週三停課",
+            created_at: "2026-11-20T01:00:00Z",
+          },
+          {
+            id: 8,
+            title: "期中考",
+            content: "",
+            created_at: "2026-11-25T01:00:00Z",
+          },
+        ],
+      }),
+  }));
+  expect(await readNotices(book)).toEqual([]);
+
+  await check();
+  const first = await readNotices(book);
+  expect(first.map((n) => [n.where, n.title])).toEqual([
+    ["資料結構", "期中考"],
+    ["資料結構", "停課通知"],
+    ["學校", "新作業 Lab 1"],
+  ]);
+  expect((await check()).notices).toEqual([]);
+  expect(await readNotices(book)).toEqual(first);
 });

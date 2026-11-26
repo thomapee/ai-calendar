@@ -21,8 +21,9 @@ function rangeLabel(start: string): { main: string; year: string } {
 }
 
 /**
- * The week's range and its navigation, shown inside the app header. The range has a fixed
- * width, so 上週 and 下週 stay put from week to week; a click on it opens a month to pick from.
+ * The week's range and its navigation, shown inside the app header: the range first, at a fixed
+ * width so 上週 and 下週 after it stay put from week to week; a click on it opens a month to pick
+ * from.
  */
 export function WeekHeader(p: Props) {
   const { main, year } = rangeLabel(p.weekStart);
@@ -30,14 +31,13 @@ export function WeekHeader(p: Props) {
   const ref = useDismiss<HTMLDivElement>(picking, () => setPicking(false));
   return (
     <>
-      <Button onClick={() => p.onDate(addDays(p.weekStart, -7))}>‹ 上週</Button>
       <div ref={ref} className="relative">
         <button
           type="button"
           aria-expanded={picking}
           aria-label={`${year} ${main}，選擇日期`}
           onClick={() => setPicking((v) => !v)}
-          className="flex h-9 w-60 items-baseline justify-center gap-2 rounded-md px-2 hover:bg-ink/6"
+          className="flex h-9 w-60 items-baseline gap-2 rounded-md px-2 hover:bg-ink/6"
         >
           <span className="self-center text-[18px] font-semibold tracking-tight">
             {main}
@@ -47,7 +47,7 @@ export function WeekHeader(p: Props) {
           </span>
         </button>
         {picking && (
-          <div className="absolute top-full left-1/2 z-20 mt-1 -translate-x-1/2 rounded-lg border border-line bg-surface shadow-[0_4px_16px_rgb(31_43_46/0.16)]">
+          <div className="absolute top-full left-0 z-20 mt-1 rounded-lg border border-line bg-surface shadow-[0_4px_16px_rgb(31_43_46/0.16)]">
             <MiniCalendar
               selected={p.weekStart}
               today={p.today}
@@ -60,6 +60,7 @@ export function WeekHeader(p: Props) {
           </div>
         )}
       </div>
+      <Button onClick={() => p.onDate(addDays(p.weekStart, -7))}>‹ 上週</Button>
       <Button onClick={() => p.onDate(addDays(p.weekStart, 7))}>下週 ›</Button>
       <Button onClick={() => p.onDate(p.today)}>今天</Button>
     </>

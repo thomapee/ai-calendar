@@ -10,6 +10,7 @@ import type { AiContext, AiOptions } from "../../shared/agent";
 import type {
   TronClassInput,
   TronClassDownloadInput,
+  TronClassNotice,
   TronClassSubmitInput,
 } from "../../shared/tronclass";
 import {
@@ -106,6 +107,8 @@ export type HandlerDeps = {
   >;
   /** 登入課程: brings TronClass courses and 作業 into the app without AI. */
   checkTronClass: TronClassCheck;
+  /** The TronClass 通知 page's list. */
+  tronclassNotices: () => Promise<TronClassNotice[]>;
   /** 下載所有資料, 下載教材 and 下載作業. */
   downloadTronClass: TronClassDownload;
   /** 繳交到 TronClass: only from the student's click, never the AI. */
@@ -129,6 +132,7 @@ export function createHandlers(
     canStoreKeys,
     tronclass,
     checkTronClass,
+    tronclassNotices,
     downloadTronClass,
     submitToTronClass,
     version,
@@ -270,6 +274,7 @@ export function createHandlers(
     loginTronClass: () => run(() => tronclass.login()),
     removeTronClassAccount: () => run(() => tronclass.clearAccount()),
     checkTronClass: () => run(() => checkTronClass()),
+    getTronClassNotices: () => run(() => tronclassNotices()),
     downloadTronClass: (input: TronClassDownloadInput) =>
       run(() => downloadTronClass(parse(tronClassDownloadSchema, input))),
     submitToTronClass: (input: TronClassSubmitInput) =>

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { nextColor } from "../../shared/palette";
 import type {
   TronClassCheckResult,
+  TronClassNotice,
   TronClassProgress,
 } from "../../shared/tronclass";
 import type { Data } from "../../shared/types";
@@ -38,7 +39,19 @@ class Unchanged extends Error {
 const bookSchema = z.object({
   notices: z.array(z.string()),
   sources: z.array(z.string()),
-}) satisfies z.ZodType<SyncBook>;
+  recent: z
+    .array(
+      z.object({
+        key: z.string(),
+        where: z.string(),
+        title: z.string(),
+        time: z.string(),
+        text: z.string(),
+        at: z.number(),
+      }),
+    )
+    .default([]),
+}) satisfies z.ZodType<SyncBook, unknown>;
 
 /** The bookkeeping file; missing or unreadable as JSON starts over. */
 async function readBook(file: string): Promise<SyncBook> {
@@ -54,6 +67,18 @@ async function readBook(file: string): Promise<SyncBook> {
   } catch {
     return emptyBook();
   }
+}
+
+/** The TronClass 通知 page: the notices kept by the last 登入課程, newest first. */
+export async function readNotices(file: string): Promise<TronClassNotice[]> {
+  const { recent } = await readBook(file);
+  return recent.map(({ key, where, title, time, text }) => ({
+    key,
+    where,
+    title,
+    time,
+    text,
+  }));
 }
 
 /**

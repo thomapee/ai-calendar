@@ -37,6 +37,15 @@ export type TronClassCheckResult = {
   errors: { course: string; message: string }[];
 };
 
+/** A notice on the TronClass 通知 page; `where` is the course name or 學校. */
+export type TronClassNotice = {
+  key: string;
+  where: string;
+  title: string;
+  time: string;
+  text: string;
+};
+
 /** How far a running 登入課程 is: courses read. */
 export type TronClassProgress = { done: number; total: number };
 

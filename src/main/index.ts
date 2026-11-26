@@ -35,6 +35,7 @@ import {
   createTronClass,
   createTronClassCheck,
   createTronClassDownload,
+  readNotices,
   createTronClassSubmit,
 } from "./tronclass";
 
@@ -193,6 +194,8 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
+    tronclassNotices: () =>
+      readNotices(path.join(userData, "tronclass-sync.json")),
     downloadTronClass: createTronClassDownload({ tronclass, store, disk }),
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),
