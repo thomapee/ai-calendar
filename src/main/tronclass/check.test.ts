@@ -289,15 +289,28 @@ test("uploads saved under another name (a second of the same name, characters Wi
 });
 
 test("courses are read four at a time and files fetched three at a time, with progress", async () => {
+  const ids = [201, 202, 203, 204, 205, 206];
+  type Kind = "activities" | "blob";
+  const limit = { activities: 4, blob: 3 };
+  const total = { activities: ids.length, blob: ids.length * 2 };
+  const started = { activities: 0, blob: 0 };
   const flight = { activities: 0, blob: 0 };
   const most = { activities: 0, blob: 0 };
-  const slow = (kind: keyof typeof flight, res: () => Response) => async () => {
+  const held: Record<Kind, (() => void)[]> = { activities: [], blob: [] };
+  // Each request is held until as many run as the limit allows (or the last ones have started),
+  // so the overlap does not depend on timing. The timer only ends a hang if the limit is lower.
+  const slow = (kind: Kind, res: () => Response) => async () => {
+    started[kind]++;
     most[kind] = Math.max(most[kind], ++flight[kind]);
-    await new Promise((r) => setTimeout(r, 5));
+    await new Promise<void>((resolve) => {
+      held[kind].push(resolve);
+      if (flight[kind] >= limit[kind] || started[kind] === total[kind])
+        for (const release of held[kind].splice(0)) release();
+      else setTimeout(resolve, 1000);
+    });
     flight[kind]--;
     return res();
   };
-  const ids = [201, 202, 203, 204, 205, 206];
   const progress: TronClassProgress[] = [];
   const { check } = await setup(
     () => ({
