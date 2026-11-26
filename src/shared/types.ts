@@ -16,7 +16,6 @@ export type CalendarEvent = {
   repeat: Repeat | null;
   courseId: string | null;
   assignmentId: string | null;
-  stepId: string | null;
 };
 
 export type Course = {
@@ -28,13 +27,6 @@ export type Course = {
   tronclassId?: number;
 };
 
-export type Step = {
-  id: string;
-  title: string;
-  minutes: number | null;
-  done: boolean;
-};
-
 export type Assignment = {
   id: string;
   courseId: string;
@@ -44,7 +36,6 @@ export type Assignment = {
   description: string;
   status: "未完成" | "已繳交";
   folder: string;
-  steps: Step[];
   /** The TronClass homework activity this 作業 was imported from. */
   tronclassId?: number;
 };
@@ -53,7 +44,7 @@ export type Assignment = {
 export type ThinkingLevel = "off" | "low" | "medium" | "high";
 
 export type AiSettings = {
-  provider: string;
+  /** A Google Gemini model id. */
   model: string;
   systemPrompt: string | null;
   thinking: ThinkingLevel;
@@ -89,7 +80,7 @@ export type TronClassSync = {
 };
 
 export type Data = {
-  version: 4;
+  version: 5;
   categories: Category[];
   events: CalendarEvent[];
   courses: Course[];

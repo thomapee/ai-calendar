@@ -204,6 +204,12 @@ async function start(): Promise<void> {
     if (win && !win.isDestroyed())
       win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
+  // With a saved account, TronClass is checked on every launch, in the background; a click on
+  // 檢查 TronClass meanwhile gets this run's result.
+  void tronclass
+    .configured()
+    .then((ok) => (ok ? checkTronClass() : undefined))
+    .catch((err: unknown) => console.error("TronClass check on launch:", err));
 }
 
 function focusWindow(): void {

@@ -16,8 +16,8 @@ type Props = {
   courseId: string | null;
   assignmentId: string | null;
   onSelect: (courseId: string | null, assignmentId?: string | null) => void;
-  /** Opens the AI on a 作業, sending the text at once when given. */
-  onAskAi: (assignmentId: string, send?: string) => void;
+  /** Opens the AI on a 作業 in a new conversation. */
+  onAskAi: (assignmentId: string) => void;
 };
 
 /** The 課程 page: the course list, and the selected course or 作業. */

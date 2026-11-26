@@ -24,7 +24,6 @@ function ev(title: string): CalendarEvent {
     repeat: null,
     courseId: null,
     assignmentId: null,
-    stepId: null,
   };
 }
 

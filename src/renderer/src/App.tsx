@@ -158,8 +158,8 @@ export function App() {
             header={header}
             courseId={screen.courseId}
             assignmentId={screen.assignmentId}
-            onAskAi={(assignmentId, send) =>
-              void openAi({ context: { assignmentId }, fresh: true, send })
+            onAskAi={(assignmentId) =>
+              void openAi({ context: { assignmentId }, fresh: true })
             }
             onSelect={(courseId, assignmentId = null) =>
               go({ courseId, assignmentId })

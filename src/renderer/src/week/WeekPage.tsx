@@ -1,19 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import {
-  DEFAULT_STEP_MINUTES,
+  STUDY_MINUTES,
   fromMinutes,
   LAST_MINUTE,
   toMinutes,
   weekStart as startOfWeek,
   type Occurrence,
 } from "../../../shared/calendar";
-import type {
-  Assignment,
-  EventInput,
-  Scope,
-  Step,
-} from "../../../shared/types";
+import type { Assignment, EventInput, Scope } from "../../../shared/types";
 import { Button, report as reportTo, Toast, type ToastMessage } from "../ui";
 import { AssignmentPanel } from "./AssignmentPanel";
 import { useClock } from "./clock";
@@ -27,9 +22,8 @@ type Editing =
   | { kind: "new"; initial: EventInput }
   | { kind: "edit"; occ: Occurrence; initial: EventInput };
 
-/** A 步驟 being dragged from the 作業 panel, and the slot under the pointer. */
-type StepDrag = {
-  step: Step;
+/** A 作業's 讀書時段 being dragged from the 作業 panel, and the slot under the pointer. */
+type StudyDrag = {
   assignment: Assignment;
   x: number;
   y: number;
@@ -93,27 +87,28 @@ export function WeekPage({
   const report = (call: Promise<Result<unknown>>) => reportTo(call, setMessage);
 
   const grid = useRef<GridHandle>(null);
-  const [stepDrag, setStepDragState] = useState<StepDrag | null>(null);
-  const stepDragRef = useRef<StepDrag | null>(null);
-  const setStepDrag = (d: StepDrag | null) => {
-    stepDragRef.current = d;
-    setStepDragState(d);
+  const [studyDrag, setStudyDragState] = useState<StudyDrag | null>(null);
+  const studyDragRef = useRef<StudyDrag | null>(null);
+  const setStudyDrag = (d: StudyDrag | null) => {
+    studyDragRef.current = d;
+    setStudyDragState(d);
   };
 
   useEffect(() => {
-    if (!stepDrag) return;
+    if (!studyDrag) return;
     const move = (e: PointerEvent) => {
-      const d = stepDragRef.current;
+      const d = studyDragRef.current;
       if (!d) return;
       const target = grid.current?.slotAt(e.clientX, e.clientY) ?? null;
-      setStepDrag({ ...d, x: e.clientX, y: e.clientY, target });
+      setStudyDrag({ ...d, x: e.clientX, y: e.clientY, target });
     };
     const up = () => {
-      const d = stepDragRef.current;
-      setStepDrag(null);
-      if (d?.target) void report(window.api.scheduleStep(d.step.id, d.target));
+      const d = studyDragRef.current;
+      setStudyDrag(null);
+      if (d?.target)
+        void report(window.api.scheduleAssignment(d.assignment.id, d.target));
     };
-    const cancel = () => setStepDrag(null);
+    const cancel = () => setStudyDrag(null);
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
     window.addEventListener("pointercancel", cancel);
@@ -124,26 +119,25 @@ export function WeekPage({
       window.removeEventListener("pointercancel", cancel);
       window.removeEventListener("blur", cancel);
     };
-    // Bound once per drag; the listeners read the latest drag from stepDragRef.
+    // Bound once per drag; the listeners read the latest drag from studyDragRef.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stepDrag !== null]);
+  }, [studyDrag !== null]);
 
-  const dropTarget = stepDrag?.target
+  const dropTarget = studyDrag?.target
     ? {
-        date: stepDrag.target.date,
+        date: studyDrag.target.date,
         range: {
-          start: stepDrag.target.start,
+          start: studyDrag.target.start,
           end: fromMinutes(
             Math.min(
-              toMinutes(stepDrag.target.start) +
-                (stepDrag.step.minutes ?? DEFAULT_STEP_MINUTES),
+              toMinutes(studyDrag.target.start) + STUDY_MINUTES,
               LAST_MINUTE,
             ),
           ),
         },
         color: occurrenceColor(data, {
           categoryId: null,
-          courseId: stepDrag.assignment.courseId,
+          courseId: studyDrag.assignment.courseId,
         }),
       }
     : null;
@@ -230,19 +224,19 @@ export function WeekPage({
           <AssignmentPanel
             data={data}
             onOpen={onOpenAssignment}
-            onDragStep={(step, assignment, at) =>
-              setStepDrag({ step, assignment, ...at, target: null })
+            onDragStudy={(assignment, at) =>
+              setStudyDrag({ assignment, ...at, target: null })
             }
           />
         )}
       </div>
 
-      {stepDrag && (
+      {studyDrag && (
         <div
           className="pointer-events-none fixed z-20 rounded-md bg-ink px-2 py-1 text-[12px] text-surface shadow-lg"
-          style={{ left: stepDrag.x + 12, top: stepDrag.y + 12 }}
+          style={{ left: studyDrag.x + 12, top: studyDrag.y + 12 }}
         >
-          {stepDrag.step.title}
+          {studyDrag.assignment.title}
         </div>
       )}
 

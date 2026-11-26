@@ -5,7 +5,6 @@ import type {
   AssignmentPatch,
   InvokeMethod,
   Result,
-  StepPatch,
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AiContext, AiOptions } from "../../shared/agent";
@@ -23,7 +22,6 @@ import {
   entryIdSchema,
   idSchema,
   pastedInputSchema,
-  providerSchema,
   relinkInputSchema,
   tronClassInputSchema,
   tronClassSubmitSchema,
@@ -43,14 +41,12 @@ import {
   addClassTime,
   addCourse,
   addEvent,
-  addStep,
   deleteAssignment,
   deleteCategory,
   deleteCourse,
   deleteEvent,
-  deleteStep,
   relinkFolder,
-  scheduleStep,
+  scheduleAssignment,
   setWorkspaceRoot,
   updateAssignment,
   updateCategory,
@@ -59,17 +55,14 @@ import {
   updateSettings,
   updateAiSettings,
   parse,
-  updateStep,
 } from "../actions";
 import {
   DEFAULT_SYSTEM_PROMPT,
-  KEY_PROVIDERS,
+  AI_PROVIDER,
   type Agent,
   type Keys,
   type ModelRuntime,
-  GOOGLE_ROUTING,
 } from "../agent";
-import { AUTO_MODEL } from "../../shared/agent";
 import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
@@ -193,15 +186,10 @@ export function createHandlers(
     updateAssignment: (id: string, patch: AssignmentPatch) =>
       run(() => updateAssignment(store, id, patch, disk)),
     deleteAssignment: (id: string) => run(() => deleteAssignment(store, id)),
-    addStep: (
-      assignmentId: string,
-      input: { title: string; minutes?: number | null },
-    ) => run(() => addStep(store, assignmentId, input)),
-    updateStep: (id: string, patch: StepPatch) =>
-      run(() => updateStep(store, id, patch)),
-    deleteStep: (id: string) => run(() => deleteStep(store, id)),
-    scheduleStep: (id: string, input: { date: string; start: string }) =>
-      run(() => scheduleStep(store, id, input)),
+    scheduleAssignment: (
+      id: string,
+      input: { date: string; start: string; end?: string },
+    ) => run(() => scheduleAssignment(store, id, input)),
     relinkFolder: (kind: "課程" | "作業", id: string) =>
       run(async () => {
         parse(relinkInputSchema.shape.kind, kind);
@@ -279,62 +267,28 @@ export function createHandlers(
     agentStop: () => run(() => agent.stop()),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => {
-        const status = await keys.status();
-        const models = await runtime();
-        const chosen = store.data.settings.ai;
-        const list: AiOptions["models"] = KEY_PROVIDERS.filter(
-          (p) => status[p.id],
-        ).flatMap((p) =>
-          models
-            .getModels(p.id)
-            .map((m) => ({ provider: p.id, id: m.id, name: m.name })),
-        );
-        // 「自動（建議）」 comes first among Google's models.
-        const google = list.findIndex(
-          (m) => m.provider === GOOGLE_ROUTING.provider,
-        );
-        if (google >= 0)
-          list.splice(google, 0, {
-            provider: GOOGLE_ROUTING.provider,
-            id: AUTO_MODEL,
-            name: "自動（建議）",
-          });
-        if (
-          !list.some(
-            (m) => m.provider === chosen.provider && m.id === chosen.model,
-          )
-        )
-          list.unshift({
-            provider: chosen.provider,
-            id: chosen.model,
-            name:
-              (chosen.model === AUTO_MODEL
-                ? "自動（建議）"
-                : models.getModel(chosen.provider, chosen.model)?.name) ??
-              chosen.model,
-          });
+        const models = (await runtime())
+          .getModels(AI_PROVIDER)
+          .map((m) => ({ id: m.id, name: m.name }));
+        // A chosen model no longer listed still shows, so the choice is not silently changed.
+        const chosen = store.data.settings.ai.model;
+        if (!models.some((m) => m.id === chosen))
+          models.unshift({ id: chosen, name: chosen });
         return {
-          providers: KEY_PROVIDERS.map((p) => ({
-            id: p.id,
-            name: p.name,
-            hasKey: status[p.id] === true,
-          })),
-          models: list,
+          hasKey: (await keys.status())[AI_PROVIDER] === true,
+          models,
           defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
           canStoreKeys: await canStoreKeys(),
         };
       }),
-    setApiKey: (provider: string, key: string) =>
+    setApiKey: (key: string) =>
       run(async () => {
-        await keys.set(
-          parse(providerSchema, provider),
-          parse(apiKeySchema, key),
-        );
+        await keys.set(AI_PROVIDER, parse(apiKeySchema, key));
         await agent.refresh();
       }),
-    removeApiKey: (provider: string) =>
+    removeApiKey: () =>
       run(async () => {
-        await keys.remove(parse(providerSchema, provider));
+        await keys.remove(AI_PROVIDER);
         await agent.refresh();
       }),
     updateAiSettings: (patch: Partial<AiSettings>) =>

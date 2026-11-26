@@ -23,7 +23,6 @@ function data() {
       description: "",
       status: "未完成",
       folder: path.join("作業", "期中報告"),
-      steps: [],
     },
   ];
   return d;

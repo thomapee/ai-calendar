@@ -3,7 +3,7 @@ import type {
   AgentSessionEvent,
   SessionManager,
 } from "@earendil-works/pi-coding-agent";
-import type { Api, ImageContent, Model, Usage } from "@earendil-works/pi-ai";
+import type { ImageContent } from "@earendil-works/pi-ai";
 import { mkdir, stat } from "node:fs/promises";
 import path from "node:path";
 import type {
@@ -14,7 +14,6 @@ import type {
   FileRestoreSummary,
 } from "../../shared/agent";
 import { ActionError } from "../actions";
-import { STOPPED } from "../browser";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck } from "../tronclass";
@@ -38,21 +37,11 @@ import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { materialDirs, systemPrompt } from "./prompt";
 import {
-  createClassifier,
-  GOOGLE_ROUTING,
-  isAuto,
-  route,
-  type Classify,
-  type Routing,
-} from "./router";
-import {
   appTools,
   documentTools,
   pdfTools,
-  summarizeTools,
   tronclassTools,
   type PdfDeps,
-  type SummarizeRequest,
 } from "./tools";
 import {
   assistantView,
@@ -90,8 +79,6 @@ export type AgentDeps = {
     TronClass,
     "configured" | "overview" | "course" | "downloadFile" | "submitHomework"
   > & { check: TronClassCheck };
-  /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
-  supportsSearch?: typeof supportsGoogleTools;
   runtime: () => Promise<ModelRuntime>;
   /** A data URL about 96 px high for an attached image's bytes, or null when they are not one. */
   thumbnail: (bytes: Uint8Array) => string | null;
@@ -99,10 +86,10 @@ export type AgentDeps = {
   openPath: (path: string) => Promise<string>;
   /** Shows a file in Explorer; for one that would run if it were opened. */
   reveal: (path: string) => void;
-  /** The automatic model's provider and model ids (Google's by default). */
-  routing?: Routing;
-  /** Sorts a message for the automatic model (the cheap model asks, by default). */
-  classify?: Classify;
+  /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
+  supportsSearch?: typeof supportsGoogleTools;
+  /** A fixed provider and model in place of Google and the one chosen in 設定 (tests). */
+  model?: { provider: string; id: string };
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -114,6 +101,9 @@ export type AgentDeps = {
 
 export type Agent = ReturnType<typeof createAgent>;
 
+/** The AI runs on Google's Gemini models, which search the web. */
+export const AI_PROVIDER = "google";
+
 const TOOLS = ["read", "write", "edit", "ls", "powershell"];
 const BUSY = "AI 還在做事，請先停止";
 
@@ -122,9 +112,9 @@ export function createAgent(deps: AgentDeps) {
   const { store, keys, emit } = deps;
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
+  /** The provider and model in use: Google and the model chosen in 設定. */
+  const chosen = () => deps.model ?? { provider: AI_PROVIDER, id: ai().model };
   const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
-  const routing = deps.routing ?? GOOGLE_ROUTING;
-  let classifier: Classify | null = deps.classify ?? null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   const checkpoints = createCheckpoints({
@@ -151,9 +141,6 @@ export function createAgent(deps: AgentDeps) {
   let lastLive = 0;
   let pendingLive: unknown = null;
 
-  /** The model id Google's tools are judged by: both models of the automatic mode take them. */
-  const searchModel = (a: { provider: string; model: string }) =>
-    isAuto(a, routing) ? routing.strong : a.model;
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
   const materials = () => materialDirs(store.data, deps.defaultRoot);
@@ -196,8 +183,8 @@ export function createAgent(deps: AgentDeps) {
       running,
       costUsd: manager ? costOf(manager) : 0,
       error,
-      hasKey: status[ai().provider] === true,
-      provider: providerName(ai().provider),
+      hasKey: status[chosen().provider] === true,
+      provider: providerName(chosen().provider),
     };
   }
 
@@ -253,25 +240,22 @@ export function createAgent(deps: AgentDeps) {
   /** The session for the current settings, with the key and model applied. */
   async function ready(): Promise<AgentSession> {
     const settings = ai();
-    const key = await keys.get(settings.provider);
+    const { provider, id } = chosen();
+    const key = await keys.get(provider);
     if (!key)
       throw new ActionError(
-        `請先到 設定 → AI 貼上 ${providerName(settings.provider)} 的 API 金鑰`,
+        `請先到 設定 → AI 貼上 ${providerName(provider)} 的 API 金鑰`,
       );
     const runtime = await deps.runtime();
-    const auto = isAuto(settings, routing);
-    const model = runtime.getModel(
-      settings.provider,
-      auto ? startModel() : settings.model,
-    );
+    const model = runtime.getModel(provider, id);
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     const hasTronClass = Boolean(await deps.tronclass?.configured());
     const prompt = systemPrompt(settings, cwd, deps.hasPython, hasTronClass);
-    const want = [settings.provider, key, prompt, cwd].join("\n");
+    const want = [key, prompt, cwd].join("\n");
     try {
-      await runtime.setRuntimeApiKey(settings.provider, key);
+      await runtime.setRuntimeApiKey(provider, key);
     } catch {
       // Pi's error carries the key; never let it reach a log.
       throw new ActionError("無法套用 API 金鑰，請再試一次");
@@ -290,14 +274,12 @@ export function createAgent(deps: AgentDeps) {
         noExtensions: true,
         extensionFactories: [
           googleToolsExtension({
-            provider: settings.provider,
-            // The model may change without a rebuild, so this is asked at each request.
+            provider,
             enabled: () =>
-              supportsSearch(settings.provider, searchModel(ai())) &&
-              !refusedKeys.has(key),
+              // The model may change without a rebuild, so this is asked at each request.
+              supportsSearch(provider, chosen().id) && !refusedKeys.has(key),
             onRefused: () => refusedKeys.add(key),
             isTransient: (message) =>
-              // The model in use, which in automatic mode is not the one named `auto`.
               transient(message, session?.model?.contextWindow ?? 0),
             supports: supportsSearch,
           }),
@@ -322,7 +304,6 @@ export function createAgent(deps: AgentDeps) {
         ...guardedFileTools(pi, cwd, materials, track),
         ...appTools({ store, disk: deps.disk }),
         ...documentTools({ root: () => cwd, python }),
-        ...summarizeTools({ root: () => cwd, python, complete: summarize }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: materials,
@@ -354,122 +335,9 @@ export function createAgent(deps: AgentDeps) {
       unsubscribe = session.subscribe(onEvent);
       builtWith = want;
     }
-    // In automatic mode the model is chosen per message (`applyRoute`).
-    if (!auto && session.model !== model) await session.setModel(model);
-    session.setThinkingLevel(
-      auto && session.model?.id !== routing.strong
-        ? routing.cheapThinking
-        : settings.thinking,
-    );
+    if (session.model !== model) await session.setModel(model);
+    session.setThinkingLevel(settings.thinking);
     return session;
-  }
-
-  /**
-   * The model a session starts on in automatic mode: the one it is on, else the strong one when
-   * the conversation (reopened) has moved to it, else the cheap one.
-   */
-  function startModel(): string {
-    if (session?.model?.provider === routing.provider) return session.model.id;
-    const last = manager?.buildSessionContext().model;
-    return last?.provider === routing.provider &&
-      last.modelId === routing.strong
-      ? routing.strong
-      : routing.cheap;
-  }
-
-  /** The last four things the student and the AI said on this branch, tool parts left out. */
-  function recentTexts(): string[] {
-    const lines: string[] = [];
-    for (const e of manager?.getBranch() ?? []) {
-      if (e.type !== "message") continue;
-      const m = e.message;
-      if (m.role !== "user" && m.role !== "assistant") continue;
-      const raw = textOf(m.content);
-      const text = (m.role === "user" ? splitContext(raw).text : raw).trim();
-      if (text)
-        lines.push(
-          `${m.role === "user" ? "學生" : "助理"}：${text.slice(0, 600)}`,
-        );
-    }
-    return lines.slice(-4);
-  }
-
-  /**
-   * Saves what a call beside the replies cost (the classifier, summarize_files) as a usage entry
-   * next to the current branch, not in it, so edits keep their versions. `costOf` adds it up.
-   */
-  function recordUsage(
-    kind: string,
-    provider: string,
-    model: string,
-    usage: Usage,
-  ): void {
-    // A call that reported nothing (cut short before any tokens) is not counted.
-    if (!manager || usage.totalTokens === 0) return;
-    const leaf = manager.getLeafId();
-    manager.appendUsage(kind, provider, model, usage);
-    if (leaf) manager.branch(leaf);
-    else manager.resetLeaf();
-  }
-
-  /**
-   * One call for summarize_files: the cheap model when the provider is Google, else the model the
-   * session is on. No tools; its cost goes to the conversation.
-   */
-  async function summarize(
-    request: SummarizeRequest,
-    signal?: AbortSignal,
-  ): Promise<string> {
-    const runtime = await deps.runtime();
-    const model: Model<Api> | undefined =
-      (ai().provider === routing.provider
-        ? runtime.getModel(routing.provider, routing.cheap)
-        : undefined) ?? session?.model;
-    if (!model) throw new ActionError("找不到可用的模型");
-    const reply = await runtime.completeSimple(
-      model,
-      {
-        systemPrompt: request.system,
-        messages: [
-          { role: "user", content: request.user, timestamp: Date.now() },
-        ],
-      },
-      { signal, maxTokens: 2000 },
-    );
-    recordUsage("summarize_files", model.provider, model.id, reply.usage);
-    if (signal?.aborted || reply.stopReason === "aborted")
-      throw new ActionError(STOPPED);
-    if (reply.stopReason === "error")
-      throw new ActionError("摘要失敗，請再試一次");
-    return reply.content.map((c) => (c.type === "text" ? c.text : "")).join("");
-  }
-
-  /**
-   * Automatic mode, before a student's message (a new one or an edit, never a steering one):
-   * picks the cheap or the strong model, switching at most once. What the sorting cost is saved
-   * in the conversation as a usage entry beside the branch, not in it, so edits keep their
-   * versions.
-   */
-  async function applyRoute(s: AgentSession, text: string): Promise<void> {
-    const runtime = await deps.runtime();
-    classifier ??= createClassifier(runtime, routing);
-    const result = await route(classifier, {
-      history: recentTexts(),
-      message: text,
-      currentModel: s.model?.id,
-      strong: routing.strong,
-      hasAttachments: splitContext(text).attachments.length > 0,
-      signal: runStop.signal,
-    });
-    if (result.usage)
-      recordUsage("router", routing.provider, routing.cheap, result.usage);
-    const simple = result.choice === "simple";
-    const model = runtime.getModel(
-      routing.provider,
-      simple ? routing.cheap : routing.strong,
-    );
-    if (model && s.model?.id !== model.id) await s.setModel(model);
-    s.setThinkingLevel(simple && model ? routing.cheapThinking : ai().thinking);
   }
 
   /**
@@ -497,7 +365,6 @@ export function createAgent(deps: AgentDeps) {
       s = await ready();
       attached = await images();
       await prepare?.(s);
-      if (isAuto(ai(), routing)) await applyRoute(s, text);
     } catch (err) {
       running = false;
       await emitView();

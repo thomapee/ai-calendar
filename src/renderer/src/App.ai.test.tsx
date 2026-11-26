@@ -1,10 +1,4 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-} from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentEvent, AgentView } from "../../shared/agent";
 import type { Api, AppState } from "../../shared/api";
@@ -14,7 +8,6 @@ import { testState } from "./test-state";
 import { localToday } from "../../shared/calendar";
 
 const ok = { ok: true as const, value: undefined };
-const SPLIT = "把這份作業拆成步驟，每步估計需要的時間";
 
 const state = testState({
   courses: [{ id: "c1", name: "微積分", color: "#4f7cff", folder: "微積分" }],
@@ -27,7 +20,6 @@ const state = testState({
       description: "",
       status: "未完成",
       folder: "作業\\期中報告",
-      steps: [],
     },
   ],
 });
@@ -82,16 +74,6 @@ test("問 AI opens a new conversation with the 作業 chip", async () => {
   expect(agentSend).not.toHaveBeenCalled();
 });
 
-test("AI 拆步驟 sends the fixed text with the 作業", async () => {
-  const { agentSend, agentNew } = setup();
-  await openAssignment();
-  await userEvent.click(screen.getByRole("button", { name: "AI 拆步驟" }));
-  await screen.findByText("作業：期中報告");
-  expect(agentNew).toHaveBeenCalledTimes(1);
-  expect(agentSend).toHaveBeenCalledTimes(1);
-  expect(agentSend).toHaveBeenCalledWith(SPLIT, { assignmentId: "a1" });
-});
-
 test("× removes a chip and the next send leaves it out", async () => {
   const { agentSend } = setup();
   await openAssignment();
@@ -105,13 +87,13 @@ test("× removes a chip and the next send leaves it out", async () => {
   expect(agentSend).toHaveBeenLastCalledWith("再來");
 });
 
-test("while the AI runs, 問 AI and AI 拆步驟 only open the panel and add the chip", async () => {
+test("while the AI runs, 問 AI only opens the panel and adds the chip", async () => {
   const { agentSend, agentNew } = setup({
     agentView: () =>
       Promise.resolve({ ok: true, value: view({ running: true }) }),
   });
   await openAssignment();
-  await userEvent.click(screen.getByRole("button", { name: "AI 拆步驟" }));
+  await userEvent.click(screen.getByRole("button", { name: "問 AI" }));
   expect(await screen.findByText("作業：期中報告")).toBeInTheDocument();
   expect(agentNew).not.toHaveBeenCalled();
   expect(agentSend).not.toHaveBeenCalled();
@@ -181,7 +163,7 @@ test("a run that changed the data shows the change and keeps what the student is
   expect(screen.getByLabelText("說明")).toHaveValue("AI 寫的說明");
 });
 
-test("two quick AI 拆步驟 clicks start one conversation and send once", async () => {
+test("two quick 問 AI clicks start one conversation", async () => {
   let release: () => void = () => {};
   const agentNew = vi.fn(
     () =>
@@ -191,14 +173,13 @@ test("two quick AI 拆步驟 clicks start one conversation and send once", async
   );
   const { agentSend } = setup({ agentNew });
   await openAssignment();
-  const button = screen.getByRole("button", { name: "AI 拆步驟" });
+  const button = screen.getByRole("button", { name: "問 AI" });
   fireEvent.click(button);
   fireEvent.click(button);
   act(() => release());
   await screen.findByText("作業：期中報告");
-  // The conversation shows before its first message is sent.
-  await waitFor(() => expect(agentSend).toHaveBeenCalledTimes(1));
   expect(agentNew).toHaveBeenCalledTimes(1);
+  expect(agentSend).not.toHaveBeenCalled();
 });
 
 /** A fake with no key until `addKey()`: the main process reports it on each view read. */

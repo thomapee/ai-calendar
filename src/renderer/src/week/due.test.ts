@@ -10,7 +10,6 @@ const base: Assignment = {
   description: "",
   status: "未完成",
   folder: "作業\\期中報告",
-  steps: [],
 };
 
 const week = weekDates("2026-11-23");

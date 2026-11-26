@@ -6,8 +6,6 @@ import { NO_DISK } from "../courses";
 import { createFiles } from "../files";
 import type { Store } from "../store";
 import type { Keys, ModelRuntime } from "../agent";
-import { KEY_PROVIDERS } from "../agent";
-import { providerSchema } from "../../shared/schema";
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
 import { createHandlers, registerHandlers, type HandlerDeps } from "./handlers";
 
@@ -242,33 +240,30 @@ test("the 工作資料夾 is chosen in the main process and can be reset", async
 describe("ai", () => {
   test("a key is stored but never returned", async () => {
     const h = make(null);
-    expect(await h.setApiKey("google", "AIza-secret")).toEqual({
+    expect(await h.setApiKey("AIza-secret")).toEqual({
       ok: true,
       value: undefined,
     });
     const options = await h.getAiOptions();
     expect(JSON.stringify(options)).not.toContain("AIza-secret");
-    expect(options.ok && options.value.providers[0]).toEqual({
-      id: "google",
-      name: "Google Gemini",
-      hasKey: true,
-    });
+    expect(options.ok && options.value.hasKey).toBe(true);
     expect(options.ok && options.value.models).toEqual([
-      { provider: "google", id: "auto", name: "自動（建議）" },
-      {
-        provider: "google",
-        id: "gemini-4-hydrogen",
-        name: "Gemini 4 Hydrogen",
-      },
+      { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
     ]);
   });
 
-  test("an unknown provider or empty message is refused", async () => {
+  test("a chosen model Google no longer lists still shows", async () => {
     const h = make(null);
-    expect(await h.setApiKey("evil", "k")).toEqual({
-      ok: false,
-      error: "輸入有誤",
+    await h.updateAiSettings({ model: "gemini-old" });
+    const options = await h.getAiOptions();
+    expect(options.ok && options.value.models[0]).toEqual({
+      id: "gemini-old",
+      name: "gemini-old",
     });
+  });
+
+  test("an empty message is refused", async () => {
+    const h = make(null);
     expect(await h.agentSend("   ")).toEqual({ ok: false, error: "輸入有誤" });
     expect(sent).toEqual([]);
   });
@@ -371,11 +366,6 @@ describe("ai", () => {
       ok: false,
       error: "輸入有誤",
     });
-  });
-
-  test("every key provider is accepted by the schema", () => {
-    for (const p of KEY_PROVIDERS)
-      expect(providerSchema.safeParse(p.id).success).toBe(true);
   });
 });
 

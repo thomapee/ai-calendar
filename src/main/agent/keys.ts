@@ -17,16 +17,9 @@ export type Keys = {
   status(): Promise<Record<string, boolean>>;
 };
 
-/** The providers a student can add a key for, in the order 設定 lists them. */
-export const KEY_PROVIDERS = [
-  { id: "google", name: "Google Gemini" },
-  { id: "openai", name: "OpenAI" },
-  { id: "anthropic", name: "Anthropic" },
-  { id: "openrouter", name: "OpenRouter" },
-] as const;
+const PROVIDER_NAMES: Record<string, string> = { google: "Google Gemini" };
 
-export const providerName = (id: string): string =>
-  KEY_PROVIDERS.find((p) => p.id === id)?.name ?? id;
+export const providerName = (id: string): string => PROVIDER_NAMES[id] ?? id;
 
 type Stored = Record<string, string>;
 

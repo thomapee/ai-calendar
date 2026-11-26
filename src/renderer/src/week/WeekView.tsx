@@ -45,7 +45,7 @@ type Props = {
   onResize: (occ: Occurrence, end: string) => void;
   /** A change waiting for 只改這次 or 全部, shown dashed where it will land. */
   preview: { occ: Occurrence; date: string; range: Range } | null;
-  /** Where a 步驟 dragged from the 作業 panel would land. */
+  /** Where a 讀書時段 dragged from the 作業 panel would land. */
   dropTarget?: { date: string; range: Range; color: string } | null;
   onOpenAssignment?: (assignmentId: string) => void;
   /** Lets the page map a pointer position to a slot on the grid. */
@@ -123,12 +123,10 @@ export function WeekView({
       ),
     [dates, occs, visible],
   );
-  const doneSteps = useMemo(
+  const handedIn = useMemo(
     () =>
       new Set(
-        assignments.flatMap((a) =>
-          a.steps.filter((s) => s.done).map((s) => s.id),
-        ),
+        assignments.filter((a) => a.status === "已繳交").map((a) => a.id),
       ),
     [assignments],
   );
@@ -141,8 +139,9 @@ export function WeekView({
   const dayStartMin = toMinutes(visible.start);
   const height = (toMinutes(visible.end) - dayStartMin) * PX_PER_MIN;
   const colorOf = (occ: Occurrence) => occurrenceColor(data, occ);
-  const stepDone = (occ: Occurrence) =>
-    occ.stepId !== null && doneSteps.has(occ.stepId);
+  /** A 讀書時段 of a 作業 already handed in. */
+  const studyDone = (occ: Occurrence) =>
+    occ.assignmentId !== null && handedIn.has(occ.assignmentId);
 
   const gridRef = useRef<HTMLDivElement>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -362,7 +361,7 @@ export function WeekView({
                 >
                   {placed.map((p) => {
                     const color = colorOf(p.occ);
-                    const done = stepDone(p.occ);
+                    const done = studyDone(p.occ);
                     const faded =
                       dragging?.id === p.occ.id &&
                       dragging.occurrenceDate === p.occ.occurrenceDate &&

@@ -13,7 +13,6 @@ function ev(over: Partial<CalendarEvent>): CalendarEvent {
     repeat: null,
     courseId: null,
     assignmentId: null,
-    stepId: null,
     ...over,
   };
 }

@@ -20,13 +20,8 @@ export const emptyAgentView: AgentView = {
 };
 
 export const testAiOptions: AiOptions = {
-  providers: [
-    { id: "google", name: "Google Gemini", hasKey: true },
-    { id: "openai", name: "OpenAI", hasKey: false },
-  ],
-  models: [
-    { provider: "google", id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
-  ],
+  hasKey: true,
+  models: [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }],
   defaultSystemPrompt: "預設提示詞",
   canStoreKeys: true,
 };
@@ -75,10 +70,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     addAssignment: () => ok("id"),
     updateAssignment: () => ok(undefined),
     deleteAssignment: () => ok(undefined),
-    addStep: () => ok("id"),
-    updateStep: () => ok(undefined),
-    deleteStep: () => ok(undefined),
-    scheduleStep: () => ok("id"),
+    scheduleAssignment: () => ok("id"),
     relinkFolder: () => ok(false),
     chooseWorkspaceRoot: () => ok(false),
     resetWorkspaceRoot: () => ok(undefined),

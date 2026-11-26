@@ -4,7 +4,7 @@ import type { Data } from "../../../shared/types";
 import { WeekView, type GridHandle } from "./WeekView";
 
 const data: Data = {
-  version: 4,
+  version: 5,
   tronclassSync: { homeworks: {}, scheduled: [] },
   categories: [],
   events: [],
@@ -15,7 +15,7 @@ const data: Data = {
     dayStart: "08:00",
     dayEnd: "23:00",
     slotMinutes: 30,
-    ai: { provider: "google", model: "m", systemPrompt: null, thinking: "low" },
+    ai: { model: "m", systemPrompt: null, thinking: "low" },
     workspaceRoot: null,
   },
 };
@@ -61,7 +61,6 @@ test("an unfinished 作業 due this week shows a marker that opens it", () => {
             description: "",
             status: "未完成",
             folder: "作業",
-            steps: [],
           },
         ],
       }}
@@ -80,7 +79,7 @@ test("an unfinished 作業 due this week shows a marker that opens it", () => {
   expect(onOpenAssignment).toHaveBeenCalledWith("a1");
 });
 
-test("a 行程 planned for a done 步驟 shows a check", () => {
+test("a 讀書時段 of a 作業 already handed in shows a check", () => {
   render(
     <WeekView
       data={{
@@ -92,15 +91,14 @@ test("a 行程 planned for a done 步驟 shows a check", () => {
             title: "報告",
             due: null,
             description: "",
-            status: "未完成",
+            status: "已繳交",
             folder: "作業",
-            steps: [{ id: "s1", title: "找資料", minutes: 60, done: true }],
           },
         ],
         events: [
           {
             id: "e1",
-            title: "報告：找資料",
+            title: "報告",
             categoryId: null,
             notes: "",
             date: "2026-11-18",
@@ -109,7 +107,6 @@ test("a 行程 planned for a done 步驟 shows a check", () => {
             repeat: null,
             courseId: "c1",
             assignmentId: "a1",
-            stepId: "s1",
           },
         ],
       }}
@@ -123,7 +120,7 @@ test("a 行程 planned for a done 步驟 shows a check", () => {
       preview={null}
     />,
   );
-  expect(screen.getByText(/✓ 報告：找資料/)).toBeInTheDocument();
+  expect(screen.getByText(/✓ 報告/)).toBeInTheDocument();
 });
 
 test("the grid handle maps a pointer to a day and a snapped slot", () => {

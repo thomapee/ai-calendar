@@ -98,7 +98,6 @@ test("saving a field of a 作業 keeps the focus where the student moved it", ()
     description: "",
     status: "未完成" as const,
     folder: "作業\期中報告",
-    steps: [],
   };
   const state = testState({ courses: [course], assignments: [a] });
   window.api = fakeApi(state);

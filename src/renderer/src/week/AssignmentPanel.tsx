@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { DEFAULT_STEP_MINUTES, dueLabel } from "../../../shared/calendar";
-import type { Assignment, Data, Step } from "../../../shared/types";
+import { dueLabel, STUDY_MINUTES } from "../../../shared/calendar";
+import type { Assignment, Data } from "../../../shared/types";
 import { occurrenceColor } from "./colors";
 import { unfinishedAssignments } from "./due";
 
@@ -9,11 +9,7 @@ const STORAGE_KEY = "ai-calendar:assignment-panel";
 type Props = {
   data: Readonly<Data>;
   onOpen: (assignmentId: string) => void;
-  onDragStep: (
-    step: Step,
-    assignment: Assignment,
-    at: { x: number; y: number },
-  ) => void;
+  onDragStudy: (assignment: Assignment, at: { x: number; y: number }) => void;
 };
 
 function readOpen(): boolean {
@@ -32,8 +28,8 @@ function writeOpen(open: boolean): void {
   }
 }
 
-/** The 作業 still to do, beside the week; their 步驟 are dragged onto the grid. */
-export function AssignmentPanel({ data, onOpen, onDragStep }: Props) {
+/** The 作業 still to do, beside the week; each is dragged onto the grid as a 讀書時段. */
+export function AssignmentPanel({ data, onOpen, onDragStudy }: Props) {
   const [open, setOpen] = useState(readOpen);
   const toggle = () => {
     setOpen(!open);
@@ -76,7 +72,7 @@ export function AssignmentPanel({ data, onOpen, onDragStep }: Props) {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 py-2">
         {assignments.length === 0 && (
           <p className="px-2 py-4 text-[13px] text-ink-faint">
-            沒有未完成的作業。到「課程」新增作業和步驟，就能拖到週曆上安排時間。
+            沒有未完成的作業。到「課程」新增作業，就能拖到週曆上安排讀書時段。
           </p>
         )}
         {assignments.map((a) => (
@@ -98,28 +94,22 @@ export function AssignmentPanel({ data, onOpen, onDragStep }: Props) {
                 {dueLabel(a.due)}
               </span>
             </button>
-            <ul className="mt-0.5 flex flex-col gap-1 pl-4">
-              {a.steps
-                .filter((s) => !s.done)
-                .map((s) => (
-                  <li
-                    key={s.id}
-                    title="拖到週曆上安排時間"
-                    onPointerDown={(e) => {
-                      if (e.button !== 0) return;
-                      e.preventDefault();
-                      onDragStep(s, a, { x: e.clientX, y: e.clientY });
-                    }}
-                    className="flex cursor-grab touch-none items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-[13px] select-none hover:border-line-strong active:cursor-grabbing"
-                    style={{ borderLeft: `3px solid ${colorOf(a)}` }}
-                  >
-                    <span className="min-w-0 flex-1 truncate">{s.title}</span>
-                    <span className="shrink-0 font-num text-[11px] text-ink-faint tabular-nums">
-                      {s.minutes ?? DEFAULT_STEP_MINUTES} 分
-                    </span>
-                  </li>
-                ))}
-            </ul>
+            <div
+              title="拖到週曆上安排讀書時段"
+              aria-label={`拖曳 ${a.title} 的讀書時段`}
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.preventDefault();
+                onDragStudy(a, { x: e.clientX, y: e.clientY });
+              }}
+              className="mt-0.5 ml-4 flex cursor-grab touch-none items-center gap-2 rounded-md border border-line bg-surface px-2 py-1 text-[13px] select-none hover:border-line-strong active:cursor-grabbing"
+              style={{ borderLeft: `3px solid ${colorOf(a)}` }}
+            >
+              <span className="min-w-0 flex-1 truncate">讀書時段</span>
+              <span className="shrink-0 font-num text-[11px] text-ink-faint tabular-nums">
+                {STUDY_MINUTES} 分
+              </span>
+            </div>
           </div>
         ))}
       </div>

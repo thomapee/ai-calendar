@@ -3,8 +3,7 @@ import type { Disk } from "../courses";
 import type { Store } from "../store";
 import {
   addAssignment,
-  addStep,
-  scheduleStep,
+  scheduleAssignment,
   updateAssignment,
 } from "./assignments";
 import { addClassTime, addCourse, updateCourse } from "./courses";
@@ -90,13 +89,12 @@ test("renaming a course or 作業 renames the week blocks made from it", async (
     end: "12:00",
   });
   const a = await addAssignment(store, c, { title: "報告" });
-  const s = await addStep(store, a, { title: "找資料" });
-  await scheduleStep(store, s, { date: "2026-11-25", start: "14:00" });
+  await scheduleAssignment(store, a, { date: "2026-11-25", start: "14:00" });
 
   await updateCourse(store, c, { name: "微積分一" });
   await updateAssignment(store, a, { title: "期中報告" });
   expect(store.data.events.map((e) => e.title)).toEqual([
     "微積分一",
-    "期中報告：找資料",
+    "期中報告",
   ]);
 });

@@ -185,7 +185,6 @@ test("作業: new ones are imported; later checks update only fields the student
     ...first.newAssignments[0]!,
     title: "我的標題",
     folder: "作業/HW 1",
-    steps: [{ id: "s1", title: "讀題", minutes: null, done: false }],
   };
   const second = planSync(
     snapshot([
@@ -405,7 +404,6 @@ const event = (over: Partial<CalendarEvent>): CalendarEvent => ({
   repeat: { until: null, skip: [] },
   courseId: "c1",
   assignmentId: null,
-  stepId: null,
   ...over,
 });
 

@@ -136,16 +136,14 @@ test("deleting a course removes its 作業 and 行程 in one undoable step", asy
       description: "",
       status: "未完成",
       folder: "作業\\期中報告",
-      steps: [{ id: "s1", title: "找資料", minutes: 60, done: false }],
     });
     d.events.push(
       {
         ...input,
-        id: "step",
+        id: "study",
         repeat: null,
         courseId: id,
         assignmentId: "a1",
-        stepId: "s1",
       },
       {
         ...input,
@@ -153,7 +151,6 @@ test("deleting a course removes its 作業 and 行程 in one undoable step", asy
         repeat: null,
         courseId: null,
         assignmentId: null,
-        stepId: null,
       },
     );
   });

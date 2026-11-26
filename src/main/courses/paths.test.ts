@@ -21,7 +21,6 @@ function data(): Data {
     description: "",
     status: "未完成",
     folder: path.join("作業", "期中報告"),
-    steps: [],
   };
   d.courses.push(course);
   d.assignments.push(a);

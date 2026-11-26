@@ -11,7 +11,7 @@ import { useAgent } from "./use-agent";
 import { useAttachments, type Pending } from "./use-attachments";
 
 /**
- * A message handed to the AI from elsewhere (交給 AI, AI 拆步驟). It belongs to the app, not
+ * A message handed to the AI from elsewhere (交給 AI). It belongs to the app, not
  * to the panel, so it survives the panel closing and a trip to 設定. `send` goes out as soon as
  * the conversation is ready; with no key it becomes a `draft`, which waits for a key and then
  * lands in the message box unsent. `id` tells two hand-overs with equal text apart.

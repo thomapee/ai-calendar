@@ -121,10 +121,6 @@ describe("readCourse", () => {
     const doneId = await addAssignment(store, courseId, { title: "小考" });
     await updateAssignment(store, doneId, { status: "已繳交" });
     const data: Data = structuredClone(store.data);
-    data.assignments[0]!.steps = [
-      { id: "s1", title: "讀第三章", minutes: 90, done: true },
-      { id: "s2", title: "寫摘要", minutes: null, done: false },
-    ];
     const text = readCourse(data, ROOT, courseId);
     expect(text).toContain(courseId);
     expect(text).toContain(path.join(ROOT, "統計學"));
@@ -134,8 +130,6 @@ describe("readCourse", () => {
     expect(text).toContain("2026-11-28（六）23:59");
     expect(text).toContain("寫三頁");
     expect(text).toContain(path.join("作業", "期中報告"));
-    expect(text).toMatch(/✓.*讀第三章.*90 分鐘.*s1/);
-    expect(text).toMatch(/○.*寫摘要.*s2/);
     expect(text).toContain("小考");
     expect(text).toContain(doneId);
     expect(text).not.toMatch(/小考.*(截止|資料夾)/);

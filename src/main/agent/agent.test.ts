@@ -68,10 +68,6 @@ async function setup(
   const root = path.join(dir, "ws");
   const store = await openTempStore();
   await setWorkspaceRoot(store, root);
-  // The test provider is not one a student can pick, so it goes in past the settings action.
-  await store.change("test model", (d) => {
-    d.settings.ai = { ...d.settings.ai, provider: "faux", model: "faux-1" };
-  });
   const keys = createKeys(path.join(dir, "keys.json"), cipher);
   if (options.key !== false) await keys.set("faux", "test-key");
   const fake = await fakeModel(path.join(dir, "pi"), options);
@@ -98,6 +94,7 @@ async function setup(
         trashed.push(p);
         await rm(p);
       },
+      model: { provider: "faux", id: "faux-1" },
       supportsSearch: () => options.search === true,
       thumbnail: () => "data:image/png;base64,thumb",
       openPath: (p) => {

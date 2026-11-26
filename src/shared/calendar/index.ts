@@ -1,7 +1,7 @@
 export {
   addDays,
   dayOfWeek,
-  DEFAULT_STEP_MINUTES,
+  STUDY_MINUTES,
   daysBetween,
   dueLabel,
   fileStamp,

@@ -6,17 +6,17 @@ import {
   addClassTimes,
   addCourse,
   addEvents,
-  addSteps,
+  addCategory,
   BAD_INPUT,
   deleteAssignment,
+  deleteCategory,
   deleteCourse,
   deleteEvents,
-  deleteStep,
-  scheduleStep,
+  scheduleAssignment,
   updateAssignment,
+  updateCategory,
   updateCourse,
   updateEvent,
-  updateStep,
 } from "../../actions";
 import {
   dayOfWeek,
@@ -110,10 +110,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   const eventById = (id: string) => data().events.find((e) => e.id === id);
   const assignment = (id: string) =>
     data().assignments.find((a) => a.id === id);
-  const stepTitle = (id: string) =>
-    data()
-      .assignments.flatMap((a) => a.steps)
-      .find((s) => s.id === id)?.title ?? "";
+  const categoryName = (id: string) =>
+    data().categories.find((c) => c.id === id)?.name ?? "";
 
   const tool = <S extends z.ZodType>(
     name: string,
@@ -299,61 +297,50 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
       },
     ),
     tool(
-      "add_steps",
-      "Add 1-30 steps to an assignment; minutes is the estimate.",
+      "schedule_study",
+      `Put a study session for an assignment on the calendar (1 hour if no end). ${FORMATS}`,
       z.object({
         assignmentId: z.string(),
-        steps: z
-          .array(
-            z.object({ title: z.string(), minutes: z.number().optional() }),
-          )
-          .min(1)
-          .max(30),
+        date: z.string(),
+        start: z.string(),
+        end: z.string().optional(),
       }),
-      async ({ assignmentId, steps }) => {
-        const ids = await addSteps(
+      async ({ assignmentId, ...slot }) => {
+        const eventId = await scheduleAssignment(
           ai,
           assignmentId,
-          steps.map(patchOf) as typeof steps,
+          patchOf(slot) as typeof slot,
         );
-        const list = ids
-          .map((id, i) => `「${steps[i]!.title.trim()}」（id: ${id}）`)
-          .join("、");
-        return `已新增 ${ids.length} 個步驟到「${assignment(assignmentId)!.title}」：${list}`;
+        const e = eventById(eventId)!;
+        return `已安排讀書時段「${e.title}」${when(e)}（行程 id: ${eventId}）`;
       },
     ),
     tool(
-      "update_step",
-      "Change a step; minutes is the estimate or null.",
-      z.object({
-        id: z.string(),
-        title: z.string().optional(),
-        minutes: z.number().nullable().optional(),
-        done: z.boolean().optional(),
-      }),
-      async ({ id, ...fields }) => {
-        await updateStep(ai, id, patchOf(fields));
-        return `已修改步驟「${stepTitle(id)}」（id: ${id}）`;
+      "add_category",
+      "Add an event category; it gets the next color.",
+      z.object({ name: z.string() }),
+      async ({ name }) => {
+        const id = await addCategory(ai, { name });
+        return `已新增類別「${categoryName(id)}」（id: ${id}）`;
       },
     ),
     tool(
-      "delete_step",
-      "Delete a step and its planned events.",
+      "update_category",
+      "Rename a category.",
+      z.object({ id: z.string(), name: z.string() }),
+      async ({ id, name }) => {
+        await updateCategory(ai, id, { name });
+        return `已修改類別「${categoryName(id)}」（id: ${id}）`;
+      },
+    ),
+    tool(
+      "delete_category",
+      "Delete a category; its events become uncategorized.",
       z.object({ id: z.string() }),
       async ({ id }) => {
-        const title = stepTitle(id);
-        await deleteStep(ai, id);
-        return `已刪除步驟「${title}」`;
-      },
-    ),
-    tool(
-      "schedule_step",
-      `Put a step on the calendar for its estimate (1 hour if none). ${FORMATS}`,
-      z.object({ id: z.string(), date: z.string(), start: z.string() }),
-      async ({ id, ...slot }) => {
-        const eventId = await scheduleStep(ai, id, slot);
-        const e = eventById(eventId)!;
-        return `已安排步驟「${stepTitle(id)}」${when(e)}（行程 id: ${eventId}）`;
+        const name = categoryName(id);
+        await deleteCategory(ai, id);
+        return `已刪除類別「${name}」`;
       },
     ),
   ];

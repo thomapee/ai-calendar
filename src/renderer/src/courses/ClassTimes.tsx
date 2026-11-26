@@ -21,7 +21,7 @@ export function ClassTimes({ data, courseId, onMessage }: Props) {
   const [start, setStart] = useState("10:10");
   const [end, setEnd] = useState("12:00");
   const classes = data.events
-    .filter((e) => e.courseId === courseId && e.repeat && !e.stepId)
+    .filter((e) => e.courseId === courseId && e.repeat && !e.assignmentId)
     .sort(
       (a, b) =>
         ((dayOfWeek(a.date) + 6) % 7) - ((dayOfWeek(b.date) + 6) % 7) ||

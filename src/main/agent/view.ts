@@ -416,7 +416,7 @@ export function latestLeaf(manager: Manager, entryId: string): string {
 
 /**
  * Money spent on the conversation, all branches: every assistant reply, and the usage entries
- * for calls made beside the replies (the automatic model's classifier, summarize_files).
+ * for calls made beside the replies (older conversations' model sorting and file summaries).
  */
 export function costOf(manager: Manager): number {
   let total = 0;

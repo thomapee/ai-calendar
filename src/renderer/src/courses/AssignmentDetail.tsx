@@ -4,7 +4,6 @@ import type { Data } from "../../../shared/types";
 import { Button, Field, inputClass, report, useDraft } from "../ui";
 import { FileList } from "./FileList";
 import { displayAssignmentFolder } from "./folders";
-import { StepList } from "./StepList";
 import { SubmitToTronClass } from "./SubmitToTronClass";
 
 type Props = {
@@ -12,14 +11,13 @@ type Props = {
   assignmentId: string;
   onBack: () => void;
   onMessage: (message: string) => void;
-  /** Opens the AI on this 作業, sending the text at once when given. */
-  onAskAi: (assignmentId: string, send?: string) => void;
+  /** Opens the AI on this 作業 in a new conversation. */
+  onAskAi: (assignmentId: string) => void;
 };
 
 const END_OF_DAY = "23:59";
-const SPLIT_STEPS = "把這份作業拆成步驟，每步估計需要的時間";
 
-/** One 作業: 截止, 說明, 步驟, 附件, 產出 and whether it is handed in. */
+/** One 作業: 截止, 說明, 附件, 產出 and whether it is handed in. */
 export function AssignmentDetail({
   data,
   assignmentId,
@@ -157,13 +155,6 @@ export function AssignmentDetail({
             }
           />
         </Field>
-
-        <StepList
-          assignmentId={assignmentId}
-          steps={a.steps}
-          onMessage={onMessage}
-          onAskAi={() => onAskAi(assignmentId, SPLIT_STEPS)}
-        />
 
         <FileList
           kind="附件"

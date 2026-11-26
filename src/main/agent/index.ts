@@ -1,4 +1,4 @@
-export { createKeys, KEY_PROVIDERS, providerName } from "./keys";
+export { createKeys, providerName } from "./keys";
 export type { Cipher, Keys } from "./keys";
 export { loadPi, piEnvironment, piRuntime } from "./pi";
 export type { ModelRuntime, Pi } from "./pi";
@@ -13,6 +13,5 @@ export {
   latestLeaf,
   titleOf,
 } from "./view";
-export { GOOGLE_ROUTING } from "./router";
-export { createAgent } from "./agent";
+export { AI_PROVIDER, createAgent } from "./agent";
 export type { Agent, AgentDeps } from "./agent";

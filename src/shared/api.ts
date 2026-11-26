@@ -22,7 +22,6 @@ import type {
   FileListing,
   FolderKind,
   Scope,
-  Step,
   WeekSettingsPatch,
 } from "./types";
 
@@ -40,7 +39,6 @@ export type AppState = {
 export type AssignmentPatch = Partial<
   Pick<Assignment, "title" | "due" | "description" | "status">
 >;
-export type StepPatch = Partial<Pick<Step, "title" | "minutes" | "done">>;
 
 /** Everything the renderer can ask of the main process (`window.api`). */
 export interface Api {
@@ -72,15 +70,10 @@ export interface Api {
   ): Promise<Result<string>>;
   updateAssignment(id: string, patch: AssignmentPatch): Promise<Result>;
   deleteAssignment(id: string): Promise<Result>;
-  addStep(
-    assignmentId: string,
-    input: { title: string; minutes?: number | null },
-  ): Promise<Result<string>>;
-  updateStep(id: string, patch: StepPatch): Promise<Result>;
-  deleteStep(id: string): Promise<Result>;
-  scheduleStep(
+  /** Plans a 讀書時段 for a 作業: a 行程 linked to it, an hour long without `end`. */
+  scheduleAssignment(
     id: string,
-    input: { date: string; start: string },
+    input: { date: string; start: string; end?: string },
   ): Promise<Result<string>>;
   /** 重新指定: the student picks the folder in a dialog; false when cancelled. */
   relinkFolder(kind: "課程" | "作業", id: string): Promise<Result<boolean>>;
@@ -124,8 +117,8 @@ export interface Api {
   agentRestoreFiles(entryId: string): Promise<Result<FileRestoreSummary>>;
   agentStop(): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
-  setApiKey(provider: string, key: string): Promise<Result>;
-  removeApiKey(provider: string): Promise<Result>;
+  setApiKey(key: string): Promise<Result>;
+  removeApiKey(): Promise<Result>;
   updateAiSettings(patch: Partial<AiSettings>): Promise<Result>;
 
   getTronClassStatus(): Promise<Result<TronClassStatus>>;
@@ -169,10 +162,7 @@ const methods = [
   "addAssignment",
   "updateAssignment",
   "deleteAssignment",
-  "addStep",
-  "updateStep",
-  "deleteStep",
-  "scheduleStep",
+  "scheduleAssignment",
   "relinkFolder",
   "chooseWorkspaceRoot",
   "resetWorkspaceRoot",

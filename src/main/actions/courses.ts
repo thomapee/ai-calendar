@@ -170,7 +170,11 @@ export async function updateCourse(
         if (folder !== current.folder) course.folder = folder;
         // Class 行程 still named after the course follow the new name.
         for (const e of d.events)
-          if (e.courseId === id && e.stepId === null && e.title === before)
+          if (
+            e.courseId === id &&
+            e.assignmentId === null &&
+            e.title === before
+          )
             e.title = name;
         for (const time of times) d.events.push(classEvent(d, course, time));
         return name;
@@ -230,7 +234,6 @@ function classEvent(
     repeat: { until: null, skip: [] },
     courseId: course.id,
     assignmentId: null,
-    stepId: null,
   };
 }
 
