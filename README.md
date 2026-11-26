@@ -1,18 +1,20 @@
 # AI日曆
 
-Windows desktop app for Taiwanese university students: a weekly calendar for classes, clubs,
-work and anything else, courses with materials and assignments, and an AI agent that edits files
-and runs programs. Electron + React + TypeScript, pnpm only.
+A Windows app for NCUE students: a calendar with a built-in AI agent that reads course files, helps
+finish assignments, and syncs materials and assignments with TronClass. What it must do:
+[docs/vision.md](docs/vision.md) and [docs/spec.md](docs/spec.md).
 
-Requires Node.js 24 (see `.nvmrc`).
+Electron + electron-vite, React, Tailwind, TypeScript. The agent runs on Pi (`@earendil-works/pi-*`)
+with Google Gemini.
 
-```
+## Develop
+
+Needs Node 24 and pnpm (version pinned in `package.json`).
+
+```sh
 pnpm install
-pnpm dev
+pnpm dev       # run the app
+pnpm check     # typecheck, lint, format check, tests
+pnpm python    # build the private Python the agent runs code with
+pnpm package   # Windows installer in dist/
 ```
-
-`pnpm package` builds the Windows installer in `dist/`; `pnpm package:check` checks the packaged
-app.
-
-Docs: [vision](docs/vision.md), [product](docs/product.md), [architecture](docs/architecture.md),
-[install guide](docs/install.zh-TW.md) (for students).
