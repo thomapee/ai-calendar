@@ -5,36 +5,39 @@ import { fakeApi, testTronClassCheck } from "../test-api";
 import { testState } from "../test-state";
 import { TronClassCheck } from "./TronClassCheck";
 
-test("登入課程 shows what came in, and a failure's message", async () => {
+test("登入課程 says nothing when it works, and names what failed", async () => {
   const check = vi
     .fn()
     .mockResolvedValueOnce({
       ok: true,
+      value: { ...testTronClassCheck, newCourses: ["微積分"] },
+    })
+    .mockResolvedValueOnce({
+      ok: true,
       value: {
         ...testTronClassCheck,
-        newCourses: ["微積分"],
-        newAssignments: [{ course: "微積分", title: "作業一" }],
-        notices: [
-          { where: "學校", title: "停課", time: "2026-11-20 09:00", text: "" },
+        errors: [
+          { course: "線性代數", message: "TronClass 請求失敗" },
+          { course: "英文", message: "TronClass 請求失敗" },
         ],
-        errors: [{ course: "線性代數", message: "TronClass 請求失敗" }],
       },
     })
     .mockResolvedValueOnce({ ok: false, error: "尚未設定 TronClass 帳號" });
   window.api = fakeApi(testState(), { checkTronClass: check });
+  const onMessage = vi.fn();
 
-  render(<TronClassCheck />);
-  await userEvent.click(screen.getByRole("button", { name: "登入課程" }));
-  const panel = await screen.findByRole("region", { name: "TronClass 結果" });
-  expect(panel).toHaveTextContent("新增課程：微積分");
-  expect(panel).toHaveTextContent("微積分：作業一");
-  expect(panel).toHaveTextContent("[學校] 停課");
-  expect(panel).toHaveTextContent("線性代數：TronClass 請求失敗");
+  render(<TronClassCheck onMessage={onMessage} />);
+  const button = screen.getByRole("button", { name: "登入課程" });
+  await userEvent.click(button);
+  expect(onMessage).not.toHaveBeenCalled();
+  expect(screen.queryByRole("region")).toBeNull();
 
-  await userEvent.click(screen.getByRole("button", { name: "登入課程" }));
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "尚未設定 TronClass 帳號",
+  await userEvent.click(button);
+  expect(onMessage).toHaveBeenLastCalledWith(
+    "無法讀取 線性代數：TronClass 請求失敗等 2 項",
   );
+  await userEvent.click(button);
+  expect(onMessage).toHaveBeenLastCalledWith("尚未設定 TronClass 帳號");
 });
 
 test("a running check shows how many courses are read", async () => {
@@ -51,13 +54,11 @@ test("a running check shows how many courses are read", async () => {
       }),
   });
 
-  render(<TronClassCheck />);
+  render(<TronClassCheck onMessage={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "登入課程" }));
   expect(screen.getByRole("button")).toHaveTextContent("登入中…");
   act(() => report({ done: 3, total: 10 }));
   expect(screen.getByRole("button")).toHaveTextContent("讀取課程 3/10");
   finish();
-  expect(
-    (await screen.findAllByRole("button", { name: "登入課程" }))[0],
-  ).toBeEnabled();
+  expect(await screen.findByRole("button", { name: "登入課程" })).toBeEnabled();
 });

@@ -42,7 +42,7 @@ export function CoursesPage({
     <div className="flex h-full flex-col">
       {header(
         <>
-          <TronClassCheck />
+          <TronClassCheck onMessage={onMessage} />
           <DownloadButton
             input="all"
             label="下載所有資料"
