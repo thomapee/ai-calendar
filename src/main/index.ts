@@ -5,6 +5,7 @@ import {
   ipcMain,
   nativeImage,
   safeStorage,
+  session,
   shell,
 } from "electron";
 import { existsSync } from "node:fs";
@@ -48,6 +49,11 @@ function thumbnailOf(bytes: Uint8Array): string | null {
 }
 
 function createWindow(): BrowserWindow {
+  // The app's own page needs no camera, microphone, location, notifications or the like.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) =>
+    callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
   const win = new BrowserWindow({
     width: 1200,
     height: 800,

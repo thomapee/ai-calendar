@@ -183,14 +183,14 @@ export function createHandlers(
     agentOpen: (id: string) => run(() => agent.open(parse(entryIdSchema, id))),
     agentSend: (text: string, context?: AiContext, attachments?: string[]) =>
       run(() => {
-        const files =
+        const paths =
           attachments === undefined
             ? []
             : parse(attachmentPathsSchema, attachments);
         return agent.send(
-          parse(files.length > 0 ? agentMessageSchema : agentTextSchema, text),
+          parse(paths.length > 0 ? agentMessageSchema : agentTextSchema, text),
           context === undefined ? undefined : parse(aiContextSchema, context),
-          files,
+          paths,
         );
       }),
     agentSaveAttachment: (bytes: Uint8Array, name: string) =>

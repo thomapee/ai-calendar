@@ -1,18 +1,17 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import type { Disk } from "../../courses";
 import type { Store } from "../../store";
-
-export { aiChanges, appTool } from "./define";
-export type { AppToolSpec } from "./define";
 import { changeTools } from "./change";
 import { readTools } from "./read";
 
+export { aiChanges, appTool } from "./define";
+export type { AppToolSpec } from "./define";
 export { documentTools } from "./document";
 export type { DocumentDeps } from "./document";
 export { pdfTools } from "./pdf";
+export type { PdfDeps } from "./pdf";
 export { tronclassTools } from "./tronclass";
 export type { TronClassToolDeps } from "./tronclass";
-export type { PdfDeps } from "./pdf";
 
 export type AppToolDeps = {
   store: Store;
