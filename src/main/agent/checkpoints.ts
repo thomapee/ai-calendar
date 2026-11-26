@@ -3,6 +3,7 @@ import { createReadStream } from "node:fs";
 import {
   copyFile,
   mkdir,
+  readdir,
   readFile,
   rm,
   stat,
@@ -42,6 +43,46 @@ export function snapshotPlan(
 
 const keyOf = (p: string) => path.resolve(p).toLowerCase();
 
+/** A folder with more files than this is not watched for what PowerShell creates. */
+export const MAX_WATCHED_FILES = 20_000;
+
+/** Folders of tools and caches, not of the student's work, which are left out of the watch. */
+const UNWATCHED = new Set([
+  "node_modules",
+  ".git",
+  "__pycache__",
+  ".venv",
+  "venv",
+]);
+
+/**
+ * Every file under `root` but in `skip` folders (each course's 教材) and tool folders, keyed by
+ * lower-case path; null when there are more than `MAX_WATCHED_FILES`.
+ */
+export async function listFiles(
+  root: string,
+  skip: readonly string[],
+): Promise<Map<string, string> | null> {
+  const skipped = new Set(skip.map(keyOf));
+  const files = new Map<string, string>();
+  const stack = [root];
+  while (stack.length > 0) {
+    const dir = stack.pop()!;
+    const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
+    for (const e of entries) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) {
+        if (!UNWATCHED.has(e.name.toLowerCase()) && !skipped.has(keyOf(full)))
+          stack.push(full);
+      } else if (e.isFile()) {
+        files.set(keyOf(full), full);
+        if (files.size > MAX_WATCHED_FILES) return null;
+      }
+    }
+  }
+  return files;
+}
+
 /** Ids become folder names, so only plain ones (Pi's are hex and UUIDs). */
 function safe(id: string): string {
   if (!/^[\w-]{1,100}$/.test(id)) throw new Error(`bad id: ${id}`);
@@ -62,7 +103,8 @@ async function hashOf(file: string): Promise<string | null> {
 /**
  * File checkpoints, as in Claude Code: before the AI's file tools change a file, its bytes (or
  * that it did not exist) are kept once per turn, under `dir/<conversation>/<turn>/`, listed in
- * `dir/<conversation>/manifest.json`. Restoring puts back what a range of turns changed.
+ * `dir/<conversation>/manifest.json`; the files a PowerShell command creates are noted as new.
+ * Restoring puts back what a range of turns changed.
  */
 export function createCheckpoints(deps: {
   dir: string;
@@ -168,6 +210,33 @@ export function createCheckpoints(deps: {
         );
       }
     },
+
+    /**
+     * After a PowerShell command of the turn: each file it `created` is noted as new (restoring
+     * sends it to the Recycle Bin), and the files the turn already changed are hashed again, so a
+     * command that edits the AI's own file does not make it look changed by someone else.
+     */
+    shellRan: (
+      conv: string,
+      turnId: string,
+      created: readonly string[],
+    ): Promise<void> =>
+      serial(async () => {
+        const m = await load(conv);
+        let turn = m.turns.find((t) => t.id === turnId);
+        if (!turn && created.length === 0) return;
+        if (!turn) m.turns.push((turn = { id: turnId, files: [] }));
+        for (const f of turn.files) f.after = await hashOf(f.path);
+        for (const file of created)
+          if (!turn.files.some((f) => keyOf(f.path) === keyOf(file)))
+            turn.files.push({
+              path: file,
+              before: "absent",
+              size: 0,
+              after: await hashOf(file),
+            });
+        await save(conv, m);
+      }).catch(() => undefined),
 
     /** The turns that have a file to restore. */
     turns: (conv: string): Promise<Set<string>> =>

@@ -29,7 +29,7 @@ import {
   splitContext,
   withContext,
 } from "./context";
-import { createCheckpoints } from "./checkpoints";
+import { createCheckpoints, listFiles } from "./checkpoints";
 import { guardedFileTools, type PrivateArea } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
@@ -168,6 +168,29 @@ export function createAgent(deps: AgentDeps) {
     const turn = userEntries().at(-1);
     if (!manager || !turn) return write();
     return checkpoints.track(manager.getSessionId(), turn.id, file, write);
+  }
+
+  /**
+   * Runs one of the AI's PowerShell commands, noting for 還原檔案 the files it created in the
+   * 工作資料夾 (教材 and tool folders left out), under the turn of the newest student message.
+   */
+  async function watchShell<T>(run: () => Promise<T>): Promise<T> {
+    const turn = userEntries().at(-1);
+    if (!manager || !turn) return run();
+    const conv = manager.getSessionId();
+    const list = () => listFiles(root(), materials()).catch(() => null);
+    const before = await list();
+    try {
+      return await run();
+    } finally {
+      const after = before && (await list());
+      if (before && after)
+        await checkpoints.shellRan(
+          conv,
+          turn.id,
+          [...after].filter(([key]) => !before.has(key)).map(([, p]) => p),
+        );
+    }
   }
 
   async function view(): Promise<AgentView> {
@@ -319,7 +342,7 @@ export function createAgent(deps: AgentDeps) {
           privateArea,
           track,
         }),
-        guardedPowerShell(pi, cwd, privateArea),
+        guardedPowerShell(pi, cwd, privateArea, watchShell),
         ...appTools({ store, disk: deps.disk }),
         ...documentTools({ root: () => cwd, privateArea, python }),
         ...pdfTools({
@@ -547,7 +570,9 @@ export function createAgent(deps: AgentDeps) {
 
     /**
      * 還原檔案: puts back the files the AI's write, edit and export_pdf changed in this message's
-     * turn and every later turn on the branch. PowerShell's changes are not included.
+     * turn and every later turn on the branch, and sends the files its PowerShell created in the
+     * 工作資料夾 to the Recycle Bin. Files PowerShell changed or deleted are not included (its
+     * deletions are in the Recycle Bin already).
      */
     async restoreFiles(userEntryId: string): Promise<FileRestoreSummary> {
       refuseWhileRunning();

@@ -274,15 +274,19 @@ export function isWindowsPowerShell(pi: Pi): boolean {
   }
 }
 
+/** Runs one command; the file checkpoints use it to see which files the command created. */
+export type Watch = <T>(run: () => Promise<T>) => Promise<T>;
+
 /**
  * Pi's `powershell` tool with a timeout by default, the commands of `refusal` refused, no
- * variables named like secrets or Pi's own, and `PRELUDE` before each command. It runs one at a
- * time: a step may need what the one before it made.
+ * variables named like secrets or Pi's own, and `PRELUDE` before each command, each run through
+ * `watch`. It runs one at a time: a step may need what the one before it made.
  */
 export function guardedPowerShell(
   pi: Pi,
   cwd: string,
   area: PrivateArea,
+  watch: Watch = (run) => run(),
 ): ToolDefinition {
   const base = pi.createPowerShellToolDefinition(cwd, {
     exposeSessionEnvironment: false,
@@ -299,12 +303,14 @@ export function guardedPowerShell(
     const { command, timeout } = params;
     const why = refusal(command, area);
     if (why) throw new Error(why);
-    return base.execute(
-      id,
-      { ...params, timeout: timeoutOf(timeout) },
-      signal,
-      onUpdate,
-      ctx,
+    return watch(() =>
+      base.execute(
+        id,
+        { ...params, timeout: timeoutOf(timeout) },
+        signal,
+        onUpdate,
+        ctx,
+      ),
     );
   };
   return {
