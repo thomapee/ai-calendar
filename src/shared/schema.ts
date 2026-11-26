@@ -207,7 +207,7 @@ export const classTimeInputSchema = z.object({
 
 export const tronClassDownloadSchema = z.union([
   z.literal("all"),
-  z.object({ courseId: id.max(200), kind: z.enum(["教材", "作業"]) }),
+  z.object({ courseId: id.max(200) }).strict(),
 ]) satisfies z.ZodType<TronClassDownloadInput>;
 
 export const tronClassInputSchema = z.object({

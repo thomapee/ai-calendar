@@ -132,7 +132,7 @@ test("tronclass_download resolves 教材 (read-only) and 附件 folders and refu
   ).rejects.toThrow("找不到這個課程");
 });
 
-test("tronclass_check runs 登入課程 and returns its summary as text", async () => {
+test("tronclass_check runs 重新整理作業 and returns its summary as text", async () => {
   const store = await openTempStore();
   const check = vi.fn(() =>
     Promise.resolve({

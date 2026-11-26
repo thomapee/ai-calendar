@@ -104,9 +104,9 @@ export type HandlerDeps = {
     TronClass,
     "status" | "saveAccount" | "login" | "clearAccount"
   >;
-  /** 登入課程: brings TronClass courses and 作業 into the app without AI. */
+  /** 重新整理作業: brings TronClass courses and 作業 into the app without AI. */
   checkTronClass: TronClassCheck;
-  /** 下載所有資料, 下載教材 and 下載作業. */
+  /** 下載所有資料 and 下載教材. */
   downloadTronClass: TronClassDownload;
   /** 繳交到 TronClass: only from the student's click, never the AI. */
   submitToTronClass: TronClassSubmit;
@@ -136,6 +136,14 @@ export function createHandlers(
   }: HandlerDeps,
 ) {
   let pending = notice;
+  /** Once signed in to TronClass, its courses and 作業 come in on their own, in the background. */
+  const thenRefresh = async <T>(signIn: Promise<T>): Promise<T> => {
+    const status = await signIn;
+    void checkTronClass().catch((err: unknown) =>
+      console.error("TronClass refresh after sign-in:", err),
+    );
+    return status;
+  };
   const state = (): AppState => ({
     data: store.data,
     canUndo: store.canUndo(),
@@ -266,8 +274,10 @@ export function createHandlers(
     getTronClassStatus: (probe?: boolean) =>
       run(() => tronclass.status(probe !== false)),
     saveTronClassAccount: (input: TronClassInput) =>
-      run(() => tronclass.saveAccount(parse(tronClassInputSchema, input))),
-    loginTronClass: () => run(() => tronclass.login()),
+      run(() =>
+        thenRefresh(tronclass.saveAccount(parse(tronClassInputSchema, input))),
+      ),
+    loginTronClass: () => run(() => thenRefresh(tronclass.login())),
     removeTronClassAccount: () => run(() => tronclass.clearAccount()),
     checkTronClass: () => run(() => checkTronClass()),
     downloadTronClass: (input: TronClassDownloadInput) =>

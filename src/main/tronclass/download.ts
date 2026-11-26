@@ -1,8 +1,10 @@
 import { readdir, stat } from "node:fs/promises";
 import path from "node:path";
-import type {
-  TronClassDownloadInput,
-  TronClassDownloadResult,
+import {
+  downloadKey,
+  type TronClassDownloadInput,
+  type TronClassDownloadProgress,
+  type TronClassDownloadResult,
 } from "../../shared/tronclass";
 import { ActionError } from "../actions";
 import { folderOf, type Disk } from "../courses";
@@ -59,17 +61,20 @@ async function alreadyThere(
 }
 
 /**
- * 下載所有資料, 下載教材 and 下載作業: the files TronClass has for linked 課程 and 作業 that
- * their folders lack. Several may run at once; one file asked for twice is fetched once.
+ * 下載所有資料 (every course's 教材 and 作業 attachments) and 下載教材 (one course's): the files
+ * TronClass has for linked 課程 and 作業 that their folders lack. Several may run at once; one file asked for twice is fetched once.
  */
 export function createTronClassDownload({
   tronclass,
   store,
   disk,
+  onProgress,
 }: {
   tronclass: Pick<TronClass, "courseFiles" | "downloadFile">;
   store: Changes;
   disk: Disk;
+  /** How many of the missing files each running 下載 has fetched. */
+  onProgress?: (progress: TronClassDownloadProgress) => void;
 }): TronClassDownload {
   // Downloads under way, by upload and folder, so a second run waits for the first.
   const running = new Map<string, Promise<Outcome>>();
@@ -108,8 +113,8 @@ export function createTronClassDownload({
         (input === "all" || c.id === input.courseId),
     );
     if (input !== "all" && courses.length === 0)
-      throw new ActionError("這門課沒有連結 TronClass，請先按「登入課程」");
-    const kinds = input === "all" ? ["教材", "作業"] : [input.kind];
+      throw new ActionError("這門課沒有連結 TronClass，請先按「重新整理作業」");
+    const withAttachments = input === "all";
     const errors: TronClassDownloadResult["errors"] = [];
 
     const wanted = (
@@ -128,10 +133,9 @@ export function createTronClassDownload({
           return [];
         }
         const out: Wanted[] = [];
-        if (kinds.includes("教材"))
-          for (const upload of files.materials)
-            out.push({ upload, kind: "教材", targetId: c.id, course: c.name });
-        if (kinds.includes("作業"))
+        for (const upload of files.materials)
+          out.push({ upload, kind: "教材", targetId: c.id, course: c.name });
+        if (withAttachments)
           for (const a of store.data.assignments) {
             const uploads =
               a.courseId === c.id && a.tronclassId !== undefined
@@ -163,9 +167,16 @@ export function createTronClassDownload({
       return [{ w, destDir }];
     });
 
-    const outcomes = await mapLimit(todo, 3, ({ w, destDir }) =>
-      fetchOne(w, destDir, signal),
-    );
+    // Only the files the folders lack count; one already there is done at once.
+    const key = downloadKey(input);
+    const total = todo.length;
+    let done = 0;
+    onProgress?.({ key, done, total });
+    const outcomes = await mapLimit(todo, 3, async ({ w, destDir }) => {
+      const outcome = await fetchOne(w, destDir, signal);
+      onProgress?.({ key, done: ++done, total });
+      return outcome;
+    });
     const files = outcomes.flatMap((o, i) =>
       "name" in o && o.name !== ""
         ? [{ course: todo[i]!.w.course, name: o.name }]

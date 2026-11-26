@@ -9,6 +9,7 @@ import type {
 import type {
   TronClassCheckResult,
   TronClassDownloadInput,
+  TronClassDownloadProgress,
   TronClassDownloadResult,
   TronClassInput,
   TronClassProgress,
@@ -106,7 +107,7 @@ export interface Api {
   saveTronClassAccount(input: TronClassInput): Promise<Result<TronClassStatus>>;
   loginTronClass(): Promise<Result<TronClassStatus>>;
   removeTronClassAccount(): Promise<Result>;
-  /** 登入課程: brings the current semester's courses and 作業 into the app, without AI. */
+  /** 重新整理作業: brings the current semester's courses and 作業 into the app, without AI. */
   checkTronClass(): Promise<Result<TronClassCheckResult>>;
   downloadTronClass(
     input: TronClassDownloadInput,
@@ -120,15 +121,23 @@ export interface Api {
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
   onAgent(cb: (event: AgentEvent) => void): () => void;
-  /** How far a running 登入課程 is. */
+  /** How far a running 重新整理作業 is. */
   onTronClassProgress(cb: (progress: TronClassProgress) => void): () => void;
+  /** How far each running 下載 is. */
+  onDownloadProgress(
+    cb: (progress: TronClassDownloadProgress) => void,
+  ): () => void;
   /** The disk path of a file dropped on the window. */
   pathForFile(file: File): string;
 }
 
 export type InvokeMethod = Exclude<
   keyof Api,
-  "onState" | "onAgent" | "onTronClassProgress" | "pathForFile"
+  | "onState"
+  | "onAgent"
+  | "onTronClassProgress"
+  | "onDownloadProgress"
+  | "pathForFile"
 >;
 
 const methods = [
@@ -190,4 +199,5 @@ export const EVENT_CHANNELS = {
   state: "app:state",
   agent: "agent:event",
   tronclass: "tronclass:progress",
+  download: "tronclass:download",
 };

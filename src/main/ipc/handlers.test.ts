@@ -33,7 +33,7 @@ function make(notice: string | null) {
     runtime: () => Promise.resolve(runtime),
     canStoreKeys: () => Promise.resolve(true),
     tronclass,
-    checkTronClass: () => Promise.reject(new Error("unused")),
+    checkTronClass,
     downloadTronClass: () => Promise.reject(new Error("unused")),
     submitToTronClass: () => Promise.reject(new Error("unused")),
     version: "1.2.3",
@@ -42,6 +42,17 @@ function make(notice: string | null) {
 }
 
 let tcSaved: { baseUrl: string; username: string } | null = null;
+const checkTronClass = vi.fn(() =>
+  Promise.resolve({
+    newCourses: [],
+    linkedCourses: [],
+    newAssignments: [],
+    updatedAssignments: [],
+    submitted: [],
+    scheduledCourses: [],
+    errors: [],
+  }),
+);
 const tronclass: HandlerDeps["tronclass"] = {
   status: () =>
     Promise.resolve({
@@ -355,6 +366,8 @@ describe("tronclass", () => {
     expect(saved.ok).toBe(true);
     expect(JSON.stringify(saved)).not.toContain("super-secret-password");
     expect(saved.ok && saved.value.loggedIn).toBe(true);
+    // Signing in brings the courses and 作業 in by itself.
+    expect(checkTronClass).toHaveBeenCalledOnce();
 
     expect(await h.removeTronClassAccount()).toEqual({
       ok: true,

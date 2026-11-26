@@ -192,7 +192,15 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
-    downloadTronClass: createTronClassDownload({ tronclass, store, disk }),
+    downloadTronClass: createTronClassDownload({
+      tronclass,
+      store,
+      disk,
+      onProgress: (progress) => {
+        if (win && !win.isDestroyed())
+          win.webContents.send(EVENT_CHANNELS.download, progress);
+      },
+    }),
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),
     clearAllData: () =>
@@ -247,7 +255,7 @@ async function start(): Promise<void> {
       win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
   // With a saved account, TronClass is checked on every launch, in the background; a click on
-  // 登入課程 meanwhile gets this run's result.
+  // 重新整理作業 meanwhile gets this run's result.
   void tronclass
     .configured()
     .then((ok) => (ok ? checkTronClass() : undefined))

@@ -572,7 +572,7 @@ export function createTronClass({
     },
 
     /**
-     * Everything 登入課程 reads, as TronClass sent it: each current course's homeworks, four
+     * Everything 重新整理作業 reads, as TronClass sent it: each current course's homeworks, four
      * courses at a time (one course failing is kept as its error). `onCourse` hears how many
      * courses are read.
      */

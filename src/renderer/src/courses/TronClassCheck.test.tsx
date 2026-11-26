@@ -5,7 +5,7 @@ import { fakeApi, testTronClassCheck } from "../test-api";
 import { testState } from "../test-state";
 import { TronClassCheck } from "./TronClassCheck";
 
-test("登入課程 says nothing when it works, and names what failed", async () => {
+test("重新整理作業 says nothing when it works, and names what failed", async () => {
   const check = vi
     .fn()
     .mockResolvedValueOnce({
@@ -27,7 +27,7 @@ test("登入課程 says nothing when it works, and names what failed", async () 
   const onMessage = vi.fn();
 
   render(<TronClassCheck onMessage={onMessage} />);
-  const button = screen.getByRole("button", { name: "登入課程" });
+  const button = screen.getByRole("button", { name: "重新整理作業" });
   await userEvent.click(button);
   expect(onMessage).not.toHaveBeenCalled();
   expect(screen.queryByRole("region")).toBeNull();
@@ -55,10 +55,12 @@ test("a running check shows how many courses are read", async () => {
   });
 
   render(<TronClassCheck onMessage={vi.fn()} />);
-  await userEvent.click(screen.getByRole("button", { name: "登入課程" }));
-  expect(screen.getByRole("button")).toHaveTextContent("登入中…");
+  await userEvent.click(screen.getByRole("button", { name: "重新整理作業" }));
+  expect(screen.getByRole("button")).toHaveTextContent("重新整理中…");
   act(() => report({ done: 3, total: 10 }));
   expect(screen.getByRole("button")).toHaveTextContent("讀取課程 3/10");
   finish();
-  expect(await screen.findByRole("button", { name: "登入課程" })).toBeEnabled();
+  expect(
+    await screen.findByRole("button", { name: "重新整理作業" }),
+  ).toBeEnabled();
 });
