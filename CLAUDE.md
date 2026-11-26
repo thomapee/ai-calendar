@@ -14,3 +14,7 @@
 - 資料是一個 JSON 檔，整份放在記憶體。課程和作業的資料夾跟著資料改名或建立，不會被刪除。
 - 用 Electron 是因為 AI agent 套件 Pi 需要 Node。Windows 沒有 bash、grep、find，所以 AI 的指令一律用 PowerShell。
 - 內建 Python 只給 AI 讀寫 Office 檔和 PDF 用。
+
+## 開發
+
+- 在 Claude 桌面版裡執行的工具，看到的 `%APPDATA%` 可能是 Claude 自己保存的副本，不是 app 真正寫入的資料夾。要確認 app 的資料時，請擁有者在 app 裡看，不要只憑工具讀到的檔案下結論。
