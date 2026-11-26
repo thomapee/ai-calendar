@@ -41,6 +41,17 @@ export type TronClassProgress = { done: number; total: number };
 /** What 下載 fetches: every course's 教材 and 作業 attachments, or one course's 教材. */
 export type TronClassDownloadInput = "all" | { courseId: string };
 
+/** Which 下載 a progress report is about: `all`, or the course's id. */
+export const downloadKey = (input: TronClassDownloadInput): string =>
+  input === "all" ? "all" : input.courseId;
+
+/** How far a running 下載 is: files fetched of those its folders lacked. */
+export type TronClassDownloadProgress = {
+  key: string;
+  done: number;
+  total: number;
+};
+
 /** What one 下載 brought in, and what failed. */
 export type TronClassDownloadResult = {
   files: { course: string; name: string }[];

@@ -192,7 +192,15 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
-    downloadTronClass: createTronClassDownload({ tronclass, store, disk }),
+    downloadTronClass: createTronClassDownload({
+      tronclass,
+      store,
+      disk,
+      onProgress: (progress) => {
+        if (win && !win.isDestroyed())
+          win.webContents.send(EVENT_CHANNELS.download, progress);
+      },
+    }),
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),
     clearAllData: () =>

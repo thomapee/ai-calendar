@@ -7,7 +7,10 @@ import { createTronClassCheck } from "./check";
 import { createTronClass } from "./client";
 import { createTronClassDownload } from "./download";
 import { createCredentialStore } from "./credentials";
-import type { TronClassProgress } from "../../shared/tronclass";
+import type {
+  TronClassDownloadProgress,
+  TronClassProgress,
+} from "../../shared/tronclass";
 import type { TronClassTransport } from "./electron-session";
 import type { Fetch } from "./ncue";
 
@@ -96,7 +99,13 @@ async function setup(
   const store = await openTempStore();
   const disk = realDisk(path.join(dir, "AI日曆"));
   const tronclass = createTronClass({ credentials, transport });
-  const download = createTronClassDownload({ tronclass, store, disk });
+  const downloadProgress: TronClassDownloadProgress[] = [];
+  const download = createTronClassDownload({
+    tronclass,
+    store,
+    disk,
+    onProgress: (p) => downloadProgress.push(p),
+  });
   const check = createTronClassCheck({
     tronclass,
     store,
@@ -104,7 +113,7 @@ async function setup(
     publicFetch,
     onProgress,
   });
-  return { dir, store, check, download, requests };
+  return { dir, store, check, download, downloadProgress, requests };
 }
 
 test("a check brings in courses and 作業 as one undo entry, no files or notices, and a second check repeats nothing", async () => {
@@ -221,8 +230,8 @@ test("下載所有資料 saves 教材 read-only and 作業 attachments, skipping
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
 });
 
-test("下載教材 fetches only that course's 教材, not its 作業 attachments; a course not on TronClass is refused", async () => {
-  const { store, check, download, requests } = await setup();
+test("下載教材 fetches only that course's 教材, not its 作業 attachments, reporting how far it is; a course not on TronClass is refused", async () => {
+  const { store, check, download, downloadProgress, requests } = await setup();
   await check();
   const id = store.data.courses.find((c) => c.tronclassId === 101)!.id;
 
@@ -231,6 +240,10 @@ test("下載教材 fetches only that course's 教材, not its 作業 attachments
   ]);
   expect(requests.filter((r) => r.endsWith("/blob"))).toEqual([
     "/api/uploads/801/blob",
+  ]);
+  expect(downloadProgress).toEqual([
+    { key: id, done: 0, total: 1 },
+    { key: id, done: 1, total: 1 },
   ]);
 
   await store.change("unlink", (d) => {

@@ -53,6 +53,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     onState: () => () => {},
     onAgent: () => () => {},
     onTronClassProgress: () => () => {},
+    onDownloadProgress: () => () => {},
     pathForFile: (file) => `C:\\dropped\\${file.name}`,
     addEvent: () => ok("id"),
     updateEvent: () => ok(undefined),

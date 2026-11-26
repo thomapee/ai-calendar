@@ -1,27 +1,37 @@
 import { useSyncExternalStore } from "react";
-import type {
-  TronClassDownloadInput,
-  TronClassDownloadResult,
+import {
+  downloadKey,
+  type TronClassDownloadInput,
+  type TronClassDownloadResult,
 } from "../../../shared/tronclass";
 import { Button } from "../ui";
 
 /** Sent on `window` when a 下載 ends, so the file lists on screen read their folders again. */
 export const FILES_CHANGED = "files-changed";
 
-// The 下載 under way, by button; kept outside the components, so a run goes on showing on its
+// The 下載 under way, by button, with its label: 讀取中… until main knows how many files are
+// missing, then 下載中 done/total. Kept outside the components, so a run goes on showing on its
 // button after the student leaves the course and comes back.
-const running = new Set<string>();
+const running = new Map<string, string>();
 const listeners = new Set<() => void>();
-const subscribe = (listener: () => void) => {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
-};
 const changed = () => {
   for (const listener of listeners) listener();
 };
-
-const keyOf = (input: TronClassDownloadInput) =>
-  input === "all" ? "all" : input.courseId;
+// Listened to from the first button on, for good, so a run started before the student left
+// the 課程 page still shows how far it is when they come back. (Tests swap `window.api`.)
+let listeningTo: Window["api"] | null = null;
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  if (listeningTo !== window.api) {
+    listeningTo = window.api;
+    window.api.onDownloadProgress(({ key, done, total }) => {
+      if (!running.has(key)) return;
+      running.set(key, `下載中 ${done}/${total}`);
+      changed();
+    });
+  }
+  return () => listeners.delete(listener);
+};
 
 /** What failed, for the toast; null when everything came in. */
 export function downloadError(r: TronClassDownloadResult): string | null {
@@ -33,7 +43,7 @@ export function downloadError(r: TronClassDownloadResult): string | null {
 
 /**
  * A 下載 button: 下載所有資料 or 下載教材. Each may run while the others do; one
- * already running shows 下載中… and is not started twice. Only a failure shows a message.
+ * already running shows how far it is and is not started twice. Only a failure shows a message.
  */
 export function DownloadButton({
   input,
@@ -44,12 +54,12 @@ export function DownloadButton({
   label: string;
   onMessage: (message: string) => void;
 }) {
-  const key = keyOf(input);
-  const busy = useSyncExternalStore(subscribe, () => running.has(key));
+  const key = downloadKey(input);
+  const busy = useSyncExternalStore(subscribe, () => running.get(key) ?? null);
 
   async function start() {
     if (running.has(key)) return;
-    running.add(key);
+    running.set(key, "讀取中…");
     changed();
     try {
       // A 下載 that worked says nothing: the files show in their lists.
@@ -64,8 +74,8 @@ export function DownloadButton({
   }
 
   return (
-    <Button disabled={busy} onClick={() => void start()}>
-      {busy ? "下載中…" : label}
+    <Button disabled={busy !== null} onClick={() => void start()}>
+      {busy ?? label}
     </Button>
   );
 }
