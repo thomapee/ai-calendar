@@ -27,14 +27,24 @@ const DEFAULT_PAGES = 20;
 const TIMEOUT_MS = 120_000;
 export const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
 
-type Page = { n: number; text: string; image: string | null };
+/** Why a page comes with a picture: little text, a figure on it, or the model asked. */
+type Why = "sparse" | "figure" | "asked";
+type Page = { n: number; text: string; images: { path: string; why: Why }[] };
 export type Result = {
   error?: string;
   total: number;
   unit: string;
   first: number;
   last: number;
+  /** Some page had a picture left out: a call sends at most 8. */
+  capped?: boolean;
   pages: Page[];
+};
+
+const NOTES: Record<Why, string> = {
+  sparse: "（文字很少，見附圖）",
+  figure: "（這頁有圖，見附圖）",
+  asked: "（見附圖）",
 };
 
 /** "3" or "5-12" as [first, last]; the range is cut to `DEFAULT_PAGES` pages. */
@@ -92,10 +102,14 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
       name: "read_document",
       label: APP_TOOL_LABELS.read_document!,
       description:
-        "Read a PDF, docx, pptx, xlsx, txt or md file (教材 too); sparse pages come back as images. First 20 pages by default.",
+        "Read a PDF, docx, pptx, xlsx, txt or md file (教材 too); pages with pictures, charts or little text come with images. First 20 pages by default.",
       params: z.object({
         path: z.string(),
         pages: z.string().optional().describe('"3" or "5-12"'),
+        pageImages: z
+          .boolean()
+          .optional()
+          .describe("Every PDF page as an image too (formulas, layout)"),
       }),
       run: async (args, ctx) => {
         if (!deps.python) throw new ActionError(NO_PYTHON);
@@ -109,7 +123,13 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
         try {
           const r = await runPython(
             deps.python,
-            [file, String(first), String(last), temp],
+            [
+              file,
+              String(first),
+              String(last),
+              temp,
+              args.pageImages ? "all" : "auto",
+            ],
             ctx?.signal,
           );
           if (r.error) throw new ActionError(r.error);
@@ -126,8 +146,8 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
 const TEXT_BUDGET = MAX_OUTPUT - 600;
 
 /**
- * The pages as text (and images for the sparse ones), stopping when the next page would not fit
- * under the output cap; the closing note names the last page actually read and how to go on.
+ * The pages as text, with their pictures, stopping when the next page would not fit under the
+ * output cap; the closing note names the last page actually read and how to go on.
  */
 async function compose(
   r: Result,
@@ -140,14 +160,18 @@ async function compose(
   let cutShort = false;
   for (const page of r.pages) {
     let text = page.text;
-    let image: ImageContent | null = null;
-    if (page.image) {
-      const mime = imageMime(page.image) ?? "image/png";
-      image = await resizedImage(await readFile(page.image), mime).catch(
+    const shown: ImageContent[] = [];
+    for (const { path: file } of page.images) {
+      const mime = imageMime(file) ?? "image/png";
+      const image = await resizedImage(await readFile(file), mime).catch(
         () => null,
       );
-      text += image ? "\n（文字很少，見附圖）" : "\n（文字很少，圖片也讀不了）";
+      if (image) shown.push(image);
     }
+    if (page.images.length > 0)
+      text +=
+        "\n" +
+        (shown.length > 0 ? NOTES[page.images[0]!.why] : "（附圖讀不了）");
     const block = r.unit
       ? `--- 第 ${page.n} ${r.unit} ---
 ${text}`
@@ -161,7 +185,7 @@ ${text}`
     parts.push(kept);
     used += kept.length;
     last = page.n;
-    if (image) images.push(image);
+    images.push(...shown);
   }
   // One segment of a plain file needs no note.
   if (r.unit && !(r.total === 1 && r.unit === "段")) {
@@ -178,5 +202,9 @@ ${text}`
       );
     }
   }
+  if (r.capped)
+    parts.push(
+      "（圖片一次最多 8 張，有些頁的圖沒附上；用 pages 指定較少頁再讀）",
+    );
   return { text: parts.join("\n\n"), images };
 }
