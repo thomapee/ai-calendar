@@ -20,6 +20,7 @@ export class Store {
   #listeners = new Set<(data: Readonly<Data>) => void>();
   /** Mutations run one at a time, in the order they were asked for. */
   #queue: Promise<unknown> = Promise.resolve();
+  #closed = false;
 
   private constructor(file: string, data: Data) {
     this.#file = file;
@@ -129,8 +130,20 @@ export class Store {
     return entry.label;
   }
 
+  /**
+   * Waits for the changes already asked for, then refuses any other: the data file is about to
+   * be deleted (清空所有資料), and nothing may write it again.
+   */
+  close(): Promise<void> {
+    return this.#serial(() => {
+      this.#closed = true;
+      return Promise.resolve();
+    });
+  }
+
   /** Saves `next` and makes it current; returns the state it replaced. */
   async #commit(next: Data): Promise<Data> {
+    if (this.#closed) throw new Error("The store is closed");
     await writeAtomic(this.#file, JSON.stringify(next, null, 2));
     const previous = this.#data;
     this.#data = next;

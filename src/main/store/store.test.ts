@@ -208,3 +208,19 @@ test("a data.json holding an impossible date still loads and can change", async 
   });
   expect(store.data.events).toHaveLength(2);
 });
+
+test("after close, a change queued before it is saved and none after", async () => {
+  const { store } = await Store.open(file);
+  const before = store.change("新增行程：打工", (d) => {
+    d.events.push(ev("打工"));
+  });
+  await store.close();
+  await before;
+  await expect(
+    store.change("新增行程：晚了", (d) => {
+      d.events.push(ev("晚了"));
+    }),
+  ).rejects.toThrow("closed");
+  const { store: again } = await Store.open(file);
+  expect(again.data.events.map((e) => e.title)).toEqual(["打工"]);
+});

@@ -23,6 +23,7 @@ export function SettingsScreen({
   const { categories, settings } = state.data;
   const { error, run } = useInlineError();
   const [version, setVersion] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   useEffect(() => {
     void window.api.appVersion().then(setVersion);
   }, []);
@@ -134,6 +135,30 @@ export function SettingsScreen({
           <AiSettings settings={settings.ai} />
 
           <TronClassSettings />
+
+          <section>
+            <h2 className="mb-1 text-[15px] font-semibold">清空所有資料</h2>
+            <p className="mb-4 text-[13px] text-ink-soft">
+              行程、課程、作業、類別、設定、AI 對話、API 金鑰和 TronClass
+              帳號都會刪除，無法復原；工作資料夾會移到資源回收筒。之後 AI日曆
+              會重新開啟。
+            </p>
+            {clearing ? (
+              <div className="flex items-center gap-2">
+                <Button onClick={() => setClearing(false)}>取消</Button>
+                <Button
+                  variant="danger"
+                  onClick={() => report(window.api.clearAllData())}
+                >
+                  確定清空
+                </Button>
+              </div>
+            ) : (
+              <Button variant="danger" onClick={() => setClearing(true)}>
+                清空所有資料
+              </Button>
+            )}
+          </section>
 
           {error && (
             <p role="alert" className="text-[13px] text-danger">

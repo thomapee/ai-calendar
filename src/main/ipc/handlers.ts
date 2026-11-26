@@ -103,6 +103,8 @@ export type HandlerDeps = {
   submitToTronClass: TronClassSubmit;
   /** The app version (`app.getVersion()`). */
   version: string;
+  /** 清空所有資料: deletes everything the app keeps and starts it again. */
+  clearAllData: () => Promise<void>;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -120,6 +122,7 @@ export function createHandlers(
     checkTronClass,
     submitToTronClass,
     version,
+    clearAllData,
   }: HandlerDeps,
 ) {
   let pending = notice;
@@ -258,6 +261,8 @@ export function createHandlers(
     checkTronClass: () => run(() => checkTronClass()),
     submitToTronClass: (input: TronClassSubmitInput) =>
       run(() => submitToTronClass(parse(tronClassSubmitSchema, input))),
+
+    clearAllData: () => run(() => clearAllData()),
 
     undo: () => run(() => store.undo()),
     redo: () => run(() => store.redo()),

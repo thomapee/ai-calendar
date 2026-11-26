@@ -25,6 +25,7 @@ import { printToPdf } from "./browser";
 import { createFiles } from "./files";
 import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
+import { resetApp } from "./reset";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
 import {
@@ -192,6 +193,24 @@ async function start(): Promise<void> {
     checkTronClass,
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),
+    clearAllData: () =>
+      resetApp({
+        userData,
+        defaultRoot,
+        data: () => store.data,
+        trashItem: (p) => shell.trashItem(p),
+        stopAgent: () => agent.dispose(),
+        closeStore: async () => {
+          await store.close();
+          await idle();
+        },
+        clearTronClass: () => tronclass.clearAccount(),
+        clearBrowserData: () => session.defaultSession.clearStorageData(),
+        relaunch: () => {
+          app.relaunch();
+          app.exit(0);
+        },
+      }),
   });
   // Only the main frame of the app's own window may call in.
   registerHandlers(

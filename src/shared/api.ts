@@ -108,6 +108,8 @@ export interface Api {
   /** 繳交到 TronClass: hands in files from a linked 作業's 產出; resolves to a short summary. */
   submitToTronClass(input: TronClassSubmitInput): Promise<Result<string>>;
 
+  /** 清空所有資料: the folders go to the Recycle Bin, the rest is deleted, the app restarts. */
+  clearAllData(): Promise<Result>;
   undo(): Promise<Result<string | null>>;
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
@@ -162,6 +164,7 @@ const methods = [
   "removeTronClassAccount",
   "checkTronClass",
   "submitToTronClass",
+  "clearAllData",
   "undo",
   "redo",
 ] as const satisfies readonly InvokeMethod[];

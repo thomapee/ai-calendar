@@ -34,3 +34,18 @@ test("the version of the app shows at the bottom", async () => {
   render(<SettingsScreen state={state} onBack={vi.fn()} />);
   expect(await screen.findByText("AI日曆 0.1.0")).toBeInTheDocument();
 });
+
+test("清空所有資料 asks once more before it clears", async () => {
+  const state = testState();
+  const api = fakeApi(state);
+  const clear = vi.spyOn(api, "clearAllData");
+  window.api = api;
+  render(<SettingsScreen state={state} onBack={vi.fn()} />);
+  await userEvent.click(screen.getByRole("button", { name: "清空所有資料" }));
+  expect(clear).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(screen.queryByRole("button", { name: "確定清空" })).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "清空所有資料" }));
+  await userEvent.click(screen.getByRole("button", { name: "確定清空" }));
+  expect(clear).toHaveBeenCalledTimes(1);
+});
