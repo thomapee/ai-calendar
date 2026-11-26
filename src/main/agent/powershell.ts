@@ -15,13 +15,16 @@ export function timeoutOf(seconds: number | undefined): number {
 }
 
 /**
- * Runs before every command of the AI's. Text files are read and written as UTF-8 (Windows
+ * Runs before every command of the AI's. Progress bars are off: with its output redirected,
+ * Windows PowerShell writes them to stderr as CLIXML, and Invoke-WebRequest crawls drawing them.
+ * Text files are read and written as UTF-8 (Windows
  * PowerShell 5.1 would use Big5 or UTF-16, and Chinese text would come out garbled), also when
  * piped to programs. Remove-Item and its aliases (rm, del, rd, …) send files and folders to the
  * Recycle Bin instead of deleting them; other providers (env:, variable:, …) and streams go to the
  * real cmdlet. Nothing here may use a backtick or a dollar sign before a brace: this is a template.
  */
-export const PRELUDE = String.raw`$PSDefaultParameterValues['*:Encoding'] = 'utf8'
+export const PRELUDE = String.raw`$ProgressPreference = 'SilentlyContinue'
+$PSDefaultParameterValues['*:Encoding'] = 'utf8'
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 function Send-AiCalendarRecycleBin([string] $FullPath) {
   if (-not ('AiCalendar.RecycleBin' -as [type])) {

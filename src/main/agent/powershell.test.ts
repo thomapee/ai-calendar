@@ -161,9 +161,10 @@ $r.env = [bool]$env:AI_CALENDAR_TEST
 Remove-Item d -Recurse -WhatIf
 $r.stillThere = Test-Path d
 Set-Content u.txt '中文'
+Write-Progress -Activity 'x' -Status 'y'
 $r.recycleCode = Send-AiCalendarRecycleBin (Join-Path $PWD 'missing\\x.txt')
 $r | ConvertTo-Json -Compress`;
-    const { stdout } = await run(
+    const { stdout, stderr } = await run(
       shell,
       [
         "-NoProfile",
@@ -183,6 +184,7 @@ $r | ConvertTo-Json -Compress`;
     expect(r.filter).toContain("pipe Get-ChildItem");
     expect(r.env).toBe(false);
     expect(stdout).toContain("Send to the Recycle Bin");
+    expect(stderr).not.toContain("CLIXML");
     expect(r.stillThere).toBe(true);
     // The P/Invoke compiled and ran: a missing file is an error code, not an exception.
     expect(r.recycleCode).toEqual(expect.any(Number));
