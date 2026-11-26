@@ -118,9 +118,8 @@ export type FileEntry = {
   modified: string;
 };
 
-/** A folder's top level; `missing` when the folder is not on disk. */
+/** A folder's top level. */
 export type FileListing = {
   folder: string;
-  missing: boolean;
   files: FileEntry[];
 };

@@ -1,5 +1,4 @@
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
-import path from "node:path";
 import type {
   AppState,
   AssignmentPatch,
@@ -20,9 +19,7 @@ import {
   attachmentPathsSchema,
   apiKeySchema,
   entryIdSchema,
-  idSchema,
   pastedInputSchema,
-  relinkInputSchema,
   tronClassInputSchema,
   tronClassSubmitSchema,
 } from "../../shared/schema";
@@ -36,21 +33,13 @@ import type {
 } from "../../shared/types";
 import {
   ActionError,
-  addAssignment,
   addCategory,
-  addClassTime,
-  addCourse,
   addEvent,
-  deleteAssignment,
   deleteCategory,
-  deleteCourse,
   deleteEvent,
-  relinkFolder,
-  scheduleAssignment,
   setWorkspaceRoot,
   updateAssignment,
   updateCategory,
-  updateCourse,
   updateEvent,
   updateSettings,
   updateAiSettings,
@@ -63,7 +52,6 @@ import {
   type Keys,
   type ModelRuntime,
 } from "../agent";
-import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck, TronClassSubmit } from "../tronclass";
@@ -82,11 +70,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
 
 type Patch = Partial<{ name: string }>;
 
-/** Subfolder names a student may pick by mistake when asked for a 課程 or 作業 folder. */
-const SUBFOLDERS = new Set(["教材", "附件", "產出"]);
-
 export type HandlerDeps = {
-  disk: Disk;
   /** Shows the folder dialog; null when cancelled. */
   pickFolder: () => Promise<string | null>;
   agent: Pick<
@@ -127,7 +111,6 @@ export function createHandlers(
   notice: string | null,
   files: Files,
   {
-    disk,
     pickFolder,
     agent,
     keys,
@@ -170,38 +153,10 @@ export function createHandlers(
     updateSettings: (patch: WeekSettingsPatch) =>
       run(() => updateSettings(store, patch)),
 
-    addCourse: (input: { name: string }) =>
-      run(() => addCourse(store, input, disk)),
-    updateCourse: (id: string, patch: Patch) =>
-      run(() => updateCourse(store, id, patch, disk)),
-    deleteCourse: (id: string) => run(() => deleteCourse(store, id)),
-    addClassTime: (
-      courseId: string,
-      input: { date: string; start: string; end: string },
-    ) => run(() => addClassTime(store, courseId, input)),
-    addAssignment: (
-      courseId: string,
-      input: { title: string; due?: string | null; description?: string },
-    ) => run(() => addAssignment(store, courseId, input, disk)),
+    // The 課程 page only marks a 作業 handed in; everything else about it comes from TronClass
+    // or the AI.
     updateAssignment: (id: string, patch: AssignmentPatch) =>
-      run(() => updateAssignment(store, id, patch, disk)),
-    deleteAssignment: (id: string) => run(() => deleteAssignment(store, id)),
-    scheduleAssignment: (
-      id: string,
-      input: { date: string; start: string; end?: string },
-    ) => run(() => scheduleAssignment(store, id, input)),
-    relinkFolder: (kind: "課程" | "作業", id: string) =>
-      run(async () => {
-        parse(relinkInputSchema.shape.kind, kind);
-        parse(idSchema, id);
-        let picked = await pickFolder();
-        if (!picked) return false;
-        // Picking the 教材 (or 附件, 產出) folder itself means its parent.
-        if (SUBFOLDERS.has(path.basename(picked)))
-          picked = path.dirname(picked);
-        await relinkFolder(store, kind, id, picked);
-        return true;
-      }),
+      run(() => updateAssignment(store, id, { status: patch.status })),
     chooseWorkspaceRoot: () =>
       run(async () => {
         const picked = await pickFolder();
@@ -221,8 +176,6 @@ export function createHandlers(
       run(() => files.openFile(kind, id, name)),
     openFolder: (kind: FolderKind, id: string) =>
       run(() => files.openFolder(kind, id)),
-    ensureFolder: (kind: "課程" | "作業", id: string) =>
-      run(() => files.ensureFolder(kind, id)),
 
     agentView: () => run(() => agent.view()),
     agentConversations: () => run(() => agent.conversations()),

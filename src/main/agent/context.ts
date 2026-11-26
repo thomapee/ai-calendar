@@ -72,10 +72,6 @@ export function contextBlock(
       `作業：${oneLine(a.title)}（${oneLine(course.name)}，${due}，id: ${a.id}，資料夾：${dir}）`,
     );
   }
-  if (ctx.range) {
-    const { date, start, end } = ctx.range;
-    lines.push(`時段：${dayLabel(date)}${start}–${end}`);
-  }
   for (const file of attachments) lines.push(`${ATTACHMENT}${file}`);
   return `${OPEN}${lines.join("\n")}${CLOSE}`;
 }

@@ -219,7 +219,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "add_course",
-      `Add a course. classTimes: weekly class times (repeat from date), so a 課表 is one call. ${FORMATS}`,
+      `Add a course. classTimes: weekly class times (repeat from date to the end of its semester), so a 課表 is one call. ${FORMATS}`,
       z.object({ name: z.string(), classTimes: z.array(classTime).optional() }),
       async ({ name, classTimes }) => {
         const id = await addCourse(ai, { name, classTimes }, disk);

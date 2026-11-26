@@ -6,7 +6,6 @@ import {
   addAssignment,
   addCourse,
   deleteCourse,
-  relinkFolder,
   updateCourse,
 } from "../actions";
 import { Store } from "../store";
@@ -93,9 +92,9 @@ test("a rename that only changes letter case renames the folder", async () => {
   expect(await readdir(root)).toEqual(["Calc"]);
 });
 
-test("undoing a relink never moves the outside folder into the workspace", async () => {
+test("undoing a move to an outside folder never moves it into the workspace", async () => {
   const c = await addCourse(store, { name: "微積分" });
-  const a = await addAssignment(store, c, { title: "報告" });
+  await addAssignment(store, c, { title: "報告" });
   await idle();
   const outside = path.join(path.dirname(root), "outside");
   const outsideAssignment = path.join(path.dirname(root), "outside-a");
@@ -103,8 +102,11 @@ test("undoing a relink never moves the outside folder into the workspace", async
   await mkdir(outsideAssignment, { recursive: true });
   await writeFile(path.join(outside, "keep.txt"), "k");
   await writeFile(path.join(outsideAssignment, "keep.txt"), "k");
-  await relinkFolder(store, "課程", c, outside);
-  await relinkFolder(store, "作業", a, outsideAssignment);
+  // A folder outside the workspace, as 重新指定 set in earlier versions.
+  await store.change("outside", (d) => {
+    d.courses[0]!.folder = outside;
+    d.assignments[0]!.folder = outsideAssignment;
+  });
   await idle();
 
   await store.undo();

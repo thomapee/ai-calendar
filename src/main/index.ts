@@ -177,7 +177,6 @@ async function start(): Promise<void> {
   app.on("before-quit", guard);
 
   const handlers = createHandlers(store, notice, files, {
-    disk,
     pickFolder,
     agent,
     keys,

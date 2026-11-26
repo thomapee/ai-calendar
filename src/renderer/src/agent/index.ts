@@ -1,2 +1,2 @@
-export { AgentPanel, type Handover } from "./AgentPanel";
+export { AgentPanel } from "./AgentPanel";
 export { useAiRunning } from "./running";

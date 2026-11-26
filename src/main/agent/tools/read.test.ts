@@ -2,7 +2,7 @@ import path from "node:path";
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import {
   addAssignment,
-  addClassTime,
+  addClassTimes,
   addCourse,
   updateAssignment,
 } from "../../actions";
@@ -17,12 +17,14 @@ const ROOT = path.resolve("/work");
 async function sample() {
   const store = await openTempStore();
   const courseId = await addCourse(store, { name: "統計學" });
-  const eventId = await addClassTime(store, courseId, {
-    date: "2026-11-16",
-    start: "10:00",
-    end: "12:00",
-  });
-  return { store, courseId, eventId };
+  const [eventId] = await addClassTimes(store, courseId, [
+    {
+      date: "2026-11-16",
+      start: "10:00",
+      end: "12:00",
+    },
+  ]);
+  return { store, courseId, eventId: eventId! };
 }
 
 describe("readCalendar", () => {

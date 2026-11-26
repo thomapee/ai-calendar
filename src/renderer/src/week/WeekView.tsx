@@ -1,12 +1,4 @@
-import {
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef,
-  useState,
-  type PointerEvent,
-  type Ref,
-} from "react";
+import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import {
   dayOfWeek,
   fromMinutes,
@@ -18,13 +10,7 @@ import {
 } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
 import { occurrenceColor } from "./colors";
-import {
-  moveRange,
-  rangeFromDrag,
-  resizeEnd,
-  slotAt,
-  type GridMetrics,
-} from "./drag";
+import { moveRange, rangeFromDrag, resizeEnd, type GridMetrics } from "./drag";
 import { dueMarkers } from "./due";
 import { layoutDay, visibleHours } from "./layout";
 
@@ -45,19 +31,7 @@ type Props = {
   onResize: (occ: Occurrence, end: string) => void;
   /** A change waiting for 只改這次 or 全部, shown dashed where it will land. */
   preview: { occ: Occurrence; date: string; range: Range } | null;
-  /** Where a 讀書時段 dragged from the 作業 panel would land. */
-  dropTarget?: { date: string; range: Range; color: string } | null;
   onOpenAssignment?: (assignmentId: string) => void;
-  /** Lets the page map a pointer position to a slot on the grid. */
-  handle?: Ref<GridHandle>;
-};
-
-export type GridHandle = {
-  /** The day and snapped start time under a pointer, or null outside the grid. */
-  slotAt: (
-    clientX: number,
-    clientY: number,
-  ) => { date: string; start: string } | null;
 };
 
 type Drag =
@@ -86,9 +60,7 @@ export function WeekView({
   onMove,
   onResize,
   preview,
-  dropTarget = null,
   onOpenAssignment,
-  handle,
 }: Props) {
   const { settings, events, assignments } = data;
   // Worked out again only when the data or the week changes, not on every pointer move.
@@ -150,17 +122,6 @@ export function WeekView({
     dragRef.current = d;
     setDragState(d);
   };
-
-  useImperativeHandle(handle, () => ({
-    slotAt: (x, y) => {
-      if (!gridRef.current) return null;
-      const rect = gridRef.current.getBoundingClientRect();
-      if (x < rect.left || x >= rect.right || y < rect.top || y >= rect.bottom)
-        return null;
-      const day = clampDay(Math.floor((x - rect.left) / (rect.width / 7)));
-      return { date: dates[day]!, start: slotAt(metrics, y - rect.top) };
-    },
-  }));
 
   const geometry = () => {
     const rect = gridRef.current!.getBoundingClientRect();
@@ -268,13 +229,6 @@ export function WeekView({
         end: resizeEnd(drag.occ.start, drag.occ.end, drag.dy, metrics),
       },
       color: colorOf(drag.occ),
-    };
-  }
-  if (!ghost && dropTarget && dates.includes(dropTarget.date)) {
-    ghost = {
-      day: dates.indexOf(dropTarget.date),
-      range: dropTarget.range,
-      color: dropTarget.color,
     };
   }
   if (!ghost && preview && dates.includes(preview.date)) {

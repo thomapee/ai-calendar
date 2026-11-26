@@ -31,7 +31,12 @@ test("ncueTerm maps an NCUE course_code to its semester and nothing else", () =>
     end: "2027-01-15",
   });
   expect(ncueTerm("https://eclass.school.edu.tw", "115_1_41005")).toBeNull();
-  expect(ncueTerm(NCUE_TRONCLASS, "120_1_41005")).toBeNull();
+  // A year without the official 行事曆 gets the default semester.
+  expect(ncueTerm(NCUE_TRONCLASS, "117_2_41005")).toMatchObject({
+    start: "2029-02-22",
+    end: "2029-06-27",
+    noClass: [],
+  });
   expect(ncueTerm(NCUE_TRONCLASS, null)).toBeNull();
 });
 

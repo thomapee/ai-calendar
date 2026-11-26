@@ -6,7 +6,7 @@ import {
   scheduleAssignment,
   updateAssignment,
 } from "./assignments";
-import { addClassTime, addCourse, updateCourse } from "./courses";
+import { addClassTimes, addCourse, updateCourse } from "./courses";
 import { openTempStore } from "./test-helpers";
 
 const ROOT = path.resolve("/ws");
@@ -83,11 +83,13 @@ test("a new 作業 whose folder is already on disk gets a number", async () => {
 
 test("renaming a course or 作業 renames the week blocks made from it", async () => {
   const c = await addCourse(store, { name: "微積分" });
-  await addClassTime(store, c, {
-    date: "2026-11-23",
-    start: "10:10",
-    end: "12:00",
-  });
+  await addClassTimes(store, c, [
+    {
+      date: "2026-11-23",
+      start: "10:10",
+      end: "12:00",
+    },
+  ]);
   const a = await addAssignment(store, c, { title: "報告" });
   await scheduleAssignment(store, a, { date: "2026-11-25", start: "14:00" });
 

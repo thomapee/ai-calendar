@@ -45,11 +45,9 @@ export function CoursesPage({
           courses={courses}
           selectedId={selected}
           onSelect={(id) => onSelect(id, null)}
-          onMessage={onMessage}
         />
         {assignment && selected === assignment.courseId ? (
           <AssignmentDetail
-            // The fields follow the data themselves (復原, the AI), keeping what is typed.
             key={assignment.id}
             data={state.data}
             assignmentId={assignment.id}
@@ -63,14 +61,13 @@ export function CoursesPage({
             data={state.data}
             courseId={selected}
             onOpenAssignment={(id) => onSelect(selected, id)}
-            onDeleted={() => onSelect(null, null)}
             onMessage={onMessage}
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-1 text-ink-soft">
             <p className="text-[15px]">還沒有課程</p>
             <p className="text-[13px]">
-              在左下角輸入課程名稱，按「新增課程」。
+              到設定連接 TronClass，課程和作業會自動抓進來。
             </p>
           </div>
         )}

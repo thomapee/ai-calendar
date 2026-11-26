@@ -1,9 +1,8 @@
-import { useState } from "react";
 import type { AssignmentPatch } from "../../../shared/api";
 import type { Data } from "../../../shared/types";
-import { Button, Field, inputClass, report, useDraft } from "../ui";
+import { dueLabel } from "../../../shared/calendar";
+import { Button, report } from "../ui";
 import { FileList } from "./FileList";
-import { displayAssignmentFolder } from "./folders";
 import { SubmitToTronClass } from "./SubmitToTronClass";
 
 type Props = {
@@ -15,8 +14,6 @@ type Props = {
   onAskAi: (assignmentId: string) => void;
 };
 
-const END_OF_DAY = "23:59";
-
 /** One 作業: 截止, 說明, 附件, 產出 and whether it is handed in. */
 export function AssignmentDetail({
   data,
@@ -27,29 +24,9 @@ export function AssignmentDetail({
 }: Props) {
   const a = data.assignments.find((x) => x.id === assignmentId)!;
   const course = data.courses.find((c) => c.id === a.courseId)!;
-  const title = useDraft(a.title);
-  const date = useDraft(a.due?.slice(0, 10) ?? "");
-  const time = useDraft(a.due?.slice(11) ?? "");
-  const description = useDraft(a.description);
-  const [confirming, setConfirming] = useState(false);
 
   const update = (patch: AssignmentPatch) =>
     report(window.api.updateAssignment(assignmentId, patch), onMessage);
-
-  /** Saves the 截止 from the date and time as they now read. */
-  const saveDue = (day: string, at: string) => {
-    const due = day ? `${day}T${at || END_OF_DAY}` : null;
-    return due === a.due ? Promise.resolve(true) : update({ due });
-  };
-
-  async function remove() {
-    const r = await window.api.deleteAssignment(assignmentId);
-    if (!r.ok) return onMessage(r.error);
-    onMessage(
-      `已刪除，資料夾仍在 ${displayAssignmentFolder(data, course.folder, a.folder)}`,
-    );
-    onBack();
-  }
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -67,15 +44,9 @@ export function AssignmentDetail({
             ← {course.name}
           </button>
           <div className="flex items-center gap-2">
-            <input
-              aria-label="作業標題"
-              className={`${inputClass} h-10 border-transparent text-[20px] font-semibold hover:border-line-strong`}
-              value={title.value}
-              onChange={(e) => title.set(e.target.value)}
-              onBlur={() =>
-                void title.commit((next) => update({ title: next }))
-              }
-            />
+            <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold">
+              {a.title}
+            </h1>
             <label className="flex shrink-0 items-center gap-1.5 px-2 text-[13px]">
               <input
                 type="checkbox"
@@ -100,61 +71,18 @@ export function AssignmentDetail({
             >
               開啟資料夾
             </Button>
-            {confirming ? (
-              <>
-                <Button onClick={() => setConfirming(false)}>取消</Button>
-                <Button variant="danger" onClick={() => void remove()}>
-                  確定刪除
-                </Button>
-              </>
-            ) : (
-              <Button variant="danger" onClick={() => setConfirming(true)}>
-                刪除作業
-              </Button>
-            )}
           </div>
         </div>
 
-        <div className="flex items-end gap-2">
-          <Field label="截止日期" className="w-44">
-            <input
-              type="date"
-              className={`${inputClass} font-num`}
-              value={date.value}
-              onChange={(e) => date.set(e.target.value)}
-              onBlur={() =>
-                void date.commit((next) => saveDue(next, time.value))
-              }
-            />
-          </Field>
-          <Field label="截止時間" className="w-32">
-            <input
-              type="time"
-              className={`${inputClass} font-num`}
-              value={time.value}
-              placeholder={END_OF_DAY}
-              onChange={(e) => time.set(e.target.value)}
-              onBlur={() =>
-                void time.commit((next) => saveDue(date.value, next))
-              }
-            />
-          </Field>
-          <span className="pb-2 text-[12px] text-ink-soft">
-            沒填時間就是當天 23:59
-          </span>
-        </div>
+        <p className="font-num text-[14px]">
+          {a.due ? `截止 ${dueLabel(a.due)}` : "沒有截止"}
+        </p>
 
-        <Field label="說明">
-          <textarea
-            className={`${inputClass} h-28 resize-y py-2 leading-relaxed`}
-            placeholder="作業要求、老師的提醒…"
-            value={description.value}
-            onChange={(e) => description.set(e.target.value)}
-            onBlur={() =>
-              void description.commit((next) => update({ description: next }))
-            }
-          />
-        </Field>
+        {a.description && (
+          <p className="text-[14px] leading-relaxed whitespace-pre-wrap">
+            {a.description}
+          </p>
+        )}
 
         <FileList
           kind="附件"

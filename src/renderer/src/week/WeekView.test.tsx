@@ -1,7 +1,6 @@
 import { fireEvent, render, screen } from "@testing-library/react";
-import { createRef } from "react";
 import type { Data } from "../../../shared/types";
-import { WeekView, type GridHandle } from "./WeekView";
+import { WeekView } from "./WeekView";
 
 const data: Data = {
   version: 5,
@@ -121,37 +120,4 @@ test("a 讀書時段 of a 作業 already handed in shows a check", () => {
     />,
   );
   expect(screen.getByText(/✓ 報告/)).toBeInTheDocument();
-});
-
-test("the grid handle maps a pointer to a day and a snapped slot", () => {
-  const handle = createRef<GridHandle>();
-  render(
-    <WeekView
-      data={data}
-      weekStart="2026-11-16"
-      today="2026-11-18"
-      now={600}
-      onCreate={vi.fn()}
-      onOpen={vi.fn()}
-      onMove={vi.fn()}
-      onResize={vi.fn()}
-      preview={null}
-      handle={handle}
-    />,
-  );
-  const grid = screen.getByTestId("day-2026-11-16").parentElement!;
-  vi.spyOn(grid, "getBoundingClientRect").mockReturnValue({
-    left: 100,
-    right: 800,
-    top: 50,
-    bottom: 1130,
-    width: 700,
-    height: 1080,
-  } as DOMRect);
-  // Third column (Wednesday), 75 minutes below 08:00 → the 09:00 slot.
-  expect(handle.current!.slotAt(100 + 250, 50 + 1.2 * 75)).toEqual({
-    date: "2026-11-18",
-    start: "09:00",
-  });
-  expect(handle.current!.slotAt(50, 60)).toBeNull();
 });

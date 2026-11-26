@@ -58,14 +58,17 @@ async function source(name: string, content = "x"): Promise<string> {
   return p;
 }
 
-test("a missing folder is listed as missing, not as an error", async () => {
+test("a folder that is gone is made again, empty", async () => {
   // Moved away in File Explorer, outside the app.
   await rename(path.join(root, "微積分"), path.join(dir, "搬走了"));
   expect(await files.listFiles("教材", courseId)).toEqual({
     folder: path.join(root, "微積分", "教材"),
-    missing: true,
     files: [],
   });
+  expect(existsSync(教材())).toBe(true);
+  await rename(path.join(root, "微積分"), path.join(dir, "又搬走了"));
+  await files.addFiles("教材", courseId, [await source("a.pdf")]);
+  expect(existsSync(path.join(教材(), "a.pdf"))).toBe(true);
 });
 
 test("files put in the folder outside the app are listed, folders first", async () => {
@@ -73,7 +76,6 @@ test("files put in the folder outside the app are listed, folders first", async 
   await writeFile(path.join(教材(), "a.pdf"), "a");
   await mkdir(path.join(教材(), "z 講義"));
   const listing = await files.listFiles("教材", courseId);
-  expect(listing.missing).toBe(false);
   expect(listing.files.map((f) => [f.name, f.isFolder])).toEqual([
     ["z 講義", true],
     ["a.pdf", false],
@@ -154,31 +156,12 @@ test("openFile reports a file Windows cannot open", async () => {
   );
 });
 
-test("unknown ids and missing folders give the student's messages", async () => {
+test("unknown ids give the student's messages", async () => {
   await expect(files.listFiles("教材", "nope")).rejects.toThrow(
     "找不到這個課程",
   );
   await expect(files.listFiles("產出", "nope")).rejects.toThrow(
     "找不到這個作業",
-  );
-  await rename(path.join(root, "微積分"), path.join(dir, "搬走了"));
-  await expect(
-    files.addFiles("教材", courseId, [await source("a.pdf")]),
-  ).rejects.toThrow("找不到資料夾");
-  await expect(files.openFolder("課程", courseId)).rejects.toThrow(
-    "找不到資料夾",
-  );
-});
-
-test("ensureFolder recreates a missing folder with its subfolders", async () => {
-  await store.change("move", (d) => {
-    d.courses[0]!.folder = "新的";
-  });
-  await files.ensureFolder("課程", courseId);
-  expect(existsSync(path.join(root, "新的", "教材"))).toBe(true);
-  await files.ensureFolder("作業", assignmentId);
-  expect(existsSync(path.join(root, "新的", "作業", "期中報告", "產出"))).toBe(
-    true,
   );
 });
 

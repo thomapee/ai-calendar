@@ -8,10 +8,14 @@ import {
   updateAssignment,
 } from "./assignments";
 import { addCategory, deleteCategory, updateCategory } from "./categories";
-import { addClassTime, addCourse, deleteCourse, updateCourse } from "./courses";
+import {
+  addClassTimes,
+  addCourse,
+  deleteCourse,
+  updateCourse,
+} from "./courses";
 import { addEvent, deleteEvent, updateEvent } from "./events";
 import { input, openTempStore } from "./test-helpers";
-import { relinkFolder } from "./workspace";
 
 let store: Store;
 beforeEach(async () => {
@@ -50,14 +54,12 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
     expect(p).rejects.toMatchObject({ name: "ActionError", message: msg });
   const sched = { date: "2026-11-25", start: "10:00" };
   const class1 = { date: "2026-11-23", start: "10:00", end: "11:00" };
-  const away = path.resolve("/x");
 
   const d2 = deleteAssignment(store, a);
   const r2 = [
     gone(updateAssignment(store, a, { title: "新" }), "找不到這個作業"),
     gone(scheduleAssignment(store, a, sched), "找不到這個作業"),
     gone(deleteAssignment(store, a), "找不到這個作業"),
-    gone(relinkFolder(store, "作業", a, away), "找不到這個作業"),
   ];
   await d2;
   await Promise.all(r2);
@@ -85,9 +87,8 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
   const r5 = [
     gone(updateCourse(store, c, { name: "x" }), "找不到這個課程"),
     gone(addAssignment(store, c, { title: "x" }), "找不到這個課程"),
-    gone(addClassTime(store, c, class1), "找不到這個課程"),
+    gone(addClassTimes(store, c, [class1]), "找不到這個課程"),
     gone(deleteCourse(store, c), "找不到這個課程"),
-    gone(relinkFolder(store, "課程", c, away), "找不到這個課程"),
   ];
   await d5;
   await Promise.all(r5);
@@ -212,11 +213,13 @@ test("a status-only update queued behind a rename keeps the new title and 行程
 
 test("a patch without a name queued behind a 課程 rename keeps the new name", async () => {
   const c = await addCourse(store, { name: "微積分" });
-  await addClassTime(store, c, {
-    date: "2026-11-23",
-    start: "10:00",
-    end: "11:00",
-  });
+  await addClassTimes(store, c, [
+    {
+      date: "2026-11-23",
+      start: "10:00",
+      end: "11:00",
+    },
+  ]);
   const rename = updateCourse(store, c, { name: "微積分二" });
   await ticks();
   await Promise.all([rename, updateCourse(store, c, {})]);

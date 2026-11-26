@@ -139,9 +139,6 @@ export const entryIdSchema = z.string().min(1).max(200);
 export const aiContextSchema = z
   .object({
     assignmentId: z.string().min(1).max(200),
-    range: z
-      .object({ date: dateSchema, start: timeSchema, end: timeSchema })
-      .strict(),
   })
   .partial()
   .strict();
@@ -197,11 +194,6 @@ export const pastedInputSchema = z.object({
   name: z.string().max(260),
 });
 
-export const relinkInputSchema = z.object({
-  kind: z.enum(["課程", "作業"]),
-  path: absolutePath,
-});
-
 export const workspaceRootSchema = absolutePath.nullable();
 
 export const classTimeInputSchema = z.object({
@@ -210,26 +202,7 @@ export const classTimeInputSchema = z.object({
   end: timeSchema,
 });
 
-/** TronClass school origin: must resolve to https:// with a non-empty host. */
-export const tronClassUrlSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(500)
-  .refine((raw) => {
-    if (/^(javascript|data|file|vbscript):/i.test(raw)) return false;
-    try {
-      const u = new URL(
-        /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`,
-      );
-      return u.protocol === "https:" && u.hostname.includes(".");
-    } catch {
-      return false;
-    }
-  }, "invalid TronClass URL");
-
 export const tronClassInputSchema = z.object({
-  baseUrl: tronClassUrlSchema,
   username: z.string().trim().min(1).max(200),
   password: z.string().min(1).max(500),
 });

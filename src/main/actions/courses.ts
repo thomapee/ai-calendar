@@ -1,5 +1,6 @@
 import path from "node:path";
 import { nextColor } from "../../shared/palette";
+import { semesterOf } from "../../shared/calendar";
 import {
   classTimeInputSchema,
   courseInputSchema,
@@ -218,7 +219,7 @@ function parseTimes(inputs: readonly ClassTime[], none = false): ClassTime[] {
   });
 }
 
-/** A weekly class 行程 for a 課程, starting on `time.date`, with no end date. */
+/** A weekly class 行程 for a 課程, from `time.date` to the end of its semester. */
 function classEvent(
   d: Readonly<Data>,
   course: Course,
@@ -231,7 +232,7 @@ function classEvent(
     categoryId: category?.id ?? null,
     notes: "",
     ...time,
-    repeat: { until: null, skip: [] },
+    repeat: { until: semesterOf(time.date).end, skip: [] },
     courseId: course.id,
     assignmentId: null,
   };
@@ -256,13 +257,4 @@ export async function addClassTimes(
       },
     )
     .then((r) => r.ids);
-}
-
-/** A weekly class 行程 for a 課程, starting on `date`, with no end date. */
-export async function addClassTime(
-  store: Changes,
-  courseId: string,
-  input: ClassTime,
-): Promise<string> {
-  return (await addClassTimes(store, courseId, [input]))[0]!;
 }

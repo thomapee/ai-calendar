@@ -1,10 +1,5 @@
 import path from "node:path";
-import {
-  fromMinutes,
-  STUDY_MINUTES,
-  LAST_MINUTE,
-  toMinutes,
-} from "../../shared/calendar";
+import { fromMinutes, LAST_MINUTE, toMinutes } from "../../shared/calendar";
 import {
   assignmentInputSchema,
   assignmentPatchSchema,
@@ -23,6 +18,9 @@ import {
 import type { Changes } from "../store";
 import { findCourse, moveThen, newFolder } from "./courses";
 import { ActionError, parse } from "./errors";
+
+/** How long a 讀書時段 is when no end is given. */
+const STUDY_MINUTES = 60;
 
 const CHANGED = "資料剛剛有變動，請再試一次";
 

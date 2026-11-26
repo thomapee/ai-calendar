@@ -15,7 +15,6 @@ import type { Store } from "../store";
 
 const fileKind = z.enum(["教材", "附件", "產出"]);
 const folderKind = z.enum(["課程", "作業", "教材", "附件", "產出"]);
-const ownerKind = z.enum(["課程", "作業"]);
 const sources = z.array(z.string().min(1));
 
 export type FileDeps = {
@@ -63,12 +62,13 @@ export function createFiles(deps: FileDeps) {
     );
   };
 
+  /** The folder, made again (empty) when it is gone, e.g. moved or deleted in File Explorer. */
   const existingFolder = async (
     kind: FolderKind,
     id: string,
   ): Promise<string> => {
     const dir = await folder(kind, id);
-    if (!existsSync(dir)) throw new ActionError("找不到資料夾");
+    await mkdir(dir, { recursive: true });
     return dir;
   };
 
@@ -95,8 +95,7 @@ export function createFiles(deps: FileDeps) {
   return {
     async listFiles(kind: FileKind, id: string): Promise<FileListing> {
       check(fileKind, kind);
-      const dir = await folder(kind, id);
-      if (!existsSync(dir)) return { folder: dir, missing: true, files: [] };
+      const dir = await existingFolder(kind, id);
       const files: FileEntry[] = [];
       for (const entry of await readdir(dir, { withFileTypes: true })) {
         const full = path.join(dir, entry.name);
@@ -118,7 +117,7 @@ export function createFiles(deps: FileDeps) {
           Number(b.isFolder) - Number(a.isFolder) ||
           a.name.localeCompare(b.name, "zh-Hant-TW"),
       );
-      return { folder: dir, missing: false, files };
+      return { folder: dir, files };
     },
 
     /** Copies files or folders in; the originals stay. Returns the names given. */
@@ -167,15 +166,6 @@ export function createFiles(deps: FileDeps) {
     async openFolder(kind: FolderKind, id: string): Promise<void> {
       const error = await deps.openPath(await existingFolder(kind, id));
       if (error) throw new ActionError("無法開啟這個資料夾");
-    },
-
-    /** Recreates a 課程 or 作業 folder with its subfolders (重新建立). */
-    async ensureFolder(kind: "課程" | "作業", id: string): Promise<void> {
-      check(ownerKind, kind);
-      const dir = await folder(kind, id);
-      const subs = kind === "課程" ? ["教材"] : ["附件", "產出"];
-      for (const sub of subs)
-        await mkdir(path.join(dir, sub), { recursive: true });
     },
   };
 }

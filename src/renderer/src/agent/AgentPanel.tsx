@@ -1,6 +1,4 @@
-import { useEffect, useEffectEvent } from "react";
 import type { AiContext } from "../../../shared/agent";
-import { dayOfWeek, WEEKDAYS } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
 import { MAX_ATTACHMENTS } from "../../../shared/attachments";
 import { Button, Toast, useFileDrop, useInlineError, useToast } from "../ui";
@@ -10,33 +8,16 @@ import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
 import { useAttachments, type Pending } from "./use-attachments";
 
-/**
- * A message handed to the AI from elsewhere (交給 AI). It belongs to the app, not
- * to the panel, so it survives the panel closing and a trip to 設定. `send` goes out as soon as
- * the conversation is ready; with no key it becomes a `draft`, which waits for a key and then
- * lands in the message box unsent. `id` tells two hand-overs with equal text apart.
- */
-export type Handover = { text: string; mode: "send" | "draft"; id: number };
-
 type Props = {
   onOpenSettings: () => void;
   /** Names for the chips. */
   data: Readonly<Data>;
   /** What the student is looking at; it goes along with every message. */
   context: AiContext;
-  onClearContext: (key: "assignmentId" | "range") => void;
-  /** A message handed over by the page; the panel sends it or drafts it, then clears it. */
-  handover: Handover | null;
-  onHandover: (next: Handover | null) => void;
+  onClearContext: () => void;
   /** Focuses the composer each time it changes. */
   focusKey?: number;
 };
-
-/** 「11/25（三）14:00–16:00」 */
-function rangeLabel({ date, start, end }: NonNullable<AiContext["range"]>) {
-  const [, m, d] = date.split("-").map(Number) as [number, number, number];
-  return `${m}/${d}（${WEEKDAYS[dayOfWeek(date)]}）${start}–${end}`;
-}
 
 function Chip({
   label,
@@ -68,8 +49,6 @@ export function AgentPanel({
   data,
   context,
   onClearContext,
-  handover,
-  onHandover,
   focusKey = 0,
 }: Props) {
   const { view, live, conversations, refreshConversations } = useAgent();
@@ -87,15 +66,11 @@ export function AgentPanel({
     : undefined;
   const sentContext: AiContext = {
     ...(assignment && { assignmentId: assignment.id }),
-    ...(context.range && { range: context.range }),
   };
 
-  /** Another conversation is about something else: the chips and a waiting hand-over go. */
+  /** Another conversation is about something else: the 作業 chip goes. */
   const afterSwitch = (switched: boolean) => {
-    if (!switched) return;
-    onClearContext("assignmentId");
-    onClearContext("range");
-    onHandover(null);
+    if (switched) onClearContext();
   };
 
   /**
@@ -132,22 +107,6 @@ export function AgentPanel({
     return sent;
   }
 
-  const ready = view !== null;
-  const hasKey = view?.hasKey ?? false;
-  const sendHandover = useEffectEvent((text: string) => void send(text));
-  useEffect(() => {
-    if (!handover || !ready) return;
-    if (!hasKey) {
-      // The panel asks for a key meanwhile; the text keeps waiting as a draft.
-      if (handover.mode === "send") onHandover({ ...handover, mode: "draft" });
-      return;
-    }
-    // With a key a draft is already in the box (the Composer mounted in this same commit and
-    // took its text), so only a message to send still has to go out.
-    onHandover(null);
-    if (handover.mode === "send") sendHandover(handover.text);
-  }, [handover, ready, hasKey, onHandover]);
-
   if (!view) return null;
   const shownError = error ?? view.error;
 
@@ -171,9 +130,7 @@ export function AgentPanel({
       {!view.hasKey ? (
         <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
           <p className="text-[15px]">還沒有 {view.provider} 的 API 金鑰</p>
-          <p className="text-[13px] text-ink-soft">
-            到設定貼上金鑰，或改選有金鑰的模型。
-          </p>
+          <p className="text-[13px] text-ink-soft">到設定貼上金鑰。</p>
           <Button variant="primary" onClick={onOpenSettings}>
             前往設定
           </Button>
@@ -207,26 +164,16 @@ export function AgentPanel({
               {shownError}
             </p>
           )}
-          {(assignment || context.range) && (
+          {assignment && (
             <div className="flex flex-wrap gap-1.5 px-3 pb-1">
-              {assignment && (
-                <Chip
-                  label={`作業：${assignment.title}`}
-                  removeLabel="移除作業"
-                  onRemove={() => onClearContext("assignmentId")}
-                />
-              )}
-              {context.range && (
-                <Chip
-                  label={`時段：${rangeLabel(context.range)}`}
-                  removeLabel="移除時段"
-                  onRemove={() => onClearContext("range")}
-                />
-              )}
+              <Chip
+                label={`作業：${assignment.title}`}
+                removeLabel="移除作業"
+                onRemove={onClearContext}
+              />
             </div>
           )}
           <Composer
-            initialText={handover?.mode === "draft" ? handover.text : undefined}
             running={view.running}
             focusKey={focusKey}
             onSend={(text) => send(text, attachments.items)}

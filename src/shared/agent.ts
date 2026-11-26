@@ -14,7 +14,6 @@ export type ToolStepView = {
 /** What the AI panel carries along with each message: what the student is looking at. */
 export type AiContext = {
   assignmentId?: string;
-  range?: { date: string; start: string; end: string };
 };
 
 /** The Gemini model new data starts on; it searches the web. */

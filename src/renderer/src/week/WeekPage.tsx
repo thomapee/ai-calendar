@@ -1,34 +1,20 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import {
-  STUDY_MINUTES,
-  fromMinutes,
-  LAST_MINUTE,
-  toMinutes,
   weekStart as startOfWeek,
   type Occurrence,
 } from "../../../shared/calendar";
-import type { Assignment, EventInput, Scope } from "../../../shared/types";
+import type { EventInput, Scope } from "../../../shared/types";
 import { Button, report as reportTo, Toast, type ToastMessage } from "../ui";
-import { AssignmentPanel } from "./AssignmentPanel";
 import { useClock } from "./clock";
-import { occurrenceColor } from "./colors";
 import { EventEditor } from "./EventEditor";
 import { changedFields, patchForScope } from "./scope";
 import { WeekHeader } from "./WeekHeader";
-import { WeekView, type GridHandle } from "./WeekView";
+import { WeekView } from "./WeekView";
 
 type Editing =
   | { kind: "new"; initial: EventInput }
   | { kind: "edit"; occ: Occurrence; initial: EventInput };
-
-/** A 作業's 讀書時段 being dragged from the 作業 panel, and the slot under the pointer. */
-type StudyDrag = {
-  assignment: Assignment;
-  x: number;
-  y: number;
-  target: { date: string; start: string } | null;
-};
 
 /** A drag of a repeating 行程, waiting for 只改這次 or 全部. */
 type PendingMove = { occ: Occurrence; patch: Partial<EventInput> };
@@ -44,13 +30,6 @@ type Props = {
   /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
-  /** Whether the 作業 panel is shown (it makes room when the AI panel is open). */
-  showAssignments: boolean;
-  /** Opens the AI on a time range, sending the title at once when typed. */
-  onAskAi: (
-    range: { date: string; start: string; end: string },
-    text: string,
-  ) => void;
 };
 
 function toInput(occ: Occurrence): EventInput {
@@ -73,8 +52,6 @@ export function WeekPage({
   toast,
   onMessage: setMessage,
   onOpenAssignment,
-  showAssignments,
-  onAskAi,
 }: Props) {
   const { data } = state;
   const { today, minutes: now } = useClock();
@@ -85,62 +62,6 @@ export function WeekPage({
   const [pending, setPending] = useState<PendingMove | null>(null);
 
   const report = (call: Promise<Result<unknown>>) => reportTo(call, setMessage);
-
-  const grid = useRef<GridHandle>(null);
-  const [studyDrag, setStudyDragState] = useState<StudyDrag | null>(null);
-  const studyDragRef = useRef<StudyDrag | null>(null);
-  const setStudyDrag = (d: StudyDrag | null) => {
-    studyDragRef.current = d;
-    setStudyDragState(d);
-  };
-
-  useEffect(() => {
-    if (!studyDrag) return;
-    const move = (e: PointerEvent) => {
-      const d = studyDragRef.current;
-      if (!d) return;
-      const target = grid.current?.slotAt(e.clientX, e.clientY) ?? null;
-      setStudyDrag({ ...d, x: e.clientX, y: e.clientY, target });
-    };
-    const up = () => {
-      const d = studyDragRef.current;
-      setStudyDrag(null);
-      if (d?.target)
-        void report(window.api.scheduleAssignment(d.assignment.id, d.target));
-    };
-    const cancel = () => setStudyDrag(null);
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-    window.addEventListener("blur", cancel);
-    return () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("blur", cancel);
-    };
-    // Bound once per drag; the listeners read the latest drag from studyDragRef.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [studyDrag !== null]);
-
-  const dropTarget = studyDrag?.target
-    ? {
-        date: studyDrag.target.date,
-        range: {
-          start: studyDrag.target.start,
-          end: fromMinutes(
-            Math.min(
-              toMinutes(studyDrag.target.start) + STUDY_MINUTES,
-              LAST_MINUTE,
-            ),
-          ),
-        },
-        color: occurrenceColor(data, {
-          categoryId: null,
-          courseId: studyDrag.assignment.courseId,
-        }),
-      }
-    : null;
 
   /** Changes an occurrence; see patchForScope for what 全部 means. */
   const updateOccurrence = (
@@ -182,8 +103,6 @@ export function WeekPage({
 
       <div className="flex min-h-0 flex-1">
         <WeekView
-          handle={grid}
-          dropTarget={dropTarget}
           onOpenAssignment={onOpenAssignment}
           data={data}
           weekStart={weekStart}
@@ -220,25 +139,7 @@ export function WeekPage({
             moveOrAsk(occ, { end, date: occ.occurrenceDate })
           }
         />
-        {showAssignments && (
-          <AssignmentPanel
-            data={data}
-            onOpen={onOpenAssignment}
-            onDragStudy={(assignment, at) =>
-              setStudyDrag({ assignment, ...at, target: null })
-            }
-          />
-        )}
       </div>
-
-      {studyDrag && (
-        <div
-          className="pointer-events-none fixed z-20 rounded-md bg-ink px-2 py-1 text-[12px] text-surface shadow-lg"
-          style={{ left: studyDrag.x + 12, top: studyDrag.y + 12 }}
-        >
-          {studyDrag.assignment.title}
-        </div>
-      )}
 
       {pending && (
         <div className="fixed bottom-6 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 rounded-xl border border-line bg-surface py-2 pr-2 pl-4 shadow-[0_12px_40px_-12px_rgb(31_43_46/0.35)]">
@@ -304,7 +205,6 @@ export function WeekPage({
               : Promise.resolve({ ok: true, value: undefined })
           }
           onClose={() => setEditing(null)}
-          onAskAi={editing.kind === "new" ? onAskAi : undefined}
         />
       )}
     </div>

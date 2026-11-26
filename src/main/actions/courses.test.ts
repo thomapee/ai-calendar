@@ -2,7 +2,6 @@ import path from "node:path";
 import { PALETTE } from "../../shared/palette";
 import type { Store } from "../store";
 import {
-  addClassTime,
   addClassTimes,
   addCourse,
   deleteCourse,
@@ -89,13 +88,15 @@ test("updateCourse refuses a name another course has", async () => {
   );
 });
 
-test("addClassTime adds a weekly 行程 with the course name and the 課程 類別", async () => {
+test("a class time is a weekly 行程 to the end of the semester, named after the course, in 課程", async () => {
   const id = await addCourse(store, { name: "微積分" });
-  await addClassTime(store, id, {
-    date: "2026-11-23",
-    start: "10:10",
-    end: "12:00",
-  });
+  await addClassTimes(store, id, [
+    {
+      date: "2026-11-23",
+      start: "10:10",
+      end: "12:00",
+    },
+  ]);
   const e = store.data.events.at(-1)!;
   const category = store.data.categories.find((c) => c.name === "課程")!;
   expect(e).toMatchObject({
@@ -105,28 +106,32 @@ test("addClassTime adds a weekly 行程 with the course name and the 課程 類�
     date: "2026-11-23",
     start: "10:10",
     end: "12:00",
-    repeat: { until: null, skip: [] },
+    repeat: { until: "2027-01-17", skip: [] },
   });
 });
 
-test("addClassTime refuses an end before the start", async () => {
+test("a class time refuses an end before the start", async () => {
   const id = await addCourse(store, { name: "微積分" });
   await expect(
-    addClassTime(store, id, {
-      date: "2026-11-23",
-      start: "12:00",
-      end: "10:00",
-    }),
+    addClassTimes(store, id, [
+      {
+        date: "2026-11-23",
+        start: "12:00",
+        end: "10:00",
+      },
+    ]),
   ).rejects.toThrow("結束時間要晚於開始時間");
 });
 
 test("deleting a course removes its 作業 and 行程 in one undoable step", async () => {
   const id = await addCourse(store, { name: "微積分" });
-  await addClassTime(store, id, {
-    date: "2026-11-23",
-    start: "10:10",
-    end: "12:00",
-  });
+  await addClassTimes(store, id, [
+    {
+      date: "2026-11-23",
+      start: "10:10",
+      end: "12:00",
+    },
+  ]);
   await store.change("seed", (d) => {
     d.assignments.push({
       id: "a1",
@@ -178,7 +183,7 @@ test("addCourse with class times adds them as part of the same undo entry", asyn
   expect(events.map((e) => e.date)).toEqual(["2026-11-23", "2026-11-25"]);
   expect(events[0]).toMatchObject({
     title: "國文(一)",
-    repeat: { until: null, skip: [] },
+    repeat: { until: "2027-01-17", skip: [] },
   });
   expect(await store.undo()).toBe("新增課程：國文(一)");
   expect(store.data.courses).toEqual([]);

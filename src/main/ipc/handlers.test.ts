@@ -1,8 +1,9 @@
 import os from "node:os";
 import path from "node:path";
 import { INVOKE_CHANNELS } from "../../shared/api";
+import type { AssignmentPatch } from "../../shared/api";
+import { addAssignment, addCourse } from "../actions";
 import { input, openTempStore } from "../actions/test-helpers";
-import { NO_DISK } from "../courses";
 import { createFiles } from "../files";
 import type { Store } from "../store";
 import type { Keys, ModelRuntime } from "../agent";
@@ -11,10 +12,8 @@ import { createHandlers, registerHandlers, type HandlerDeps } from "./handlers";
 
 let store: Store;
 let picked: string | null = null;
-let dialogs = 0;
 beforeEach(async () => {
   store = await openTempStore();
-  dialogs = 0;
 });
 
 function make(notice: string | null) {
@@ -26,9 +25,7 @@ function make(notice: string | null) {
     settled: () => Promise.resolve(),
   });
   return createHandlers(store, notice, files, {
-    disk: NO_DISK,
     pickFolder: () => {
-      dialogs++;
       return Promise.resolve(picked);
     },
     agent,
@@ -54,7 +51,10 @@ const tronclass: HandlerDeps["tronclass"] = {
       userName: tcSaved ? "林小明" : null,
     }),
   saveAccount: (input) => {
-    tcSaved = { baseUrl: input.baseUrl, username: input.username };
+    tcSaved = {
+      baseUrl: "https://tronclass.ncue.edu.tw",
+      username: input.username,
+    };
     return tronclass.status();
   },
   login: () => tronclass.status(),
@@ -151,22 +151,24 @@ test("an unexpected error becomes a generic message", async () => {
   });
 });
 
-test("course actions run through the handlers", async () => {
+test("the 課程 page can only mark a 作業 handed in", async () => {
   const h = make(null);
-  const added = await h.addCourse({ name: "微積分" });
-  expect(added.ok).toBe(true);
-  expect(h.state().data.courses.map((c) => c.name)).toEqual(["微積分"]);
-  expect(await h.addCourse({ name: "" })).toEqual({
-    ok: false,
-    error: "請輸入課程名稱",
+  const c = await addCourse(store, { name: "微積分" });
+  const a = await addAssignment(store, c, { title: "報告" });
+  await h.updateAssignment(a, {
+    status: "已繳交",
+    title: "改名",
+  } as AssignmentPatch);
+  expect(store.data.assignments[0]).toMatchObject({
+    title: "報告",
+    status: "已繳交",
   });
 });
 
 test("file errors come back as the student's message", async () => {
   const h = make(null);
-  const added = await h.addCourse({ name: "微積分" });
-  if (!added.ok) throw new Error("addCourse failed");
-  expect(await h.trashFile("教材", added.value, "../x")).toEqual({
+  const c = await addCourse(store, { name: "微積分" });
+  expect(await h.trashFile("教材", c, "../x")).toEqual({
     ok: false,
     error: "找不到這個檔案",
   });
@@ -198,34 +200,6 @@ test("a call from a frame that is not the app's own is refused", async () => {
   const appVersion = registered.get(INVOKE_CHANNELS.appVersion)!;
   expect(await appVersion(own)).toBe("1.2.3");
   expect(() => appVersion(other)).toThrow("Refused IPC");
-});
-
-test("重新指定 picks the folder in the main process and skips a picked 教材 folder", async () => {
-  const h = make(null);
-  const added = await h.addCourse({ name: "微積分" });
-  if (!added.ok) throw new Error("addCourse failed");
-  picked = path.resolve("/D/課業/微積分/教材");
-  expect(await h.relinkFolder("課程", added.value)).toEqual({
-    ok: true,
-    value: true,
-  });
-  expect(h.state().data.courses[0]!.folder).toBe(
-    path.resolve("/D/課業/微積分"),
-  );
-  picked = null;
-  expect(await h.relinkFolder("課程", added.value)).toEqual({
-    ok: true,
-    value: false,
-  });
-});
-
-test("重新指定 refuses a bad kind or id before opening the dialog", async () => {
-  const h = make(null);
-  picked = path.resolve("/D/課業/微積分");
-  const bad = await h.relinkFolder("教材" as "課程", "x");
-  expect(bad.ok).toBe(false);
-  expect((await h.relinkFolder("課程", "")).ok).toBe(false);
-  expect(dialogs).toBe(0);
 });
 
 test("the 工作資料夾 is chosen in the main process and can be reset", async () => {
@@ -276,16 +250,12 @@ describe("ai", () => {
 
   test("a message carries what the student is looking at", async () => {
     const h = make(null);
-    const range = { date: "2026-11-25", start: "14:00", end: "16:00" };
-    await h.agentSend("排", { assignmentId: "a1", range });
-    expect(sent.at(-1)).toEqual(["排", { assignmentId: "a1", range }]);
+    await h.agentSend("排", { assignmentId: "a1" });
+    expect(sent.at(-1)).toEqual(["排", { assignmentId: "a1" }]);
     expect(await h.agentSend("排", { evil: 1 } as never)).toEqual({
       ok: false,
       error: "輸入有誤",
     });
-    expect(
-      await h.agentSend("排", { range: { ...range, date: "11/25" } }),
-    ).toEqual({ ok: false, error: "輸入有誤" });
   });
 
   test("a message can carry attachments, and then needs no text", async () => {
@@ -370,18 +340,13 @@ describe("ai", () => {
 });
 
 describe("tronclass", () => {
-  test("saves an account, refuses non-https urls, and never returns the password", async () => {
+  test("saves an account, refuses an empty one, and never returns the password", async () => {
     const h = make(null);
     expect(
-      await h.saveTronClassAccount({
-        baseUrl: "http://eclass.school.edu.tw",
-        username: "u",
-        password: "pw",
-      }),
+      await h.saveTronClassAccount({ username: " ", password: "pw" }),
     ).toEqual({ ok: false, error: "輸入有誤" });
 
     const saved = await h.saveTronClassAccount({
-      baseUrl: "https://eclass.school.edu.tw",
       username: "B11100001",
       password: "super-secret-password",
     });
