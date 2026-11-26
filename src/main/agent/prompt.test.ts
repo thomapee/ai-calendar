@@ -5,14 +5,27 @@ import { DEFAULT_SYSTEM_PROMPT, materialDirs, systemPrompt } from "./prompt";
 describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;
 
-  it("uses the default when the student has none", () => {
-    expect(systemPrompt({ ...ai, systemPrompt: null })).toBe(
-      DEFAULT_SYSTEM_PROMPT,
+  it("uses the default and adds the 工作資料夾", () => {
+    const text = systemPrompt(
+      { ...ai, systemPrompt: null },
+      "D:\\x",
+      false,
+      false,
     );
+    expect(text).toBe(`${DEFAULT_SYSTEM_PROMPT}\n\n工作資料夾：D:\\x`);
   });
 
-  it("uses the student's own prompt", () => {
-    expect(systemPrompt({ ...ai, systemPrompt: "只用英文" })).toBe("只用英文");
+  it("uses the student's own prompt and adds Python and TronClass when there", () => {
+    const text = systemPrompt(
+      { ...ai, systemPrompt: "只用英文" },
+      "D:\\x",
+      true,
+      true,
+    );
+    expect(text.startsWith("只用英文\n\n")).toBe(true);
+    expect(text).toContain("Python 3.15");
+    expect(text).toContain("TronClass");
+    expect(text.endsWith("工作資料夾：D:\\x")).toBe(true);
   });
 });
 

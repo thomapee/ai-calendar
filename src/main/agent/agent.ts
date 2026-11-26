@@ -268,7 +268,7 @@ export function createAgent(deps: AgentDeps) {
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     const hasTronClass = Boolean(await deps.tronclass?.configured());
-    const prompt = systemPrompt(settings);
+    const prompt = systemPrompt(settings, cwd, deps.hasPython, hasTronClass);
     const want = [settings.provider, key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);
