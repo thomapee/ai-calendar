@@ -1,20 +1,15 @@
 # AI日曆
 
-A Windows app for NCUE students: a calendar with a built-in AI agent that reads course files, helps
-finish assignments, and syncs materials and assignments with TronClass. What it must do:
-[docs/vision.md](docs/vision.md) and [docs/spec.md](docs/spec.md).
+給彰師大學生用的 Windows app：以日曆為主介面，內建能幫忙完成作業、並連接 TronClass 的 AI agent。需求見 [願景](docs/vision.md) 和 [規格](docs/spec.md)。
 
-Electron + electron-vite, React, Tailwind, TypeScript. The agent runs on Pi (`@earendil-works/pi-*`)
-with Google Gemini.
+## 開發
 
-## Develop
-
-Needs Node 24 and pnpm (version pinned in `package.json`).
+需要 Node 24 和 pnpm（版本寫在 `package.json`）。
 
 ```sh
-pnpm install
-pnpm dev       # run the app
-pnpm check     # typecheck, lint, format check, tests
-pnpm python    # build the private Python the agent runs code with
-pnpm package   # Windows installer in dist/
+pnpm install   # 安裝套件
+pnpm dev       # 執行 app
+pnpm check     # 型別、lint、格式檢查和測試
+pnpm python    # 建立 AI 執行程式用的內建 Python
+pnpm package   # 在 dist/ 產生 Windows 安裝檔
 ```

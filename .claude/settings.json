@@ -74,17 +74,6 @@
     ]
   },
   "enabledPlugins": {
-    "andrej-karpathy-skills@karpathy-skills": true,
-    "typescript-lsp@anthropic-plugin-directory": true,
-    "claude-md-management@anthropic-plugin-directory": true,
-    "commit-commands@anthropic-plugin-directory": true
-  },
-  "extraKnownMarketplaces": {
-    "karpathy-skills": {
-      "source": {
-        "source": "github",
-        "repo": "multica-ai/andrej-karpathy-skills"
-      }
-    }
+    "typescript-lsp@anthropic-plugin-directory": true
   }
 }

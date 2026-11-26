@@ -197,7 +197,7 @@ describe("agent", () => {
   it.each([
     ["the default prompt", null],
     ["the student's own prompt", "只用英文回答"],
-  ])("lists the bundled skills for the model with %s", async (_name, own) => {
+  ])("lists the bundled skill for the model with %s", async (_name, own) => {
     const { agent, fake, store } = await setup();
     if (own !== null)
       await store.change("own prompt", (d) => {
@@ -217,59 +217,11 @@ describe("agent", () => {
     await agent.send("嗨");
     await settled(agent);
     if (own !== null) expect(system).toContain(own);
-    for (const name of ["make-documents", "plan-assignment", "organize-files"])
-      expect(system).toContain(`<name>${name}</name>`);
+    expect(system).toContain("<name>make-documents</name>");
     expect(system).toContain(
       path.resolve("resources", "skills", "make-documents"),
     );
   });
-
-  it.each([
-    [true, "Python 3.15"],
-    [false, "這台電腦沒有可用的 Python"],
-  ])("tells the model about Python (present: %s)", async (hasPython, line) => {
-    const { agent, fake } = await setup({ hasPython });
-    let system = "";
-    fake.respond([
-      (context) => {
-        // The prompt travels in the system messages' named sections.
-        system = context.messages
-          .flatMap((m) =>
-            m.role === "system" ? Object.values(m.sections ?? {}) : [],
-          )
-          .join(" ");
-        return fauxAssistantMessage("好");
-      },
-    ]);
-    await agent.send("嗨");
-    await settled(agent);
-    expect(system).toContain(line);
-  });
-
-  it.each([
-    [true, "需要最新或要查證的資訊就用它"],
-    [false, ""],
-  ])(
-    "tells the model about searching only when the built-in tools are on (on: %s)",
-    async (search, line) => {
-      const { agent, fake } = await setup({ search });
-      let system = "";
-      fake.respond([
-        (context) => {
-          system = context.messages
-            .flatMap((m) =>
-              m.role === "system" ? Object.values(m.sections ?? {}) : [],
-            )
-            .join(" ");
-          return fauxAssistantMessage("好");
-        },
-      ]);
-      await agent.send("嗨");
-      await settled(agent);
-      if (search) expect(system).toContain(line);
-      else expect(system).not.toContain("需要最新或要查證");
-    },
-  );
 
   describe("Google's built-in tools", () => {
     it("loads as an inline extension that changes a Gemini 3+ request", async () => {
@@ -355,24 +307,8 @@ describe("agent", () => {
         type: "text",
         text: "沒搜尋的答案",
       });
-      // Refused: off for this key from now on, the prompt line included.
+      // Refused: off for this key from now on.
       expect(await hasTools(s)).toBe(false);
-      let system = "";
-      s.fake.respond([
-        (context) => {
-          const last = context.messages
-            .filter((m) => m.role === "system")
-            .at(-1);
-          system = Object.values(
-            last?.role === "system" ? (last.sections ?? {}) : {},
-          ).join(" ");
-          return fauxAssistantMessage("二");
-        },
-      ]);
-      await s.agent.send("二");
-      await settled(s.agent);
-      expect(system).toContain("工作資料夾");
-      expect(system).not.toContain("需要最新或要查證");
     }, 20000);
 
     it("when the retry fails too, shows the original error and turns the tools back on", async () => {

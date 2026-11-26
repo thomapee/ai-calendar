@@ -1,27 +1,55 @@
 ---
 name: make-documents
-description: 做 Word（docx）、簡報（pptx）、Excel（xlsx）或 PDF 的報告、講義、投影片、表格或圖表時使用。
+description: 做 Word（docx）、簡報（pptx）或 Excel（xlsx）的作業成果、報告、投影片或表格時使用。
 ---
 
 # 做文件
 
-先把內容寫成 Markdown（.md），再用 powershell 轉成檔案。下面的腳本都在這個 SKILL.md 所在的資料夾，要用絕對路徑執行。
+用 python-docx、python-pptx、openpyxl 直接產生檔案：先把程式寫成 .py 檔，再用 PowerShell 執行。
 
-- Word：`python <資料夾>\md_to_docx.py in.md out.docx`
-- 簡報：`python <資料夾>\md_to_pptx.py in.md out.pptx`。`#` 是封面，每個 `##` 開一張投影片，一張放 3 到 6 個重點；超過 8 行會自動接到下一張。
-- Excel：`python <資料夾>\md_to_xlsx.py in.md out.xlsx`。每個 Markdown 表格成為一個工作表，名稱取表格上方最近的標題；以 `=` 開頭的格子是公式。
-- PDF：先寫成 HTML（`font-family: "Microsoft JhengHei"`，圖用 `<img>` 指到 PNG），再用 export_pdf 匯出。
+## 中文字型
 
-Markdown 支援標題、段落、`**粗體**`、`*斜體*`、項目與編號清單（縮排兩格是下一層）、表格，以及圖片 `![說明](路徑)`（路徑相對於 .md 所在的資料夾）。中文字型已設為微軟正黑體。
+中文一律用微軟正黑體。Word 和簡報只設 `font.name` 不夠，中文還是會用預設字型，要像下面這樣連東亞字型一起設。
 
-## 圖表和特殊版面
+Word：存檔前對所有段落和字元樣式設定（標題樣式原本指向佈景主題字型，要先清掉）。
 
-- 圖表用 matplotlib 畫成 PNG（中文字型已設定好），再放進 Markdown 或 HTML。
-- 只有 Markdown 做不到的版面，才用 python-docx、python-pptx 直接寫；先寫成 .py 檔再執行。
+```python
+from docx.oxml.ns import qn
+
+for style in doc.styles:
+    if style.type in (1, 2):  # 段落、字元樣式
+        fonts = style.element.get_or_add_rPr().get_or_add_rFonts()
+        fonts.attrib.clear()
+        for key in ("ascii", "hAnsi", "eastAsia"):
+            fonts.set(qn(f"w:{key}"), "Microsoft JhengHei")
+```
+
+簡報：內容寫完、存檔前對每段文字設定。
+
+```python
+from pptx.oxml.ns import qn
+
+for slide in prs.slides:
+    for shape in slide.shapes:
+        if not shape.has_text_frame:
+            continue
+        for paragraph in shape.text_frame.paragraphs:
+            for run in paragraph.runs:
+                run.font.name = "Microsoft JhengHei"
+                rPr = run._r.get_or_add_rPr()
+                ea = rPr.find(qn("a:ea"))
+                if ea is None:
+                    ea = rPr.makeelement(qn("a:ea"), {})
+                    rPr.find(qn("a:latin")).addnext(ea)
+                ea.set("typeface", "Microsoft JhengHei")
+```
+
+Excel：`Font(name="Microsoft JhengHei")` 就夠了。
+
+## 圖表
+
+用 matplotlib 畫成 PNG（中文字型已經設定好），再插進文件。
 
 ## 收尾
 
-- 文件存進該作業的「產出」資料夾。
-- 要引用教材或附件的內容，用 read_document 讀，不要自己寫程式去解析。
-- 轉完確認檔案真的存在，再簡短告訴學生檔名和位置。
-- 這台電腦沒有 Python 時，只能走 HTML 轉 PDF。
+存進該作業的「產出」資料夾，確認檔案真的存在，再告訴學生檔名。

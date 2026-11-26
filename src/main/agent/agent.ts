@@ -267,19 +267,8 @@ export function createAgent(deps: AgentDeps) {
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
-    // The built-in tools go with the model and the key, so the prompt line (and with it the
-    // session) changes when either does.
-    const searchOn =
-      supportsSearch(settings.provider, searchModel(settings)) &&
-      !refusedKeys.has(key);
     const hasTronClass = Boolean(await deps.tronclass?.configured());
-    const prompt = systemPrompt(
-      settings,
-      cwd,
-      deps.hasPython,
-      searchOn,
-      hasTronClass,
-    );
+    const prompt = systemPrompt(settings, cwd, deps.hasPython, hasTronClass);
     const want = [settings.provider, key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);

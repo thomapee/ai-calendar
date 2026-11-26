@@ -1,14 +1,6 @@
 # AI日曆
 
-- `docs/vision.md` is the only source of requirements and only the owner edits it; `docs/spec.md` is
-  Claude's reading of it. Anything outside them should not exist: lean towards removing it.
-- Build the same result the simplest and cheapest way; use official or open-source tools over
-  hand-written code. Fix the main problems; skip fine detail.
-- Docs hold only the key points: what is in scope, never lists of what is not.
-- Code, comments, commits, README and this file in English. The vision, the spec, everything a
-  student reads, and chat replies to the owner in Traditional Chinese (zh-Hant-TW).
-- Git stays local: no push. One branch per change, merged into `main`. Ask the owner before adding
-  a dependency.
-- Before merging, run `/simplify` and then `/code-review` on the branch, and `/security-review`
-  too when it touches `src/main/`, `src/preload/` or the agent's tools.
-- When reporting work done, give the commands you ran and their real output.
+- 需求只來自 `docs/vision.md`，只有擁有者能改。`docs/spec.md` 是 Claude 對它的解讀，修改前要先經過擁有者核可。兩者都沒提到的東西不做；已經存在的，傾向刪除。
+- 文件只寫重點，只寫要做的事，不列不做的事。
+- 新增或修改文件（包括這份、agent 提示詞和技能）時，先給擁有者大綱，同意後才寫全文。commit 不用等擁有者同意。
+- 程式、註解和 commit 訊息用英文。其他文件、學生在 app 裡看到的文字和回覆擁有者，都用繁體中文（台灣用語）。
