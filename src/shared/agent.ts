@@ -14,11 +14,10 @@ export type ToolStepView = {
 /** What the AI panel carries along with each message: what the student is looking at. */
 export type AiContext = {
   assignmentId?: string;
-  range?: { date: string; start: string; end: string };
 };
 
-/** The model id stored for 「自動（建議）」: a cheap model first, the strong one once a message is complex. */
-export const AUTO_MODEL = "auto";
+/** The Gemini model new data starts on; it searches the web. */
+export const DEFAULT_MODEL = "gemini-4-hydrogen";
 
 /** What the chat calls each of the AI's app tools. */
 export const APP_TOOL_LABELS: Record<string, string> = {
@@ -26,7 +25,6 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   read_courses: "查看課程",
   read_course: "查看課程內容",
   read_document: "讀取文件",
-  summarize_files: "摘要檔案",
   add_event: "新增行程",
   update_event: "修改行程",
   delete_event: "刪除行程",
@@ -36,10 +34,10 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   add_assignment: "新增作業",
   update_assignment: "修改作業",
   delete_assignment: "刪除作業",
-  add_steps: "新增步驟",
-  update_step: "修改步驟",
-  delete_step: "刪除步驟",
-  schedule_step: "安排步驟",
+  schedule_study: "安排讀書時段",
+  add_category: "新增類別",
+  update_category: "修改類別",
+  delete_category: "刪除類別",
   export_pdf: "匯出 PDF",
   tronclass_overview: "查看 TronClass 總覽",
   tronclass_course: "查看 TronClass 課程",
@@ -132,8 +130,9 @@ export type AgentEvent =
   | { type: "live"; message: AssistantView };
 
 export type AiOptions = {
-  providers: { id: string; name: string; hasKey: boolean }[];
-  models: { provider: string; id: string; name: string }[];
+  hasKey: boolean;
+  /** Google's models to choose from. */
+  models: { id: string; name: string }[];
   defaultSystemPrompt: string;
   canStoreKeys: boolean;
 };

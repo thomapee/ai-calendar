@@ -3,11 +3,10 @@ import type { Disk } from "../courses";
 import type { Store } from "../store";
 import {
   addAssignment,
-  addStep,
-  scheduleStep,
+  scheduleAssignment,
   updateAssignment,
 } from "./assignments";
-import { addClassTime, addCourse, updateCourse } from "./courses";
+import { addClassTimes, addCourse, updateCourse } from "./courses";
 import { openTempStore } from "./test-helpers";
 
 const ROOT = path.resolve("/ws");
@@ -84,19 +83,20 @@ test("a new 作業 whose folder is already on disk gets a number", async () => {
 
 test("renaming a course or 作業 renames the week blocks made from it", async () => {
   const c = await addCourse(store, { name: "微積分" });
-  await addClassTime(store, c, {
-    date: "2026-11-23",
-    start: "10:10",
-    end: "12:00",
-  });
+  await addClassTimes(store, c, [
+    {
+      date: "2026-11-23",
+      start: "10:10",
+      end: "12:00",
+    },
+  ]);
   const a = await addAssignment(store, c, { title: "報告" });
-  const s = await addStep(store, a, { title: "找資料" });
-  await scheduleStep(store, s, { date: "2026-11-25", start: "14:00" });
+  await scheduleAssignment(store, a, { date: "2026-11-25", start: "14:00" });
 
   await updateCourse(store, c, { name: "微積分一" });
   await updateAssignment(store, a, { title: "期中報告" });
   expect(store.data.events.map((e) => e.title)).toEqual([
     "微積分一",
-    "期中報告：找資料",
+    "期中報告",
   ]);
 });

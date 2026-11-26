@@ -1,11 +1,9 @@
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
-import path from "node:path";
 import type {
   AppState,
   AssignmentPatch,
   InvokeMethod,
   Result,
-  StepPatch,
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AiContext, AiOptions } from "../../shared/agent";
@@ -21,10 +19,7 @@ import {
   attachmentPathsSchema,
   apiKeySchema,
   entryIdSchema,
-  idSchema,
   pastedInputSchema,
-  providerSchema,
-  relinkInputSchema,
   tronClassInputSchema,
   tronClassSubmitSchema,
 } from "../../shared/schema";
@@ -38,39 +33,25 @@ import type {
 } from "../../shared/types";
 import {
   ActionError,
-  addAssignment,
   addCategory,
-  addClassTime,
-  addCourse,
   addEvent,
-  addStep,
-  deleteAssignment,
   deleteCategory,
-  deleteCourse,
   deleteEvent,
-  deleteStep,
-  relinkFolder,
-  scheduleStep,
   setWorkspaceRoot,
   updateAssignment,
   updateCategory,
-  updateCourse,
   updateEvent,
   updateSettings,
   updateAiSettings,
   parse,
-  updateStep,
 } from "../actions";
 import {
   DEFAULT_SYSTEM_PROMPT,
-  KEY_PROVIDERS,
+  AI_PROVIDER,
   type Agent,
   type Keys,
   type ModelRuntime,
-  GOOGLE_ROUTING,
 } from "../agent";
-import { AUTO_MODEL } from "../../shared/agent";
-import type { Disk } from "../courses";
 import type { Files } from "../files";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck, TronClassSubmit } from "../tronclass";
@@ -89,11 +70,7 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
 
 type Patch = Partial<{ name: string }>;
 
-/** Subfolder names a student may pick by mistake when asked for a 課程 or 作業 folder. */
-const SUBFOLDERS = new Set(["教材", "附件", "產出"]);
-
 export type HandlerDeps = {
-  disk: Disk;
   /** Shows the folder dialog; null when cancelled. */
   pickFolder: () => Promise<string | null>;
   agent: Pick<
@@ -134,7 +111,6 @@ export function createHandlers(
   notice: string | null,
   files: Files,
   {
-    disk,
     pickFolder,
     agent,
     keys,
@@ -177,43 +153,10 @@ export function createHandlers(
     updateSettings: (patch: WeekSettingsPatch) =>
       run(() => updateSettings(store, patch)),
 
-    addCourse: (input: { name: string }) =>
-      run(() => addCourse(store, input, disk)),
-    updateCourse: (id: string, patch: Patch) =>
-      run(() => updateCourse(store, id, patch, disk)),
-    deleteCourse: (id: string) => run(() => deleteCourse(store, id)),
-    addClassTime: (
-      courseId: string,
-      input: { date: string; start: string; end: string },
-    ) => run(() => addClassTime(store, courseId, input)),
-    addAssignment: (
-      courseId: string,
-      input: { title: string; due?: string | null; description?: string },
-    ) => run(() => addAssignment(store, courseId, input, disk)),
+    // The 課程 page only marks a 作業 handed in; everything else about it comes from TronClass
+    // or the AI.
     updateAssignment: (id: string, patch: AssignmentPatch) =>
-      run(() => updateAssignment(store, id, patch, disk)),
-    deleteAssignment: (id: string) => run(() => deleteAssignment(store, id)),
-    addStep: (
-      assignmentId: string,
-      input: { title: string; minutes?: number | null },
-    ) => run(() => addStep(store, assignmentId, input)),
-    updateStep: (id: string, patch: StepPatch) =>
-      run(() => updateStep(store, id, patch)),
-    deleteStep: (id: string) => run(() => deleteStep(store, id)),
-    scheduleStep: (id: string, input: { date: string; start: string }) =>
-      run(() => scheduleStep(store, id, input)),
-    relinkFolder: (kind: "課程" | "作業", id: string) =>
-      run(async () => {
-        parse(relinkInputSchema.shape.kind, kind);
-        parse(idSchema, id);
-        let picked = await pickFolder();
-        if (!picked) return false;
-        // Picking the 教材 (or 附件, 產出) folder itself means its parent.
-        if (SUBFOLDERS.has(path.basename(picked)))
-          picked = path.dirname(picked);
-        await relinkFolder(store, kind, id, picked);
-        return true;
-      }),
+      run(() => updateAssignment(store, id, { status: patch.status })),
     chooseWorkspaceRoot: () =>
       run(async () => {
         const picked = await pickFolder();
@@ -233,8 +176,6 @@ export function createHandlers(
       run(() => files.openFile(kind, id, name)),
     openFolder: (kind: FolderKind, id: string) =>
       run(() => files.openFolder(kind, id)),
-    ensureFolder: (kind: "課程" | "作業", id: string) =>
-      run(() => files.ensureFolder(kind, id)),
 
     agentView: () => run(() => agent.view()),
     agentConversations: () => run(() => agent.conversations()),
@@ -242,14 +183,14 @@ export function createHandlers(
     agentOpen: (id: string) => run(() => agent.open(parse(entryIdSchema, id))),
     agentSend: (text: string, context?: AiContext, attachments?: string[]) =>
       run(() => {
-        const files =
+        const paths =
           attachments === undefined
             ? []
             : parse(attachmentPathsSchema, attachments);
         return agent.send(
-          parse(files.length > 0 ? agentMessageSchema : agentTextSchema, text),
+          parse(paths.length > 0 ? agentMessageSchema : agentTextSchema, text),
           context === undefined ? undefined : parse(aiContextSchema, context),
-          files,
+          paths,
         );
       }),
     agentSaveAttachment: (bytes: Uint8Array, name: string) =>
@@ -279,62 +220,28 @@ export function createHandlers(
     agentStop: () => run(() => agent.stop()),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => {
-        const status = await keys.status();
-        const models = await runtime();
-        const chosen = store.data.settings.ai;
-        const list: AiOptions["models"] = KEY_PROVIDERS.filter(
-          (p) => status[p.id],
-        ).flatMap((p) =>
-          models
-            .getModels(p.id)
-            .map((m) => ({ provider: p.id, id: m.id, name: m.name })),
-        );
-        // 「自動（建議）」 comes first among Google's models.
-        const google = list.findIndex(
-          (m) => m.provider === GOOGLE_ROUTING.provider,
-        );
-        if (google >= 0)
-          list.splice(google, 0, {
-            provider: GOOGLE_ROUTING.provider,
-            id: AUTO_MODEL,
-            name: "自動（建議）",
-          });
-        if (
-          !list.some(
-            (m) => m.provider === chosen.provider && m.id === chosen.model,
-          )
-        )
-          list.unshift({
-            provider: chosen.provider,
-            id: chosen.model,
-            name:
-              (chosen.model === AUTO_MODEL
-                ? "自動（建議）"
-                : models.getModel(chosen.provider, chosen.model)?.name) ??
-              chosen.model,
-          });
+        const models = (await runtime())
+          .getModels(AI_PROVIDER)
+          .map((m) => ({ id: m.id, name: m.name }));
+        // A chosen model no longer listed still shows, so the choice is not silently changed.
+        const chosen = store.data.settings.ai.model;
+        if (!models.some((m) => m.id === chosen))
+          models.unshift({ id: chosen, name: chosen });
         return {
-          providers: KEY_PROVIDERS.map((p) => ({
-            id: p.id,
-            name: p.name,
-            hasKey: status[p.id] === true,
-          })),
-          models: list,
+          hasKey: (await keys.status())[AI_PROVIDER] === true,
+          models,
           defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
           canStoreKeys: await canStoreKeys(),
         };
       }),
-    setApiKey: (provider: string, key: string) =>
+    setApiKey: (key: string) =>
       run(async () => {
-        await keys.set(
-          parse(providerSchema, provider),
-          parse(apiKeySchema, key),
-        );
+        await keys.set(AI_PROVIDER, parse(apiKeySchema, key));
         await agent.refresh();
       }),
-    removeApiKey: (provider: string) =>
+    removeApiKey: () =>
       run(async () => {
-        await keys.remove(parse(providerSchema, provider));
+        await keys.remove(AI_PROVIDER);
         await agent.refresh();
       }),
     updateAiSettings: (patch: Partial<AiSettings>) =>

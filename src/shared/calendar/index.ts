@@ -1,7 +1,6 @@
 export {
   addDays,
   dayOfWeek,
-  DEFAULT_STEP_MINUTES,
   daysBetween,
   dueLabel,
   fileStamp,
@@ -15,4 +14,5 @@ export {
   weekDates,
   weekStart,
 } from "./dates";
+export { defaultSemester, semesterOf } from "./semester";
 export { occurrencesInWeek, splitOccurrence, type Occurrence } from "./repeat";

@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { addAssignment, addCourse, addEvent, addSteps } from "../../actions";
+import { addAssignment, addCategory, addCourse, addEvent } from "../../actions";
 import { input, openTempStore } from "../../actions/test-helpers";
 import { realDisk } from "../../courses";
 import type { Store } from "../../store";
@@ -49,10 +49,10 @@ test("every tool in the plan exists", () => {
       "add_assignment",
       "update_assignment",
       "delete_assignment",
-      "add_steps",
-      "update_step",
-      "delete_step",
-      "schedule_step",
+      "schedule_study",
+      "add_category",
+      "update_category",
+      "delete_category",
     ].sort(),
   );
 });
@@ -231,59 +231,56 @@ test("add_assignment uses the disk for the folder name and returns the id", asyn
   expect(store.data.assignments).toEqual([]);
 });
 
-test("add_steps adds many steps as one AI undo entry", async () => {
+test("schedule_study plans a 讀書時段 linked to the 作業 and returns its id", async () => {
   const courseId = await addCourse(store, { name: "統計學" });
   const a = await addAssignment(store, courseId, { title: "期中報告" });
-  const text = await call("add_steps", {
+  const text = await call("schedule_study", {
     assignmentId: a,
-    steps: [
-      { title: "讀資料", minutes: 60 },
-      { title: "寫初稿", minutes: 120 },
-      { title: "修改" },
-    ],
+    date: "2026-11-25",
+    start: "19:00",
+    end: "20:30",
   });
-  const steps = store.data.assignments[0]!.steps;
-  expect(steps).toHaveLength(3);
-  for (const s of steps) expect(text).toContain(s.id);
-  expect(await store.undo()).toBe("AI 新增 3 個步驟：期中報告");
-  expect(store.data.assignments[0]!.steps).toEqual([]);
+  const event = store.data.events[0]!;
+  expect(event).toMatchObject({
+    title: "期中報告",
+    assignmentId: a,
+    courseId,
+    end: "20:30",
+  });
+  expect(text).toContain(event.id);
+  expect(text).toContain("2026-11-25（三）19:00–20:30");
+  expect(await store.undo()).toBe("AI 安排讀書時段：期中報告");
 });
 
-test("update_step and delete_step change a 步驟", async () => {
+test("schedule_study without an end plans an hour", async () => {
   const courseId = await addCourse(store, { name: "統計學" });
   const a = await addAssignment(store, courseId, { title: "期中報告" });
-  const [s] = await addSteps(store, a, [{ title: "讀資料" }]);
-  await call("update_step", { id: s, done: true, minutes: 45 });
-  expect(store.data.assignments[0]!.steps[0]).toMatchObject({
-    done: true,
-    minutes: 45,
-  });
-  await call("delete_step", { id: s });
-  expect(store.data.assignments[0]!.steps).toEqual([]);
-});
-
-test("schedule_step plans a linked 行程 and returns its id", async () => {
-  const courseId = await addCourse(store, { name: "統計學" });
-  const a = await addAssignment(store, courseId, { title: "期中報告" });
-  const [s] = await addSteps(store, a, [{ title: "讀資料", minutes: 90 }]);
-  const text = await call("schedule_step", {
-    id: s,
+  await call("schedule_study", {
+    assignmentId: a,
     date: "2026-11-25",
     start: "19:00",
   });
-  const event = store.data.events[0]!;
-  expect(event).toMatchObject({ assignmentId: a, stepId: s, end: "20:30" });
-  expect(text).toContain(event.id);
-  expect(text).toContain("2026-11-25（三）19:00–20:30");
-  expect(await store.undo()).toBe("AI 安排步驟：讀資料");
+  expect(store.data.events[0]!.end).toBe("20:00");
 });
 
-test("a bad step count reaches the model as 輸入有誤", async () => {
-  const courseId = await addCourse(store, { name: "統計學" });
-  const a = await addAssignment(store, courseId, { title: "期中報告" });
-  await expect(
-    call("add_steps", { assignmentId: a, steps: [] }),
-  ).rejects.toThrow("輸入有誤");
+test("the category tools add, rename and delete a 類別 as the AI's", async () => {
+  const text = await call("add_category", { name: "健身" });
+  const k = store.data.categories.find((c) => c.name === "健身")!;
+  expect(text).toContain(k.id);
+  await call("update_category", { id: k.id, name: "運動" });
+  expect(store.data.categories.find((c) => c.id === k.id)!.name).toBe("運動");
+  const e = await addEvent(store, { ...input, categoryId: k.id });
+  await call("delete_category", { id: k.id });
+  expect(store.data.categories.some((c) => c.id === k.id)).toBe(false);
+  expect(store.data.events.find((x) => x.id === e)!.categoryId).toBeNull();
+  expect(await store.undo()).toBe("AI 刪除類別：運動");
+});
+
+test("a duplicate 類別 name reaches the model as the action's message", async () => {
+  await addCategory(store, { name: "健身" });
+  await expect(call("add_category", { name: "健身" })).rejects.toThrow(
+    "已有同名類別",
+  );
 });
 
 test("a faux run adds a 行程 and a 課程 end to end", async () => {

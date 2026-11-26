@@ -16,7 +16,7 @@ import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import { setReadOnly, uniqueName } from "../courses";
 import type { CredentialStore, TronClassCredentials } from "./credentials";
-import { normalizeBaseUrl } from "./credentials";
+import { NCUE_TRONCLASS } from "./ncue";
 import type { TronClassTransport, TronClassUser } from "./electron-session";
 import {
   activeCourses,
@@ -524,7 +524,8 @@ export function createTronClass({
 
     async saveAccount(input: TronClassInput): Promise<TronClassStatus> {
       const prev = await credentials.meta();
-      const normalizedUrl = normalizeBaseUrl(input.baseUrl);
+      // Only NCUE's TronClass is offered.
+      const normalizedUrl = NCUE_TRONCLASS;
       const username = input.username.trim();
       if (
         prev &&

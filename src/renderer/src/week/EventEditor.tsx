@@ -11,11 +11,6 @@ type Props = {
   onSave: (input: EventInput, scope: Scope) => Promise<Result<unknown>>;
   onDelete: (scope: Scope) => Promise<Result<unknown>>;
   onClose: () => void;
-  /** New 行程 only: hands the time range, and the title if typed, to the AI. */
-  onAskAi?: (
-    range: { date: string; start: string; end: string },
-    text: string,
-  ) => void;
 };
 
 type Asking = null | "save" | "delete";
@@ -27,7 +22,6 @@ export function EventEditor({
   onSave,
   onDelete,
   onClose,
-  onAskAi,
 }: Props) {
   const [form, setForm] = useState<EventInput>(initial);
   const [asking, setAsking] = useState<Asking>(null);
@@ -227,19 +221,6 @@ export function EventEditor({
             </>
           ) : (
             <>
-              {!existing && onAskAi && (
-                <Button
-                  className="mr-auto"
-                  disabled={busy}
-                  onClick={() => {
-                    const { date, start, end, title } = form;
-                    onClose();
-                    onAskAi({ date, start, end }, title.trim());
-                  }}
-                >
-                  交給 AI
-                </Button>
-              )}
               {existing && (
                 <Button
                   variant="danger"

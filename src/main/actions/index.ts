@@ -9,7 +9,6 @@ export {
 } from "./events";
 export { updateSettings } from "./settings";
 export {
-  addClassTime,
   addClassTimes,
   addCourse,
   deleteCourse,
@@ -18,14 +17,10 @@ export {
 } from "./courses";
 export {
   addAssignment,
-  addStep,
-  addSteps,
   assignmentFolder,
   deleteAssignment,
-  deleteStep,
-  scheduleStep,
+  scheduleAssignment,
   updateAssignment,
-  updateStep,
 } from "./assignments";
-export { relinkFolder, setWorkspaceRoot } from "./workspace";
+export { setWorkspaceRoot } from "./workspace";
 export { updateAiSettings } from "./ai-settings";

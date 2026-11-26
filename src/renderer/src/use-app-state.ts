@@ -8,12 +8,17 @@ export function useAppState() {
 
   useEffect(() => {
     let alive = true;
+    // Listening starts first; a state pushed before the first read answers is the newer one.
+    let pushed = false;
+    const off = window.api.onState((s) => {
+      pushed = true;
+      setState(s);
+    });
     void window.api.getState().then((s) => {
       if (!alive) return;
-      setState(s);
+      if (!pushed) setState(s);
       setNotice(s.notice);
     });
-    const off = window.api.onState((s) => setState(s));
     return () => {
       alive = false;
       off();

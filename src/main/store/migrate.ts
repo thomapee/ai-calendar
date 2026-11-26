@@ -1,21 +1,12 @@
-import { AUTO_MODEL } from "../../shared/agent";
+import { DEFAULT_MODEL } from "../../shared/agent";
 import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
 
 type Raw = Record<string, unknown>;
 
-/**
- * Version 1 to 2: Google's old default model (`gemini-4-hydrogen`) becomes `auto`. Any other
- * model was picked by hand and stays. Runs once, because the saved version moves on.
- */
+/** Version 1 to 2: only the version moves (自動 model mode, which it set up, is gone in 5). */
 function fromV1(raw: Raw): Raw {
-  const settings = raw.settings as { ai?: Raw } | undefined;
-  const ai = settings?.ai;
-  const migrated =
-    ai?.provider === "google" && ai.model === "gemini-4-hydrogen"
-      ? { ...ai, model: AUTO_MODEL }
-      : ai;
-  return { ...raw, version: 2, settings: { ...settings, ai: migrated } };
+  return { ...raw, version: 2 };
 }
 
 /**
@@ -38,11 +29,56 @@ function fromV3(raw: Raw): Raw {
   };
 }
 
+const list = (v: unknown): Raw[] => (Array.isArray(v) ? (v as Raw[]) : []);
+
+function without(raw: Raw, key: string): Raw {
+  const copy = { ...raw };
+  delete copy[key];
+  return copy;
+}
+
+/**
+ * Version 4 to 5: the AI is always on Google, so the provider leaves the settings; a Google
+ * model picked by hand stays, anything else (another provider's, or 自動) becomes the default.
+ * 作業 steps are gone, from 作業 and from the 行程 they were scheduled into.
+ */
+function fromV4(raw: Raw): Raw {
+  const settings = (raw.settings ?? {}) as Raw;
+  const { provider, ...rest } = (settings.ai ?? {}) as Raw;
+  const ai = {
+    ...rest,
+    model:
+      provider === "google" && rest.model !== "auto"
+        ? rest.model
+        : DEFAULT_MODEL,
+  };
+  return {
+    ...raw,
+    version: 5,
+    events: list(raw.events).map((e) => without(e, "stepId")),
+    assignments: list(raw.assignments).map((a) => without(a, "steps")),
+    settings: { ...settings, ai },
+  };
+}
+
+/** The data version this app writes. */
+const CURRENT = 5;
+
 const STEPS: Record<number, (raw: Raw) => Raw> = {
   1: fromV1,
   2: fromV2,
   3: fromV3,
+  4: fromV4,
 };
+
+/** Whether data read from disk was written by a newer app than this one. */
+export function isNewer(raw: unknown): boolean {
+  const version =
+    raw && typeof raw === "object"
+      ? (raw as { version?: unknown }).version
+      : undefined;
+  return typeof version === "number" && version > CURRENT;
+}
 
 /**
  * Turns whatever was read from disk into current Data, or null when it cannot: unparseable,

@@ -1,9 +1,12 @@
 import electron from "electron";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
-import type { TronClassLogin } from "../../shared/tronclass-schools";
 import type { TronClassCredentials } from "./credentials";
-import { persistentCopies, schoolLogin } from "./login-site";
+import {
+  persistentCopies,
+  schoolLogin,
+  type TronClassLogin,
+} from "./login-site";
 
 const PARTITION = "persist:tronclass";
 // NetIQ → Keycloak → TronClass can take a while; too short a wait marks a good password refused.

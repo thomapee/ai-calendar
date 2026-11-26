@@ -5,6 +5,7 @@ import {
   ipcMain,
   nativeImage,
   safeStorage,
+  session,
   shell,
 } from "electron";
 import { existsSync } from "node:fs";
@@ -48,6 +49,11 @@ function thumbnailOf(bytes: Uint8Array): string | null {
 }
 
 function createWindow(): BrowserWindow {
+  // The app's own page needs no camera, microphone, location, notifications or the like.
+  session.defaultSession.setPermissionRequestHandler((_wc, _perm, callback) =>
+    callback(false),
+  );
+  session.defaultSession.setPermissionCheckHandler(() => false);
   const win = new BrowserWindow({
     width: 1200,
     height: 800,
@@ -177,7 +183,6 @@ async function start(): Promise<void> {
   app.on("before-quit", guard);
 
   const handlers = createHandlers(store, notice, files, {
-    disk,
     pickFolder,
     agent,
     keys,
@@ -204,6 +209,12 @@ async function start(): Promise<void> {
     if (win && !win.isDestroyed())
       win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
+  // With a saved account, TronClass is checked on every launch, in the background; a click on
+  // 檢查 TronClass meanwhile gets this run's result.
+  void tronclass
+    .configured()
+    .then((ok) => (ok ? checkTronClass() : undefined))
+    .catch((err: unknown) => console.error("TronClass check on launch:", err));
 }
 
 function focusWindow(): void {

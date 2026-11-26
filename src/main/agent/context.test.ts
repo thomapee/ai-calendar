@@ -23,32 +23,20 @@ function data() {
       description: "",
       status: "未完成",
       folder: path.join("作業", "期中報告"),
-      steps: [],
     },
   ];
   return d;
 }
 
 describe("contextBlock", () => {
-  it("says when it is, which 作業 and which 時段", () => {
-    expect(
-      contextBlock(
-        data(),
-        "C:\\預設",
-        {
-          assignmentId: "a1",
-          range: { date: "2026-11-25", start: "14:00", end: "16:00" },
-        },
-        now,
-      ),
-    ).toBe(
+  it("says when it is and which 作業", () => {
+    expect(contextBlock(data(), "C:\\預設", { assignmentId: "a1" }, now)).toBe(
       [
         "<context>",
         "現在：2026-11-22（日）15:30",
         "課程：統計學（id: c）",
         "類別：社團（id: k1）",
         `作業：期中報告（統計學，截止 2026-11-28 23:59，id: a1，資料夾：${path.join("D:\\AI日曆", "統計學", "作業", "期中報告")}）`,
-        "時段：2026-11-25（三）14:00–16:00",
         "</context>",
       ].join("\n"),
     );

@@ -516,7 +516,6 @@ function planClassTimes(
       repeat: termRepeat(term, date),
       courseId: course.id,
       assignmentId: null,
-      stepId: null,
     });
   }
   plan.summary.scheduledCourses.push(course.name);

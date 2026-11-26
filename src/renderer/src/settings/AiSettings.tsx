@@ -11,10 +11,7 @@ const THINKING: [AiSettingsData["thinking"], string][] = [
   ["high", "高"],
 ];
 
-/** A model is identified by provider and id; provider ids never contain a colon. */
-const modelValue = (provider: string, id: string) => `${provider}:${id}`;
-
-/** One provider's key: a field to paste it into, or 已設定. The key itself is never shown. */
+/** The Gemini key: a field to paste it into, or 已設定. The key itself is never shown. */
 function KeyRow({
   name,
   hasKey,
@@ -65,7 +62,7 @@ function KeyRow({
   );
 }
 
-/** 設定 → AI: model, API keys, 思考程度 and the system prompt. */
+/** 設定 → AI: the Gemini model and API key, 思考程度 and the system prompt. */
 export function AiSettings({ settings }: { settings: AiSettingsData }) {
   const [options, setOptions] = useState<AiOptions | null>(null);
   const { error, setError, run: runCall } = useInlineError();
@@ -101,7 +98,6 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
       </p>
     ) : null;
 
-  const hasAnyKey = options.providers.some((p) => p.hasKey);
   const keysDisabled = !options.canStoreKeys;
   const prompt =
     promptDraft ?? settings.systemPrompt ?? options.defaultSystemPrompt;
@@ -130,29 +126,18 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
         <Field label="模型">
           <select
             className={inputClass}
-            disabled={!hasAnyKey}
-            value={modelValue(settings.provider, settings.model)}
-            onChange={(e) => {
-              const [provider, ...rest] = e.target.value.split(":");
-              void update({ provider, model: rest.join(":") });
-            }}
+            disabled={!options.hasKey}
+            value={settings.model}
+            onChange={(e) => void update({ model: e.target.value })}
           >
-            {options.providers
-              .filter((p) => options.models.some((m) => m.provider === p.id))
-              .map((p) => (
-                <optgroup key={p.id} label={p.name}>
-                  {options.models
-                    .filter((m) => m.provider === p.id)
-                    .map((m) => (
-                      <option key={m.id} value={modelValue(p.id, m.id)}>
-                        {m.name}
-                      </option>
-                    ))}
-                </optgroup>
-              ))}
+            {options.models.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
           </select>
         </Field>
-        {!hasAnyKey && (
+        {!options.hasKey && (
           <p className="-mt-3 text-[12px] text-ink-soft">先貼上 API 金鑰</p>
         )}
 
@@ -161,16 +146,13 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
           {keysDisabled && (
             <p className="text-[12px] text-danger">這台電腦無法安全保存金鑰</p>
           )}
-          {options.providers.map((p) => (
-            <KeyRow
-              key={p.id}
-              name={p.name}
-              hasKey={p.hasKey}
-              disabled={keysDisabled}
-              onSave={(key) => run(window.api.setApiKey(p.id, key), true)}
-              onRemove={() => void run(window.api.removeApiKey(p.id), true)}
-            />
-          ))}
+          <KeyRow
+            name="Google Gemini"
+            hasKey={options.hasKey}
+            disabled={keysDisabled}
+            onSave={(key) => run(window.api.setApiKey(key), true)}
+            onRemove={() => void run(window.api.removeApiKey(), true)}
+          />
         </div>
 
         <Field label="思考程度">

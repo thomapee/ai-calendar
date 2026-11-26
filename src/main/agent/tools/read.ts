@@ -109,7 +109,7 @@ export function readCourses(data: Readonly<Data>): string {
 }
 
 /**
- * One 課程: its folder and 教材 folder once, the unfinished 作業 with due, description, 步驟 and
+ * One 課程: its folder and 教材 folder once, the unfinished 作業 with due, description and
  * their folder (relative to the course), and the finished ones as titles and ids.
  */
 export function readCourse(
@@ -130,12 +130,6 @@ export function readCourse(
     const due = a.due ? `截止 ${dueText(a.due)}` : "無截止日";
     lines.push(`作業：${a.title}（id: ${a.id}，${due}，資料夾：${a.folder}）`);
     if (a.description) lines.push(`  說明：${a.description}`);
-    for (const st of a.steps) {
-      const minutes = st.minutes === null ? "" : `${st.minutes} 分鐘，`;
-      lines.push(
-        `  ${st.done ? "✓" : "○"} ${st.title}（${minutes}id: ${st.id}）`,
-      );
-    }
   }
   if (done.length > 0)
     lines.push(
@@ -173,7 +167,7 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_course",
       label: APP_TOOL_LABELS.read_course!,
       description:
-        "One course: folders, unfinished assignments (due, steps, folder), finished ones as titles.",
+        "One course: folders, unfinished assignments (due, folder), finished ones as titles.",
       params: z.object({ id: z.string() }),
       run: ({ id }) => Promise.resolve(readCourse(deps.store.data, root(), id)),
     }),

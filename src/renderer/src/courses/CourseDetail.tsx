@@ -1,32 +1,24 @@
-import { useState } from "react";
 import { dueLabel } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { Button, inputClass, report, useDraft } from "../ui";
+import { Button, report } from "../ui";
 import { byDue } from "../week";
-import { ClassTimes } from "./ClassTimes";
 import { FileList } from "./FileList";
-import { displayCourseFolder } from "./folders";
 
 type Props = {
   data: Readonly<Data>;
   courseId: string;
   onOpenAssignment: (assignmentId: string) => void;
-  onDeleted: () => void;
   onMessage: (message: string) => void;
 };
 
-/** One course: name, class times, 教材 and its 作業. */
+/** One course: its 教材 and its 作業. */
 export function CourseDetail({
   data,
   courseId,
   onOpenAssignment,
-  onDeleted,
   onMessage,
 }: Props) {
   const course = data.courses.find((c) => c.id === courseId)!;
-  const name = useDraft(course.name);
-  const [confirming, setConfirming] = useState(false);
-  const [title, setTitle] = useState("");
   const assignments = data.assignments
     .filter((a) => a.courseId === courseId)
     .sort(
@@ -35,32 +27,13 @@ export function CourseDetail({
         byDue(a, b),
     );
 
-  async function remove() {
-    const folder = displayCourseFolder(data, course.folder);
-    const r = await window.api.deleteCourse(courseId);
-    if (!r.ok) return onMessage(r.error);
-    onMessage(`已刪除，資料夾仍在 ${folder}`);
-    onDeleted();
-  }
-
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[720px] flex-col gap-8 px-8 py-6">
         <div className="flex items-center gap-2">
-          <input
-            aria-label="課程名稱"
-            className={`${inputClass} h-10 border-transparent text-[20px] font-semibold hover:border-line-strong`}
-            value={name.value}
-            onChange={(e) => name.set(e.target.value)}
-            onBlur={() =>
-              void name.commit((next) =>
-                report(
-                  window.api.updateCourse(courseId, { name: next }),
-                  onMessage,
-                ),
-              )
-            }
-          />
+          <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold">
+            {course.name}
+          </h1>
           <Button
             onClick={() =>
               void report(window.api.openFolder("課程", courseId), onMessage)
@@ -68,21 +41,7 @@ export function CourseDetail({
           >
             開啟資料夾
           </Button>
-          {confirming ? (
-            <>
-              <Button onClick={() => setConfirming(false)}>取消</Button>
-              <Button variant="danger" onClick={() => void remove()}>
-                確定刪除
-              </Button>
-            </>
-          ) : (
-            <Button variant="danger" onClick={() => setConfirming(true)}>
-              刪除課程
-            </Button>
-          )}
         </div>
-
-        <ClassTimes data={data} courseId={courseId} onMessage={onMessage} />
 
         <FileList
           kind="教材"
@@ -94,8 +53,10 @@ export function CourseDetail({
 
         <section>
           <h2 className="mb-2 text-[15px] font-semibold">作業</h2>
-          {assignments.length > 0 && (
-            <ul className="mb-2 divide-y divide-line rounded-lg border border-line">
+          {assignments.length === 0 ? (
+            <p className="text-[13px] text-ink-soft">沒有作業。</p>
+          ) : (
+            <ul className="divide-y divide-line rounded-lg border border-line">
               {assignments.map((a) => (
                 <li key={a.id}>
                   <button
@@ -121,26 +82,6 @@ export function CourseDetail({
               ))}
             </ul>
           )}
-          <form
-            className="flex gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              void window.api.addAssignment(courseId, { title }).then((r) => {
-                if (!r.ok) return onMessage(r.error);
-                setTitle("");
-                onOpenAssignment(r.value);
-              });
-            }}
-          >
-            <input
-              aria-label="新作業標題"
-              placeholder="例如：期中報告"
-              className={inputClass}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-            />
-            <Button type="submit">新增作業</Button>
-          </form>
         </section>
       </div>
     </div>

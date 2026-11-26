@@ -111,13 +111,12 @@ test("saveAccount encrypts credentials, logs in, and auto-relogs when session ex
   });
 
   const saved = await tc.saveAccount({
-    baseUrl: "eclass.school.edu.tw",
     username: "B11100001",
     password: "pw",
   });
   expect(saved).toMatchObject({
     configured: true,
-    baseUrl: "https://eclass.school.edu.tw",
+    baseUrl: "https://tronclass.ncue.edu.tw",
     username: "B11100001",
     loggedIn: true,
     userName: "林小明",
@@ -190,7 +189,6 @@ test("course sections fetch homeworks (paginated), materials, bulletins, exams, 
   });
 
   await tc.saveAccount({
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "p",
   });
@@ -221,7 +219,6 @@ test("downloadFile saves into destination, deduplicates names, and sets read-onl
       }),
   });
   await tc.saveAccount({
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "p",
   });
@@ -259,7 +256,6 @@ test("downloadFile follows a blob redirected to a storage host without signing i
     },
   });
   await tc.saveAccount({
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "p",
   });
@@ -289,7 +285,6 @@ test("two parallel downloads of the same name both keep their file", async () =>
     },
   });
   await tc.saveAccount({
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "p",
   });
@@ -305,7 +300,6 @@ test("two parallel downloads of the same name both keep their file", async () =>
 test("after a refused auto-login the saved password is not sent again until saved anew", async () => {
   const { tc, loginOptions, setWrongPassword } = await setup({});
   const account = {
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "wrong",
   };
@@ -327,7 +321,6 @@ test("a download never replaces a file it reaches through a Windows short name",
   });
   await writeFile(path.join(dir, "homework answer.pdf"), "OLD");
   await tc.saveAccount({
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "p",
   });

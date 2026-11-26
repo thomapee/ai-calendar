@@ -12,7 +12,6 @@ export type TronClassStatus = {
 
 /** What the student submits in 設定 → TronClass. */
 export type TronClassInput = {
-  baseUrl: string;
   username: string;
   password: string;
 };

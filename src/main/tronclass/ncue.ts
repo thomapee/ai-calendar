@@ -1,3 +1,4 @@
+import { defaultSemester } from "../../shared/calendar";
 import type { Repeat } from "../../shared/types";
 import { htmlToText } from "./format";
 
@@ -31,7 +32,10 @@ const PERIODS: Record<number, readonly [string, string]> = {
 
 type Semester = { start: string; end: string; noClass: readonly string[] };
 
-/** `學年_學期` → class dates and weekdays without class (official 行事曆; add later years here). */
+/**
+ * `學年_學期` → class dates and weekdays without class, from the official 行事曆. Other years use
+ * the default semester (9/14 or 2/22, 18 weeks) with no days off.
+ */
 const SEMESTERS: Record<string, Semester> = {
   "115_1": {
     start: "2026-09-14",
@@ -85,11 +89,14 @@ export function ncueTerm(
   courseCode: string | null,
 ): ClassTerm | null {
   if (baseUrl !== NCUE_TRONCLASS) return null;
-  const m = /^(\d+)_(\d)_(\w+)$/.exec(courseCode?.trim() ?? "");
-  const semester = m && SEMESTERS[`${m[1]}_${m[2]}`];
-  return m && semester
-    ? { ...semester, year: m[1]!, semester: m[2]!, code: m[3]! }
-    : null;
+  const m = /^(\d+)_([12])_(\w+)$/.exec(courseCode?.trim() ?? "");
+  if (!m) return null;
+  const [, year, half, code] = m as unknown as [string, string, string, string];
+  const semester = SEMESTERS[`${year}_${half}`] ?? {
+    ...defaultSemester(Number(year) + 1911, half === "1" ? 1 : 2),
+    noClass: [],
+  };
+  return { ...semester, year, semester: half, code };
 }
 
 const WEEKDAYS = "日一二三四五六";

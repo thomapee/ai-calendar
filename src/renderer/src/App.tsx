@@ -8,7 +8,7 @@ import {
 import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses";
 import { SettingsScreen } from "./settings";
-import { AgentPanel, useAiRunning, type Handover } from "./agent";
+import { AgentPanel, useAiRunning } from "./agent";
 import { AppHeader, useToast, type Page } from "./ui";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week";
@@ -36,38 +36,26 @@ export function App() {
   const [backTo, setBackTo] = useState<Page>("week");
   // Stays open across pages.
   const [aiOpen, setAiOpen] = useState(false);
-  // What the panel sends along with each message, and a message handed over for the panel to
-  // send (or, without a key, draft). Kept here so it outlives the panel, which 設定 unmounts.
+  // What the panel sends along with each message. Kept here so it outlives the panel, which 設定
+  // unmounts.
   const [aiContext, setAiContext] = useState<AiContext>({});
-  const [handover, setHandover] = useState<Handover | null>(null);
-  const handoverId = useRef(0);
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useAiRunning();
   const aiOpening = useRef(false);
 
-  /** Opens the panel; nothing is started or sent while the AI is running. */
-  async function openAi({
-    context,
-    fresh,
-    send,
-  }: {
-    context?: AiContext;
-    fresh?: boolean;
-    send?: string;
-  }) {
+  /** Opens the panel on a 作業 in a new conversation; while the AI runs, only the chip changes. */
+  async function askAi(context: AiContext) {
     // A second click while the first is still opening the conversation does nothing.
     if (aiOpening.current) return;
     aiOpening.current = true;
     try {
       setAiOpen(true);
-      if (fresh && !aiRunning) {
+      if (!aiRunning) {
         const r = await window.api.agentNew();
         if (!r.ok) return showMessage(r.error);
-        setAiContext(context ?? {});
-      } else if (context) setAiContext((c) => ({ ...c, ...context }));
-      if (send && !aiRunning)
-        setHandover({ text: send, mode: "send", id: ++handoverId.current });
-      else if (!send) setAiFocusKey((k) => k + 1);
+      }
+      setAiContext(context);
+      setAiFocusKey((k) => k + 1);
     } finally {
       aiOpening.current = false;
     }
@@ -120,15 +108,7 @@ export function App() {
       onOpenSettings={openSettings}
       data={state.data}
       context={aiContext}
-      onClearContext={(key) =>
-        setAiContext((c) => {
-          const next = { ...c };
-          delete next[key];
-          return next;
-        })
-      }
-      handover={handover}
-      onHandover={setHandover}
+      onClearContext={() => setAiContext({})}
       focusKey={aiFocusKey}
     />
   ) : undefined;
@@ -158,9 +138,7 @@ export function App() {
             header={header}
             courseId={screen.courseId}
             assignmentId={screen.assignmentId}
-            onAskAi={(assignmentId, send) =>
-              void openAi({ context: { assignmentId }, fresh: true, send })
-            }
+            onAskAi={(assignmentId) => void askAi({ assignmentId })}
             onSelect={(courseId, assignmentId = null) =>
               go({ courseId, assignmentId })
             }
@@ -174,10 +152,6 @@ export function App() {
             onDismissNotice={dismissNotice}
             header={header}
             onOpenAssignment={openAssignment}
-            showAssignments={!aiOpen}
-            onAskAi={(range, text) =>
-              void openAi({ context: { range }, send: text || undefined })
-            }
             toast={toast}
             onMessage={showMessage}
           />

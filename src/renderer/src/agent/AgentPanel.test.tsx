@@ -14,12 +14,19 @@ import { testState } from "../test-state";
 import { AgentPanel } from "./index";
 
 const ok = { ok: true as const, value: undefined };
+const assignment = {
+  id: "a1",
+  courseId: "c1",
+  title: "期中報告",
+  due: null,
+  description: "",
+  status: "未完成" as const,
+  folder: "作業\期中報告",
+};
 const idle = {
   data: testState().data,
   context: {},
   onClearContext: vi.fn(),
-  handover: null,
-  onHandover: vi.fn(),
 };
 
 function setup(overrides: Partial<Api> = {}) {
@@ -39,18 +46,16 @@ const view = (patch: Partial<AgentView>): AgentView => ({
   ...patch,
 });
 
-test("the AI toggle shows and hides the panel on both pages, and the 作業 panel returns", async () => {
+test("the AI toggle shows and hides the panel on both pages", async () => {
   setup();
   render(<App />);
   const toggle = await screen.findByRole("button", { name: "AI" });
   expect(toggle).toHaveAttribute("aria-pressed", "false");
-  expect(screen.getByRole("heading", { name: "作業" })).toBeInTheDocument();
 
   await userEvent.click(toggle);
   expect(
     await screen.findByRole("complementary", { name: "AI" }),
   ).toBeVisible();
-  expect(screen.queryByRole("heading", { name: "作業" })).toBeNull();
 
   // The panel stays open on the 課程 page.
   await userEvent.click(screen.getByRole("button", { name: "課程" }));
@@ -59,9 +64,6 @@ test("the AI toggle shows and hides the panel on both pages, and the 作業 pane
   ).toBeVisible();
   await userEvent.click(screen.getByRole("button", { name: "AI" }));
   expect(screen.queryByRole("complementary", { name: "AI" })).toBeNull();
-
-  await userEvent.click(screen.getByRole("button", { name: "週曆" }));
-  expect(screen.getByRole("heading", { name: "作業" })).toBeInTheDocument();
 });
 
 test("an empty conversation suggests what to hand over", async () => {
@@ -139,9 +141,8 @@ test("the menu lists conversations when opened and 新對話 calls agentNew", as
     await screen.findByRole("menuitem", { name: "微積分作業" }),
   );
   expect(agentOpen).toHaveBeenCalledWith("c1");
-  // Another conversation is about something else: the chips go.
-  expect(onClearContext).toHaveBeenCalledWith("assignmentId");
-  expect(onClearContext).toHaveBeenCalledWith("range");
+  // Another conversation is about something else: the 作業 chip goes.
+  expect(onClearContext).toHaveBeenCalled();
 
   await userEvent.click(screen.getByRole("button", { name: /新對話/ }));
   await userEvent.click(screen.getByRole("menuitem", { name: "新對話" }));
@@ -190,77 +191,6 @@ test("前往設定 opens 設定 and 返回 comes back to the same page", async (
   );
 });
 
-const waiting = (mode: "send" | "draft") => ({
-  text: "這週三下午打工",
-  mode,
-  id: 1,
-});
-
-test("without a key a handed-over message to send becomes a draft and is not sent", async () => {
-  const agentSend = vi.fn(() => Promise.resolve(ok));
-  const onHandover = vi.fn();
-  setup({
-    agentSend,
-    agentView: () =>
-      Promise.resolve({ ok: true, value: view({ hasKey: false }) }),
-  });
-  render(
-    <AgentPanel
-      onOpenSettings={vi.fn()}
-      {...idle}
-      handover={waiting("send")}
-      onHandover={onHandover}
-    />,
-  );
-  await screen.findByText("還沒有 Google Gemini 的 API 金鑰");
-  expect(onHandover).toHaveBeenCalledWith(waiting("draft"));
-  expect(agentSend).not.toHaveBeenCalled();
-});
-
-test("a drafted hand-over lands in the box unsent once there is a key, and is cleared", async () => {
-  const agentSend = vi.fn(() => Promise.resolve(ok));
-  const onHandover = vi.fn();
-  const { emit } = setup({
-    agentSend,
-    agentView: () =>
-      Promise.resolve({ ok: true, value: view({ hasKey: false }) }),
-  });
-  render(
-    <AgentPanel
-      onOpenSettings={vi.fn()}
-      {...idle}
-      handover={waiting("draft")}
-      onHandover={onHandover}
-    />,
-  );
-  await screen.findByText("還沒有 Google Gemini 的 API 金鑰");
-  expect(onHandover).not.toHaveBeenCalled();
-
-  emit({ type: "view", view: view({ hasKey: true }) });
-  const box = await screen.findByLabelText("給 AI 的訊息");
-  expect(box).toHaveValue("這週三下午打工");
-  expect(box).toHaveFocus();
-  expect(onHandover).toHaveBeenCalledWith(null);
-  expect(agentSend).not.toHaveBeenCalled();
-});
-
-test("with a key a handed-over message is sent and cleared, not drafted", async () => {
-  const agentSend = vi.fn(() => Promise.resolve(ok));
-  const onHandover = vi.fn();
-  setup({ agentSend });
-  render(
-    <AgentPanel
-      onOpenSettings={vi.fn()}
-      {...idle}
-      handover={{ text: "嗨", mode: "send", id: 1 }}
-      onHandover={onHandover}
-    />,
-  );
-  await waitFor(() => expect(agentSend).toHaveBeenCalledWith("嗨"));
-  expect(onHandover).toHaveBeenCalledWith(null);
-  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("");
-});
-
 describe("attachments", () => {
   const where = { pathForFile: (f: File) => `C:/dropped/${f.name}` };
   const dropped = (...files: File[]) => ({
@@ -288,19 +218,23 @@ describe("attachments", () => {
       <AgentPanel
         onOpenSettings={vi.fn()}
         {...idle}
-        context={{
-          range: { date: "2026-11-25", start: "14:00", end: "16:00" },
-        }}
+        data={
+          testState({
+            courses: [
+              { id: "c1", name: "微積分", color: "#4f7cff", folder: "微積分" },
+            ],
+            assignments: [assignment],
+          }).data
+        }
+        context={{ assignmentId: "a1" }}
       />,
     );
     const panel = await screen.findByRole("complementary", { name: "AI" });
     fireEvent.drop(panel, dropped(new File(["x"], "a.pdf")));
     await userEvent.click(screen.getByRole("button", { name: "送出" }));
-    expect(agentSend).toHaveBeenCalledWith(
-      "",
-      { range: { date: "2026-11-25", start: "14:00", end: "16:00" } },
-      ["C:/dropped/a.pdf"],
-    );
+    expect(agentSend).toHaveBeenCalledWith("", { assignmentId: "a1" }, [
+      "C:/dropped/a.pdf",
+    ]);
   });
 
   test("pasted data without a path is saved first and the saved path is sent", async () => {

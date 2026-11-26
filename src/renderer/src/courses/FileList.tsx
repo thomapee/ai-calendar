@@ -14,12 +14,6 @@ type Props = {
   hint?: string;
 };
 
-/** The 課程 or 作業 folder that holds a 教材, 附件 or 產出 folder. */
-function ownerFolder(folder: string): string {
-  const cut = folder.lastIndexOf("\\");
-  return cut > 0 ? folder.slice(0, cut) : folder;
-}
-
 function size(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
@@ -30,7 +24,6 @@ function size(bytes: number): string {
 export function FileList({ kind, id, title, onMessage, hint }: Props) {
   const { listing, reload } = useFiles(kind, id, onMessage);
   const picker = useRef<HTMLInputElement>(null);
-  const owner = kind === "教材" ? "課程" : "作業";
 
   /** Opening changes nothing in the folder; anything else reads the list again. */
   const open = (call: Promise<Result<unknown>>) => void report(call, onMessage);
@@ -47,7 +40,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
     <section>
       <div className="mb-2 flex items-center gap-2">
         <h2 className="text-[15px] font-semibold">{title}</h2>
-        {listing && !listing.missing && (
+        {listing && (
           <>
             <Button
               className="ml-auto"
@@ -72,27 +65,7 @@ export function FileList({ kind, id, title, onMessage, hint }: Props) {
       </div>
       {hint && <p className="mb-2 text-[12px] text-ink-soft">{hint}</p>}
 
-      {listing?.missing && (
-        <div className="flex items-center gap-2 rounded-lg border border-danger/30 bg-danger/5 px-3 py-2 text-[13px]">
-          <span className="shrink-0 font-medium text-danger">
-            找不到{owner}資料夾
-          </span>
-          <span className="min-w-0 truncate text-ink-soft">
-            {ownerFolder(listing.folder)}
-          </span>
-          <Button
-            className="ml-auto"
-            onClick={() => change(window.api.relinkFolder(owner, id))}
-          >
-            重新指定
-          </Button>
-          <Button onClick={() => change(window.api.ensureFolder(owner, id))}>
-            重新建立
-          </Button>
-        </div>
-      )}
-
-      {listing && !listing.missing && (
+      {listing && (
         <div
           {...drop.handlers}
           className={

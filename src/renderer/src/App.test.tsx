@@ -10,7 +10,7 @@ const state: AppState = {
   canRedo: false,
   notice: "資料檔損毀，已另存為 data.broken-1.json 並重新開始",
   data: {
-    version: 4,
+    version: 5,
     tronclassSync: { homeworks: {}, scheduled: [] },
     categories: [{ id: "c1", name: "打工", color: "#ff8a3d" }],
     events: [
@@ -25,7 +25,6 @@ const state: AppState = {
         repeat: null,
         courseId: null,
         assignmentId: null,
-        stepId: null,
       },
     ],
     courses: [],
@@ -36,7 +35,6 @@ const state: AppState = {
       dayEnd: "23:00",
       slotMinutes: 30,
       ai: {
-        provider: "google",
         model: "m",
         systemPrompt: null,
         thinking: "low",

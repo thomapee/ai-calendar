@@ -76,7 +76,6 @@ function newEvent(input: EventInput): CalendarEvent {
       repeat: null,
       courseId: null,
       assignmentId: null,
-      stepId: null,
     },
     value,
   );

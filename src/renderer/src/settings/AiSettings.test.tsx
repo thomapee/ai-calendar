@@ -35,15 +35,15 @@ test("saving a key sends it, then shows 已設定 without the key on screen", as
         ok: true,
         value: {
           ...testAiOptions,
-          providers: [{ id: "openai", name: "OpenAI", hasKey }],
+          hasKey,
         },
       }),
   });
-  const input = await screen.findByLabelText("OpenAI API 金鑰");
+  const input = await screen.findByLabelText("Google Gemini API 金鑰");
   expect(input).toHaveAttribute("type", "password");
   await userEvent.type(input, "sk-secret");
   await userEvent.click(screen.getByRole("button", { name: "儲存" }));
-  expect(setApiKey).toHaveBeenCalledWith("openai", "sk-secret");
+  expect(setApiKey).toHaveBeenCalledWith("sk-secret");
   expect(await screen.findByText("已設定")).toBeInTheDocument();
   expect(screen.queryByDisplayValue("sk-secret")).toBeNull();
   expect(screen.queryByText(/sk-secret/)).toBeNull();
@@ -55,7 +55,7 @@ test("移除 removes the key", async () => {
   );
   setup(testAiOptions, { removeApiKey });
   await userEvent.click(await screen.findByRole("button", { name: "移除" }));
-  expect(removeApiKey).toHaveBeenCalledWith("google");
+  expect(removeApiKey).toHaveBeenCalledWith();
 });
 
 test("choosing 高 saves the 思考程度", async () => {
@@ -67,11 +67,32 @@ test("choosing 高 saves the 思考程度", async () => {
   expect(updateAiSettings).toHaveBeenCalledWith({ thinking: "high" });
 });
 
+test("choosing a model saves it", async () => {
+  const updateAiSettings = vi.fn(() =>
+    Promise.resolve({ ok: true as const, value: undefined }),
+  );
+  setup(
+    {
+      ...testAiOptions,
+      models: [
+        { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
+        { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash" },
+      ],
+    },
+    { updateAiSettings },
+    { ...settings, model: "gemini-4-hydrogen" },
+  );
+  await userEvent.selectOptions(
+    await screen.findByLabelText("模型"),
+    "Gemini 3.8 Flash",
+  );
+  expect(updateAiSettings).toHaveBeenCalledWith({ model: "gemini-3.8-flash" });
+});
+
 test("the model is disabled until a key is set", async () => {
   setup({
     ...testAiOptions,
-    models: [],
-    providers: testAiOptions.providers.map((p) => ({ ...p, hasKey: false })),
+    hasKey: false,
   });
   expect(await screen.findByLabelText("模型")).toBeDisabled();
   expect(screen.getByText("先貼上 API 金鑰")).toBeInTheDocument();
@@ -100,9 +121,9 @@ test("without safe storage the key inputs are disabled", async () => {
   setup({
     ...testAiOptions,
     canStoreKeys: false,
-    providers: [{ id: "openai", name: "OpenAI", hasKey: false }],
+    hasKey: false,
   });
-  expect(await screen.findByLabelText("OpenAI API 金鑰")).toBeDisabled();
+  expect(await screen.findByLabelText("Google Gemini API 金鑰")).toBeDisabled();
   expect(screen.getByText("這台電腦無法安全保存金鑰")).toBeInTheDocument();
 });
 

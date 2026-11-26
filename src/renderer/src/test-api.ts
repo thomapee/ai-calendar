@@ -20,13 +20,8 @@ export const emptyAgentView: AgentView = {
 };
 
 export const testAiOptions: AiOptions = {
-  providers: [
-    { id: "google", name: "Google Gemini", hasKey: true },
-    { id: "openai", name: "OpenAI", hasKey: false },
-  ],
-  models: [
-    { provider: "google", id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
-  ],
+  hasKey: true,
+  models: [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }],
   defaultSystemPrompt: "預設提示詞",
   canStoreKeys: true,
 };
@@ -68,26 +63,14 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     updateCategory: () => ok(undefined),
     deleteCategory: () => ok(undefined),
     updateSettings: () => ok(undefined),
-    addCourse: () => ok("id"),
-    updateCourse: () => ok(undefined),
-    deleteCourse: () => ok(undefined),
-    addClassTime: () => ok("id"),
-    addAssignment: () => ok("id"),
     updateAssignment: () => ok(undefined),
-    deleteAssignment: () => ok(undefined),
-    addStep: () => ok("id"),
-    updateStep: () => ok(undefined),
-    deleteStep: () => ok(undefined),
-    scheduleStep: () => ok("id"),
-    relinkFolder: () => ok(false),
     chooseWorkspaceRoot: () => ok(false),
     resetWorkspaceRoot: () => ok(undefined),
-    listFiles: () => ok({ folder: "C:\\f", missing: false, files: [] }),
+    listFiles: () => ok({ folder: "C:\\f", files: [] }),
     addFiles: () => ok([]),
     trashFile: () => ok(undefined),
     openFile: () => ok(undefined),
     openFolder: () => ok(undefined),
-    ensureFolder: () => ok(undefined),
     agentView: () => ok(emptyAgentView),
     agentConversations: () => ok([]),
     agentNew: () => ok(undefined),

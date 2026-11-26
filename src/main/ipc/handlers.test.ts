@@ -1,22 +1,19 @@
 import os from "node:os";
 import path from "node:path";
 import { INVOKE_CHANNELS } from "../../shared/api";
+import type { AssignmentPatch } from "../../shared/api";
+import { addAssignment, addCourse } from "../actions";
 import { input, openTempStore } from "../actions/test-helpers";
-import { NO_DISK } from "../courses";
 import { createFiles } from "../files";
 import type { Store } from "../store";
 import type { Keys, ModelRuntime } from "../agent";
-import { KEY_PROVIDERS } from "../agent";
-import { providerSchema } from "../../shared/schema";
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
 import { createHandlers, registerHandlers, type HandlerDeps } from "./handlers";
 
 let store: Store;
 let picked: string | null = null;
-let dialogs = 0;
 beforeEach(async () => {
   store = await openTempStore();
-  dialogs = 0;
 });
 
 function make(notice: string | null) {
@@ -28,9 +25,7 @@ function make(notice: string | null) {
     settled: () => Promise.resolve(),
   });
   return createHandlers(store, notice, files, {
-    disk: NO_DISK,
     pickFolder: () => {
-      dialogs++;
       return Promise.resolve(picked);
     },
     agent,
@@ -56,7 +51,10 @@ const tronclass: HandlerDeps["tronclass"] = {
       userName: tcSaved ? "林小明" : null,
     }),
   saveAccount: (input) => {
-    tcSaved = { baseUrl: input.baseUrl, username: input.username };
+    tcSaved = {
+      baseUrl: "https://tronclass.ncue.edu.tw",
+      username: input.username,
+    };
     return tronclass.status();
   },
   login: () => tronclass.status(),
@@ -153,22 +151,24 @@ test("an unexpected error becomes a generic message", async () => {
   });
 });
 
-test("course actions run through the handlers", async () => {
+test("the 課程 page can only mark a 作業 handed in", async () => {
   const h = make(null);
-  const added = await h.addCourse({ name: "微積分" });
-  expect(added.ok).toBe(true);
-  expect(h.state().data.courses.map((c) => c.name)).toEqual(["微積分"]);
-  expect(await h.addCourse({ name: "" })).toEqual({
-    ok: false,
-    error: "請輸入課程名稱",
+  const c = await addCourse(store, { name: "微積分" });
+  const a = await addAssignment(store, c, { title: "報告" });
+  await h.updateAssignment(a, {
+    status: "已繳交",
+    title: "改名",
+  } as AssignmentPatch);
+  expect(store.data.assignments[0]).toMatchObject({
+    title: "報告",
+    status: "已繳交",
   });
 });
 
 test("file errors come back as the student's message", async () => {
   const h = make(null);
-  const added = await h.addCourse({ name: "微積分" });
-  if (!added.ok) throw new Error("addCourse failed");
-  expect(await h.trashFile("教材", added.value, "../x")).toEqual({
+  const c = await addCourse(store, { name: "微積分" });
+  expect(await h.trashFile("教材", c, "../x")).toEqual({
     ok: false,
     error: "找不到這個檔案",
   });
@@ -202,34 +202,6 @@ test("a call from a frame that is not the app's own is refused", async () => {
   expect(() => appVersion(other)).toThrow("Refused IPC");
 });
 
-test("重新指定 picks the folder in the main process and skips a picked 教材 folder", async () => {
-  const h = make(null);
-  const added = await h.addCourse({ name: "微積分" });
-  if (!added.ok) throw new Error("addCourse failed");
-  picked = path.resolve("/D/課業/微積分/教材");
-  expect(await h.relinkFolder("課程", added.value)).toEqual({
-    ok: true,
-    value: true,
-  });
-  expect(h.state().data.courses[0]!.folder).toBe(
-    path.resolve("/D/課業/微積分"),
-  );
-  picked = null;
-  expect(await h.relinkFolder("課程", added.value)).toEqual({
-    ok: true,
-    value: false,
-  });
-});
-
-test("重新指定 refuses a bad kind or id before opening the dialog", async () => {
-  const h = make(null);
-  picked = path.resolve("/D/課業/微積分");
-  const bad = await h.relinkFolder("教材" as "課程", "x");
-  expect(bad.ok).toBe(false);
-  expect((await h.relinkFolder("課程", "")).ok).toBe(false);
-  expect(dialogs).toBe(0);
-});
-
 test("the 工作資料夾 is chosen in the main process and can be reset", async () => {
   const h = make(null);
   picked = path.resolve("/D/課業");
@@ -242,33 +214,30 @@ test("the 工作資料夾 is chosen in the main process and can be reset", async
 describe("ai", () => {
   test("a key is stored but never returned", async () => {
     const h = make(null);
-    expect(await h.setApiKey("google", "AIza-secret")).toEqual({
+    expect(await h.setApiKey("AIza-secret")).toEqual({
       ok: true,
       value: undefined,
     });
     const options = await h.getAiOptions();
     expect(JSON.stringify(options)).not.toContain("AIza-secret");
-    expect(options.ok && options.value.providers[0]).toEqual({
-      id: "google",
-      name: "Google Gemini",
-      hasKey: true,
-    });
+    expect(options.ok && options.value.hasKey).toBe(true);
     expect(options.ok && options.value.models).toEqual([
-      { provider: "google", id: "auto", name: "自動（建議）" },
-      {
-        provider: "google",
-        id: "gemini-4-hydrogen",
-        name: "Gemini 4 Hydrogen",
-      },
+      { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
     ]);
   });
 
-  test("an unknown provider or empty message is refused", async () => {
+  test("a chosen model Google no longer lists still shows", async () => {
     const h = make(null);
-    expect(await h.setApiKey("evil", "k")).toEqual({
-      ok: false,
-      error: "輸入有誤",
+    await h.updateAiSettings({ model: "gemini-old" });
+    const options = await h.getAiOptions();
+    expect(options.ok && options.value.models[0]).toEqual({
+      id: "gemini-old",
+      name: "gemini-old",
     });
+  });
+
+  test("an empty message is refused", async () => {
+    const h = make(null);
     expect(await h.agentSend("   ")).toEqual({ ok: false, error: "輸入有誤" });
     expect(sent).toEqual([]);
   });
@@ -281,16 +250,12 @@ describe("ai", () => {
 
   test("a message carries what the student is looking at", async () => {
     const h = make(null);
-    const range = { date: "2026-11-25", start: "14:00", end: "16:00" };
-    await h.agentSend("排", { assignmentId: "a1", range });
-    expect(sent.at(-1)).toEqual(["排", { assignmentId: "a1", range }]);
+    await h.agentSend("排", { assignmentId: "a1" });
+    expect(sent.at(-1)).toEqual(["排", { assignmentId: "a1" }]);
     expect(await h.agentSend("排", { evil: 1 } as never)).toEqual({
       ok: false,
       error: "輸入有誤",
     });
-    expect(
-      await h.agentSend("排", { range: { ...range, date: "11/25" } }),
-    ).toEqual({ ok: false, error: "輸入有誤" });
   });
 
   test("a message can carry attachments, and then needs no text", async () => {
@@ -372,26 +337,16 @@ describe("ai", () => {
       error: "輸入有誤",
     });
   });
-
-  test("every key provider is accepted by the schema", () => {
-    for (const p of KEY_PROVIDERS)
-      expect(providerSchema.safeParse(p.id).success).toBe(true);
-  });
 });
 
 describe("tronclass", () => {
-  test("saves an account, refuses non-https urls, and never returns the password", async () => {
+  test("saves an account, refuses an empty one, and never returns the password", async () => {
     const h = make(null);
     expect(
-      await h.saveTronClassAccount({
-        baseUrl: "http://eclass.school.edu.tw",
-        username: "u",
-        password: "pw",
-      }),
+      await h.saveTronClassAccount({ username: " ", password: "pw" }),
     ).toEqual({ ok: false, error: "輸入有誤" });
 
     const saved = await h.saveTronClassAccount({
-      baseUrl: "https://eclass.school.edu.tw",
       username: "B11100001",
       password: "super-secret-password",
     });

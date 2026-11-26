@@ -22,7 +22,6 @@ import type {
   FileListing,
   FolderKind,
   Scope,
-  Step,
   WeekSettingsPatch,
 } from "./types";
 
@@ -37,10 +36,7 @@ export type AppState = {
   notice: string | null;
 };
 
-export type AssignmentPatch = Partial<
-  Pick<Assignment, "title" | "due" | "description" | "status">
->;
-export type StepPatch = Partial<Pick<Step, "title" | "minutes" | "done">>;
+export type AssignmentPatch = Partial<Pick<Assignment, "status">>;
 
 /** Everything the renderer can ask of the main process (`window.api`). */
 export interface Api {
@@ -59,31 +55,7 @@ export interface Api {
   deleteCategory(id: string): Promise<Result>;
   updateSettings(patch: WeekSettingsPatch): Promise<Result>;
 
-  addCourse(input: { name: string }): Promise<Result<string>>;
-  updateCourse(id: string, patch: Partial<{ name: string }>): Promise<Result>;
-  deleteCourse(id: string): Promise<Result>;
-  addClassTime(
-    courseId: string,
-    input: { date: string; start: string; end: string },
-  ): Promise<Result<string>>;
-  addAssignment(
-    courseId: string,
-    input: { title: string; due?: string | null; description?: string },
-  ): Promise<Result<string>>;
   updateAssignment(id: string, patch: AssignmentPatch): Promise<Result>;
-  deleteAssignment(id: string): Promise<Result>;
-  addStep(
-    assignmentId: string,
-    input: { title: string; minutes?: number | null },
-  ): Promise<Result<string>>;
-  updateStep(id: string, patch: StepPatch): Promise<Result>;
-  deleteStep(id: string): Promise<Result>;
-  scheduleStep(
-    id: string,
-    input: { date: string; start: string },
-  ): Promise<Result<string>>;
-  /** 重新指定: the student picks the folder in a dialog; false when cancelled. */
-  relinkFolder(kind: "課程" | "作業", id: string): Promise<Result<boolean>>;
   /** The student picks a new 工作資料夾 in a dialog; false when cancelled. */
   chooseWorkspaceRoot(): Promise<Result<boolean>>;
   resetWorkspaceRoot(): Promise<Result>;
@@ -97,7 +69,6 @@ export interface Api {
   trashFile(kind: FileKind, id: string, name: string): Promise<Result>;
   openFile(kind: FileKind, id: string, name: string): Promise<Result>;
   openFolder(kind: FolderKind, id: string): Promise<Result>;
-  ensureFolder(kind: "課程" | "作業", id: string): Promise<Result>;
 
   agentView(): Promise<Result<AgentView>>;
   agentConversations(): Promise<Result<ConversationSummary[]>>;
@@ -124,8 +95,8 @@ export interface Api {
   agentRestoreFiles(entryId: string): Promise<Result<FileRestoreSummary>>;
   agentStop(): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
-  setApiKey(provider: string, key: string): Promise<Result>;
-  removeApiKey(provider: string): Promise<Result>;
+  setApiKey(key: string): Promise<Result>;
+  removeApiKey(): Promise<Result>;
   updateAiSettings(patch: Partial<AiSettings>): Promise<Result>;
 
   getTronClassStatus(): Promise<Result<TronClassStatus>>;
@@ -162,18 +133,7 @@ const methods = [
   "updateCategory",
   "deleteCategory",
   "updateSettings",
-  "addCourse",
-  "updateCourse",
-  "deleteCourse",
-  "addClassTime",
-  "addAssignment",
   "updateAssignment",
-  "deleteAssignment",
-  "addStep",
-  "updateStep",
-  "deleteStep",
-  "scheduleStep",
-  "relinkFolder",
   "chooseWorkspaceRoot",
   "resetWorkspaceRoot",
   "listFiles",
@@ -181,7 +141,6 @@ const methods = [
   "trashFile",
   "openFile",
   "openFolder",
-  "ensureFolder",
   "agentView",
   "agentConversations",
   "agentNew",

@@ -64,9 +64,6 @@ export const WEEKDAYS = "日一二三四五六";
 /** The last minute of a day, as minutes since midnight. */
 export const LAST_MINUTE = 23 * 60 + 59;
 
-/** How long a 步驟 is scheduled for when it has no 預估時間. */
-export const DEFAULT_STEP_MINUTES = 60;
-
 /** Today's date in the computer's local time, as "YYYY-MM-DD". */
 export function localToday(now: Date = new Date()): string {
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;

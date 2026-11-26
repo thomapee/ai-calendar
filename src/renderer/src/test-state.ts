@@ -8,7 +8,7 @@ export function testState(data: Partial<Data> = {}): AppState {
     canRedo: false,
     notice: null,
     data: {
-      version: 4,
+      version: 5,
       tronclassSync: { homeworks: {}, scheduled: [] },
       categories: [{ id: "k-course", name: "課程", color: "#4f7cff" }],
       events: [],
@@ -20,7 +20,6 @@ export function testState(data: Partial<Data> = {}): AppState {
         dayEnd: "23:00",
         slotMinutes: 30,
         ai: {
-          provider: "google",
           model: "m",
           systemPrompt: null,
           thinking: "low",

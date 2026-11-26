@@ -3,13 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { openTempStore } from "../../actions/test-helpers";
 import { realDisk } from "../../courses";
-import {
-  appTools,
-  documentTools,
-  pdfTools,
-  summarizeTools,
-  tronclassTools,
-} from ".";
+import { appTools, documentTools, pdfTools, tronclassTools } from ".";
 
 /** What the model is sent for the app tools on every request: descriptions and JSON schemas. */
 const BUDGET = 5500;
@@ -30,11 +24,6 @@ test("the app tools' descriptions and parameter schemas stay under the budget", 
       printToPdf: () => Promise.resolve(),
     }),
     ...documentTools({ root: () => root, python: null }),
-    ...summarizeTools({
-      root: () => root,
-      python: null,
-      complete: () => Promise.resolve(""),
-    }),
   ];
   const sizes = tools.map((t) => `${t.name}:${size(t)}`).join(" ");
   const total = tools.reduce((n, t) => n + size(t), 0);

@@ -1,6 +1,5 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS, MAX_PASTED_BYTES } from "./attachments";
-import { ABSOLUTE_PATH } from "./paths";
 import type { TronClassSubmitInput } from "./tronclass";
 import type { Data } from "./types";
 
@@ -38,11 +37,10 @@ export const eventSchema = z.object({
     .nullable(),
   courseId: id.nullable(),
   assignmentId: id.nullable(),
-  stepId: id.nullable(),
 });
 
 export const dataSchema = z.object({
-  version: z.literal(4),
+  version: z.literal(5),
   categories: z.array(categorySchema),
   events: z.array(eventSchema),
   courses: z.array(
@@ -63,14 +61,6 @@ export const dataSchema = z.object({
       description: z.string(),
       status: z.enum(["未完成", "已繳交"]),
       folder: z.string(),
-      steps: z.array(
-        z.object({
-          id,
-          title: z.string(),
-          minutes: z.number().nullable(),
-          done: z.boolean(),
-        }),
-      ),
       tronclassId,
     }),
   ),
@@ -80,7 +70,6 @@ export const dataSchema = z.object({
     dayEnd: timeSchema,
     slotMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
     ai: z.object({
-      provider: z.string(),
       model: z.string(),
       systemPrompt: z.string().nullable(),
       thinking: thinkingSchema,
@@ -133,15 +122,8 @@ export const settingsPatchSchema = z
   })
   .partial();
 
-export const providerSchema = z.enum([
-  "google",
-  "openai",
-  "anthropic",
-  "openrouter",
-]);
 export const aiSettingsPatchSchema = z
   .object({
-    provider: providerSchema,
     model: z.string().min(1).max(200),
     systemPrompt: z.string().max(20000).nullable(),
     thinking: thinkingSchema,
@@ -156,9 +138,6 @@ export const entryIdSchema = z.string().min(1).max(200);
 export const aiContextSchema = z
   .object({
     assignmentId: z.string().min(1).max(200),
-    range: z
-      .object({ date: dateSchema, start: timeSchema, end: timeSchema })
-      .strict(),
   })
   .partial()
   .strict();
@@ -175,7 +154,6 @@ const dueSchema = z
   .regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/)
   .refine((due) => dateSchema.safeParse(due.slice(0, 10)).success)
   .nullable();
-const minutesSchema = z.number().int().min(1).max(1440).nullable();
 
 export const assignmentInputSchema = z.object({
   title: z.string(),
@@ -192,20 +170,14 @@ export const assignmentPatchSchema = z
   })
   .partial();
 
-export const stepInputSchema = z.object({
-  title: z.string(),
-  minutes: minutesSchema.optional(),
-});
-
-export const stepPatchSchema = z
-  .object({ title: z.string(), minutes: minutesSchema, done: z.boolean() })
-  .partial();
-
 export const scheduleInputSchema = z.object({
   date: dateSchema,
   start: timeSchema,
+  end: timeSchema.optional(),
 });
 
+/** A Windows drive path, a UNC path or a POSIX absolute path. */
+const ABSOLUTE_PATH = /^([A-Za-z]:[\\/]|\\\\|\/)/;
 const absolutePath = z.string().regex(ABSOLUTE_PATH, "absolute path");
 
 /** A local file: network (UNC) paths are refused, so a file never leaves for a stranger's share. */
@@ -223,11 +195,6 @@ export const pastedInputSchema = z.object({
   name: z.string().max(260),
 });
 
-export const relinkInputSchema = z.object({
-  kind: z.enum(["課程", "作業"]),
-  path: absolutePath,
-});
-
 export const workspaceRootSchema = absolutePath.nullable();
 
 export const classTimeInputSchema = z.object({
@@ -236,26 +203,7 @@ export const classTimeInputSchema = z.object({
   end: timeSchema,
 });
 
-/** TronClass school origin: must resolve to https:// with a non-empty host. */
-export const tronClassUrlSchema = z
-  .string()
-  .trim()
-  .min(1)
-  .max(500)
-  .refine((raw) => {
-    if (/^(javascript|data|file|vbscript):/i.test(raw)) return false;
-    try {
-      const u = new URL(
-        /^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`,
-      );
-      return u.protocol === "https:" && u.hostname.includes(".");
-    } catch {
-      return false;
-    }
-  }, "invalid TronClass URL");
-
 export const tronClassInputSchema = z.object({
-  baseUrl: tronClassUrlSchema,
   username: z.string().trim().min(1).max(200),
   password: z.string().min(1).max(500),
 });

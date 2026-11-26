@@ -114,7 +114,11 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
     if (!c) continue;
     // Class 行程 still named after the 課程 follow, as when the student renames it.
     for (const e of d.events)
-      if (e.courseId === courseId && e.stepId === null && e.title === c.name)
+      if (
+        e.courseId === courseId &&
+        e.assignmentId === null &&
+        e.title === c.name
+      )
         e.title = name;
     c.name = name;
   }
@@ -123,18 +127,15 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
     d.assignments.push({
       ...a,
       folder: assignmentFolder(d, disk, a.courseId, a.title, null, true),
-      steps: [],
     });
   }
   for (const { id, patch } of plan.updates) {
     const a = d.assignments.find((x) => x.id === id);
     if (!a) continue;
-    // Step 行程 named 「作業：步驟」 follow a new title, as when the student renames it.
-    const oldPrefix = `${a.title}：`;
+    // 讀書時段 still named after the 作業 follow a new title, as when the student renames it.
     if (patch.title !== undefined)
       for (const e of d.events)
-        if (e.assignmentId === id && e.title.startsWith(oldPrefix))
-          e.title = `${patch.title}：${e.title.slice(oldPrefix.length)}`;
+        if (e.assignmentId === id && e.title === a.title) e.title = patch.title;
     Object.assign(a, patch);
   }
   d.events.push(...plan.newEvents);

@@ -15,7 +15,6 @@ function o(start: string, end: string): Occurrence {
     repeat: null,
     courseId: null,
     assignmentId: null,
-    stepId: null,
     occurrenceDate: "2026-11-18",
   };
 }
