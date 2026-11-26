@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS, MAX_PASTED_BYTES } from "./attachments";
-import type { TronClassSubmitInput } from "./tronclass";
+import type { TronClassDownloadInput, TronClassSubmitInput } from "./tronclass";
 import type { Data } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -202,6 +202,11 @@ export const classTimeInputSchema = z.object({
   start: timeSchema,
   end: timeSchema,
 });
+
+export const tronClassDownloadSchema = z.union([
+  z.literal("all"),
+  z.object({ courseId: id.max(200), kind: z.enum(["教材", "作業"]) }),
+]) satisfies z.ZodType<TronClassDownloadInput>;
 
 export const tronClassInputSchema = z.object({
   username: z.string().trim().min(1).max(200),

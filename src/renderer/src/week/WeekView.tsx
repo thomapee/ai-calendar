@@ -11,6 +11,7 @@ import {
 import type { Data } from "../../../shared/types";
 import { occurrenceColor } from "./colors";
 import { moveRange, rangeFromDrag, resizeEnd, type GridMetrics } from "./drag";
+import { DueBadge } from "./DueBadge";
 import { dueMarkers } from "./due";
 import { layoutDay, visibleHours } from "./layout";
 
@@ -74,14 +75,8 @@ export function WeekView({
     [assignments, dates],
   );
   const visible = useMemo(
-    () =>
-      visibleHours(
-        settings.dayStart,
-        settings.dayEnd,
-        occs,
-        markers.map((m) => m.time),
-      ),
-    [settings.dayStart, settings.dayEnd, occs, markers],
+    () => visibleHours(settings.dayStart, settings.dayEnd, occs),
+    [settings.dayStart, settings.dayEnd, occs],
   );
   const placedByDay = useMemo(
     () =>
@@ -256,25 +251,32 @@ export function WeekView({
     <div className="min-h-0 flex-1 overflow-y-auto select-none">
       <div className="sticky top-0 z-10 grid grid-cols-[56px_repeat(7,1fr)] border-b border-line bg-paper">
         <div />
-        {dates.map((date) => {
+        {dates.map((date, i) => {
           const isToday = date === today;
           const day = Number(date.slice(8));
           const wd = WEEKDAYS[dayOfWeek(date)];
           return (
             <div
               key={date}
-              className={`flex items-baseline gap-1.5 px-3 pt-2 pb-2.5 ${isToday ? "bg-today" : ""}`}
+              className={`flex flex-col gap-1 px-3 pt-2 pb-2 ${isToday ? "bg-today" : ""}`}
             >
-              <span
-                className={`text-[13px] ${isToday ? "text-ink" : "text-ink-soft"}`}
-              >
-                週{wd}
-              </span>
-              <span
-                className={`font-num text-[28px] leading-none tabular-nums ${isToday ? "font-semibold text-ink" : "font-light text-ink-soft"}`}
-              >
-                {day}
-              </span>
+              <div className="flex items-baseline gap-1.5">
+                <span
+                  className={`text-[13px] ${isToday ? "text-ink" : "text-ink-soft"}`}
+                >
+                  週{wd}
+                </span>
+                <span
+                  className={`font-num text-[28px] leading-none tabular-nums ${isToday ? "font-semibold text-ink" : "font-light text-ink-soft"}`}
+                >
+                  {day}
+                </span>
+              </div>
+              <DueBadge
+                dues={markers.filter((m) => m.day === i)}
+                courses={data.courses}
+                onOpenAssignment={onOpenAssignment}
+              />
             </div>
           );
         })}
@@ -374,28 +376,6 @@ export function WeekView({
                       </span>
                     </div>
                   )}
-
-                  {markers
-                    .filter((m) => m.day === day)
-                    .map((m) => (
-                      <button
-                        key={m.assignment.id}
-                        type="button"
-                        aria-label={`截止：${m.assignment.title} ${m.time}`}
-                        title={`截止 ${m.time}`}
-                        onPointerDown={(e) => e.stopPropagation()}
-                        onClick={() => onOpenAssignment?.(m.assignment.id)}
-                        // The line sits on the due time; the label rests on top of it, so
-                        // a 23:59 截止 at the grid's bottom edge stays readable.
-                        className="absolute inset-x-0 z-[1] flex -translate-y-full flex-col items-end"
-                        style={{ top: top(m.time) + 1 }}
-                      >
-                        <span className="mr-1 max-w-[90%] truncate rounded-t bg-danger px-1.5 py-px text-[11px] leading-tight font-medium text-white">
-                          截止 {m.assignment.title}
-                        </span>
-                        <span className="h-0 w-full border-t-2 border-danger" />
-                      </button>
-                    ))}
 
                   {isToday &&
                     now >= dayStartMin &&

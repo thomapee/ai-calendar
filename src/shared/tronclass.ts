@@ -5,7 +5,8 @@ export type TronClassStatus = {
   username: string;
   /** Whether this computer can encrypt credentials (Electron safeStorage). */
   canStore: boolean;
-  loggedIn: boolean;
+  /** Null when not asked yet (the quick status answers before TronClass does). */
+  loggedIn: boolean | null;
   /** Display name of the logged-in TronClass user, when known. */
   userName: string | null;
 };
@@ -16,10 +17,10 @@ export type TronClassInput = {
   password: string;
 };
 
-/** A 作業 named in a 檢查 TronClass result. */
+/** A 作業 named in a 登入課程 result. */
 export type TronClassCheckItem = { course: string; title: string };
 
-/** What one 檢查 TronClass brought in. */
+/** What one 登入課程 brought in. */
 export type TronClassCheckResult = {
   newCourses: string[];
   /** Existing 課程 now linked to a TronClass course. */
@@ -30,18 +31,23 @@ export type TronClassCheckResult = {
   submitted: TronClassCheckItem[];
   /** 課程 whose weekly class times were put on the calendar. */
   scheduledCourses: string[];
-  files: { course: string; name: string }[];
   /** New notices since the last check; `where` is the course name or 學校. */
   notices: { where: string; title: string; time: string; text: string }[];
   /** A course (or the school's notices) that could not be read. */
   errors: { course: string; message: string }[];
 };
 
-/** How far a running 檢查 TronClass is: courses read, then files downloaded. */
-export type TronClassProgress = {
-  phase: "讀取" | "下載";
-  done: number;
-  total: number;
+/** How far a running 登入課程 is: courses read. */
+export type TronClassProgress = { done: number; total: number };
+
+/** What 下載 fetches: everything, or one course's 教材 or its 作業' attachments. */
+export type TronClassDownloadInput =
+  "all" | { courseId: string; kind: "教材" | "作業" };
+
+/** What one 下載 brought in, and what failed. */
+export type TronClassDownloadResult = {
+  files: { course: string; name: string }[];
+  errors: { course: string; message: string }[];
 };
 
 /** 繳交到 TronClass: file names in the 作業's 產出, and an optional comment. */

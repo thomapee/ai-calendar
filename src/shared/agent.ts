@@ -42,7 +42,7 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   tronclass_overview: "查看 TronClass 總覽",
   tronclass_course: "查看 TronClass 課程",
   tronclass_download: "下載 TronClass 檔案",
-  tronclass_check: "檢查 TronClass",
+  tronclass_check: "登入課程",
   tronclass_submit: "繳交到 TronClass",
 };
 

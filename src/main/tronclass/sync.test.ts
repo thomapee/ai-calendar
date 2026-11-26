@@ -10,6 +10,7 @@ import { NCUE_TRONCLASS, ncueTerm } from "./ncue";
 import {
   cleanCourseName,
   emptyBook,
+  parseCourseFiles,
   parseSnapshot,
   planSync,
   type RemoteCourse,
@@ -51,7 +52,6 @@ const hw = (
   due: "2026-12-01T23:59",
   description: "寫第一章",
   submitted: false,
-  uploads: [],
   ...over,
 });
 
@@ -65,7 +65,6 @@ const remoteCourse = (
   rawName: name,
   error: null,
   homeworks: [],
-  materials: [],
   bulletins: [],
   term: null,
   meetings: null,
@@ -227,41 +226,6 @@ test("作業: new ones are imported; later checks update only fields the student
   expect(third.updates).toEqual([]);
 });
 
-test("files: material and homework uploads are planned once each; video, audio and oversized ones are skipped", () => {
-  const up = (id: number, name: string, size: number | null = 1000) => ({
-    id,
-    isReference: false,
-    name,
-    size,
-    media: /\.(mp4|mp3)$/.test(name),
-  });
-  const plan = planSync(
-    snapshot([
-      remoteCourse(101, "資料結構", {
-        materials: [
-          up(11, "ch1.pdf"),
-          up(12, "lecture.mp4"),
-          up(13, "song.mp3"),
-          up(14, "huge.zip", 300 * 1024 * 1024),
-          up(15, "old.pdf"),
-          up(11, "ch1.pdf"),
-        ],
-        homeworks: [hw(1, { uploads: [up(21, "題目.docx")] })],
-      }),
-    ]),
-    data([course("c1", "資料結構", 101)]),
-    emptyBook(),
-    newId,
-  );
-  expect(
-    plan.downloads.map((d) => [d.upload.id, d.kind, d.targetId, d.course]),
-  ).toEqual([
-    [11, "教材", "c1", "資料結構"],
-    [15, "教材", "c1", "資料結構"],
-    [21, "附件", "new-1", "資料結構"],
-  ]);
-});
-
 test("notices: the first check shows the 5 latest and marks the rest seen; later checks show only new ones", () => {
   const notice = (key: string, at: number) => ({
     key,
@@ -333,20 +297,9 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
             end_time: "2026-12-02T15:59:00Z",
             data: { description: "<p>寫出&amp;證明</p>" },
             submitted: true,
-            uploads: [{ id: 5, name: "lab.pdf", size: 10 }],
           },
           { id: 2, title: "Lab 2", deadline: "2026-12-09" },
           { id: 3, title: "Lab 3", submitted: false, extra: { x: 1 } },
-        ],
-        activities: [
-          {
-            type: "material",
-            uploads: [
-              { id: 7, name: "intro.mp4" },
-              { id: 8, name: "ch1.pdf", type: "document" },
-            ],
-          },
-          { type: "homework", uploads: [{ id: 9, name: "x.pdf" }] },
         ],
         bulletins: [{ id: 4, title: "停課", content: "<b>週三</b>停課" }],
         error: null,
@@ -364,16 +317,9 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
       due: "2026-12-02T23:59",
       description: "寫出&證明",
       submitted: true,
-      uploads: [
-        { id: 5, isReference: false, name: "lab.pdf", size: 10, media: false },
-      ],
     },
     expect.objectContaining({ id: 2, due: "2026-12-09T23:59" }),
     expect.objectContaining({ id: 3, due: null, submitted: false }),
-  ]);
-  expect(c.materials.map((u) => [u.id, u.media])).toEqual([
-    [7, true],
-    [8, false],
   ]);
   expect(c.bulletins[0]).toMatchObject({
     key: "bulletin:4",
@@ -509,4 +455,33 @@ test("class times: open-ended weekly 行程 the student entered are bounded to t
   expect(plan.lookups.map((l) => l.tronclassId)).toEqual([102]);
   expect(plan.summary.scheduledCourses).toEqual(["基礎寫作"]);
   expect(plan.sync.scheduled).toEqual([101]);
+});
+
+test("parseCourseFiles reads 教材 from material activities and each homework's attachments", () => {
+  const files = parseCourseFiles({
+    homeworks: [
+      { id: 1, uploads: [{ id: 5, name: "lab.pdf", size: 10 }] },
+      { title: "no id" },
+    ],
+    activities: [
+      {
+        type: "material",
+        uploads: [
+          { id: 7, name: "intro.mp4" },
+          { id: 8, name: "ch1.pdf", type: "document" },
+        ],
+      },
+      { type: "homework", uploads: [{ id: 9, name: "x.pdf" }] },
+    ],
+  });
+  expect(files.materials.map((u) => [u.id, u.media])).toEqual([
+    [7, true],
+    [8, false],
+  ]);
+  expect([...files.homeworks]).toEqual([
+    [
+      1,
+      [{ id: 5, isReference: false, name: "lab.pdf", size: 10, media: false }],
+    ],
+  ]);
 });

@@ -87,8 +87,9 @@ export function WeekPage({
       {header(
         <WeekHeader
           weekStart={weekStart}
-          onWeek={setAnchor}
-          onToday={() => setAnchor(today)}
+          today={today}
+          weekStartsOn={data.settings.weekStartsOn}
+          onDate={setAnchor}
         />,
       )}
 

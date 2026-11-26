@@ -77,3 +77,64 @@ test("a selected course shows its name, 教材 and 作業, with nothing to edit"
   await userEvent.click(screen.getByRole("button", { name: /期中報告/ }));
   expect(onSelect).toHaveBeenCalledWith("c1", "a1");
 });
+
+test("a TronClass course has 下載教材 and 下載作業; a 下載 reports what came in", async () => {
+  const state = testState({ courses: [{ ...course, tronclassId: 5 }] });
+  const download = vi.fn().mockResolvedValue({
+    ok: true,
+    value: { files: [{ course: "微積分", name: "ch1.pdf" }], errors: [] },
+  });
+  window.api = fakeApi(state, { downloadTronClass: download });
+  const onMessage = vi.fn();
+  render(
+    <CoursesPage
+      state={state}
+      header={() => null}
+      toast={null}
+      onMessage={onMessage}
+      courseId="c1"
+      assignmentId={null}
+      onSelect={vi.fn()}
+      onAskAi={vi.fn()}
+    />,
+  );
+  await userEvent.click(screen.getByRole("button", { name: "下載教材" }));
+  expect(download).toHaveBeenCalledWith({ courseId: "c1", kind: "教材" });
+  expect(onMessage).toHaveBeenCalledWith("已下載 1 個檔案");
+  expect(screen.getByRole("button", { name: "下載作業" })).toBeEnabled();
+});
+
+test("作業 show under 未繳交, 已過期 and 已繳交", () => {
+  const a = (id: string, due: string, status: "未完成" | "已繳交") => ({
+    id,
+    courseId: "c1",
+    title: id,
+    due,
+    description: "",
+    status,
+    folder: id,
+  });
+  window.api = fakeApi(testState());
+  render(
+    <CoursesPage
+      state={testState({
+        courses: [course],
+        assignments: [
+          a("將來", "2999-01-01T23:59", "未完成"),
+          a("錯過", "2000-01-01T23:59", "未完成"),
+          a("交了", "2000-01-02T23:59", "已繳交"),
+        ],
+      })}
+      header={() => null}
+      toast={null}
+      onMessage={vi.fn()}
+      courseId="c1"
+      assignmentId={null}
+      onSelect={vi.fn()}
+      onAskAi={vi.fn()}
+    />,
+  );
+  expect(screen.getByText("未繳交（1）")).toBeInTheDocument();
+  expect(screen.getByText("已過期（1）")).toBeInTheDocument();
+  expect(screen.getByText("已繳交（1）")).toBeInTheDocument();
+});

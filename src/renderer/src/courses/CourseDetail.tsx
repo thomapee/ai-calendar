@@ -1,8 +1,10 @@
-import { dueLabel } from "../../../shared/calendar";
-import type { Data } from "../../../shared/types";
+import { dueLabel, fromMinutes } from "../../../shared/calendar";
+import type { Assignment, Data } from "../../../shared/types";
 import { Button, report } from "../ui";
-import { byDue } from "../week";
+import { useClock } from "../week";
+import { DownloadButton } from "./download";
 import { FileList } from "./FileList";
+import { groupAssignments } from "./groups";
 
 type Props = {
   data: Readonly<Data>;
@@ -11,7 +13,7 @@ type Props = {
   onMessage: (message: string) => void;
 };
 
-/** One course: its 教材 and its 作業. */
+/** One course: its 教材 and its 作業, split by where they stand. */
 export function CourseDetail({
   data,
   courseId,
@@ -19,28 +21,44 @@ export function CourseDetail({
   onMessage,
 }: Props) {
   const course = data.courses.find((c) => c.id === courseId)!;
-  const assignments = data.assignments
-    .filter((a) => a.courseId === courseId)
-    .sort(
-      (a, b) =>
-        Number(a.status === "已繳交") - Number(b.status === "已繳交") ||
-        byDue(a, b),
-    );
+  const { today, minutes } = useClock();
+  const groups = groupAssignments(
+    data.assignments.filter((a) => a.courseId === courseId),
+    `${today}T${fromMinutes(minutes)}`,
+  );
+  const none =
+    groups.todo.length + groups.overdue.length + groups.done.length === 0;
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto flex max-w-[720px] flex-col gap-8 px-8 py-6">
-        <div className="flex items-center gap-2">
-          <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold">
-            {course.name}
-          </h1>
-          <Button
-            onClick={() =>
-              void report(window.api.openFolder("課程", courseId), onMessage)
-            }
-          >
-            開啟資料夾
-          </Button>
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center gap-2">
+            <h1 className="min-w-0 flex-1 truncate text-[20px] font-semibold">
+              {course.name}
+            </h1>
+            <Button
+              onClick={() =>
+                void report(window.api.openFolder("課程", courseId), onMessage)
+              }
+            >
+              開啟資料夾
+            </Button>
+          </div>
+          {course.tronclassId !== undefined && (
+            <div className="-ml-3 flex items-center gap-1">
+              <DownloadButton
+                input={{ courseId, kind: "教材" }}
+                label="下載教材"
+                onMessage={onMessage}
+              />
+              <DownloadButton
+                input={{ courseId, kind: "作業" }}
+                label="下載作業"
+                onMessage={onMessage}
+              />
+            </div>
+          )}
         </div>
 
         <FileList
@@ -51,39 +69,72 @@ export function CourseDetail({
           onMessage={onMessage}
         />
 
-        <section>
-          <h2 className="mb-2 text-[15px] font-semibold">作業</h2>
-          {assignments.length === 0 ? (
+        <section className="flex flex-col gap-4">
+          <h2 className="text-[15px] font-semibold">作業</h2>
+          {none ? (
             <p className="text-[13px] text-ink-soft">沒有作業。</p>
           ) : (
-            <ul className="divide-y divide-line rounded-lg border border-line">
-              {assignments.map((a) => (
-                <li key={a.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenAssignment(a.id)}
-                    className="flex w-full items-center gap-3 px-3 py-2 text-left text-[14px] hover:bg-ink/4"
-                  >
-                    <span
-                      className={
-                        "min-w-0 flex-1 truncate " +
-                        (a.status === "已繳交"
-                          ? "text-ink-faint line-through"
-                          : "")
-                      }
-                    >
-                      {a.title}
-                    </span>
-                    <span className="font-num text-[13px] text-ink-soft tabular-nums">
-                      {a.status === "已繳交" ? "已繳交" : dueLabel(a.due)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <>
+              <AssignmentGroup
+                title="未繳交"
+                list={groups.todo}
+                onOpen={onOpenAssignment}
+              />
+              <AssignmentGroup
+                title="已過期"
+                list={groups.overdue}
+                tone="text-danger"
+                onOpen={onOpenAssignment}
+              />
+              <AssignmentGroup
+                title="已繳交"
+                list={groups.done}
+                tone="text-ink-faint"
+                onOpen={onOpenAssignment}
+              />
+            </>
           )}
         </section>
       </div>
+    </div>
+  );
+}
+
+/** One group of 作業, each with its 截止; an empty group is left out. */
+function AssignmentGroup({
+  title,
+  list,
+  tone = "text-ink-soft",
+  onOpen,
+}: {
+  title: string;
+  list: Assignment[];
+  /** The colour of each 截止. */
+  tone?: string;
+  onOpen: (assignmentId: string) => void;
+}) {
+  if (list.length === 0) return null;
+  return (
+    <div>
+      <h3 className="mb-1.5 text-[13px] text-ink-soft">
+        {title}（{list.length}）
+      </h3>
+      <ul className="divide-y divide-line rounded-lg border border-line">
+        {list.map((a) => (
+          <li key={a.id}>
+            <button
+              type="button"
+              onClick={() => onOpen(a.id)}
+              className="flex w-full items-center gap-3 px-3 py-2 text-left text-[14px] hover:bg-ink/4"
+            >
+              <span className="min-w-0 flex-1 truncate">{a.title}</span>
+              <span className={`font-num text-[13px] tabular-nums ${tone}`}>
+                {dueLabel(a.due)}
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

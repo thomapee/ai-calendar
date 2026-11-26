@@ -34,6 +34,7 @@ function make(notice: string | null) {
     canStoreKeys: () => Promise.resolve(true),
     tronclass,
     checkTronClass: () => Promise.reject(new Error("unused")),
+    downloadTronClass: () => Promise.reject(new Error("unused")),
     submitToTronClass: () => Promise.reject(new Error("unused")),
     version: "1.2.3",
     clearAllData: () => Promise.resolve(),

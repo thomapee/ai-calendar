@@ -9,6 +9,7 @@ import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AiContext, AiOptions } from "../../shared/agent";
 import type {
   TronClassInput,
+  TronClassDownloadInput,
   TronClassSubmitInput,
 } from "../../shared/tronclass";
 import {
@@ -21,6 +22,7 @@ import {
   entryIdSchema,
   pastedInputSchema,
   tronClassInputSchema,
+  tronClassDownloadSchema,
   tronClassSubmitSchema,
 } from "../../shared/schema";
 import type {
@@ -54,7 +56,12 @@ import {
 } from "../agent";
 import type { Files } from "../files";
 import type { Store } from "../store";
-import type { TronClass, TronClassCheck, TronClassSubmit } from "../tronclass";
+import type {
+  TronClass,
+  TronClassCheck,
+  TronClassDownload,
+  TronClassSubmit,
+} from "../tronclass";
 
 const UNEXPECTED = "發生錯誤，請再試一次";
 
@@ -97,8 +104,10 @@ export type HandlerDeps = {
     TronClass,
     "status" | "saveAccount" | "login" | "clearAccount"
   >;
-  /** 檢查 TronClass: brings TronClass into the app without AI. */
+  /** 登入課程: brings TronClass courses and 作業 into the app without AI. */
   checkTronClass: TronClassCheck;
+  /** 下載所有資料, 下載教材 and 下載作業. */
+  downloadTronClass: TronClassDownload;
   /** 繳交到 TronClass: only from the student's click, never the AI. */
   submitToTronClass: TronClassSubmit;
   /** The app version (`app.getVersion()`). */
@@ -120,6 +129,7 @@ export function createHandlers(
     canStoreKeys,
     tronclass,
     checkTronClass,
+    downloadTronClass,
     submitToTronClass,
     version,
     clearAllData,
@@ -253,12 +263,15 @@ export function createHandlers(
         await agent.refresh();
       }),
 
-    getTronClassStatus: () => run(() => tronclass.status()),
+    getTronClassStatus: (probe?: boolean) =>
+      run(() => tronclass.status(probe !== false)),
     saveTronClassAccount: (input: TronClassInput) =>
       run(() => tronclass.saveAccount(parse(tronClassInputSchema, input))),
     loginTronClass: () => run(() => tronclass.login()),
     removeTronClassAccount: () => run(() => tronclass.clearAccount()),
     checkTronClass: () => run(() => checkTronClass()),
+    downloadTronClass: (input: TronClassDownloadInput) =>
+      run(() => downloadTronClass(parse(tronClassDownloadSchema, input))),
     submitToTronClass: (input: TronClassSubmitInput) =>
       run(() => submitToTronClass(parse(tronClassSubmitSchema, input))),
 

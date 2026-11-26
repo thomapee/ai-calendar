@@ -448,6 +448,13 @@ export function createTronClass({
     return null;
   }
 
+  const homeworkList = (id: number, signal?: AbortSignal) =>
+    fetchPaginated(
+      `/api/courses/${id}/homework-activities`,
+      ["homework_activities"],
+      signal,
+    );
+
   /** The student's courses: `/api/my-courses` answers `{ courses: [...] }`. */
   const courseList = (signal?: AbortSignal): Promise<unknown[] | null> =>
     fetchPaginated("/api/my-courses", ["courses"], signal);
@@ -462,19 +469,13 @@ export function createTronClass({
     signal?: AbortSignal,
   ): Promise<RawCourse> {
     try {
-      const [homeworks, activities, bulletins] = await Promise.all([
-        fetchPaginated(
-          `/api/courses/${id}/homework-activities`,
-          ["homework_activities"],
-          signal,
-        ),
-        tryJson([`/api/courses/${id}/activities`], signal),
+      const [homeworks, bulletins] = await Promise.all([
+        homeworkList(id, signal),
         bulletinList(id, signal),
       ]);
       return {
         course,
         homeworks: homeworks ?? [],
-        activities: pickArray(activities, ["activities"]),
         bulletins: bulletins ?? [],
         error: null,
       };
@@ -483,14 +484,14 @@ export function createTronClass({
       return {
         course,
         homeworks: [],
-        activities: [],
         bulletins: [],
         error: err instanceof ActionError ? err.message : "讀取失敗",
       };
     }
   }
 
-  async function status(): Promise<TronClassStatus> {
+  /** The saved account; with `probe`, also whether TronClass still has it signed in. */
+  async function status(probe = true): Promise<TronClassStatus> {
     const [meta, canStore] = await Promise.all([
       credentials.meta(),
       credentials.canStore(),
@@ -505,13 +506,15 @@ export function createTronClass({
         userName: null,
       };
     }
-    const user = await transport.probe(meta.baseUrl).catch(() => null);
+    const user = probe
+      ? await transport.probe(meta.baseUrl).catch(() => null)
+      : undefined;
     return {
       configured: true,
       baseUrl: meta.baseUrl,
       username: meta.username,
       canStore,
-      loggedIn: user !== null,
+      loggedIn: user === undefined ? null : user !== null,
       userName: user?.name ?? null,
     };
   }
@@ -575,8 +578,8 @@ export function createTronClass({
     },
 
     /**
-     * Everything 檢查 TronClass reads, as TronClass sent it: each current course's homeworks,
-     * activities and bulletins, four courses at a time (one course failing is kept as its
+     * Everything 登入課程 reads, as TronClass sent it: each current course's homeworks and
+     * bulletins, four courses at a time (one course failing is kept as its
      * error), and the school's alert messages. `onCourse` hears how many courses are read.
      */
     async snapshot(
@@ -607,6 +610,22 @@ export function createTronClass({
         alertsError = err instanceof ActionError ? err.message : "讀取失敗";
       }
       return { baseUrl, courses, alerts, alertsError };
+    },
+
+    /** A course's homeworks and activities as TronClass sent them, for 下載教材 and 下載作業. */
+    async courseFiles(
+      id: number,
+      signal?: AbortSignal,
+    ): Promise<{ homeworks: unknown[]; activities: unknown[] }> {
+      await requireCreds();
+      const [homeworks, activities] = await Promise.all([
+        homeworkList(id, signal),
+        tryJson([`/api/courses/${id}/activities`], signal),
+      ]);
+      return {
+        homeworks: homeworks ?? [],
+        activities: pickArray(activities, ["activities"]),
+      };
     },
 
     async course(

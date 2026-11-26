@@ -8,6 +8,8 @@ import type {
 } from "./agent";
 import type {
   TronClassCheckResult,
+  TronClassDownloadInput,
+  TronClassDownloadResult,
   TronClassInput,
   TronClassProgress,
   TronClassStatus,
@@ -99,12 +101,16 @@ export interface Api {
   removeApiKey(): Promise<Result>;
   updateAiSettings(patch: Partial<AiSettings>): Promise<Result>;
 
-  getTronClassStatus(): Promise<Result<TronClassStatus>>;
+  /** With `probe` false, answers at once without asking TronClass whether it is signed in. */
+  getTronClassStatus(probe?: boolean): Promise<Result<TronClassStatus>>;
   saveTronClassAccount(input: TronClassInput): Promise<Result<TronClassStatus>>;
   loginTronClass(): Promise<Result<TronClassStatus>>;
   removeTronClassAccount(): Promise<Result>;
-  /** 檢查 TronClass: brings the current semester's TronClass into the app, without AI. */
+  /** 登入課程: brings the current semester's courses and 作業 into the app, without AI. */
   checkTronClass(): Promise<Result<TronClassCheckResult>>;
+  downloadTronClass(
+    input: TronClassDownloadInput,
+  ): Promise<Result<TronClassDownloadResult>>;
   /** 繳交到 TronClass: hands in files from a linked 作業's 產出; resolves to a short summary. */
   submitToTronClass(input: TronClassSubmitInput): Promise<Result<string>>;
 
@@ -114,7 +120,7 @@ export interface Api {
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
   onAgent(cb: (event: AgentEvent) => void): () => void;
-  /** How far a running 檢查 TronClass is. */
+  /** How far a running 登入課程 is. */
   onTronClassProgress(cb: (progress: TronClassProgress) => void): () => void;
   /** The disk path of a file dropped on the window. */
   pathForFile(file: File): string;
@@ -163,6 +169,7 @@ const methods = [
   "loginTronClass",
   "removeTronClassAccount",
   "checkTronClass",
+  "downloadTronClass",
   "submitToTronClass",
   "clearAllData",
   "undo",

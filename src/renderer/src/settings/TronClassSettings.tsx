@@ -12,8 +12,8 @@ export function TronClassSettings() {
   const { error, setError } = useInlineError();
 
   const load = useCallback(
-    () =>
-      window.api.getTronClassStatus().then((r) => {
+    (probe = true) =>
+      window.api.getTronClassStatus(probe).then((r) => {
         if (r.ok) {
           setStatus(r.value);
           setUsername((prev) => prev || r.value.username);
@@ -24,8 +24,9 @@ export function TronClassSettings() {
     [setError],
   );
 
+  // The account shows at once; whether it is signed in follows when TronClass answers.
   useEffect(() => {
-    void load();
+    void load(false).then(() => load());
   }, [load]);
 
   if (!status)
@@ -110,9 +111,11 @@ export function TronClassSettings() {
         <div className="flex flex-col gap-3 rounded-md border border-line bg-paper p-3.5">
           <div className="flex flex-col gap-1 text-[13px]">
             <span className="font-medium">
-              {status.loggedIn
-                ? `已連線（${status.userName ?? status.username}）`
-                : "已儲存帳號（尚未登入或階段已過期）"}
+              {status.loggedIn === null
+                ? "已儲存帳號（確認登入狀態中…）"
+                : status.loggedIn
+                  ? `已連線（${status.userName ?? status.username}）`
+                  : "已儲存帳號（尚未登入或階段已過期）"}
             </span>
             <span className="text-ink-soft">帳號：{status.username}</span>
           </div>

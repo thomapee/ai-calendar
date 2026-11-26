@@ -22,15 +22,12 @@ function lines(r: TronClassCheckResult): string[] {
     r.scheduledCourses.length
       ? `排進日曆：${r.scheduledCourses.join("、")}`
       : "",
-    r.files.length
-      ? `下載檔案：${r.files.map((f) => `${f.course}／${f.name}`).join("、")}`
-      : "",
   ].filter(Boolean);
 }
 
 /**
- * 「檢查 TronClass」: one click, no AI; main does the work and this shows what came in. Kept
- * self-contained so it can move anywhere.
+ * 「登入課程」: one click, no AI; main brings in the courses and 作業 and this shows what came
+ * in. Files come with the 下載 buttons.
  */
 export function TronClassCheck() {
   const [busy, setBusy] = useState(false);
@@ -57,10 +54,10 @@ export function TronClassCheck() {
   const open = result !== null || error !== null;
   const summary = result ? lines(result) : [];
   const label = !busy
-    ? "檢查 TronClass"
+    ? "登入課程"
     : progress
-      ? `${progress.phase === "讀取" ? "讀取課程" : "下載檔案"} ${progress.done}/${progress.total}`
-      : "檢查中…";
+      ? `讀取課程 ${progress.done}/${progress.total}`
+      : "登入中…";
   return (
     <div className="relative">
       <Button onClick={() => void check()} disabled={busy}>
@@ -79,9 +76,7 @@ export function TronClassCheck() {
           {result && (
             <div className="flex flex-col gap-2">
               {summary.length === 0 && result.notices.length === 0 && (
-                <p className="text-ink-soft">
-                  沒有新的課程、作業、檔案或通知。
-                </p>
+                <p className="text-ink-soft">沒有新的課程、作業或通知。</p>
               )}
               {summary.map((line) => (
                 <p key={line}>{line}</p>

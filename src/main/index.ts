@@ -33,6 +33,7 @@ import {
   createElectronTransport,
   createTronClass,
   createTronClassCheck,
+  createTronClassDownload,
   createTronClassSubmit,
 } from "./tronclass";
 
@@ -191,6 +192,7 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
+    downloadTronClass: createTronClassDownload({ tronclass, store, disk }),
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     version: app.getVersion(),
     clearAllData: () =>
@@ -224,12 +226,19 @@ async function start(): Promise<void> {
   );
 
   win = createWindow();
+  // Pi takes a second or more to load and holds up the main process meanwhile; loading it once
+  // the window is up keeps that off the first open of 設定 or the AI.
+  win.webContents.once("did-finish-load", () => {
+    void getRuntime().catch((err: unknown) =>
+      console.error("Loading Pi:", err),
+    );
+  });
   store.onChange(() => {
     if (win && !win.isDestroyed())
       win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
   // With a saved account, TronClass is checked on every launch, in the background; a click on
-  // 檢查 TronClass meanwhile gets this run's result.
+  // 登入課程 meanwhile gets this run's result.
   void tronclass
     .configured()
     .then((ok) => (ok ? checkTronClass() : undefined))

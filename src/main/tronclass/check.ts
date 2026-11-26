@@ -1,5 +1,4 @@
-import { readdir, readFile, stat } from "node:fs/promises";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { z } from "zod";
 import { nextColor } from "../../shared/palette";
 import type {
@@ -9,11 +8,9 @@ import type {
 import type { Data } from "../../shared/types";
 import { ActionError, assignmentFolder, newFolder } from "../actions";
 import { STOPPED } from "../browser";
-import { folderName, folderOf, workspaceRoot, type Disk } from "../courses";
+import { folderName, workspaceRoot, type Disk } from "../courses";
 import { writeAtomic, type Changes } from "../store";
 import type { TronClass } from "./client";
-import { sanitizeDownloadName } from "./format";
-import { mapLimit } from "./limit";
 import { lookupMeetings, type Fetch } from "./ncue";
 import {
   changesData,
@@ -57,33 +54,6 @@ async function readBook(file: string): Promise<SyncBook> {
   } catch {
     return emptyBook();
   }
-}
-
-/**
- * Whether `destDir` already holds this upload: a file under the name a download gives it, or that
- * name with ` (2)`, ` (3)`… (another upload of that name came first), of TronClass's size when it
- * gave one.
- */
-async function alreadyThere(
-  destDir: string,
-  upload: { id: number; name: string; size: number | null },
-): Promise<boolean> {
-  const name = sanitizeDownloadName(upload.name, `tronclass-${upload.id}`);
-  const { name: base, ext } = path.parse(name.toLowerCase());
-  const ours = (file: string) => {
-    const f = file.toLowerCase();
-    if (f.length < base.length + ext.length) return false;
-    if (!f.startsWith(base) || !f.endsWith(ext)) return false;
-    const mid = f.slice(base.length, f.length - ext.length);
-    return mid === "" || /^ \(\d+\)$/.test(mid);
-  };
-  const files = await readdir(destDir).catch(() => []);
-  for (const file of files.filter(ours)) {
-    const s = await stat(path.join(destDir, file)).catch(() => null);
-    if (s?.isFile() && (upload.size === null || s.size === upload.size))
-      return true;
-  }
-  return false;
 }
 
 /**
@@ -146,9 +116,9 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
 }
 
 /**
- * 檢查 TronClass: brings the current semester's courses, 作業, files and notices into the app,
- * without AI. All 課程 and 作業 changes are one undo entry; files and bookkeeping are not undone.
- * A check asked for while one runs gets that one's result.
+ * 登入課程: brings the current semester's courses, 作業 and notices into the app, without AI. All
+ * 課程 and 作業 changes are one undo entry; the bookkeeping is not undone. A check asked for while
+ * one runs gets that one's result. Files come with 下載 (`download.ts`).
  */
 export function createTronClassCheck({
   tronclass,
@@ -158,14 +128,14 @@ export function createTronClassCheck({
   publicFetch = (url, init) => fetch(url, init),
   onProgress,
 }: {
-  tronclass: Pick<TronClass, "snapshot" | "downloadFile">;
+  tronclass: Pick<TronClass, "snapshot">;
   store: Changes;
   disk: Disk;
   /** The bookkeeping file (`userData/tronclass-sync.json`). */
   file: string;
   /** For the school's public class-time query: a plain request, never with the TronClass session. */
   publicFetch?: Fetch;
-  /** How far a running check is, whoever started it (the student or the AI). */
+  /** How many courses a running check has read, whoever started it (the student or the AI). */
   onProgress?: (progress: TronClassProgress) => void;
 }): TronClassCheck {
   let running: Promise<TronClassCheckResult> | null = null;
@@ -173,7 +143,7 @@ export function createTronClassCheck({
   async function run(signal?: AbortSignal): Promise<TronClassCheckResult> {
     const remote = parseSnapshot(
       await tronclass.snapshot(signal, (done, total) =>
-        onProgress?.({ phase: "讀取", done, total }),
+        onProgress?.({ done, total }),
       ),
     );
     const book = await readBook(file);
@@ -207,60 +177,11 @@ export function createTronClassCheck({
       });
 
     await writeAtomic(file, JSON.stringify(plan.book));
-
-    // The files are what is in the folders: only those missing are fetched, and counted.
-    const missing = (
-      await Promise.all(
-        plan.downloads.map(async (d) => {
-          const destDir = folderOf(
-            store.data,
-            disk.defaultRoot,
-            d.kind,
-            d.targetId,
-          );
-          return destDir && !(await alreadyThere(destDir, d.upload))
-            ? [{ ...d, destDir }]
-            : [];
-        }),
-      )
-    ).flat();
-    let done = 0;
-    const total = missing.length;
-    if (total > 0) onProgress?.({ phase: "下載", done, total });
-    const outcomes = await mapLimit(
-      missing,
-      3,
-      async ({ upload, kind, destDir, course }) => {
-        let outcome:
-          { file: { course: string; name: string } } | { error: string };
-        try {
-          const saved = await tronclass.downloadFile({
-            uploadId: upload.id,
-            isReference: upload.isReference,
-            destDir,
-            fileName: upload.name,
-            readOnly: kind === "教材",
-            signal,
-          });
-          outcome = { file: { course, name: saved.name } };
-        } catch (err) {
-          if (signal?.aborted) throw err;
-          const why = err instanceof ActionError ? err.message : "下載失敗";
-          outcome = { error: `${upload.name}：${why}` };
-        }
-        onProgress?.({ phase: "下載", done: ++done, total });
-        return outcome;
-      },
-    );
-    const files = outcomes.flatMap((o) => ("file" in o ? [o.file] : []));
-    const errors = [
-      ...plan.errors,
-      ...lookupErrors,
-      ...outcomes.flatMap((o, i) =>
-        "error" in o ? [{ course: missing[i]!.course, message: o.error }] : [],
-      ),
-    ];
-    return { ...plan.summary, files, notices: plan.notices, errors };
+    return {
+      ...plan.summary,
+      notices: plan.notices,
+      errors: [...plan.errors, ...lookupErrors],
+    };
   }
 
   return (signal) =>

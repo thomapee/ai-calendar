@@ -45,7 +45,7 @@ test("a cancelled pointer ends the drag without creating a 行程", () => {
   expect(onCreate).toHaveBeenCalledTimes(1);
 });
 
-test("an unfinished 作業 due this week shows a marker that opens it", () => {
+test("an unfinished 作業 due this week shows under its date and opens from the list", () => {
   const onOpenAssignment = vi.fn();
   render(
     <WeekView
@@ -74,7 +74,8 @@ test("an unfinished 作業 due this week shows a marker that opens it", () => {
       onOpenAssignment={onOpenAssignment}
     />,
   );
-  fireEvent.click(screen.getByRole("button", { name: "截止：期中報告 23:59" }));
+  fireEvent.click(screen.getByRole("button", { name: "1 項截止" }));
+  fireEvent.click(screen.getByRole("button", { name: /期中報告/ }));
   expect(onOpenAssignment).toHaveBeenCalledWith("a1");
 });
 
