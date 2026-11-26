@@ -76,7 +76,7 @@ export type AgentDeps = {
   hasPython: boolean;
   /** The bundled Python's folder (`python.exe` is in it). */
   pythonDir: string;
-  /** The app's `resources` folder: `scripts` lives in it. */
+  /** The app's `resources` folder: `skills` (Agent Skills) and `scripts` live in it. */
   resourcesDir: string;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
@@ -302,7 +302,9 @@ export function createAgent(deps: AgentDeps) {
             supports: supportsSearch,
           }),
         ],
+        // Nothing from the student's own folders, but the skills we bundle.
         noSkills: true,
+        additionalSkillPaths: [path.join(deps.resourcesDir, "skills")],
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,

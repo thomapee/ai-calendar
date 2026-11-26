@@ -194,6 +194,35 @@ describe("agent", () => {
     },
   );
 
+  it.each([
+    ["the default prompt", null],
+    ["the student's own prompt", "只用英文回答"],
+  ])("lists the bundled skill for the model with %s", async (_name, own) => {
+    const { agent, fake, store } = await setup();
+    if (own !== null)
+      await store.change("own prompt", (d) => {
+        d.settings.ai = { ...d.settings.ai, systemPrompt: own };
+      });
+    let system = "";
+    fake.respond([
+      (context) => {
+        system = context.messages
+          .flatMap((m) =>
+            m.role === "system" ? Object.values(m.sections ?? {}) : [],
+          )
+          .join(" ");
+        return fauxAssistantMessage("好");
+      },
+    ]);
+    await agent.send("嗨");
+    await settled(agent);
+    if (own !== null) expect(system).toContain(own);
+    expect(system).toContain("<name>make-documents</name>");
+    expect(system).toContain(
+      path.resolve("resources", "skills", "make-documents"),
+    );
+  });
+
   describe("Google's built-in tools", () => {
     it("loads as an inline extension that changes a Gemini 3+ request", async () => {
       const s = await setup({ search: true });
