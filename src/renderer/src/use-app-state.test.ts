@@ -18,6 +18,6 @@ test("a state pushed before the first read answers is not overwritten by it", as
   });
   const { result } = renderHook(() => useAppState());
   act(() => push(newer));
-  await act(async () => answer(older));
+  await act(() => Promise.resolve(answer(older)));
   await waitFor(() => expect(result.current.state).toBe(newer));
 });
