@@ -110,8 +110,7 @@ async function start(): Promise<void> {
   const pythonDir = app.isPackaged
     ? path.join(process.resourcesPath, "python")
     : path.join(app.getAppPath(), "build", "python");
-  // Skills and scripts for the AI: electron-builder copies resources/skills and
-  // resources/scripts next to python (extraResources); in dev they are read from the repo.
+  // Scripts for the AI: electron-builder copies resources/scripts next to python (extraResources); in dev they are read from the repo.
   const resourcesDir = app.isPackaged
     ? process.resourcesPath
     : path.join(app.getAppPath(), "resources");

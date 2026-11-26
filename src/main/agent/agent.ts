@@ -76,7 +76,7 @@ export type AgentDeps = {
   hasPython: boolean;
   /** The bundled Python's folder (`python.exe` is in it). */
   pythonDir: string;
-  /** The app's `resources` folder: `skills` (Agent Skills) and `scripts` live in it. */
+  /** The app's `resources` folder: `scripts` lives in it. */
   resourcesDir: string;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
@@ -267,19 +267,8 @@ export function createAgent(deps: AgentDeps) {
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
-    // The built-in tools go with the model and the key, so the prompt line (and with it the
-    // session) changes when either does.
-    const searchOn =
-      supportsSearch(settings.provider, searchModel(settings)) &&
-      !refusedKeys.has(key);
     const hasTronClass = Boolean(await deps.tronclass?.configured());
-    const prompt = systemPrompt(
-      settings,
-      cwd,
-      deps.hasPython,
-      searchOn,
-      hasTronClass,
-    );
+    const prompt = systemPrompt(settings);
     const want = [settings.provider, key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(settings.provider, key);
@@ -313,9 +302,7 @@ export function createAgent(deps: AgentDeps) {
             supports: supportsSearch,
           }),
         ],
-        // Nothing from the student's own folders, but the skills we bundle.
         noSkills: true,
-        additionalSkillPaths: [path.join(deps.resourcesDir, "skills")],
         noPromptTemplates: true,
         noThemes: true,
         noContextFiles: true,

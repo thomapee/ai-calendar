@@ -195,16 +195,8 @@ async function main() {
       }
       return `python ${result.stdout.trim()}`;
     });
-    await check("bundled skills and read_document run", () => {
+    await check("read_document runs", () => {
       const resources = path.join(appDir ?? path.dirname(exe), "resources");
-      for (const skill of [
-        "make-documents",
-        "plan-assignment",
-        "organize-files",
-      ]) {
-        const file = path.join(resources, "skills", skill, "SKILL.md");
-        if (!existsSync(file)) throw new Error(`${file} does not exist`);
-      }
       const script = path.join(resources, "scripts", "read_document.py");
       if (!existsSync(script)) throw new Error(`${script} does not exist`);
       const sample = path.join(
@@ -232,7 +224,7 @@ async function main() {
         throw new Error(`${result.stderr || result.stdout}`.trim());
       if (!result.stdout.includes("封裝檢查"))
         throw new Error(`unexpected output: ${result.stdout}`);
-      return "3 skills, read_document.py read a .txt";
+      return "read_document.py read a .txt";
     });
     await check("week page rendered", async () => {
       // The weekday headers appear once the app has loaded its data.

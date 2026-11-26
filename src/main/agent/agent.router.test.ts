@@ -84,7 +84,6 @@ async function setup(
     models: ["faux-strong", "faux-cheap"],
     tokensPerSecond: options.tokensPerSecond,
   });
-  const judged: string[] = [];
   const agent = createAgent({
     agentDir: path.join(dir, "pi"),
     conversationsDir: path.join(dir, "conversations"),
@@ -99,10 +98,7 @@ async function setup(
     resourcesDir: path.resolve("resources"),
     browser: { printToPdf: () => Promise.resolve() },
     trashItem: () => Promise.resolve(),
-    supportsSearch: (_provider, model) => {
-      judged.push(model);
-      return options.search === true;
-    },
+    supportsSearch: () => options.search === true,
     thumbnail: () => null,
     openPath: () => Promise.resolve(""),
     reveal: () => undefined,
@@ -131,7 +127,7 @@ async function setup(
     await agent.send(text, {}, files);
     return settled();
   };
-  return { agent, fake, calls, say, settled, answer, judged, store };
+  return { agent, fake, calls, say, settled, answer, store };
 }
 
 const answers =
@@ -252,13 +248,6 @@ describe("automatic model", () => {
     await s.say("改成七點");
     expect(s.calls.map((c) => c.model)).toEqual(["faux-cheap", "faux-cheap"]);
     expect(classify).toHaveBeenCalledTimes(2);
-  });
-
-  it("judges Google's search tools by a real model id, never auto", async () => {
-    const s = await setup(answers("simple"));
-    await s.say("明天打工");
-    expect(s.judged.length).toBeGreaterThan(0);
-    expect(s.judged).not.toContain("auto");
   });
 
   it("uses the strong model when the classifier fails", async () => {
