@@ -247,7 +247,7 @@ async function start(): Promise<void> {
       win.webContents.send(EVENT_CHANNELS.state, handlers.state());
   });
   // With a saved account, TronClass is checked on every launch, in the background; a click on
-  // 登入課程 meanwhile gets this run's result.
+  // 重新整理作業 meanwhile gets this run's result.
   void tronclass
     .configured()
     .then((ok) => (ok ? checkTronClass() : undefined))

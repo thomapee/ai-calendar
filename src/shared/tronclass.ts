@@ -17,10 +17,10 @@ export type TronClassInput = {
   password: string;
 };
 
-/** A 作業 named in a 登入課程 result. */
+/** A 作業 named in a 重新整理作業 result. */
 export type TronClassCheckItem = { course: string; title: string };
 
-/** What one 登入課程 brought in. */
+/** What one 重新整理作業 brought in. */
 export type TronClassCheckResult = {
   newCourses: string[];
   /** Existing 課程 now linked to a TronClass course. */
@@ -35,12 +35,11 @@ export type TronClassCheckResult = {
   errors: { course: string; message: string }[];
 };
 
-/** How far a running 登入課程 is: courses read. */
+/** How far a running 重新整理作業 is: courses read. */
 export type TronClassProgress = { done: number; total: number };
 
-/** What 下載 fetches: everything, or one course's 教材 or its 作業' attachments. */
-export type TronClassDownloadInput =
-  "all" | { courseId: string; kind: "教材" | "作業" };
+/** What 下載 fetches: every course's 教材 and 作業 attachments, or one course's 教材. */
+export type TronClassDownloadInput = "all" | { courseId: string };
 
 /** What one 下載 brought in, and what failed. */
 export type TronClassDownloadResult = {

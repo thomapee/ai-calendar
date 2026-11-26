@@ -85,7 +85,7 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
 }
 
 /**
- * 登入課程: brings the current semester's courses and 作業 into the app, without AI. All
+ * 重新整理作業: brings the current semester's courses and 作業 into the app, without AI. All
  * 課程 and 作業 changes are one undo entry. A check asked for while one runs gets that one's
  * result. Files come with 下載 (`download.ts`).
  */

@@ -17,7 +17,7 @@ export type TronClassToolDeps = {
     TronClass,
     "overview" | "course" | "downloadFile" | "submitHomework"
   > & {
-    /** 登入課程 (`main/tronclass/check.ts`). */
+    /** 重新整理作業 (`main/tronclass/check.ts`). */
     check: TronClassCheck;
   };
   store: Changes;

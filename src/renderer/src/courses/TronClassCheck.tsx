@@ -3,7 +3,7 @@ import type { TronClassProgress } from "../../../shared/tronclass";
 import { Button } from "../ui";
 
 /**
- * 「登入課程」: one click, no AI; main brings in the courses and 作業, which show on the page.
+ * 「重新整理作業」: one click, no AI; main brings in the courses and 作業, which show on the page.
  * Like the 下載 buttons it says nothing when it works; only a failure shows a message.
  */
 export function TronClassCheck({
@@ -36,10 +36,10 @@ export function TronClassCheck({
   return (
     <Button onClick={() => void check()} disabled={busy}>
       {!busy
-        ? "登入課程"
+        ? "重新整理作業"
         : progress
           ? `讀取課程 ${progress.done}/${progress.total}`
-          : "登入中…"}
+          : "重新整理中…"}
     </Button>
   );
 }

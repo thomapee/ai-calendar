@@ -78,7 +78,7 @@ test("a selected course shows its name, 教材 and 作業, with nothing to edit"
   expect(onSelect).toHaveBeenCalledWith("c1", "a1");
 });
 
-test("a TronClass course has 下載教材 and 下載作業; a 下載 that works shows no message", async () => {
+test("a TronClass course has 下載教材 (and no 下載作業); a 下載 that works shows no message", async () => {
   const state = testState({ courses: [{ ...course, tronclassId: 5 }] });
   const download = vi.fn().mockResolvedValue({
     ok: true,
@@ -99,9 +99,9 @@ test("a TronClass course has 下載教材 and 下載作業; a 下載 that works 
     />,
   );
   await userEvent.click(screen.getByRole("button", { name: "下載教材" }));
-  expect(download).toHaveBeenCalledWith({ courseId: "c1", kind: "教材" });
+  expect(download).toHaveBeenCalledWith({ courseId: "c1" });
   expect(onMessage).not.toHaveBeenCalled();
-  expect(screen.getByRole("button", { name: "下載作業" })).toBeEnabled();
+  expect(screen.queryByRole("button", { name: "下載作業" })).toBeNull();
 });
 
 test("作業 show under 未繳交, 已過期 and 已繳交", () => {

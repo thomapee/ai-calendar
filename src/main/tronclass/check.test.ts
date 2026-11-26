@@ -221,26 +221,22 @@ test("下載所有資料 saves 教材 read-only and 作業 attachments, skipping
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
 });
 
-test("下載教材 and 下載作業 fetch only that course's 教材 or attachments; a course not on TronClass is refused", async () => {
+test("下載教材 fetches only that course's 教材, not its 作業 attachments; a course not on TronClass is refused", async () => {
   const { store, check, download, requests } = await setup();
   await check();
   const id = store.data.courses.find((c) => c.tronclassId === 101)!.id;
 
-  expect((await download({ courseId: id, kind: "教材" })).files).toEqual([
+  expect((await download({ courseId: id })).files).toEqual([
     { course: "資料結構", name: "ch1.pdf" },
-  ]);
-  expect((await download({ courseId: id, kind: "作業" })).files).toEqual([
-    { course: "資料結構", name: "lab1.pdf" },
   ]);
   expect(requests.filter((r) => r.endsWith("/blob"))).toEqual([
     "/api/uploads/801/blob",
-    "/api/uploads/901/blob",
   ]);
 
   await store.change("unlink", (d) => {
     delete d.courses.find((c) => c.id === id)!.tronclassId;
   });
-  await expect(download({ courseId: id, kind: "教材" })).rejects.toThrow(
+  await expect(download({ courseId: id })).rejects.toThrow(
     "這門課沒有連結 TronClass",
   );
 });
@@ -252,7 +248,7 @@ test("downloads pressed together fetch a shared file once", async () => {
 
   const [all, one] = await Promise.all([
     download("all"),
-    download({ courseId: id, kind: "教材" }),
+    download({ courseId: id }),
   ]);
   expect([...all.files, ...one.files].map((f) => f.name).sort()).toEqual([
     "ch1.pdf",

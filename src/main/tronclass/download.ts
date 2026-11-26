@@ -59,8 +59,8 @@ async function alreadyThere(
 }
 
 /**
- * 下載所有資料, 下載教材 and 下載作業: the files TronClass has for linked 課程 and 作業 that
- * their folders lack. Several may run at once; one file asked for twice is fetched once.
+ * 下載所有資料 (every course's 教材 and 作業 attachments) and 下載教材 (one course's): the files
+ * TronClass has for linked 課程 and 作業 that their folders lack. Several may run at once; one file asked for twice is fetched once.
  */
 export function createTronClassDownload({
   tronclass,
@@ -108,8 +108,8 @@ export function createTronClassDownload({
         (input === "all" || c.id === input.courseId),
     );
     if (input !== "all" && courses.length === 0)
-      throw new ActionError("這門課沒有連結 TronClass，請先按「登入課程」");
-    const kinds = input === "all" ? ["教材", "作業"] : [input.kind];
+      throw new ActionError("這門課沒有連結 TronClass，請先按「重新整理作業」");
+    const withAttachments = input === "all";
     const errors: TronClassDownloadResult["errors"] = [];
 
     const wanted = (
@@ -128,10 +128,9 @@ export function createTronClassDownload({
           return [];
         }
         const out: Wanted[] = [];
-        if (kinds.includes("教材"))
-          for (const upload of files.materials)
-            out.push({ upload, kind: "教材", targetId: c.id, course: c.name });
-        if (kinds.includes("作業"))
+        for (const upload of files.materials)
+          out.push({ upload, kind: "教材", targetId: c.id, course: c.name });
+        if (withAttachments)
           for (const a of store.data.assignments) {
             const uploads =
               a.courseId === c.id && a.tronclassId !== undefined

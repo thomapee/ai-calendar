@@ -21,7 +21,7 @@ const changed = () => {
 };
 
 const keyOf = (input: TronClassDownloadInput) =>
-  input === "all" ? "all" : `${input.courseId}:${input.kind}`;
+  input === "all" ? "all" : input.courseId;
 
 /** What failed, for the toast; null when everything came in. */
 export function downloadError(r: TronClassDownloadResult): string | null {
@@ -32,7 +32,7 @@ export function downloadError(r: TronClassDownloadResult): string | null {
 }
 
 /**
- * A 下載 button: 下載所有資料, 下載教材 or 下載作業. Each may run while the others do; one
+ * A 下載 button: 下載所有資料 or 下載教材. Each may run while the others do; one
  * already running shows 下載中… and is not started twice. Only a failure shows a message.
  */
 export function DownloadButton({

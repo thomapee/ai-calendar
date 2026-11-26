@@ -49,13 +49,8 @@ export function CourseDetail({
           {course.tronclassId !== undefined && (
             <div className="-ml-3 flex items-center gap-1">
               <DownloadButton
-                input={{ courseId, kind: "教材" }}
+                input={{ courseId }}
                 label="下載教材"
-                onMessage={onMessage}
-              />
-              <DownloadButton
-                input={{ courseId, kind: "作業" }}
-                label="下載作業"
                 onMessage={onMessage}
               />
             </div>

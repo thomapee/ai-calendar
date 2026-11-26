@@ -29,7 +29,7 @@ import {
   type Meeting,
 } from "./ncue";
 
-/** 登入課程: TronClass JSON → a typed snapshot → a plan of changes, all without IO. */
+/** 重新整理作業: TronClass JSON → a typed snapshot → a plan of changes, all without IO. */
 
 export type RemoteUpload = {
   id: number;
