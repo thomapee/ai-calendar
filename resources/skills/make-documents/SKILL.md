@@ -5,7 +5,7 @@ description: 做 Word（docx）、簡報（pptx）或 Excel（xlsx）的作業�
 
 # 做文件
 
-用 python-docx、python-pptx、openpyxl 直接產生檔案：先把程式寫成 .py 檔，再用 PowerShell 執行。
+用 python-docx、python-pptx、openpyxl 直接產生檔案：先把程式寫成 .py 檔，再用 PowerShell 執行。「產出」只放要交給學生的檔案；程式檔和圖表圖片放在作業資料夾。
 
 ## 中文字型
 
@@ -52,4 +52,4 @@ Excel：`Font(name="Microsoft JhengHei")` 就夠了。
 
 ## 收尾
 
-存進該作業的「產出」資料夾，確認檔案真的存在，再告訴學生檔名。
+存進該作業的「產出」資料夾，用 read_document 讀回檔案，確認內容完整、圖片都在，再告訴學生檔名。
