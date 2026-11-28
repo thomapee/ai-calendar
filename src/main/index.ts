@@ -128,6 +128,12 @@ async function start(): Promise<void> {
   if (hasPython) {
     Object.assign(process.env, pythonEnv(pythonDir, userData, process.env));
   }
+  // MXC, which runs the AI's PowerShell in a container, finds its binaries here once installed
+  // (electron-builder copies them out of app.asar); in dev, in its own package.
+  if (app.isPackaged) {
+    process.env.MXC_BIN_DIR = path.join(process.resourcesPath, "mxc");
+    process.env.MXC_FFI_DIR = path.join(process.resourcesPath, "mxc", "x64");
+  }
   const cipher = {
     available: () => safeStorage.isAsyncEncryptionAvailable(),
     encrypt: (s: string) => safeStorage.encryptStringAsync(s),

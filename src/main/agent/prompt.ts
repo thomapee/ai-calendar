@@ -18,6 +18,8 @@ const WINDOWS_POWERSHELL =
 
 const TRONCLASS = "已連接 TronClass：作業做完就繳交。";
 
+const REACH = "只能讀寫工作資料夾裡的檔案；學生附加的檔案可以讀。";
+
 /** What the system knows about this computer and account, for the prompt. */
 export type PromptFacts = {
   /** The bundled Python is there. */
@@ -30,8 +32,8 @@ export type PromptFacts = {
 
 /**
  * The prompt Pi gets: the student's own or the default, then what the system knows: the
- * bundled Python, Windows PowerShell 5.1, TronClass when connected, and the 工作資料夾 (Pi adds
- * the path itself, but the tools call it by this name).
+ * bundled Python, Windows PowerShell 5.1, TronClass when connected, that the tools reach only the
+ * 工作資料夾, and its path (Pi adds the path itself, but the tools call it by this name).
  */
 export function systemPrompt(
   settings: AiSettings,
@@ -43,6 +45,7 @@ export function systemPrompt(
     facts.python ? PYTHON : "",
     facts.windowsPowerShell ? WINDOWS_POWERSHELL : "",
     facts.tronClass ? TRONCLASS : "",
+    REACH,
     `工作資料夾：${root}`,
   ]
     .filter(Boolean)

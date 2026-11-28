@@ -25,7 +25,11 @@ test("the app tools' descriptions and parameter schemas stay under the budget", 
     }),
     ...documentTools({
       root: () => root,
-      privateArea: { dir: path.join(root, "app"), except: [] },
+      reach: {
+        read: [root],
+        write: [root],
+        privateArea: { dir: path.join(root, "app"), except: [] },
+      },
       python: null,
     }),
   ];

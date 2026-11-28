@@ -60,6 +60,31 @@ export function isPrivate(target: string, area: PrivateArea): boolean {
   return insideAny(target, [area.dir]) && !insideAny(target, area.except);
 }
 
+export const OUTSIDE_REFUSAL = "只能讀寫工作資料夾裡的檔案";
+
+/**
+ * Where the AI's file tools reach: they read in `read` (the 工作資料夾, pasted attachments, the
+ * bundled skills) and write in `write` (the 工作資料夾), and never touch the app's own folder,
+ * should the 工作資料夾 hold it.
+ */
+export type Reach = {
+  read: readonly string[];
+  write: readonly string[];
+  privateArea: PrivateArea;
+};
+
+/** Why a tool may not read the absolute path `target`, or null when it may. */
+export function readRefusal(target: string, reach: Reach): string | null {
+  if (isPrivate(target, reach.privateArea)) return PRIVATE_REFUSAL;
+  return insideAny(target, reach.read) ? null : OUTSIDE_REFUSAL;
+}
+
+/** Why a tool may not write the absolute path `target`, or null when it may. */
+function writeRefusal(target: string, reach: Reach): string | null {
+  if (isPrivate(target, reach.privateArea)) return PRIVATE_REFUSAL;
+  return insideAny(target, reach.write) ? null : OUTSIDE_REFUSAL;
+}
+
 /**
  * A local file's bytes in chunks, as Pi's own read tool streams them: a regular file up to its
  * size when opened, so a growing file still ends.
@@ -76,19 +101,19 @@ async function* fileChunks(file: string): AsyncIterable<Uint8Array> {
 }
 
 export type FileGuard = {
+  /** Where the tools may read and write. */
+  reach: Reach;
   /** Every course's 教材 folder, absolute: write and edit refuse them. */
   materialDirs: () => readonly string[];
-  /** The app's own folder: no file tool reads or writes it. */
-  privateArea: PrivateArea;
   /** Runs each write of a file (the file checkpoints). */
   track?: (file: string, write: () => Promise<void>) => Promise<void>;
 };
 
 /**
- * Pi's `read`, `ls`, `write` and `edit` tools with file operations that refuse the app's own
- * folder, and for writes any 教材 folder. The check runs on the absolute path Pi has already
- * resolved (`/c/…`, `file:///…`, `~`, relative), so no path spelling gets around it. They replace
- * the built-in tools of the same names; write and edit run one at a time, like the app's tools.
+ * Pi's `read`, `ls`, `write` and `edit` tools with file operations that stay within `reach`, and
+ * for writes out of any 教材 folder. The check runs on the absolute path Pi has already resolved
+ * (`/c/…`, `file:///…`, `~`, relative), so no path spelling gets around it. They replace the
+ * built-in tools of the same names; write and edit run one at a time, like the app's tools.
  */
 export function guardedFileTools(
   pi: Pi,
@@ -97,10 +122,12 @@ export function guardedFileTools(
 ): ToolDefinition[] {
   const track = guard.track ?? ((_file, write) => write());
   const readable = (p: string) => {
-    if (isPrivate(p, guard.privateArea)) throw new Error(PRIVATE_REFUSAL);
+    const why = readRefusal(p, guard.reach);
+    if (why) throw new Error(why);
   };
   const writable = (p: string) => {
-    readable(p);
+    const why = writeRefusal(p, guard.reach);
+    if (why) throw new Error(why);
     if (insideAny(p, guard.materialDirs())) throw new Error(MATERIALS_REFUSAL);
   };
   const read = pi.createReadToolDefinition(cwd, {

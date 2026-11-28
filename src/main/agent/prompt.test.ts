@@ -5,13 +5,15 @@ import { DEFAULT_SYSTEM_PROMPT, materialDirs, systemPrompt } from "./prompt";
 describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;
 
-  it("uses the default and adds the 工作資料夾", () => {
+  it("uses the default and adds that the tools reach only the 工作資料夾", () => {
     const text = systemPrompt({ ...ai, systemPrompt: null }, "D:\\x", {
       python: false,
       windowsPowerShell: false,
       tronClass: false,
     });
-    expect(text).toBe(`${DEFAULT_SYSTEM_PROMPT}\n\n工作資料夾：D:\\x`);
+    expect(text).toBe(
+      `${DEFAULT_SYSTEM_PROMPT}\n\n只能讀寫工作資料夾裡的檔案；學生附加的檔案可以讀。\n\n工作資料夾：D:\\x`,
+    );
   });
 
   it("uses the student's own prompt and adds what the system knows", () => {

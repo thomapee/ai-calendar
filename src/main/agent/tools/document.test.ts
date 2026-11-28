@@ -24,7 +24,11 @@ async function setup(withPython = true) {
   const env = { ...process.env, ...pythonEnv(pythonDir, dir, process.env) };
   const tools = documentTools({
     root: () => root,
-    privateArea: { dir: path.join(dir, "app"), except: [] },
+    reach: {
+      read: [root],
+      write: [root],
+      privateArea: { dir: path.join(dir, "app"), except: [] },
+    },
     python: withPython
       ? {
           exe: path.join(pythonDir, "python.exe"),

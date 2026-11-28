@@ -1,4 +1,7 @@
-import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import type {
+  PowerShellOperations,
+  ToolDefinition,
+} from "@earendil-works/pi-coding-agent";
 import path from "node:path";
 import { PRIVATE_REFUSAL, type PrivateArea } from "./guard";
 import type { Pi } from "./pi";
@@ -21,12 +24,32 @@ export function timeoutOf(seconds: number | undefined): number {
  * PowerShell 5.1 would use Big5 or UTF-16, and Chinese text would come out garbled), also when
  * piped to programs. Remove-Item and its aliases (rm, del, rd, …) send files and folders to the
  * Recycle Bin instead of deleting them; other providers (env:, variable:, …) and streams go to the
- * real cmdlet. Nothing here may use a backtick or a dollar sign before a brace: this is a template.
+ * real cmdlet.
+ *
+ * In an MXC container (`sandbox.ts`) the Recycle Bin is out of reach, so AI日曆 sends the file
+ * there on request (`AI_CALENDAR_TRASH`). And Move-Item, Rename-Item and Remove-Item check every
+ * folder up from `C:\`, which the container may not read: Move-Item and Rename-Item reach the
+ * folders it may write (`AI_CALENDAR_ROOTS`) through drives rooted there instead.
+ *
+ * Nothing here may use a backtick or a dollar sign before a brace: this is a template.
  */
 export const PRELUDE = String.raw`$ProgressPreference = 'SilentlyContinue'
 $PSDefaultParameterValues['*:Encoding'] = 'utf8'
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
 function Send-AiCalendarRecycleBin([string] $FullPath) {
+  if ($env:AI_CALENDAR_TRASH) {
+    $id = [guid]::NewGuid().ToString('N')
+    $request = Join-Path $env:AI_CALENDAR_TRASH ($id + '.req')
+    [System.IO.File]::WriteAllText($request + '.tmp', $FullPath, [System.Text.UTF8Encoding]::new($false))
+    [System.IO.File]::Move($request + '.tmp', $request)
+    $answer = Join-Path $env:AI_CALENDAR_TRASH ($id + '.res')
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
+    while (-not [System.IO.File]::Exists($answer)) {
+      if ([DateTime]::UtcNow -gt $deadline) { return -1 }
+      Start-Sleep -Milliseconds 50
+    }
+    return [int][System.IO.File]::ReadAllText($answer)
+  }
   if (-not ('AiCalendar.RecycleBin' -as [type])) {
     Add-Type -TypeDefinition @'
 using System;
@@ -117,6 +140,76 @@ function Remove-Item {
         $code = Send-AiCalendarRecycleBin $full
         if ($code -ne 0) { & $fail "Could not remove $full (error $code)." $full }
       }
+    }
+  }
+}
+if ($env:AI_CALENDAR_ROOTS) {
+  $roots = @($env:AI_CALENDAR_ROOTS.Split(';'))
+  for ($i = 0; $i -lt $roots.Count; $i++) {
+    $null = New-PSDrive -Name ('AiCalendar' + $i) -PSProvider FileSystem -Root $roots[$i] -Scope Global
+  }
+  Remove-Variable roots, i
+  function ConvertTo-AiCalendarDrive([string] $p) {
+    try {
+      $full = ($p -replace '^(?:[\w.]+\\)?FileSystem::', '').Replace('/', '\')
+      if (-not [System.IO.Path]::IsPathRooted($full)) { $full = Join-Path $PWD.ProviderPath $full }
+      $roots = $env:AI_CALENDAR_ROOTS.Split(';')
+      for ($i = 0; $i -lt $roots.Count; $i++) {
+        $root = $roots[$i].TrimEnd('\')
+        if ($full -eq $root -or $full.StartsWith($root + '\', [System.StringComparison]::OrdinalIgnoreCase)) {
+          return 'AiCalendar' + $i + ':\' + $full.Substring($root.Length).TrimStart('\')
+        }
+      }
+    } catch { }
+    $p
+  }
+  function Move-Item {
+    [CmdletBinding(DefaultParameterSetName = 'Path', SupportsShouldProcess = $true)]
+    param(
+      [Parameter(ParameterSetName = 'Path', Mandatory = $true, Position = 0, ValueFromPipeline = $true, ValueFromPipelineByPropertyName = $true)]
+      [string[]] $Path,
+      [Parameter(ParameterSetName = 'LiteralPath', Mandatory = $true, ValueFromPipelineByPropertyName = $true)]
+      [Alias('PSPath', 'LP')]
+      [string[]] $LiteralPath,
+      [Parameter(Position = 1, ValueFromPipelineByPropertyName = $true)]
+      [string] $Destination = '.',
+      [string] $Filter,
+      [string[]] $Include,
+      [string[]] $Exclude,
+      [switch] $Force,
+      [switch] $PassThru,
+      [pscredential] $Credential
+    )
+    process {
+      $real = @{}
+      foreach ($key in $PSBoundParameters.Keys) { $real[$key] = $PSBoundParameters[$key] }
+      if ($Path) { $real['Path'] = @($Path | ForEach-Object { ConvertTo-AiCalendarDrive $_ }) }
+      if ($LiteralPath) { $real['LiteralPath'] = @($LiteralPath | ForEach-Object { ConvertTo-AiCalendarDrive $_ }) }
+      $real['Destination'] = ConvertTo-AiCalendarDrive $Destination
+      Microsoft.PowerShell.Management\Move-Item @real
+    }
+  }
+  function Rename-Item {
+    [CmdletBinding(DefaultParameterSetName = 'ByPath', SupportsShouldProcess = $true)]
+    param(
+      [Parameter(ParameterSetName = 'ByPath', Mandatory = $true, Position = 0, ValueFromPipelineByPropertyName = $true)]
+      [string] $Path,
+      [Parameter(ParameterSetName = 'ByLiteralPath', Mandatory = $true, ValueFromPipelineByPropertyName = $true)]
+      [Alias('PSPath', 'LP')]
+      [string] $LiteralPath,
+      [Parameter(Mandatory = $true, Position = 1, ValueFromPipelineByPropertyName = $true)]
+      [string] $NewName,
+      [switch] $Force,
+      [switch] $PassThru,
+      [pscredential] $Credential
+    )
+    process {
+      $real = @{}
+      foreach ($key in $PSBoundParameters.Keys) { $real[$key] = $PSBoundParameters[$key] }
+      if ($Path) { $real['Path'] = ConvertTo-AiCalendarDrive $Path }
+      if ($LiteralPath) { $real['LiteralPath'] = ConvertTo-AiCalendarDrive $LiteralPath }
+      if ([System.IO.Path]::IsPathRooted($NewName)) { $real['NewName'] = ConvertTo-AiCalendarDrive $NewName }
+      Microsoft.PowerShell.Management\Rename-Item @real
     }
   }
 }`;
@@ -283,15 +376,18 @@ export type Watch = <T>(run: () => Promise<T>) => Promise<T>;
 /**
  * Pi's `powershell` tool with a timeout by default, the commands of `refusal` refused, no
  * variables named like secrets or Pi's own, and `PRELUDE` before each command, each run through
- * `watch`. It runs one at a time: a step may need what the one before it made.
+ * `watch`, in `operations` (an MXC container) when given. It runs one at a time: a step may need
+ * what the one before it made.
  */
 export function guardedPowerShell(
   pi: Pi,
   cwd: string,
   area: PrivateArea,
   watch: Watch = (run) => run(),
+  operations?: PowerShellOperations,
 ): ToolDefinition {
   const base = pi.createPowerShellToolDefinition(cwd, {
+    operations,
     exposeSessionEnvironment: false,
     spawnHook: (context) => ({
       ...context,

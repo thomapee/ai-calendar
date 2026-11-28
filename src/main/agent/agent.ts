@@ -30,13 +30,14 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints, listFiles } from "./checkpoints";
-import { guardedFileTools, type PrivateArea } from "./guard";
+import { guardedFileTools, type PrivateArea, type Reach } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
+import { loadMxc, sandboxedOperations } from "./sandbox";
 import {
   appTools,
   documentTools,
@@ -58,7 +59,8 @@ import {
 export type AgentDeps = {
   /**
    * The app's own folder (`userData`): keys, the TronClass account, cookies, data. The AI's tools
-   * never read or write it, but for pasted attachments (`conversationsDir/attachments`).
+   * never read or write it, but for pasted attachments (`conversationsDir/attachments`); its
+   * `shell` folder is the scratch folder of the AI's PowerShell container.
    */
   privateDir: string;
   /** Where Pi's own files go (`userData/pi`). */
@@ -149,9 +151,10 @@ export function createAgent(deps: AgentDeps) {
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
   const materials = () => materialDirs(store.data, deps.defaultRoot);
+  const attachments = path.join(deps.conversationsDir, "attachments");
   const privateArea: PrivateArea = {
     dir: deps.privateDir,
-    except: [path.join(deps.conversationsDir, "attachments")],
+    except: [attachments],
   };
 
   /** The student messages of the current branch, oldest first. */
@@ -336,15 +339,28 @@ export function createAgent(deps: AgentDeps) {
             env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
           }
         : null;
+      // The AI reads and writes the 工作資料夾 and reads pasted attachments and our skills; on a
+      // Windows that runs MXC containers, its PowerShell is held to the same.
+      const reach: Reach = {
+        read: [cwd, attachments, path.join(deps.resourcesDir, "skills")],
+        write: [cwd],
+        privateArea,
+      };
+      const mxc = await loadMxc();
+      const sandbox = mxc
+        ? sandboxedOperations(mxc, () => pi.getPowerShellConfig(), {
+            root: cwd,
+            readonly: [deps.pythonDir, attachments],
+            denied: [deps.privateDir],
+            temp: path.join(deps.privateDir, "shell"),
+            trashItem: deps.trashItem,
+          })
+        : undefined;
       const tools = [
-        ...guardedFileTools(pi, cwd, {
-          materialDirs: materials,
-          privateArea,
-          track,
-        }),
-        guardedPowerShell(pi, cwd, privateArea, watchShell),
+        ...guardedFileTools(pi, cwd, { reach, materialDirs: materials, track }),
+        guardedPowerShell(pi, cwd, privateArea, watchShell, sandbox),
         ...appTools({ store, disk: deps.disk }),
-        ...documentTools({ root: () => cwd, privateArea, python }),
+        ...documentTools({ root: () => cwd, reach, python }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: materials,
