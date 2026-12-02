@@ -1,3 +1,5 @@
+import { fileURLToPath } from "node:url";
+
 export const STOPPED = "已停止";
 
 /**
@@ -28,4 +30,21 @@ export function settleWithin<T>(
       },
     );
   });
+}
+
+/**
+ * Whether the PDF window may load `url`: inline data, and a local file `allowFile` accepts.
+ * Nothing from the web, so a page cannot send what it holds anywhere.
+ */
+export function pdfRequestAllowed(
+  url: string,
+  allowFile: (file: string) => boolean,
+): boolean {
+  if (url.startsWith("data:")) return true;
+  if (!url.startsWith("file:")) return false;
+  try {
+    return allowFile(fileURLToPath(url));
+  } catch {
+    return false;
+  }
 }

@@ -17,7 +17,7 @@ export type PdfDeps = {
   printToPdf: (
     htmlPath: string,
     pdfPath: string,
-    opts: { landscape?: boolean },
+    opts: { landscape?: boolean; allowFile?: (file: string) => boolean },
     signal?: AbortSignal,
   ) => Promise<void>;
 };
@@ -54,7 +54,14 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
         }
         try {
           await mkdir(path.dirname(pdf), { recursive: true });
-          await deps.printToPdf(html, pdf, { landscape }, ctx?.signal);
+          // The page may show pictures from the 工作資料夾, nothing from elsewhere or the web.
+          const allowFile = (file: string) => insideAny(file, [root]);
+          await deps.printToPdf(
+            html,
+            pdf,
+            { landscape, allowFile },
+            ctx?.signal,
+          );
         } catch (err) {
           if (ctx?.signal?.aborted) throw new ActionError(STOPPED);
           const code = (err as { code?: unknown } | null)?.code;

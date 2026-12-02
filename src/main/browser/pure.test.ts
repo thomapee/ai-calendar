@@ -1,4 +1,4 @@
-import { settleWithin } from "./pure";
+import { pdfRequestAllowed, settleWithin } from "./pure";
 
 const never = () => new Promise<never>(() => undefined);
 
@@ -25,4 +25,17 @@ it("rejects with 已停止 when the signal aborts, also when already aborted", a
   await expect(settleWithin(never(), 10_000, "slow", c.signal)).rejects.toThrow(
     "已停止",
   );
+});
+
+it("lets the PDF page load inline data and allowed local files, nothing from the web", () => {
+  const allow = (file: string) => file.toLowerCase().startsWith("c:\\work\\");
+  expect(pdfRequestAllowed("data:image/png;base64,AA==", allow)).toBe(true);
+  expect(pdfRequestAllowed("file:///C:/work/圖/a.png", allow)).toBe(true);
+  expect(
+    pdfRequestAllowed("file:///C:/Users/me/AppData/secret.json", allow),
+  ).toBe(false);
+  expect(pdfRequestAllowed("https://example.com/x.png?d=secret", allow)).toBe(
+    false,
+  );
+  expect(pdfRequestAllowed("http://127.0.0.1/", allow)).toBe(false);
 });
