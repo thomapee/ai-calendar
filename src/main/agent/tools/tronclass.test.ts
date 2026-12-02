@@ -202,7 +202,7 @@ test("tronclass_submit hands in 產出 files through 繳交到 TronClass and ref
       assignmentId,
       files: [path.relative(out, path.join(root, "secret.txt"))],
     }),
-  ).rejects.toThrow("只能繳交這份作業「產出」資料夾裡的檔案");
+  ).rejects.toThrow("要繳交「產出」資料夾裡的檔名，或寫一段留言");
   expect(submitHomework).not.toHaveBeenCalled();
 
   expect(

@@ -47,7 +47,7 @@ app 內建一個 AI agent，能力接近 Claude Code：
 
 ## 連接 TronClass
 
-app 連接學校的 TronClass，把課程、作業和教材抓進 app，並把完成的作業繳交回 TronClass。
+app 連接學校的 TronClass，把課程、作業和教材抓進 app，並把完成的作業繳交回 TronClass。AI 繳交前先請學生確認。
 
 - 開 app 和登入 TronClass 時，自動抓進課程和作業；「重新整理作業」可以隨時再抓一次。
 - 檔案要下載：「下載所有資料」抓所有教材和作業附件，每門課的「下載教材」抓那門課的教材。下載可以同時進行並顯示進度，資料夾裡已有的檔案不重抓。

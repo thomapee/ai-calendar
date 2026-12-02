@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { addAssignment, addCourse } from "../actions";
@@ -148,10 +148,14 @@ test("only files inside the 作業's 產出 are sent; success marks it 已繳交
     defaultRoot: root,
   });
 
-  for (const name of ["../../../../外面", "捷徑"])
+  await expect(
+    submit({ assignmentId: id, files: ["捷徑"], comment: "" }),
+  ).rejects.toThrow("只能繳交這份作業「產出」資料夾裡的檔案");
+  // A path instead of a name, or nothing at all, as the AI might send.
+  for (const files of [["../../../../外面"], ["./lab1.py"], []])
     await expect(
-      submit({ assignmentId: id, files: [name], comment: "" }),
-    ).rejects.toThrow("只能繳交這份作業「產出」資料夾裡的檔案");
+      submit({ assignmentId: id, files, comment: " " }),
+    ).rejects.toThrow("要繳交「產出」資料夾裡的檔名，或寫一段留言");
   expect(submitHomework).not.toHaveBeenCalled();
   expect(store.data.assignments[0]!.status).toBe("未完成");
 
@@ -161,9 +165,15 @@ test("only files inside the 作業's 產出 are sent; success marks it 已繳交
   expect(submitHomework).toHaveBeenCalledWith(
     expect.objectContaining({
       activityId: 401,
-      files: [{ path: path.join(out, "lab1.py"), name: "lab1.py", size: 8 }],
+      files: [
+        {
+          path: await realpath(path.join(out, "lab1.py")),
+          name: "lab1.py",
+          size: 8,
+        },
+      ],
     }),
   );
   expect(store.data.assignments[0]!.status).toBe("已繳交");
-  expect(await store.undo()).toBe("繳交到 TronClass");
+  expect(await store.undo()).toBe("標成已繳交");
 });

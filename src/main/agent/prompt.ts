@@ -16,7 +16,8 @@ const PYTHON =
 const WINDOWS_POWERSHELL =
   "PowerShell 是 Windows PowerShell 5.1：接連執行指令用 ;，不能用 && 或 ||。";
 
-const TRONCLASS = "已連接 TronClass：作業做完就繳交。";
+const TRONCLASS =
+  "已連接 TronClass：作業做完先告訴學生要繳交哪些檔案，學生同意後才繳交；繳交不能復原。";
 
 const REACH = "只能讀寫工作資料夾裡的檔案；學生附加的檔案可以讀。";
 
