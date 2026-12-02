@@ -72,6 +72,35 @@ describe("file checkpoints", () => {
     expect(await checkpoints.turns("c1")).toEqual(new Set());
   });
 
+  it("keeps a file that could not be restored, so it can be tried again", async () => {
+    const { dir, ws } = await setup();
+    let locked = true;
+    const checkpoints = createCheckpoints({
+      dir: path.join(dir, "checkpoints"),
+      trashItem: async (p) => {
+        if (locked) throw new Error("EBUSY");
+        await rm(p);
+      },
+    });
+    const a = path.join(ws, "a.md");
+    const b = path.join(ws, "b.md");
+    await writeFile(a, "原文", "utf8");
+    await checkpoints.track("c1", "t1", a, () => writeFile(a, "改", "utf8"));
+    await checkpoints.track("c1", "t1", b, () => writeFile(b, "新", "utf8"));
+
+    const first = await checkpoints.restore("c1", ["t1"], []);
+    expect(first.restored).toEqual([a]);
+    expect(first.skipped.map((s) => s.path)).toEqual([b]);
+    expect(await checkpoints.turns("c1")).toEqual(new Set(["t1"]));
+
+    locked = false;
+    const again = await checkpoints.restore("c1", ["t1"], []);
+    expect(again).toEqual({ restored: [b], skipped: [] });
+    expect(existsSync(b)).toBe(false);
+    expect(await read(a)).toBe("原文");
+    expect(await checkpoints.turns("c1")).toEqual(new Set());
+  });
+
   it("sends the files PowerShell created to the Recycle Bin and keeps up with its edits", async () => {
     const { ws, trashed, checkpoints, write } = await setup();
     const report = path.join(ws, "報告.md");

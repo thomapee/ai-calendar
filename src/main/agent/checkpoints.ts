@@ -253,7 +253,8 @@ export function createCheckpoints(deps: {
      * Puts back every file the turns `turnIds` changed (a turn and the later ones on its branch,
      * oldest first): each file to its state before the first of them, a new one to the Recycle
      * Bin. A file changed since the AI's last write, one inside `materialDirs`, or one too large to
-     * have been kept, is left as it is. The restored turns' snapshots are then dropped.
+     * have been kept, is left as it is. The restored turns' snapshots are then dropped, but for a
+     * file that could not be written, which stays restorable.
      */
     restore: (
       conv: string,
@@ -273,6 +274,8 @@ export function createCheckpoints(deps: {
             else files.set(keyOf(f.path), { turn: id, first: f, last: f });
           }
         const summary: FileRestoreSummary = { restored: [], skipped: [] };
+        /** Files that could not be written (open in Word, say): kept to be tried again. */
+        const retry = new Set<string>();
         const skip = (p: string, reason: string) =>
           summary.skipped.push({ path: p, reason });
         for (const { turn, first, last } of files.values()) {
@@ -296,10 +299,25 @@ export function createCheckpoints(deps: {
                 summary.restored.push(p);
               }
             } catch {
-              skip(p, "無法還原，檔案可能正被其他程式開著");
+              retry.add(keyOf(p));
+              skip(
+                p,
+                "無法還原，檔案可能正被其他程式開著；關掉後可以再還原一次",
+              );
             }
         }
-        await drop(conv, m, new Set(turnIds));
+        const done = new Set(turnIds);
+        for (const t of m.turns) {
+          if (!done.has(t.id)) continue;
+          for (const f of t.files)
+            if (f.blob && !retry.has(keyOf(f.path)))
+              await rm(path.join(folder(conv), safe(t.id), f.blob), {
+                force: true,
+              });
+          t.files = t.files.filter((f) => retry.has(keyOf(f.path)));
+          if (t.files.length > 0) done.delete(t.id);
+        }
+        await drop(conv, m, done);
         await save(conv, m);
         return summary;
       }),
