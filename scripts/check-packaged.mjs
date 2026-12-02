@@ -176,7 +176,7 @@ async function main() {
         python,
         [
           "-c",
-          "import docx, pptx, openpyxl, pymupdf, pandas, matplotlib, PIL; import sys; print(sys.version.split()[0])",
+          "import docx, pptx, openpyxl, pymupdf, matplotlib, PIL; import sys; print(sys.version.split()[0])",
         ],
         {
           encoding: "utf8",
@@ -195,6 +195,14 @@ async function main() {
       }
       return `python ${result.stdout.trim()}`;
     });
+    await check("MXC binaries present", () => {
+      const resources = path.join(appDir ?? path.dirname(exe), "resources");
+      for (const name of ["wxc-exec.exe", "mxc_ffi.dll"]) {
+        const file = path.join(resources, "mxc", "x64", name);
+        if (!existsSync(file)) throw new Error(`${file} does not exist`);
+      }
+      return "wxc-exec.exe, mxc_ffi.dll";
+    });
     await check("bundled skill and read_document run", () => {
       const resources = path.join(appDir ?? path.dirname(exe), "resources");
       const skill = path.join(
@@ -211,7 +219,7 @@ async function main() {
         "sample.txt",
       );
       writeFileSync(sample, "封裝檢查");
-      const systemRoot = process.env.SystemRoot ?? "C:\Windows";
+      const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
       const result = spawnSync(
         path.join(resources, "python", "python.exe"),
         [script, sample, "1", "20", "-"],
@@ -250,7 +258,9 @@ async function main() {
     await check("getAiOptions ok (Pi loaded)", async () => {
       const r = await cdp.evaluate("window.api.getAiOptions()");
       if (!r?.ok) throw new Error(JSON.stringify(r));
-      return `${r.value.providers.length} providers`;
+      if (!Array.isArray(r.value.models) || r.value.models.length === 0)
+        throw new Error(JSON.stringify(r.value));
+      return `${r.value.models.length} models`;
     });
     await check("appVersion matches package.json", async () => {
       const v = await cdp.evaluate("window.api.appVersion()");

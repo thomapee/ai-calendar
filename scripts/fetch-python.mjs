@@ -40,7 +40,6 @@ const SMOKE_MODULES = [
   "pptx",
   "openpyxl",
   "pymupdf",
-  "pandas",
   "matplotlib",
   "PIL",
 ];
@@ -69,7 +68,7 @@ del _script
 `;
 
 const PIP_MESSAGE =
-  "不能安裝套件，只能用內建的套件：python-docx、python-pptx、openpyxl、pymupdf、pandas、matplotlib、pillow";
+  "不能安裝套件，只能用內建的套件：python-docx、python-pptx、openpyxl、pymupdf、matplotlib、pillow";
 /** pip.cmd and pip3.cmd: a student's own pip must never run (UTF-8, so the Chinese prints). */
 const PIP_CMD = `@chcp 65001 >nul\r\n@echo ${PIP_MESSAGE}\r\n@exit /b 1\r\n`;
 
@@ -286,7 +285,7 @@ function smoke() {
   const code = [
     "import sys",
     `import ${SMOKE_MODULES.join(", ")}`,
-    "print('python', sys.version.split()[0], 'pandas', pandas.__version__, 'matplotlib', matplotlib.__version__, 'pymupdf', pymupdf.__version__)",
+    "print('python', sys.version.split()[0], 'matplotlib', matplotlib.__version__, 'pymupdf', pymupdf.__version__)",
   ].join("\n");
   const result = run(python, ["-c", code], {
     // A minimal env, as on a PC with nothing installed; no bytecode so nothing is written

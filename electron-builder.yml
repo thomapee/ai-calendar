@@ -13,7 +13,20 @@ files:
   # MXC's binaries go to resources/mxc (below); it never uses node-pty (no terminals).
   - "!node_modules/@microsoft/mxc-sdk/bin/**"
   - "!node_modules/node-pty/**"
+  # Source maps and type declarations are never loaded at run time.
+  - "!**/*.map"
+  - "!**/*.d.{ts,mts,cts}"
+  # Pi's SDKs for providers other than Google; it imports each only when that provider is used.
+  - "!**/node_modules/openai/**"
+  - "!**/node_modules/@anthropic-ai/**"
+  - "!**/node_modules/@aws-sdk/**"
+  - "!**/node_modules/@aws-crypto/**"
+  - "!**/node_modules/@smithy/**"
 npmRebuild: false
+# Chromium's UI strings: only the app's language and the English fallback.
+electronLanguages:
+  - zh-TW
+  - en-US
 # The private Python for the AI (made by `pnpm python`), copied as is to resources/python in the install folder.
 extraResources:
   - from: build/python
