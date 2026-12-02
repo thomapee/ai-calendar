@@ -1,5 +1,6 @@
 import type { ImageContent } from "@earendil-works/pi-ai";
-import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { copyFile, mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   extensionOf,
@@ -9,6 +10,7 @@ import {
 } from "../../shared/attachments";
 import { fileStamp } from "../../shared/calendar";
 import { ActionError } from "../actions";
+import { insideAny } from "./guard";
 import { loadPi } from "./pi";
 
 /** The files of a message, each once, in the order given. */
@@ -105,4 +107,28 @@ export async function savePasted(
       if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
     }
   }
+}
+
+/** A file from outside the AI's reach is copied for a message only up to this size. */
+export const MAX_COPIED_BYTES = 100 * 1024 * 1024;
+
+/**
+ * The path the AI reads an attached file at: the file itself when it is in one of `readable`,
+ * else a copy at `<dir>\<uuid>\<its name>`, so the name the student sees stays the same.
+ */
+export async function readableAttachment(
+  file: string,
+  readable: readonly string[],
+  dir: string,
+): Promise<string> {
+  if (insideAny(file, readable)) return file;
+  const name = path.basename(file);
+  const info = await stat(file).catch(() => null);
+  if (!info?.isFile()) throw new ActionError(`找不到檔案：${name}`);
+  if (info.size > MAX_COPIED_BYTES)
+    throw new ActionError(`${name} 太大，請先放進工作資料夾再附上`);
+  const copy = path.join(dir, randomUUID(), name);
+  await mkdir(path.dirname(copy), { recursive: true });
+  await copyFile(file, copy);
+  return copy;
 }

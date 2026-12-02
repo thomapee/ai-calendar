@@ -715,8 +715,9 @@ describe("attachments", () => {
       images: parts.filter((p) => p.type === "image"),
     };
   };
+  /** Files in the 工作資料夾, which the AI reads where they are. */
   async function files(s: Setup) {
-    const dir = path.join(s.dir, "files");
+    const dir = path.join(s.root, "files");
     await mkdir(dir, { recursive: true });
     const shot = path.join(dir, "截圖.png");
     const doc = path.join(dir, "題目.pdf");
@@ -759,6 +760,24 @@ describe("attachments", () => {
       ],
     });
     expect(view.title).toBe("這張圖和這份題目");
+  });
+
+  it("copies a file from outside the 工作資料夾 in, under its own name", async () => {
+    const s = await setup();
+    const outside = path.join(s.dir, "Downloads", "題目.pdf");
+    await mkdir(path.dirname(outside), { recursive: true });
+    await writeFile(outside, "%PDF-1.4");
+    const seen: Seen[] = [];
+    s.fake.respond([answering(seen)]);
+    await s.agent.send("看", undefined, [outside]);
+    const view = await settled(s.agent);
+    const sent = (
+      view.items[0] as { attachments: { path: string; name: string }[] }
+    ).attachments[0]!;
+    expect(sent.name).toBe("題目.pdf");
+    expect(sent.path).not.toBe(outside);
+    expect(seen[0]!.text).toContain(`附件：${sent.path}`);
+    expect(await readFile(sent.path, "utf8")).toBe("%PDF-1.4");
   });
 
   it("resizes a huge image before it goes out", async () => {

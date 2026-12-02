@@ -19,6 +19,7 @@ import type { Store } from "../store";
 import type { TronClass, TronClassCheck } from "../tronclass";
 import {
   attachedImages,
+  readableAttachment,
   runsWhenOpened,
   savePasted,
   uniqueAttachments,
@@ -30,7 +31,12 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints, listFiles } from "./checkpoints";
-import { guardedFileTools, type PrivateArea, type Reach } from "./guard";
+import {
+  guardedFileTools,
+  insideAny,
+  type PrivateArea,
+  type Reach,
+} from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
@@ -497,9 +503,19 @@ export function createAgent(deps: AgentDeps) {
     async send(
       text: string,
       ctx: AiContext = {},
-      attachments: readonly string[] = [],
+      attached: readonly string[] = [],
     ): Promise<void> {
-      const files = uniqueAttachments(attachments);
+      // A file from elsewhere (Downloads, the desktop) is copied in, where the AI may read it.
+      // Without one, nothing is awaited, so a stop right after the send still finds it running.
+      const listed = uniqueAttachments(attached);
+      const readable = [root(), attachments];
+      const files = listed.every((file) => insideAny(file, readable))
+        ? listed
+        : await Promise.all(
+            listed.map((file) =>
+              readableAttachment(file, readable, attachments),
+            ),
+          );
       if (running) {
         if (!started || !session) throw new ActionError("AI 還在準備，請稍候");
         const images = await loadImages(files);
