@@ -23,7 +23,15 @@ test("the app tools' descriptions and parameter schemas stay under the budget", 
       materialDirs: () => [],
       printToPdf: () => Promise.resolve(),
     }),
-    ...documentTools({ root: () => root, python: null }),
+    ...documentTools({
+      root: () => root,
+      reach: {
+        read: [root],
+        write: [root],
+        privateArea: { dir: path.join(root, "app"), except: [] },
+      },
+      python: null,
+    }),
   ];
   const sizes = tools.map((t) => `${t.name}:${size(t)}`).join(" ");
   const total = tools.reduce((n, t) => n + size(t), 0);

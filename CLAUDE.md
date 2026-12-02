@@ -14,7 +14,9 @@
 - 資料是一個 JSON 檔，整份放在記憶體。課程和作業的資料夾跟著資料改名或建立，不會被刪除。
 - 用 Electron 是因為 AI agent 套件 Pi 需要 Node。Windows 沒有 bash、grep、find，所以 AI 的指令一律用 PowerShell。
 - 內建 Python 只給 AI 讀寫 Office 檔和 PDF 用。
+- AI 的 PowerShell 在 Microsoft MXC 的容器裡執行，只碰得到工作資料夾。金鑰雖然有加密，同一個 Windows 使用者的程式都解得開，所以只能讓 AI 根本碰不到 app 的資料。不支援 MXC 的 Windows 改成直接執行，只靠檢查指令文字。
 
 ## 開發
 
+- `pnpm test` 用 Electron 內建的 Node 跑：MXC 需要比系統裝的更新的 Node，也和 app 實際執行的環境一致。
 - 在 Claude 桌面版裡執行的工具，看到的 `%APPDATA%` 可能是 Claude 自己保存的副本，不是 app 真正寫入的資料夾。要確認 app 的資料時，請擁有者在 app 裡看，不要只憑工具讀到的檔案下結論。

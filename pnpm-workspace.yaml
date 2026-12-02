@@ -4,3 +4,6 @@ allowBuilds:
   electron-winstaller: false
   "@google/genai": false
   protobufjs: false
+  # MXC runs on koffi's prebuilt binary and never uses node-pty (no terminals).
+  koffi: false
+  node-pty: false

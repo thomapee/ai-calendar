@@ -29,13 +29,15 @@ import {
   splitContext,
   withContext,
 } from "./context";
-import { createCheckpoints } from "./checkpoints";
-import { guardedFileTools } from "./guard";
+import { createCheckpoints, listFiles } from "./checkpoints";
+import { guardedFileTools, type PrivateArea, type Reach } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
+import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
+import { loadMxc, sandboxedOperations } from "./sandbox";
 import {
   appTools,
   documentTools,
@@ -55,6 +57,12 @@ import {
 } from "./view";
 
 export type AgentDeps = {
+  /**
+   * The app's own folder (`userData`): keys, the TronClass account, cookies, data. The AI's tools
+   * never read or write it, but for pasted attachments (`conversationsDir/attachments`); its
+   * `shell` folder is the scratch folder of the AI's PowerShell container.
+   */
+  privateDir: string;
   /** Where Pi's own files go (`userData/pi`). */
   agentDir: string;
   /** Where conversation files go (`userData/conversations`). */
@@ -104,7 +112,6 @@ export type Agent = ReturnType<typeof createAgent>;
 /** The AI runs on Google's Gemini models, which search the web. */
 export const AI_PROVIDER = "google";
 
-const TOOLS = ["read", "write", "edit", "ls", "powershell"];
 const BUSY = "AI 還在做事，請先停止";
 
 /** The open conversation and its Pi session; one run at a time. */
@@ -144,6 +151,11 @@ export function createAgent(deps: AgentDeps) {
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
   const materials = () => materialDirs(store.data, deps.defaultRoot);
+  const attachments = path.join(deps.conversationsDir, "attachments");
+  const privateArea: PrivateArea = {
+    dir: deps.privateDir,
+    except: [attachments],
+  };
 
   /** The student messages of the current branch, oldest first. */
   const userEntries = () =>
@@ -159,6 +171,29 @@ export function createAgent(deps: AgentDeps) {
     const turn = userEntries().at(-1);
     if (!manager || !turn) return write();
     return checkpoints.track(manager.getSessionId(), turn.id, file, write);
+  }
+
+  /**
+   * Runs one of the AI's PowerShell commands, noting for 還原檔案 the files it created in the
+   * 工作資料夾 (教材 and tool folders left out), under the turn of the newest student message.
+   */
+  async function watchShell<T>(run: () => Promise<T>): Promise<T> {
+    const turn = userEntries().at(-1);
+    if (!manager || !turn) return run();
+    const conv = manager.getSessionId();
+    const list = () => listFiles(root(), materials()).catch(() => null);
+    const before = await list();
+    try {
+      return await run();
+    } finally {
+      const after = before && (await list());
+      if (before && after)
+        await checkpoints.shellRan(
+          conv,
+          turn.id,
+          [...after].filter(([key]) => !before.has(key)).map(([, p]) => p),
+        );
+    }
   }
 
   async function view(): Promise<AgentView> {
@@ -252,7 +287,12 @@ export function createAgent(deps: AgentDeps) {
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     const hasTronClass = Boolean(await deps.tronclass?.configured());
-    const prompt = systemPrompt(settings, cwd, deps.hasPython, hasTronClass);
+    const pi = await loadPi();
+    const prompt = systemPrompt(settings, cwd, {
+      python: deps.hasPython,
+      windowsPowerShell: isWindowsPowerShell(pi),
+      tronClass: hasTronClass,
+    });
     const want = [key, prompt, cwd].join("\n");
     try {
       await runtime.setRuntimeApiKey(provider, key);
@@ -263,7 +303,6 @@ export function createAgent(deps: AgentDeps) {
 
     if (!session || builtWith !== want) {
       dropSession();
-      const pi = await loadPi();
       const transient = await loadTransientCheck();
       const m = await conversationManager();
       const settingsManager = pi.SettingsManager.inMemory({});
@@ -300,10 +339,28 @@ export function createAgent(deps: AgentDeps) {
             env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
           }
         : null;
+      // The AI reads and writes the 工作資料夾 and reads pasted attachments and our skills; on a
+      // Windows that runs MXC containers, its PowerShell is held to the same.
+      const reach: Reach = {
+        read: [cwd, attachments, path.join(deps.resourcesDir, "skills")],
+        write: [cwd],
+        privateArea,
+      };
+      const mxc = await loadMxc();
+      const sandbox = mxc
+        ? sandboxedOperations(mxc, () => pi.getPowerShellConfig(), {
+            root: cwd,
+            readonly: [deps.pythonDir, attachments],
+            denied: [deps.privateDir],
+            temp: path.join(deps.privateDir, "shell"),
+            trashItem: deps.trashItem,
+          })
+        : undefined;
       const tools = [
-        ...guardedFileTools(pi, cwd, materials, track),
+        ...guardedFileTools(pi, cwd, { reach, materialDirs: materials, track }),
+        guardedPowerShell(pi, cwd, privateArea, watchShell, sandbox),
         ...appTools({ store, disk: deps.disk }),
-        ...documentTools({ root: () => cwd, python }),
+        ...documentTools({ root: () => cwd, reach, python }),
         ...pdfTools({
           root: () => cwd,
           materialDirs: materials,
@@ -325,7 +382,7 @@ export function createAgent(deps: AgentDeps) {
         model,
         modelRuntime: runtime,
         thinkingLevel: settings.thinking,
-        tools: [...TOOLS, ...tools.map((t) => t.name)],
+        tools: tools.map((t) => t.name),
         customTools: tools,
         sessionManager: m,
         settingsManager,
@@ -529,7 +586,9 @@ export function createAgent(deps: AgentDeps) {
 
     /**
      * 還原檔案: puts back the files the AI's write, edit and export_pdf changed in this message's
-     * turn and every later turn on the branch. PowerShell's changes are not included.
+     * turn and every later turn on the branch, and sends the files its PowerShell created in the
+     * 工作資料夾 to the Recycle Bin. Files PowerShell changed or deleted are not included (its
+     * deletions are in the Recycle Bin already).
      */
     async restoreFiles(userEntryId: string): Promise<FileRestoreSummary> {
       refuseWhileRunning();

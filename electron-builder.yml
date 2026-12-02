@@ -10,6 +10,9 @@ directories:
 files:
   - package.json
   - out/**
+  # MXC's binaries go to resources/mxc (below); it never uses node-pty (no terminals).
+  - "!node_modules/@microsoft/mxc-sdk/bin/**"
+  - "!node_modules/node-pty/**"
 npmRebuild: false
 # The private Python for the AI (made by `pnpm python`), copied as is to resources/python in the install folder.
 extraResources:
@@ -20,6 +23,13 @@ extraResources:
     to: skills
   - from: resources/scripts
     to: scripts
+  # MXC's process containers for the AI's PowerShell, outside app.asar where Windows can run them
+  # (the main process points MXC_BIN_DIR and MXC_FFI_DIR here).
+  - from: node_modules/@microsoft/mxc-sdk/bin/x64
+    to: mxc/x64
+    filter:
+      - wxc-exec.exe
+      - mxc_ffi.dll
 extraMetadata:
   # Names the installed app's userData folder %APPDATA%\AI日曆. package.json keeps no
   # productName, so `pnpm dev` stays on %APPDATA%\ai-calendar and the two never share data.

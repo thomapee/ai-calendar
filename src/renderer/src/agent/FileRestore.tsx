@@ -49,7 +49,7 @@ export function FileRestore({
               未還原 {name(s.path)}：{s.reason}
             </p>
           ))}
-          <p>PowerShell 指令改的檔案不在其中。</p>
+          <p>PowerShell 指令修改的檔案不在其中；它刪除的檔案在資源回收筒。</p>
         </div>
       )}
     </>

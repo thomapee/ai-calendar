@@ -24,6 +24,11 @@ async function setup(withPython = true) {
   const env = { ...process.env, ...pythonEnv(pythonDir, dir, process.env) };
   const tools = documentTools({
     root: () => root,
+    reach: {
+      read: [root],
+      write: [root],
+      privateArea: { dir: path.join(dir, "app"), except: [] },
+    },
     python: withPython
       ? {
           exe: path.join(pythonDir, "python.exe"),
@@ -181,6 +186,56 @@ d.save("${pdf}")
     expect(image!.data.length).toBeGreaterThan(100);
     expect(out.content[0]!.text).toContain("附圖");
     expect(await readdir(s.materials)).toEqual(before);
+  });
+
+  it("shows a PDF page's figure, and every page when asked", async () => {
+    const s = await setup();
+    const pdf = path.join(s.root, "圖.pdf").replace(/\\/g, "/");
+    s.make(`
+import pymupdf as fitz
+d = fitz.open()
+text = "This page has plenty of words to count as a page of text, and a picture."
+p = d.new_page(); p.insert_text((72, 72), text)
+pix = fitz.Pixmap(fitz.csRGB, fitz.IRect(0, 0, 64, 64), 0); pix.clear_with(120)
+p.insert_image(fitz.Rect(72, 100, 400, 400), pixmap=pix)
+d.new_page().insert_text((72, 72), text.replace("a picture", "no picture"))
+d.save("${pdf}")
+`);
+    const images = (out: { content: { type: string }[] }) =>
+      out.content.filter((c) => c.type === "image").length;
+    const auto = await s.run({ path: "圖.pdf" });
+    expect(images(auto)).toBe(1);
+    expect(auto.content[0]!.text).toContain("這頁有圖");
+    const all = await s.run({ path: "圖.pdf", pageImages: true });
+    expect(images(all)).toBe(2);
+  });
+
+  it("reads a slide's chart data, grouped text and large picture, and a Word file's pictures", async () => {
+    const s = await setup();
+    const f = (n: string) => path.join(s.root, n).replace(/\\/g, "/");
+    s.make(`
+import os, docx, pptx
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE
+from pptx.util import Inches
+from PIL import Image
+Image.frombytes("RGB", (200, 200), os.urandom(200 * 200 * 3)).save("${f("noise.png")}")
+p = pptx.Presentation(); sl = p.slides.add_slide(p.slide_layouts[6])
+data = CategoryChartData(); data.categories = ["一月", "二月"]; data.add_series("銷售", (10, 20))
+sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches(4), Inches(3), data)
+group = sl.shapes.add_group_shape()
+group.shapes.add_textbox(Inches(5), Inches(1), Inches(3), Inches(1)).text_frame.text = "群組裡的說明文字，長度足夠算是一段文字內容"
+sl.shapes.add_picture("${f("noise.png")}", Inches(1), Inches(4), Inches(5), Inches(3))
+p.save("${f("a.pptx")}")
+d = docx.Document(); d.add_paragraph("實驗結果如下"); d.add_picture("${f("noise.png")}"); d.save("${f("a.docx")}")
+`);
+    const slide = await s.run({ path: "a.pptx" });
+    expect(slide.content[0]!.text).toContain("二月 | 20");
+    expect(slide.content[0]!.text).toContain("群組裡的說明文字");
+    expect(slide.content.some((c) => c.type === "image")).toBe(true);
+    const word = await s.run({ path: "a.docx" });
+    expect(word.content[0]!.text).toContain("〔圖片 1〕");
+    expect(word.content.some((c) => c.type === "image")).toBe(true);
   });
 
   it("says a file is missing or of a kind it cannot read", async () => {

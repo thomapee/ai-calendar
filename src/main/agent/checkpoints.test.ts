@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   createCheckpoints,
+  listFiles,
   MAX_SNAPSHOT_BYTES,
   snapshotPlan,
 } from "./checkpoints";
@@ -69,6 +70,42 @@ describe("file checkpoints", () => {
     expect(await read(a)).toBe("原文");
     expect(existsSync(b)).toBe(false);
     expect(await checkpoints.turns("c1")).toEqual(new Set());
+  });
+
+  it("sends the files PowerShell created to the Recycle Bin and keeps up with its edits", async () => {
+    const { ws, trashed, checkpoints, write } = await setup();
+    const report = path.join(ws, "報告.md");
+    const made = path.join(ws, "產出", "圖.png");
+    await writeFile(report, "原文", "utf8");
+    await write("t1", report, "AI 寫的");
+    // A PowerShell command of the same turn edits the report and makes a picture.
+    await writeFile(report, "PowerShell 改的", "utf8");
+    await mkdir(path.dirname(made), { recursive: true });
+    await writeFile(made, "png", "utf8");
+    await checkpoints.shellRan("c1", "t1", [made]);
+    // One of a later turn creates nothing: that turn has nothing to restore.
+    await checkpoints.shellRan("c1", "t2", []);
+    expect(await checkpoints.turns("c1")).toEqual(new Set(["t1"]));
+
+    const summary = await checkpoints.restore("c1", ["t1"], []);
+    expect(summary).toEqual({ restored: [report, made], skipped: [] });
+    expect(await read(report)).toBe("原文");
+    expect(trashed).toEqual([made]);
+  });
+
+  it("lists a folder's files but 教材 and tool folders, and gives up on a huge one", async () => {
+    const { ws } = await setup();
+    const materials = path.join(ws, "微積分", "教材");
+    await mkdir(materials, { recursive: true });
+    await mkdir(path.join(ws, "程式", "node_modules"), { recursive: true });
+    await writeFile(path.join(ws, "a.md"), "a", "utf8");
+    await writeFile(path.join(materials, "講義.pdf"), "x", "utf8");
+    await writeFile(path.join(ws, "程式", "node_modules", "x.js"), "x", "utf8");
+    await writeFile(path.join(ws, "程式", "main.py"), "x", "utf8");
+    const files = await listFiles(ws, [materials]);
+    expect([...(files?.values() ?? [])].sort()).toEqual(
+      [path.join(ws, "a.md"), path.join(ws, "程式", "main.py")].sort(),
+    );
   });
 
   it("skips a file the student changed after the AI, and never writes in 教材", async () => {
