@@ -5,9 +5,14 @@ import { dataSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
 import { writeAtomic } from "./atomic";
 import { defaultData } from "./defaults";
-import { isNewer, migrate } from "./migrate";
 
 const HISTORY_LIMIT = 50;
+
+/** Whether data read from disk was written by a newer app than this one, which writes 5. */
+function isNewer(raw: unknown): boolean {
+  const version = (raw as { version?: unknown } | null)?.version;
+  return typeof version === "number" && version > 5;
+}
 
 type Entry = { label: string; data: Data };
 
@@ -50,8 +55,9 @@ export class Store {
     } catch {
       // Unparseable: handled as invalid below.
     }
-    const data = migrate(raw);
-    if (data) return { store: new Store(file, data), recovered: null };
+    const parsed = dataSchema.safeParse(raw);
+    if (parsed.success)
+      return { store: new Store(file, parsed.data), recovered: null };
     if (isNewer(raw))
       throw new Error("資料檔是較新版本的 AI日曆 寫的，請安裝最新版再開啟。");
 
