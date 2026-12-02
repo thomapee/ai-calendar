@@ -6,6 +6,10 @@ import { isBadKey, readProviderError } from "./provider-error";
 export const NO_SEARCH_NOTICE =
   "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答";
 
+/** Shown when Google search was over its limit (429): the tools stay on for the next request. */
+export const SEARCH_LIMITED_NOTICE =
+  "Google 搜尋暫時超過用量，這次先不搜尋回答";
+
 /**
  * Gemini 3 and later take Google Search and URL context next to our own tools; so do Pi's
  * Google aliases (`gemini-flash-latest`, `gemini-flash-lite-latest`, `gemini-pro-latest`).
@@ -134,7 +138,8 @@ export type GoogleToolsOptions = {
  * turn is retried once without them, using
  * Pi's own auto-retry (the failed message is made to look retryable; the original error stays on
  * it as `originalError`). If that retry works, the key is marked refused and the reply gets a
- * notice. If it fails too, the original error is shown and the tools stay on for the key.
+ * notice; after a 429 it gets a notice but the key keeps the tools, since a rate limit passes.
+ * If it fails too, the original error is shown and the tools stay on for the key.
  */
 export function googleToolsExtension(
   options: GoogleToolsOptions,
@@ -144,7 +149,7 @@ export function googleToolsExtension(
     /** Whether the latest request carried the tools. */
     let carried = false;
     /** Set between the failure and the retry that follows it: the error that started it. */
-    let probe: { original: string } | null = null;
+    let probe: { original: string; limited: boolean } | null = null;
 
     pi.on("before_agent_start", () => {
       // A retry Pi declined leaves a stale probe; a new run starts clean.
@@ -183,7 +188,13 @@ export function googleToolsExtension(
         }
         if (!carried || options.isTransient(message) || !mayBeTheTools(error))
           return undefined;
-        probe = { original: error };
+        probe = {
+          original: error,
+          // A 429 is a rate limit that passes, unless the key's quota for search is 0.
+          limited:
+            readProviderError(error).status === 429 &&
+            !/\blimit:\s*0\b/.test(error),
+        };
         return {
           message: {
             ...message,
@@ -193,8 +204,12 @@ export function googleToolsExtension(
         };
       }
       if (probe) {
+        const { limited } = probe;
         probe = null;
         if (message.stopReason === "aborted") return undefined;
+        // A rate limit passes; only a refusal turns the tools off for the key.
+        if (limited)
+          return { message: { ...message, notice: SEARCH_LIMITED_NOTICE } };
         options.onRefused();
         return { message: { ...message, notice: NO_SEARCH_NOTICE } };
       }

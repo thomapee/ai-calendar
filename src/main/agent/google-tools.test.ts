@@ -2,6 +2,7 @@ import {
   googleToolsExtension,
   groundingCapture,
   NO_SEARCH_NOTICE,
+  SEARCH_LIMITED_NOTICE,
   supportsGoogleTools,
   withGoogleTools,
 } from "./google-tools";
@@ -300,7 +301,7 @@ describe("googleToolsExtension", () => {
 
     it("when the retry succeeds: marks the key refused once and adds the notice", () => {
       const { o, fire } = sent();
-      fire("message_end", { message: failed() });
+      fire("message_end", { message: failed("403 forbidden") });
       fire("before_provider_request", { payload: payload() });
       const out = fire("message_end", { message: assistant() }) as {
         message: { notice: string };
@@ -308,6 +309,24 @@ describe("googleToolsExtension", () => {
       expect(out.message.notice).toBe(NO_SEARCH_NOTICE);
       expect(o.onRefused).toHaveBeenCalledTimes(1);
       expect(fire("message_end", { message: assistant() })).toBeUndefined();
+    });
+
+    it("after Google's rate limit (429, quota and billing words): the retry gets a notice, the key keeps the tools", () => {
+      const { o, fire } = sent();
+      fire("message_end", {
+        message: failed(
+          '429: {"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED"}}',
+        ),
+      });
+      fire("before_provider_request", { payload: payload() });
+      const out = fire("message_end", { message: assistant() }) as {
+        message: { notice: string };
+      };
+      expect(out.message.notice).toBe(SEARCH_LIMITED_NOTICE);
+      expect(o.onRefused).not.toHaveBeenCalled();
+      expect(
+        fire("before_provider_request", { payload: payload() }),
+      ).toMatchObject({ config: { tools: expect.any(Array) as unknown } });
     });
 
     it("when the retry fails too: gives back the original error, leaves the key alone and turns the tools on again", () => {
