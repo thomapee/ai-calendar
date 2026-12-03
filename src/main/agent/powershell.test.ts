@@ -29,6 +29,7 @@ describe("refusal", () => {
   it("lets ordinary work through", () => {
     for (const command of [
       "Get-ChildItem -Recurse -Filter *.pdf",
+      "Get-ChildItem $env:TEMP, C:\\Users\\學生\\AppData\\Local\\Temp\\x",
       "python .\\make_report.py",
       "Invoke-WebRequest -Uri https://example.com/a.png -OutFile a.png",
       "curl.exe -L -o data.csv https://example.com/data.csv",
@@ -55,6 +56,7 @@ describe("refusal", () => {
     ["Get-ChildItem c:/users/學生/appdata/roaming/ai日曆", "自己的資料"],
     ['Get-Content "$env:APPDATA\\AI日曆\\tronclass.json"', "自己的資料"],
     ["Get-Content $env:APPDATA\\AI*\\keys.json", "自己的資料"],
+    ["Get-ChildItem C:\\Users\\*\\AppData\\R*\\AI*", "自己的資料"],
     [
       "Get-ChildItem ([Environment]::GetFolderPath('ApplicationData'))",
       "自己的資料",
