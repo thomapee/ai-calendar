@@ -46,7 +46,6 @@ export const testTronClassCheck: TronClassCheckResult = {
 export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
   return {
     getState: () => Promise.resolve(state),
-    appVersion: () => Promise.resolve("0.0.0"),
     onState: () => () => {},
     onAgent: () => () => {},
     onTronClassProgress: () => () => {},
@@ -58,7 +57,6 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     updateSettings: () => ok(undefined),
     updateAssignment: () => ok(undefined),
     chooseWorkspaceRoot: () => ok(false),
-    resetWorkspaceRoot: () => ok(undefined),
     listFiles: () => ok({ folder: "C:\\f", files: [] }),
     addFiles: () => ok([]),
     trashFile: () => ok(undefined),
@@ -72,7 +70,6 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     agentSaveAttachment: () => ok("C:\\saved\\pasted.png"),
     agentOpenAttachment: () => ok(undefined),
     agentEdit: () => ok(undefined),
-    agentShowBranch: () => ok(undefined),
     agentRestoreFiles: () => ok({ restored: [], skipped: [] }),
     agentStop: () => ok(undefined),
     getAiOptions: () => ok(testAiOptions),

@@ -85,8 +85,6 @@ export type UserView = {
   id: string;
   text: string;
   attachments: AttachmentView[];
-  /** Other versions of this message (from 編輯), oldest first. */
-  branch: { index: number; count: number; ids: string[] } | null;
   /** The AI's write, edit or export_pdf changed files in this turn and they can be restored. */
   canRestoreFiles?: boolean;
 };

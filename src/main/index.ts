@@ -213,7 +213,6 @@ async function start(): Promise<void> {
       },
     }),
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
-    version: app.getVersion(),
     clearAllData: () =>
       resetApp({
         userData,

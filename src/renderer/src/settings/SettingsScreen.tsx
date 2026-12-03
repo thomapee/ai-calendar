@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import { fromMinutes } from "../../../shared/calendar";
 import type { WeekSettingsPatch } from "../../../shared/types";
@@ -21,11 +21,7 @@ export function SettingsScreen({
 }) {
   const { settings } = state.data;
   const { error, run } = useInlineError();
-  const [version, setVersion] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
-  useEffect(() => {
-    void window.api.appVersion().then(setVersion);
-  }, []);
 
   const update = (patch: WeekSettingsPatch) =>
     void run(window.api.updateSettings(patch));
@@ -107,11 +103,6 @@ export function SettingsScreen({
               <Button onClick={() => report(window.api.chooseWorkspaceRoot())}>
                 變更
               </Button>
-              {settings.workspaceRoot !== null && (
-                <Button onClick={() => report(window.api.resetWorkspaceRoot())}>
-                  還原預設
-                </Button>
-              )}
             </div>
             <p className="mt-2 text-[12px] text-ink-soft">
               變更位置不會搬移檔案，請先在檔案總管把資料夾搬過去。
@@ -149,12 +140,6 @@ export function SettingsScreen({
           {error && (
             <p role="alert" className="text-[13px] text-danger">
               {error}
-            </p>
-          )}
-
-          {version !== null && (
-            <p className="text-center text-[12px] text-ink-soft">
-              AI日曆 {version}
             </p>
           )}
         </div>

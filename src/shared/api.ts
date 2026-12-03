@@ -45,7 +45,6 @@ export type AssignmentPatch = Partial<Pick<Assignment, "status">>;
 export interface Api {
   getState(): Promise<AppState>;
   /** The installed app version, such as "0.1.0". */
-  appVersion(): Promise<string>;
   addEvent(input: EventInput): Promise<Result<string>>;
   updateEvent(
     id: string,
@@ -58,7 +57,6 @@ export interface Api {
   updateAssignment(id: string, patch: AssignmentPatch): Promise<Result>;
   /** The student picks a new 工作資料夾 in a dialog; false when cancelled. */
   chooseWorkspaceRoot(): Promise<Result<boolean>>;
-  resetWorkspaceRoot(): Promise<Result>;
 
   listFiles(kind: FileKind, id: string): Promise<Result<FileListing>>;
   addFiles(
@@ -89,8 +87,6 @@ export interface Api {
   agentOpenAttachment(entryId: string, path: string): Promise<Result>;
   /** Replaces an earlier message (keeping its attachments) and answers again as a new branch. */
   agentEdit(entryId: string, text: string): Promise<Result>;
-  /** Shows another version of a message (‹ ›). */
-  agentShowBranch(entryId: string): Promise<Result>;
   /** 還原檔案: puts back the files the AI changed from this message's turn on. */
   agentRestoreFiles(entryId: string): Promise<Result<FileRestoreSummary>>;
   agentStop(): Promise<Result>;
@@ -139,14 +135,12 @@ export type InvokeMethod = Exclude<
 
 const methods = [
   "getState",
-  "appVersion",
   "addEvent",
   "updateEvent",
   "deleteEvent",
   "updateSettings",
   "updateAssignment",
   "chooseWorkspaceRoot",
-  "resetWorkspaceRoot",
   "listFiles",
   "addFiles",
   "trashFile",
@@ -160,7 +154,6 @@ const methods = [
   "agentSaveAttachment",
   "agentOpenAttachment",
   "agentEdit",
-  "agentShowBranch",
   "agentRestoreFiles",
   "agentStop",
   "getAiOptions",

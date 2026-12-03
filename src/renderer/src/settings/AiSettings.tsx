@@ -182,13 +182,6 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
             onBlur={() => void savePrompt()}
           />
         </Field>
-        {settings.systemPrompt !== null && (
-          <div>
-            <Button onClick={() => void update({ systemPrompt: null })}>
-              還原預設
-            </Button>
-          </div>
-        )}
       </div>
 
       {error && (

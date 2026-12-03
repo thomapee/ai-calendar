@@ -61,7 +61,6 @@ import {
   costOf,
   createAttachmentCache,
   friendlyError,
-  latestLeaf,
   textOf,
   titleOf,
 } from "./view";
@@ -639,17 +638,6 @@ export function createAgent(deps: AgentDeps) {
       );
       await emitView();
       return summary;
-    },
-
-    /** Shows another version of a message (‹ ›): the newest end of its branch. */
-    async showBranch(userEntryId: string): Promise<void> {
-      refuseWhileRunning();
-      if (!manager?.getEntry(userEntryId))
-        throw new ActionError("找不到這則訊息");
-      const leaf = latestLeaf(manager, userEntryId);
-      if (session) await session.navigateTree(leaf, { summarize: false });
-      else manager.branch(leaf);
-      await emitView();
     },
 
     async stop(): Promise<void> {

@@ -98,7 +98,7 @@ test("the model is disabled until a key is set", async () => {
   expect(screen.getByText("先貼上 API 金鑰")).toBeInTheDocument();
 });
 
-test("editing the prompt saves it on blur; 還原預設 sends null", async () => {
+test("editing the prompt saves it on blur; an empty one sends null", async () => {
   const updateAiSettings = vi.fn(() =>
     Promise.resolve({ ok: true as const, value: undefined }),
   );
@@ -113,8 +113,9 @@ test("editing the prompt saves it on blur; 還原預設 sends null", async () =>
   await userEvent.type(box, "新的");
   await userEvent.tab();
   expect(updateAiSettings).toHaveBeenCalledWith({ systemPrompt: "新的" });
-  await userEvent.click(screen.getByRole("button", { name: "還原預設" }));
-  expect(updateAiSettings).toHaveBeenCalledWith({ systemPrompt: null });
+  await userEvent.clear(box);
+  await userEvent.tab();
+  expect(updateAiSettings).toHaveBeenLastCalledWith({ systemPrompt: null });
 });
 
 test("without safe storage the key inputs are disabled", async () => {

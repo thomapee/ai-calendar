@@ -91,7 +91,6 @@ export type HandlerDeps = {
     | "saveAttachment"
     | "openAttachment"
     | "edit"
-    | "showBranch"
     | "restoreFiles"
     | "stop"
     | "refresh"
@@ -111,8 +110,6 @@ export type HandlerDeps = {
   downloadTronClass: TronClassDownload;
   /** 繳交到 TronClass: only from the student's click, never the AI. */
   submitToTronClass: TronClassSubmit;
-  /** The app version (`app.getVersion()`). */
-  version: string;
   /** 清空所有資料: deletes everything the app keeps and starts it again. */
   clearAllData: () => Promise<void>;
   /** Sends the window a new state, when there is a window. */
@@ -136,7 +133,6 @@ export function createHandlers(
     checkTronClass,
     downloadTronClass,
     submitToTronClass,
-    version,
     clearAllData,
     push,
     defaultRoot,
@@ -176,7 +172,6 @@ export function createHandlers(
       pending = null;
       return Promise.resolve(s);
     },
-    appVersion: (): Promise<string> => Promise.resolve(version),
     addEvent: (input: EventInput) => run(() => addEvent(store, input)),
     updateEvent: (id: string, patch: Partial<EventInput>, scope: Scope) =>
       run(async () => {
@@ -198,7 +193,6 @@ export function createHandlers(
         await setWorkspaceRoot(store, picked);
         return true;
       }),
-    resetWorkspaceRoot: () => run(() => setWorkspaceRoot(store, null)),
 
     listFiles: (kind: FileKind, id: string) =>
       run(() => files.listFiles(kind, id)),
@@ -247,8 +241,6 @@ export function createHandlers(
           parse(agentMessageSchema, text),
         ),
       ),
-    agentShowBranch: (entryId: string) =>
-      run(() => agent.showBranch(parse(entryIdSchema, entryId))),
     agentRestoreFiles: (entryId: string) =>
       run(() => agent.restoreFiles(parse(entryIdSchema, entryId))),
     agentStop: () => run(() => agent.stop()),

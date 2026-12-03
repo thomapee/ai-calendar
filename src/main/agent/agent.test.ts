@@ -442,7 +442,7 @@ describe("agent", () => {
     expect(step?.type === "tool" && step.step.output).toContain("42");
   });
 
-  it("branches on edit, switches back and reopens the same tree", async () => {
+  it("replaces the message on edit and reopens on the edited version", async () => {
     const { agent, fake, make } = await setup();
     fake.respond([fauxAssistantMessage("一")]);
     await agent.send("用中文");
@@ -453,20 +453,11 @@ describe("agent", () => {
     await agent.edit(firstId, "用英文");
     const edited = await settled(agent);
     expect(edited.items.map(texts)).toEqual(["用英文", "one"]);
-    expect(edited.items[0]).toMatchObject({
-      branch: { index: 1, count: 2 },
-    });
-
-    await agent.showBranch(firstId);
-    const back = await agent.view();
-    expect(back.items.map(texts)).toEqual(["用中文", "一"]);
 
     const again = make();
-    await again.open(back.conversationId!);
-    // Reopened, a conversation shows its newest branch, with the switcher.
+    await again.open(edited.conversationId!);
     const reopened = await again.view();
     expect(reopened.items.map(texts)).toEqual(["用英文", "one"]);
-    expect(reopened.items[0]).toMatchObject({ branch: { index: 1, count: 2 } });
     expect(fake.calls()).toBe(2);
   });
 
@@ -491,11 +482,10 @@ describe("agent", () => {
     ).toEqual([true, false, false, false]);
 
     s.fake.respond([fauxAssistantMessage("好")]);
-    await s.agent.edit(view.items[0]!.id, "寫短一點");
+    await s.agent.edit(view.items[2]!.id, "再寫一份");
     await settled(s.agent);
     expect(existsSync(file)).toBe(true);
 
-    await s.agent.showBranch(view.items[0]!.id);
     expect(await s.agent.restoreFiles(view.items[0]!.id)).toEqual({
       restored: [file],
       skipped: [],

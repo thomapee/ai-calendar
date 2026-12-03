@@ -9,7 +9,6 @@ import {
   costOf,
   createAttachmentCache,
   friendlyError,
-  latestLeaf,
   titleOf,
 } from "./view";
 
@@ -253,7 +252,7 @@ describe("buildItems", () => {
     m.appendMessage(user("你好"));
     m.appendMessage(assistant([text("嗨")]));
     expect(buildItems(m, { running: false })).toMatchObject([
-      { role: "user", text: "你好", branch: null },
+      { role: "user", text: "你好" },
       {
         role: "assistant",
         parts: [{ type: "text", text: "嗨" }],
@@ -364,24 +363,16 @@ describe("buildItems", () => {
     expect(items[3]).toMatchObject({ stopped: true, error: null });
   });
 
-  it("shows the versions of an edited message and finds each branch's end", () => {
+  it("shows the edited message's branch and counts what every branch cost", () => {
     const m = SessionManager.inMemory("C:\\");
-    const first = m.appendMessage(user("中文"));
-    const firstReply = m.appendMessage(assistant([text("一")], { cost: 0.01 }));
+    m.appendMessage(user("中文"));
+    m.appendMessage(assistant([text("一")], { cost: 0.01 }));
     m.resetLeaf();
-    const second = m.appendMessage(user("英文"));
+    m.appendMessage(user("英文"));
     m.appendMessage(assistant([text("two")], { cost: 0.02 }));
 
-    const items = buildItems(m, { running: false });
-    expect(items[0]).toMatchObject({
-      text: "英文",
-      branch: { index: 1, count: 2, ids: [first, second] },
-    });
-    expect(latestLeaf(m, first)).toBe(firstReply);
-    m.branch(latestLeaf(m, first));
     expect(buildItems(m, { running: false })[0]).toMatchObject({
-      text: "中文",
-      branch: { index: 0, count: 2 },
+      text: "英文",
     });
     expect(costOf(m)).toBeCloseTo(0.03);
   });

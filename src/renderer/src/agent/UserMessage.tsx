@@ -11,49 +11,11 @@ type Props = {
   running: boolean;
   /** Resolves true when the edit was accepted; until then the draft stays. */
   onEdit: (entryId: string, text: string) => Promise<boolean>;
-  onShowBranch: (entryId: string) => void;
   /** Opens one of the message's files in its default app. */
   onOpenAttachment: (entryId: string, path: string) => void;
   /** 還原檔案 from this message's turn on; null when it failed. */
   onRestoreFiles: (entryId: string) => Promise<FileRestoreSummary | null>;
 };
-
-/** `‹ 2/3 ›`: flips between the versions of an edited message. */
-function BranchSwitch({
-  branch,
-  onShow,
-}: {
-  branch: NonNullable<UserView["branch"]>;
-  onShow: (entryId: string) => void;
-}) {
-  const previous = branch.ids[branch.index - 1];
-  const next = branch.ids[branch.index + 1];
-  return (
-    <span className="flex items-center text-[12px] text-ink-soft">
-      <button
-        type="button"
-        aria-label="上一個版本"
-        disabled={previous === undefined}
-        onClick={() => previous !== undefined && onShow(previous)}
-        className="rounded px-1.5 hover:bg-ink/6 disabled:opacity-35 disabled:hover:bg-transparent"
-      >
-        ‹
-      </button>
-      <span className="font-num tabular-nums">
-        {branch.index + 1}/{branch.count}
-      </span>
-      <button
-        type="button"
-        aria-label="下一個版本"
-        disabled={next === undefined}
-        onClick={() => next !== undefined && onShow(next)}
-        className="rounded px-1.5 hover:bg-ink/6 disabled:opacity-35 disabled:hover:bg-transparent"
-      >
-        ›
-      </button>
-    </span>
-  );
-}
 
 /** The files of a message; clicking one opens it. */
 function Attachments({
@@ -84,7 +46,6 @@ export function UserMessage({
   message,
   running,
   onEdit,
-  onShowBranch,
   onOpenAttachment,
   onRestoreFiles,
 }: Props) {
@@ -137,9 +98,6 @@ export function UserMessage({
         </div>
       )}
       <div className="flex items-center gap-2">
-        {message.branch && (
-          <BranchSwitch branch={message.branch} onShow={onShowBranch} />
-        )}
         {!running && (
           <button
             type="button"

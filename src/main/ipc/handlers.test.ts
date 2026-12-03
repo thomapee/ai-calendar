@@ -39,7 +39,6 @@ function make(notice: string | null) {
     checkTronClass,
     downloadTronClass: () => Promise.reject(new Error("unused")),
     submitToTronClass: () => Promise.reject(new Error("unused")),
-    version: "1.2.3",
     clearAllData: () => Promise.resolve(),
     push: (s) => void pushed.push(s.notice),
     defaultRoot: path.join(os.tmpdir(), "handlers-root"),
@@ -101,7 +100,6 @@ const agent: HandlerDeps["agent"] = {
     Promise.resolve(`C:/saved/${name}-${bytes.length}`),
   openAttachment: (id, file) =>
     Promise.resolve(void sent.push(["open", id, file])),
-  showBranch: () => Promise.resolve(),
   restoreFiles: () => Promise.resolve({ restored: [], skipped: [] }),
   stop: () => Promise.resolve(),
   refresh: () => Promise.resolve(),
@@ -184,10 +182,6 @@ test("file errors come back as the student's message", async () => {
   });
 });
 
-test("appVersion reports the app version", async () => {
-  expect(await make(null).appVersion()).toBe("1.2.3");
-});
-
 test("every channel has a handler", () => {
   const h = make(null);
   for (const method of Object.keys(INVOKE_CHANNELS)) {
@@ -207,18 +201,16 @@ test("a call from a frame that is not the app's own is refused", async () => {
     senderFrame: { url: "https://evil.example" },
   } as IpcMainInvokeEvent;
   registerHandlers(ipcMain, make(null), (e) => e === own);
-  const appVersion = registered.get(INVOKE_CHANNELS.appVersion)!;
-  expect(await appVersion(own)).toBe("1.2.3");
-  expect(() => appVersion(other)).toThrow("Refused IPC");
+  const getState = registered.get(INVOKE_CHANNELS.getState)!;
+  expect(await getState(own)).toHaveProperty("data");
+  expect(() => getState(other)).toThrow("Refused IPC");
 });
 
-test("the 工作資料夾 is chosen in the main process and can be reset", async () => {
+test("the 工作資料夾 is chosen in the main process", async () => {
   const h = make(null);
   picked = path.resolve("/D/課業");
   expect(await h.chooseWorkspaceRoot()).toEqual({ ok: true, value: true });
   expect(h.state().data.settings.workspaceRoot).toBe(path.resolve("/D/課業"));
-  await h.resetWorkspaceRoot();
-  expect(h.state().data.settings.workspaceRoot).toBeNull();
 });
 
 describe("ai", () => {

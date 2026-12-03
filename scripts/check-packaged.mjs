@@ -8,7 +8,6 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
-  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -21,9 +20,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const exe = path.resolve(
   process.argv[2] ?? path.join(root, "dist", "win-unpacked", "ai-calendar.exe"),
 );
-const expectedVersion = JSON.parse(
-  readFileSync(path.join(root, "package.json"), "utf8"),
-).version;
 const TIMEOUT_MS = 60_000;
 
 let failed = false;
@@ -265,13 +261,6 @@ async function main() {
       if (!Array.isArray(r.value.models) || r.value.models.length === 0)
         throw new Error(JSON.stringify(r.value));
       return `${r.value.models.length} models`;
-    });
-    await check("appVersion matches package.json", async () => {
-      const v = await cdp.evaluate("window.api.appVersion()");
-      if (v !== expectedVersion) {
-        throw new Error(`got ${v}, expected ${expectedVersion}`);
-      }
-      return v;
     });
     cdp.close();
   } catch (error) {

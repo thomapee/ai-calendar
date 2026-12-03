@@ -187,38 +187,6 @@ export function assistantView(
   };
 }
 
-/**
- * The message a user message's versions hang from: its nearest ancestor that is a message, past
- * every entry that is not one (a model or thinking change Pi wrote before it, a usage entry, and
- * anything else), or null at the root. Versions of an edited message share it.
- */
-function versionParent(manager: Manager, entry: SessionEntry): string | null {
-  let id = entry.parentId;
-  while (id) {
-    const parent = manager.getEntry(id);
-    if (!parent) return null;
-    if (parent.type === "message") return parent.id;
-    id = parent.parentId;
-  }
-  return null;
-}
-
-/** The user messages of the file grouped by their version parent, each group oldest first. */
-function versionGroups(manager: Manager): Map<string | null, SessionEntry[]> {
-  const groups = new Map<string | null, SessionEntry[]>();
-  for (const e of manager.getEntries()) {
-    if (messageOf(e)?.role !== "user") continue;
-    const key = versionParent(manager, e);
-    groups.set(key, [...(groups.get(key) ?? []), e]);
-  }
-  return groups;
-}
-
-/** Entries in the order they were written to the file (timestamps can tie). */
-function fileOrder(manager: Manager): Map<string, number> {
-  return new Map(manager.getEntries().map((e, i) => [e.id, i]));
-}
-
 /** What is known of an attached file from the disk and the message's inline images. */
 export type AttachmentState = { missing: boolean; thumbnail?: string };
 export type AttachmentLookup = (
@@ -349,24 +317,17 @@ export function buildItems(
     if (last?.role === "assistant" && sources) last.parts.push(sources);
     reply = [];
   };
-  const groups = versionGroups(manager);
   for (const e of branch) {
     const m = messageOf(e);
     if (!m) continue;
     if (m.role === "user") {
       closeReply();
-      const sibs = groups.get(versionParent(manager, e)) ?? [e];
-      const index = sibs.findIndex((s) => s.id === e.id);
       const { text, attachments } = splitContext(textOf(m.content));
       items.push({
         role: "user",
         id: e.id,
         text,
         attachments: attachmentViews(e.id, attachments, lookup),
-        branch:
-          sibs.length > 1
-            ? { index, count: sibs.length, ids: sibs.map((s) => s.id) }
-            : null,
         canRestoreFiles: restorable?.has(e.id) ?? false,
       });
     } else if (m.role === "assistant") {
@@ -385,31 +346,6 @@ export function buildItems(
   }
   closeReply();
   return items;
-}
-
-/**
- * The newest message at the end of any path under `entryId`. Paths go through entries that are
- * not messages (usage, model changes), and one that ends in such an entry counts at its time but
- * is answered with the last message before it.
- */
-export function latestLeaf(manager: Manager, entryId: string): string {
-  const order = fileOrder(manager);
-  let best = { rank: order.get(entryId) ?? -1, message: entryId };
-  const stack = [{ id: entryId, message: entryId }];
-  while (stack.length) {
-    const { id, message } = stack.pop()!;
-    const children = manager.getChildren(id);
-    if (children.length === 0) {
-      const rank = order.get(id) ?? -1;
-      if (rank > best.rank) best = { rank, message };
-    } else
-      for (const c of children)
-        stack.push({
-          id: c.id,
-          message: c.type === "message" ? c.id : message,
-        });
-  }
-  return best.message;
 }
 
 /**

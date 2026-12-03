@@ -8,11 +8,9 @@ beforeEach(async () => {
   store = await openTempStore();
 });
 
-test("setWorkspaceRoot sets and clears the 工作資料夾", async () => {
+test("setWorkspaceRoot sets the 工作資料夾 and refuses a relative path", async () => {
   const dir = path.resolve("/D/課業");
   await setWorkspaceRoot(store, dir);
   expect(store.data.settings.workspaceRoot).toBe(dir);
-  await setWorkspaceRoot(store, null);
-  expect(store.data.settings.workspaceRoot).toBeNull();
   await expect(setWorkspaceRoot(store, "relative")).rejects.toThrow("輸入有誤");
 });

@@ -16,7 +16,6 @@ type Props = {
   running: boolean;
   costUsd: number;
   onEdit: (entryId: string, text: string) => Promise<boolean>;
-  onShowBranch: (entryId: string) => void;
   onOpenAttachment: (entryId: string, path: string) => void;
   onRestoreFiles: (entryId: string) => Promise<FileRestoreSummary | null>;
 };
@@ -111,7 +110,6 @@ export function Transcript(p: Props) {
               message={item}
               running={p.running}
               onEdit={p.onEdit}
-              onShowBranch={p.onShowBranch}
               onOpenAttachment={p.onOpenAttachment}
               onRestoreFiles={p.onRestoreFiles}
             />

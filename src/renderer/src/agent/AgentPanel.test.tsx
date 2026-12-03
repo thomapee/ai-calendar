@@ -108,9 +108,7 @@ test("a view event re-renders the panel", async () => {
     type: "view",
     view: view({
       title: "整理重點",
-      items: [
-        { role: "user", id: "u1", text: "你好", attachments: [], branch: null },
-      ],
+      items: [{ role: "user", id: "u1", text: "你好", attachments: [] }],
     }),
   });
   expect(screen.getByText("你好")).toBeInTheDocument();
@@ -333,7 +331,6 @@ describe("attachments", () => {
                 role: "user",
                 id: "u1",
                 text: "看",
-                branch: null,
                 attachments: [
                   {
                     path: "C:/a/題目.pdf",

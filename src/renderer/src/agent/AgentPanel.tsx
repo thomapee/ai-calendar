@@ -148,7 +148,6 @@ export function AgentPanel({
               running={view.running}
               costUsd={view.costUsd}
               onEdit={(id, text) => run(window.api.agentEdit(id, text))}
-              onShowBranch={(id) => void run(window.api.agentShowBranch(id))}
               onRestoreFiles={async (id) => {
                 const r = await window.api.agentRestoreFiles(id);
                 setError(r.ok ? null : r.error);
