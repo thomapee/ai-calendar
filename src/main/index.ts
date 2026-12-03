@@ -23,7 +23,7 @@ import {
 } from "./agent";
 import { defaultRootName, followStore, realDisk } from "./courses";
 import { printToPdf } from "./browser";
-import { createFiles } from "./files";
+import { createFiles, recycleOnly } from "./files";
 import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
 import { removeAfterExit, resetApp } from "./reset";
@@ -84,6 +84,9 @@ let win: BrowserWindow | null = null;
 /** The `before-quit` listener, once `start` has made it. */
 let guard: ReturnType<typeof quitGuard> | null = null;
 
+/** The Recycle Bin, only where a drive has one. */
+const recycle = recycleOnly((p) => shell.trashItem(p));
+
 async function start(): Promise<void> {
   const file = path.join(app.getPath("userData"), "data.json");
   const { store, recovered, older } = await Store.open(file);
@@ -99,7 +102,7 @@ async function start(): Promise<void> {
   const files = createFiles({
     store,
     defaultRoot,
-    trashItem: (p) => shell.trashItem(p),
+    trashItem: recycle,
     openPath: (p) => shell.openPath(p),
     reveal: (p) => shell.showItemInFolder(p),
     settled: idle,
@@ -172,7 +175,7 @@ async function start(): Promise<void> {
     disk,
     keys,
     browser: { printToPdf },
-    trashItem: (p) => shell.trashItem(p),
+    trashItem: recycle,
     tronclass: { ...tronclass, check: checkTronClass },
     thumbnail: thumbnailOf,
     openPath: (p) => shell.openPath(p),
@@ -216,7 +219,7 @@ async function start(): Promise<void> {
         userData,
         defaultRoot,
         data: () => store.data,
-        trashItem: (p) => shell.trashItem(p),
+        trashItem: recycle,
         stopAgent: () => agent.dispose(),
         closeStore: async () => {
           await store.close();

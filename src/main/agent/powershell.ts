@@ -319,24 +319,27 @@ const RULES: [Test, string][] = [
 const plain = (s: string) => s.toLowerCase().replaceAll("/", "\\");
 
 /**
- * Whether the command names the app's own folder: its path, or %APPDATA% and its name, or the
- * files any Electron or Chromium app keeps its keys and passwords in. The exceptions inside it
- * (pasted attachments) may be named.
+ * Whether the command names the app's own folder: its path, or AppData at all (a wildcard such
+ * as `AI*` would reach it, and nothing the AI needs is there), or the files any Electron or
+ * Chromium app keeps its keys and passwords in. The exceptions inside it (pasted attachments)
+ * may be named, by their path or through %APPDATA%.
  */
 function namesPrivate(command: string, area: PrivateArea): boolean {
   const dir = plain(area.dir);
-  const name = path.win32.basename(dir);
   let text = plain(command);
   for (const e of area.except) {
-    text = text.replaceAll(plain(e), "");
-    text = text.replaceAll(
-      plain(path.win32.relative(path.dirname(area.dir), e)),
-      "",
-    );
+    const rel = plain(path.win32.relative(path.dirname(area.dir), e));
+    for (const form of [
+      plain(e),
+      `$env:appdata\\${rel}`,
+      `%appdata%\\${rel}`,
+      rel,
+    ])
+      text = text.replaceAll(form, "");
   }
   return (
     text.includes(dir) ||
-    (text.includes("appdata") && text.includes(name)) ||
+    /appdata|applicationdata/.test(text) ||
     /\blocal state\b|\blogin data\b|protecteddata|cryptunprotectdata/.test(text)
   );
 }

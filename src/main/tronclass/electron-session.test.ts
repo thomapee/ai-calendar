@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 import {
   createElectronTransport,
-  NEEDS_STUDENT,
   persistentCopies,
   probeWithFetch,
 } from "./electron-session";
@@ -136,11 +135,13 @@ beforeEach(() => {
   });
 });
 
+const TIMED_OUT = "登入 TronClass 逾時，請再試一次";
+
 function signIn() {
   const onAutoFill = vi.fn();
   const login = createElectronTransport().login(
     { username: "s1234567", password: PASSWORD },
-    { silent: true, onAutoFill },
+    { onAutoFill },
   );
   return { login, onAutoFill };
 }
@@ -153,7 +154,8 @@ async function settle(login: Promise<unknown>): Promise<unknown> {
       () => null,
       (err: unknown) => err,
     );
-    await vi.advanceTimersByTimeAsync(30_000);
+    // Past the wait for the student, who never comes.
+    await vi.advanceTimersByTimeAsync(300_000);
     return await done;
   } finally {
     vi.useRealTimers();
@@ -175,7 +177,7 @@ test("follows the school's link past Keycloak's CAPTCHA, then fills and submits 
 
 test("a password that does not sign in stays marked so it is not sent again", async () => {
   const { login, onAutoFill } = signIn();
-  expect(await settle(login)).toHaveProperty("message", NEEDS_STUDENT);
+  expect(await settle(login)).toHaveProperty("message", TIMED_OUT);
   expect(sent).toHaveLength(1);
   expect(onAutoFill.mock.calls).toEqual([[true]]);
 });
@@ -198,10 +200,7 @@ test("the password goes to no page off the listed school's own route", async () 
   };
   for (const route of Object.values(routes)) {
     fake.state.load = route;
-    expect(await settle(signIn().login)).toHaveProperty(
-      "message",
-      NEEDS_STUDENT,
-    );
+    expect(await settle(signIn().login)).toHaveProperty("message", TIMED_OUT);
   }
   expect(fake.state.loaded).not.toContain(EVIL);
   expect(sent).toEqual([]);

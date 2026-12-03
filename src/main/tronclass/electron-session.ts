@@ -21,11 +21,7 @@ export type LoginOptions = {
    * changed elsewhere is never sent again and again until the school locks the account.
    */
   onAutoFill?: (failed: boolean) => Promise<void> | void;
-  /** Never show the window: when the student would be needed, fail with `NEEDS_STUDENT`. */
-  silent?: boolean;
 };
-
-export const NEEDS_STUDENT = "TronClass 需要學生登入";
 
 export type TronClassTransport = {
   /** Performs an HTTP request carrying the persistent TronClass session cookies. */
@@ -222,7 +218,6 @@ type LoginRun = {
   stop: AbortController;
   waiting: number;
   interactive: boolean;
-  silent: boolean;
   win: Electron.BrowserWindow | null;
 };
 
@@ -379,7 +374,6 @@ export function createElectronTransport(): TronClassTransport {
       }
 
       // If auto-login did not sign in (2FA, wrong password), the student finishes.
-      if (run.silent && !run.interactive) throw new ActionError(NEEDS_STUDENT);
       showRunWindow(run);
       const interactiveDeadline = Date.now() + INTERACTIVE_TIMEOUT_MS;
       while (!closedByUser && !win.isDestroyed()) {
@@ -455,7 +449,6 @@ export function createElectronTransport(): TronClassTransport {
           stop: new AbortController(),
           waiting: 0,
           interactive: options.interactive ?? false,
-          silent: options.silent ?? false,
           win: null,
         };
         run.promise = runLogin(creds, run, options)
@@ -464,10 +457,7 @@ export function createElectronTransport(): TronClassTransport {
             if (current === run) current = null;
           });
         current = run;
-      } else {
-        if (!options.silent) current.silent = false;
-        if (options.interactive) showRunWindow(current);
-      }
+      } else if (options.interactive) showRunWindow(current);
       return waitFor(current, options.signal);
     },
     async clearSession() {

@@ -178,7 +178,6 @@ export function createTronClass({
     creds: TronClassCredentials,
     options: {
       interactive?: boolean;
-      silent?: boolean;
       signal?: AbortSignal;
     } = {},
   ): Promise<void> {

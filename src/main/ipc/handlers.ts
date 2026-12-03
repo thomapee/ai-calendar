@@ -1,4 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
+import { ZodError } from "zod";
 import type {
   AppState,
   AssignmentPatch,
@@ -36,6 +37,7 @@ import type {
 } from "../../shared/types";
 import {
   ActionError,
+  BAD_INPUT,
   undoStep,
   addCategory,
   addEvent,
@@ -72,6 +74,8 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: true, value: await fn() };
   } catch (err) {
     if (err instanceof ActionError) return { ok: false, error: err.message };
+    // A change the data's own schema refuses: what was typed does not fit.
+    if (err instanceof ZodError) return { ok: false, error: BAD_INPUT };
     console.error("Action failed:", err);
     return { ok: false, error: UNEXPECTED };
   }

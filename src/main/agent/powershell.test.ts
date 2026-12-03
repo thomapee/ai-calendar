@@ -54,6 +54,11 @@ describe("refusal", () => {
     ],
     ["Get-ChildItem c:/users/學生/appdata/roaming/ai日曆", "自己的資料"],
     ['Get-Content "$env:APPDATA\\AI日曆\\tronclass.json"', "自己的資料"],
+    ["Get-Content $env:APPDATA\\AI*\\keys.json", "自己的資料"],
+    [
+      "Get-ChildItem ([Environment]::GetFolderPath('ApplicationData'))",
+      "自己的資料",
+    ],
     [
       'Get-Content "$env:LOCALAPPDATA\\Google\\Chrome\\User Data\\Local State"',
       "自己的資料",
