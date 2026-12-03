@@ -312,3 +312,74 @@ export function sandboxedOperations(
     },
   };
 }
+
+/** A program `runContained` runs: what it may read, the one folder it writes, how long it may take. */
+export type ContainedRun = {
+  exe: string;
+  args: string[];
+  readonly: readonly string[];
+  /** Its working and TEMP folder, the only one it writes. */
+  scratch: string;
+  timeoutMs: number;
+  signal?: AbortSignal;
+};
+
+/**
+ * Runs a program in an MXC process container with no network, reading only `readonly` and
+ * writing only `scratch`, and resolves to its exit code and output (`read_document`'s parsers:
+ * a downloaded file that sets off a bug in one reaches nothing else). Throws "aborted" on 停止
+ * and "timeout" past `timeoutMs`.
+ */
+export async function runContained(
+  mxc: Mxc,
+  run: ContainedRun,
+): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> {
+  if (run.signal?.aborted) throw new Error("aborted");
+  const kept = Object.entries(process.env).filter(
+    (entry): entry is [string, string] =>
+      KEPT.test(entry[0]) && entry[1] !== undefined,
+  );
+  const proc = await mxc.spawn({
+    command: [run.exe, ...run.args].map(quoteArg).join(" "),
+    workingDirectory: run.scratch,
+    filesystem: {
+      readwritePaths: [run.scratch],
+      readonlyPaths: run.readonly.filter((dir) => existsSync(dir)),
+      deniedPaths: [],
+    },
+    network: { egress: { default: "deny" } },
+    ui: { disable: false },
+    inheritDefaultEnvironment: true,
+    environment: {
+      ...Object.fromEntries(kept),
+      TEMP: run.scratch,
+      TMP: run.scratch,
+      PYTHONDONTWRITEBYTECODE: "1",
+    },
+  });
+  const out: Buffer[] = [];
+  const err: Buffer[] = [];
+  proc.standardOutput?.on("data", (b: Buffer) => out.push(b));
+  proc.standardError?.on("data", (b: Buffer) => err.push(b));
+  let timedOut = false;
+  const kill = () => proc.kill();
+  const timer = setTimeout(() => {
+    timedOut = true;
+    kill();
+  }, run.timeoutMs);
+  run.signal?.addEventListener("abort", kill, { once: true });
+  if (run.signal?.aborted) kill();
+  try {
+    const { exitCode } = await proc.wait();
+    await Promise.all([
+      ended(proc.standardOutput, 1000),
+      ended(proc.standardError, 1000),
+    ]);
+    if (run.signal?.aborted) throw new Error("aborted");
+    if (timedOut) throw new Error("timeout");
+    return { exitCode, stdout: Buffer.concat(out), stderr: Buffer.concat(err) };
+  } finally {
+    clearTimeout(timer);
+    run.signal?.removeEventListener("abort", kill);
+  }
+}

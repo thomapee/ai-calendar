@@ -11,6 +11,7 @@ import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
 import { resizedImage } from "../attachments";
 import { readRefusal, type Reach } from "../guard";
+import type { ContainedRun } from "../sandbox";
 import { appTool, MAX_OUTPUT } from "./define";
 
 export type DocumentDeps = {
@@ -20,12 +21,17 @@ export type DocumentDeps = {
   reach: Reach;
   /** The bundled Python and the script that reads documents; null when there is no Python. */
   python: { exe: string; script: string; env?: NodeJS.ProcessEnv } | null;
+  /** Runs it in an MXC container (`runContained`), where Windows can. */
+  contain?: (
+    run: ContainedRun,
+  ) => Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }>;
 };
 
 /** Pages (or slides, or sheets) a call reads when `pages` is not given. */
 const DEFAULT_PAGES = 20;
 const TIMEOUT_MS = 120_000;
 export const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
+const FAILED = "讀取文件失敗，請再試一次";
 
 /** Why a page comes with a picture: little text, a figure on it, or the model asked. */
 type Why = "sparse" | "figure" | "asked";
@@ -58,11 +64,52 @@ function parsePages(pages: string | undefined): [number, number] {
   return [first, Math.min(last, first + DEFAULT_PAGES - 1)];
 }
 
-function runPython(
+/** A run of the script: in a container when `contain` is given, else as the student. */
+async function runPython(
+  deps: DocumentDeps,
+  python: NonNullable<DocumentDeps["python"]>,
+  args: string[],
+  scratch: string,
+  signal: AbortSignal | undefined,
+): Promise<Result> {
+  let out: { exitCode: number; stdout: Buffer; stderr: Buffer };
+  try {
+    out = deps.contain
+      ? await deps.contain({
+          exe: python.exe,
+          args: [python.script, ...args],
+          readonly: [
+            path.dirname(python.exe),
+            path.dirname(python.script),
+            ...deps.reach.read,
+          ],
+          scratch,
+          timeoutMs: TIMEOUT_MS,
+          signal,
+        })
+      : await runHere(python, args, signal);
+  } catch (err) {
+    if (signal?.aborted) throw new ActionError(STOPPED);
+    console.error("read_document failed:", err);
+    throw new ActionError(FAILED);
+  }
+  if (out.exitCode !== 0) {
+    console.error("read_document failed:", out.stderr.toString("utf-8"));
+    throw new ActionError(FAILED);
+  }
+  try {
+    return JSON.parse(out.stdout.toString("utf-8")) as Result;
+  } catch {
+    throw new ActionError(FAILED);
+  }
+}
+
+/** The script run as the student, where Windows runs no MXC containers. */
+function runHere(
   python: NonNullable<DocumentDeps["python"]>,
   args: string[],
   signal: AbortSignal | undefined,
-): Promise<Result> {
+): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> {
   return new Promise((resolve, reject) => {
     execFile(
       python.exe,
@@ -75,18 +122,10 @@ function runPython(
         encoding: "buffer",
         signal,
       },
-      (err, stdout, stderr) => {
-        if (signal?.aborted) return reject(new ActionError(STOPPED));
-        if (err) {
-          console.error("read_document failed:", err, stderr.toString("utf-8"));
-          return reject(new ActionError("讀取文件失敗，請再試一次"));
-        }
-        try {
-          resolve(JSON.parse(stdout.toString("utf-8")) as Result);
-        } catch {
-          reject(new ActionError("讀取文件失敗，請再試一次"));
-        }
-      },
+      (err, stdout, stderr) =>
+        err
+          ? reject(new Error(err.message, { cause: err }))
+          : resolve({ exitCode: 0, stdout, stderr }),
     );
   });
 }
@@ -122,6 +161,7 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
         const temp = await mkdtemp(path.join(os.tmpdir(), "doc-"));
         try {
           const r = await runPython(
+            deps,
             deps.python,
             [
               file,
@@ -130,6 +170,7 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
               temp,
               args.pageImages ? "all" : "auto",
             ],
+            temp,
             ctx?.signal,
           );
           if (r.error) throw new ActionError(r.error);

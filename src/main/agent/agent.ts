@@ -47,7 +47,7 @@ import type { Keys } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
-import { loadMxc, sandboxedOperations } from "./sandbox";
+import { loadMxc, runContained, sandboxedOperations } from "./sandbox";
 import {
   appTools,
   documentTools,
@@ -394,7 +394,12 @@ export function createAgent(deps: AgentDeps) {
         ...guardedFileTools(pi, cwd, { reach, materialDirs: materials, track }),
         guardedPowerShell(pi, cwd, privateArea, watchShell, sandbox),
         ...appTools({ store, disk: deps.disk }),
-        ...documentTools({ root: () => cwd, reach, python }),
+        ...documentTools({
+          root: () => cwd,
+          reach,
+          python,
+          contain: mxc ? (run) => runContained(mxc, run) : undefined,
+        }),
         ...pdfTools({
           root: () => cwd,
           reach,

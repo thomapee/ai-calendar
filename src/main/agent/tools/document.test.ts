@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { hasBundledPython, pythonEnv } from "../python";
+import { loadMxc, runContained } from "../sandbox";
 import { documentTools } from "./document";
 
 // Python and Pi start slowly on a cold, busy machine.
@@ -13,10 +14,11 @@ vi.setConfig({ testTimeout: 30_000 });
 const pythonDir = path.resolve("build", "python");
 const scripts = path.resolve("resources", "scripts");
 const hasPython = hasBundledPython(pythonDir, existsSync);
+const mxc = await loadMxc();
 
 type Out = { content: { type: string; text?: string }[] };
 
-async function setup(withPython = true) {
+async function setup(withPython = true, contained = false) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "doc-"));
   const root = path.join(dir, "工作");
   const materials = path.join(root, "微積分", "教材");
@@ -36,6 +38,7 @@ async function setup(withPython = true) {
           env,
         }
       : null,
+    contain: contained ? (r) => runContained(mxc!, r) : undefined,
   });
   const tool = tools[0] as ToolDefinition;
   const run = async (args: unknown) =>
@@ -243,5 +246,25 @@ d = docx.Document(); d.add_paragraph("實驗結果如下"); d.add_picture("${f("
     await expect(s.text({ path: "nope.pdf" })).rejects.toThrow("找不到檔案");
     await writeFile(path.join(s.root, "a.zip"), "x");
     await expect(s.text({ path: "a.zip" })).rejects.toThrow("不支援");
+  });
+});
+
+describe.skipIf(!hasPython || !mxc)("read_document in an MXC container", () => {
+  it("reads a document and its page images with no network and nothing else to write", async () => {
+    const s = await setup(true, true);
+    const pdf = path.join(s.materials, "掃描.pdf");
+    s.make(
+      [
+        "import pymupdf as fitz",
+        "d = fitz.open()",
+        "p = d.new_page(); p.insert_text((50, 50), 'hello'); p.draw_rect(fitz.Rect(50, 80, 300, 300), fill=(0, 0, 1))",
+        `d.save(${JSON.stringify(pdf)})`,
+      ].join("\n"),
+    );
+    const before = await readdir(s.materials);
+    const out = await s.run({ path: pdf });
+    expect(out.content[0]!.text).toContain("hello");
+    expect(out.content.some((c) => c.type === "image")).toBe(true);
+    expect(await readdir(s.materials)).toEqual(before);
   });
 });
