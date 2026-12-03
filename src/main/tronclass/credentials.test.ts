@@ -54,7 +54,11 @@ describe("createCredentialStore", () => {
     await store.set(account);
     expect(await store.autoLoginAllowed()).toBe(true);
 
-    await store.markAutoLoginFailed();
+    // A mark for a password no longer saved (a new one was saved meanwhile) does nothing.
+    await store.markAutoLogin(true, "old");
+    expect(await store.autoLoginAllowed()).toBe(true);
+
+    await store.markAutoLogin(true, "p");
     // Persisted: a new store on the same file (an app restart) still holds back.
     expect(
       await createCredentialStore(file, fakeCipher()).autoLoginAllowed(),

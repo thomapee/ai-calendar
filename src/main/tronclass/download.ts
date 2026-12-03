@@ -154,7 +154,7 @@ export function createTronClassDownload({
     ).flat();
 
     const seen = new Set<string>();
-    const todo = wanted.flatMap((w) => {
+    const wantedHere = wanted.flatMap((w) => {
       const destDir = folderOf(
         store.data,
         disk.defaultRoot,
@@ -167,7 +167,14 @@ export function createTronClassDownload({
       return [{ w, destDir }];
     });
 
-    // Only the files the folders lack count; one already there is done at once.
+    // Only the files the folders lack count.
+    const todo = (
+      await Promise.all(
+        wantedHere.map(async (t) =>
+          (await alreadyThere(t.destDir, t.w.upload)) ? [] : [t],
+        ),
+      )
+    ).flat();
     const key = downloadKey(input);
     const total = todo.length;
     let done = 0;

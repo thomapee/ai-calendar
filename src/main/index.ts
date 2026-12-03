@@ -238,6 +238,10 @@ async function start(): Promise<void> {
           app.exit(0);
         },
       }),
+    push: (state) => {
+      if (win && !win.isDestroyed())
+        win.webContents.send(EVENT_CHANNELS.state, state);
+    },
   });
   // Only the main frame of the app's own window may call in.
   registerHandlers(
@@ -264,10 +268,10 @@ async function start(): Promise<void> {
   });
   // With a saved account, TronClass is checked on every launch, in the background; a click on
   // 重新整理作業 meanwhile gets this run's result.
-  void tronclass
-    .configured()
-    .then((ok) => (ok ? checkTronClass() : undefined))
-    .catch((err: unknown) => console.error("TronClass check on launch:", err));
+  void tronclass.configured().then(
+    (ok) => ok && handlers.checkInBackground(),
+    (err: unknown) => console.error("TronClass check on launch:", err),
+  );
 }
 
 function focusWindow(): void {

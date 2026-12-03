@@ -137,12 +137,12 @@ beforeEach(() => {
 });
 
 function signIn() {
-  const onAutoFillFailed = vi.fn();
+  const onAutoFill = vi.fn();
   const login = createElectronTransport().login(
     { username: "s1234567", password: PASSWORD },
-    { silent: true, onAutoFillFailed },
+    { silent: true, onAutoFill },
   );
-  return { login, onAutoFillFailed };
+  return { login, onAutoFill };
 }
 
 /** Runs `login` to its end with the clock skipped past every wait. */
@@ -165,18 +165,19 @@ test("follows the school's link past Keycloak's CAPTCHA, then fills and submits 
     fake.state.signedIn = true;
     fake.state.url = `${NCUE}/user/index`;
   };
-  const { login, onAutoFillFailed } = signIn();
-  await expect(login).resolves.not.toBeNull();
+  const { login, onAutoFill } = signIn();
+  await expect(login).resolves.toBeUndefined();
   expect(fake.state.loaded).toEqual([`${NCUE}/login`, BROKER]);
   expect(sent).toEqual([{ Ecom_User_ID: "s1234567", Ecom_Password: PASSWORD }]);
-  expect(onAutoFillFailed).not.toHaveBeenCalled();
+  // Marked before the password left, cleared once it signed in.
+  expect(onAutoFill.mock.calls).toEqual([[true], [false]]);
 });
 
-test("a password that does not sign in is marked so it is not sent again", async () => {
-  const { login, onAutoFillFailed } = signIn();
+test("a password that does not sign in stays marked so it is not sent again", async () => {
+  const { login, onAutoFill } = signIn();
   expect(await settle(login)).toHaveProperty("message", NEEDS_STUDENT);
   expect(sent).toHaveLength(1);
-  expect(onAutoFillFailed).toHaveBeenCalledOnce();
+  expect(onAutoFill.mock.calls).toEqual([[true]]);
 });
 
 test("the password goes to no page off the listed school's own route", async () => {

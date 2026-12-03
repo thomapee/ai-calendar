@@ -15,7 +15,12 @@ export type LoginOptions = {
   interactive?: boolean;
   signal?: AbortSignal;
   autoFill?: boolean;
-  onAutoFillFailed?: () => Promise<void> | void;
+  /**
+   * Called with true before the saved password is submitted, and with false once it signed in
+   * (or was never submitted): a run cut short in between leaves it marked failed, so a password
+   * changed elsewhere is never sent again and again until the school locks the account.
+   */
+  onAutoFill?: (failed: boolean) => Promise<void> | void;
   /** Never show the window: when the student would be needed, fail with `NEEDS_STUDENT`. */
   silent?: boolean;
 };
@@ -30,7 +35,7 @@ export type TronClassTransport = {
   /**
    * Signs into TronClass using `creds`. Unless `autoFill` is false it first follows NCUE's
    * route to its sign-in page and fills and submits it in a hidden window; when that does not
-   * sign in, it shows the window so the student can finish signing in. `onAutoFillFailed` runs
+   * sign in, it shows the window so the student can finish signing in. `onAutoFill` hears
    * when a submitted password did not sign in.
    */
   login(creds: TronClassCredentials, options?: LoginOptions): Promise<void>;
@@ -257,7 +262,7 @@ export function createElectronTransport(): TronClassTransport {
   async function runLogin(
     creds: TronClassCredentials,
     run: LoginRun,
-    { autoFill = true, onAutoFillFailed }: LoginOptions,
+    { autoFill = true, onAutoFill }: LoginOptions,
   ): Promise<void> {
     const signal = run.stop.signal;
     if (!run.interactive && (await probe(signal))) return;
@@ -329,6 +334,9 @@ export function createElectronTransport(): TronClassTransport {
           }
         };
 
+        const mark = (failed: boolean) =>
+          Promise.resolve(onAutoFill?.(failed)).catch(() => undefined);
+        let marked = false;
         let sent = false;
         let followed = false;
         const formDeadline = Date.now() + FORM_WAIT_MS;
@@ -344,6 +352,10 @@ export function createElectronTransport(): TronClassTransport {
               continue;
             }
           }
+          if (!marked && isOn(wc.getURL(), login.host)) {
+            await mark(true);
+            marked = true;
+          }
           sent =
             (await runOn(
               login.host,
@@ -356,12 +368,14 @@ export function createElectronTransport(): TronClassTransport {
           const deadline = Date.now() + AUTO_WAIT_MS;
           while (live() && Date.now() < deadline) {
             await delay(POLL_MS, signal);
-            if (await probe(signal)) return;
+            if (await probe(signal)) {
+              await mark(false);
+              return;
+            }
           }
           if (signal.aborted) throw new ActionError(STOPPED);
-          // Never re-send a refused password on its own: school SSOs lock the account.
-          await Promise.resolve(onAutoFillFailed?.()).catch(() => undefined);
-        }
+          // The mark stays: a refused password is never re-sent on its own.
+        } else if (marked) await mark(false);
       }
 
       // If auto-login did not sign in (2FA, wrong password), the student finishes.
@@ -457,6 +471,11 @@ export function createElectronTransport(): TronClassTransport {
       return waitFor(current, options.signal);
     },
     async clearSession() {
+      // A sign-in still running belongs to the account being replaced or removed.
+      if (current) {
+        current.stop.abort();
+        current = null;
+      }
       await getSession().clearStorageData();
     },
   };

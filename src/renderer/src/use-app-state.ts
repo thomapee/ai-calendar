@@ -13,11 +13,13 @@ export function useAppState() {
     const off = window.api.onState((s) => {
       pushed = true;
       setState(s);
+      // Something the main process tells the student meanwhile, such as a failed TronClass sync.
+      if (s.notice) setNotice(s.notice);
     });
     void window.api.getState().then((s) => {
       if (!alive) return;
       if (!pushed) setState(s);
-      setNotice(s.notice);
+      if (s.notice) setNotice(s.notice);
     });
     return () => {
       alive = false;

@@ -27,11 +27,15 @@ export const MAX_OUTPUT = 8000;
 const TRIMMED =
   "\n…（內容太長，後面已省略。請縮小範圍再查，例如較短的日期、單一課程或較少頁數）";
 
-/** `text`, cut to `MAX_OUTPUT` characters with a note on how to ask for less. */
-export function capOutput(text: string): string {
-  return text.length <= MAX_OUTPUT
-    ? text
-    : text.slice(0, MAX_OUTPUT - TRIMMED.length) + TRIMMED;
+/**
+ * `text`, cut to `MAX_OUTPUT` characters with a note on how to ask for less: at the last line
+ * break that fits, when there is one, so no line (one item of a list) is left half.
+ */
+function capOutput(text: string): string {
+  if (text.length <= MAX_OUTPUT) return text;
+  const head = text.slice(0, MAX_OUTPUT - TRIMMED.length);
+  const end = head.lastIndexOf("\n");
+  return (end > 0 ? head.slice(0, end) : head) + TRIMMED;
 }
 
 /** What a tool says: text, with page images when it has any. */

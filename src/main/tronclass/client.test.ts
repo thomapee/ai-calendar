@@ -47,7 +47,7 @@ async function setup(routes: Record<string, () => Response>) {
       loginOptions.push(options?.autoFill);
       if (wrongPassword) {
         // The submitted password is refused and the student closes the window.
-        await options?.onAutoFillFailed?.();
+        await options?.onAutoFill?.(true);
         throw new Error("已取消登入 TronClass");
       }
       loggedIn = true;

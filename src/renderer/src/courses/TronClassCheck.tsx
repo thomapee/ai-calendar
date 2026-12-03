@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import type { TronClassProgress } from "../../../shared/tronclass";
+import {
+  checkProblem,
+  type TronClassProgress,
+} from "../../../shared/tronclass";
 import { Button } from "../ui";
 
 /**
@@ -21,13 +24,8 @@ export function TronClassCheck({
     setProgress(null);
     try {
       const r = await window.api.checkTronClass();
-      const first = r.ok ? r.value.errors[0] : null;
-      if (!r.ok) onMessage(r.error);
-      else if (first) {
-        const more =
-          r.value.errors.length > 1 ? `等 ${r.value.errors.length} 項` : "";
-        onMessage(`無法讀取 ${first.course}：${first.message}${more}`);
-      }
+      const problem = r.ok ? checkProblem(r.value) : r.error;
+      if (problem) onMessage(problem);
     } finally {
       setBusy(false);
     }

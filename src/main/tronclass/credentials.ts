@@ -12,8 +12,11 @@ export type CredentialStore = {
   canStore(): Promise<boolean>;
   /** False after the saved password was auto-submitted and did not sign in. */
   autoLoginAllowed(): Promise<boolean>;
-  /** Cleared only by `set`: signing in by hand says nothing about the saved password. */
-  markAutoLoginFailed(): Promise<void>;
+  /**
+   * Marks whether auto-filling `password` failed; nothing happens when the saved password is no
+   * longer that one (the student saved a new one meanwhile). Signing in by hand clears nothing.
+   */
+  markAutoLogin(failed: boolean, password: string): Promise<void>;
 };
 
 /**
@@ -39,12 +42,12 @@ export function createCredentialStore(
     // Kept until the account is saved again, so a school SSO is not locked by retries.
     autoLoginAllowed: async () =>
       (await secrets.read()).autoLoginFailed !== true,
-    markAutoLoginFailed: () =>
+    markAutoLogin: (failed, password) =>
       secrets.write(async () => {
         const stored = await secrets.read();
-        return Object.keys(stored).length > 0
-          ? { ...stored, autoLoginFailed: true }
-          : null;
+        if ((await secrets.open(stored.password)) !== password)
+          return Object.keys(stored).length > 0 ? stored : null;
+        return { ...stored, autoLoginFailed: failed };
       }),
 
     get: async () => {

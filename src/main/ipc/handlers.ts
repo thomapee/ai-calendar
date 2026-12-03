@@ -12,6 +12,7 @@ import type {
   TronClassDownloadInput,
   TronClassSubmitInput,
 } from "../../shared/tronclass";
+import { checkProblem } from "../../shared/tronclass";
 import {
   aiContextSchema,
   agentMessageSchema,
@@ -114,6 +115,8 @@ export type HandlerDeps = {
   version: string;
   /** 清空所有資料: deletes everything the app keeps and starts it again. */
   clearAllData: () => Promise<void>;
+  /** Sends the window a new state, when there is a window. */
+  push: (state: AppState) => void;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -133,26 +136,38 @@ export function createHandlers(
     submitToTronClass,
     version,
     clearAllData,
+    push,
   }: HandlerDeps,
 ) {
   let pending = notice;
-  /** Once signed in to TronClass, its courses and 作業 come in on their own, in the background. */
-  const thenRefresh = async <T>(signIn: Promise<T>): Promise<T> => {
-    const status = await signIn;
-    void checkTronClass().catch((err: unknown) =>
-      console.error("TronClass refresh after sign-in:", err),
-    );
-    return status;
-  };
   const state = (): AppState => ({
     data: store.data,
     canUndo: store.canUndo(),
     canRedo: store.canRedo(),
     notice: null,
   });
+  /** A one-time message: shown now when the window is up, else when it first reads the state. */
+  const tell = (message: string) => {
+    pending = message;
+    push({ ...state(), notice: message });
+  };
+  /** A 重新整理作業 no one clicked: like the button, it says something only when it fails. */
+  const checkInBackground = (): void => {
+    void run(() => checkTronClass()).then((r) => {
+      const problem = r.ok ? checkProblem(r.value) : r.error;
+      if (problem) tell(`TronClass 同步：${problem}`);
+    });
+  };
+  /** Once signed in to TronClass, its courses and 作業 come in on their own, in the background. */
+  const thenRefresh = async <T>(signIn: Promise<T>): Promise<T> => {
+    const status = await signIn;
+    checkInBackground();
+    return status;
+  };
 
   return {
     state,
+    checkInBackground,
     getState: (): Promise<AppState> => {
       const s = { ...state(), notice: pending };
       pending = null;
@@ -291,6 +306,7 @@ export function createHandlers(
     redo: () => run(() => store.redo()),
   } satisfies Record<InvokeMethod, (...args: never[]) => Promise<unknown>> & {
     state: () => AppState;
+    checkInBackground: () => void;
   };
 }
 

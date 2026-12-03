@@ -185,7 +185,7 @@ export function createTronClass({
     await transport.login(creds, {
       ...options,
       autoFill: await credentials.autoLoginAllowed(),
-      onAutoFillFailed: () => credentials.markAutoLoginFailed(),
+      onAutoFill: (failed) => credentials.markAutoLogin(failed, creds.password),
     });
   }
 
@@ -475,10 +475,13 @@ export function createTronClass({
       (await credentials.username()) !== null,
 
     async saveAccount(input: TronClassInput): Promise<TronClassStatus> {
-      const prev = await credentials.username();
-      const username = input.username.trim();
-      if (prev !== null && prev !== username) await transport.clearSession();
-      await credentials.set({ username, password: input.password });
+      // A new account or password is signed in afresh, so it is really checked; a sign-in still
+      // running with the old one stops.
+      await transport.clearSession();
+      await credentials.set({
+        username: input.username.trim(),
+        password: input.password,
+      });
       await signIn(await requireCreds(), { interactive: false });
       return status();
     },

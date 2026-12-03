@@ -39,6 +39,10 @@ const ENTITIES: Record<string, string> = {
   "&apos;": "'",
 };
 
+/** The character a numeric entity names; the entity as written when it names none. */
+const codePoint = (entity: string, n: number): string =>
+  n >= 0 && n <= 0x10ffff ? String.fromCodePoint(n) : entity;
+
 /** Turns HTML from TronClass descriptions/bulletins into compact plain text. */
 export function htmlToText(html: string): string {
   if (!html) return "";
@@ -49,12 +53,10 @@ export function htmlToText(html: string): string {
     .replace(/<\/(p|div|li|tr|h[1-6]|blockquote)>/gi, "\n")
     .replace(/<li[^>]*>/gi, "- ")
     .replace(/<[^>]+>/g, "")
-    .replace(/&#x([0-9a-f]+);/gi, (_, hex: string) =>
-      String.fromCodePoint(parseInt(hex, 16)),
+    .replace(/&#x([0-9a-f]+);/gi, (m, hex: string) =>
+      codePoint(m, parseInt(hex, 16)),
     )
-    .replace(/&#(\d+);/g, (_, dec: string) =>
-      String.fromCodePoint(parseInt(dec, 10)),
-    )
+    .replace(/&#(\d+);/g, (m, dec: string) => codePoint(m, parseInt(dec, 10)))
     .replace(/&(nbsp|amp|lt|gt|quot|#39|apos);/gi, (m) => {
       return ENTITIES[m.toLowerCase()] ?? m;
     })
@@ -156,11 +158,15 @@ export function sanitizeDownloadName(
   return `${stem.slice(0, maxStem)}${ext}`;
 }
 
-/** The open (current-semester) courses; all of them when none says whether it is closed. */
+/**
+ * The open (current-semester) courses. Only when no course says whether it is closed are all of
+ * them taken; between semesters, when every course is closed, there are none.
+ */
 export function activeCourses(rawCourses: unknown[]): Dict[] {
   const courses = asList(rawCourses);
-  const active = courses.filter((c) => c.is_closed !== true);
-  return active.length > 0 ? active : courses;
+  return courses.some((c) => typeof c.is_closed === "boolean")
+    ? courses.filter((c) => c.is_closed !== true)
+    : courses;
 }
 
 /** The fields of TronClass objects the AI is shown; the rest is layout and bookkeeping. */
@@ -202,10 +208,18 @@ function project(v: unknown, key = ""): unknown {
 }
 
 /**
- * What TronClass answered, for the AI: compact JSON of the fields it can use, HTML as plain text
- * and times in Taiwan time. A file's `id` in `uploads` is its uploadId.
+ * What TronClass answered, for the AI: the fields it can use, HTML as plain text and times in
+ * Taiwan time, one JSON item per line (a list under a key follows its `key:` line), so output
+ * cut for length ends between items. A file's `id` in `uploads` is its uploadId.
  */
 export function forAi(raw: unknown, empty = "（沒有資料）"): string {
   const kept = project(raw);
-  return kept === undefined ? empty : JSON.stringify(kept);
+  if (kept === undefined) return empty;
+  const items = (v: unknown) =>
+    Array.isArray(v) ? v.map((x) => JSON.stringify(x)) : [JSON.stringify(v)];
+  if (Array.isArray(kept) || typeof kept !== "object" || kept === null)
+    return items(kept).join("\n");
+  return Object.entries(kept)
+    .flatMap(([k, v]) => [`${k}:`, ...items(v)])
+    .join("\n");
 }

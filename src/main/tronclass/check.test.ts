@@ -495,3 +495,22 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
   ]);
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
 });
+
+test("callers share one check, which stops only when every caller has stopped", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  const { check } = await setup(() => ({
+    "/api/my-courses": async () => {
+      await held;
+      return json({ courses: [] });
+    },
+  }));
+  const a = new AbortController();
+  const b = new AbortController();
+  const first = check(a.signal);
+  const second = check(b.signal);
+  a.abort();
+  await expect(first).rejects.toThrow("已停止");
+  release();
+  await expect(second).resolves.toMatchObject({ newCourses: [] });
+});

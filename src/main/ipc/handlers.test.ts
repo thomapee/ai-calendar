@@ -2,7 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AssignmentPatch } from "../../shared/api";
-import { addAssignment, addCourse } from "../actions";
+import { ActionError, addAssignment, addCourse } from "../actions";
 import { input, openTempStore } from "../actions/test-helpers";
 import { createFiles } from "../files";
 import type { Store } from "../store";
@@ -16,7 +16,9 @@ beforeEach(async () => {
   store = await openTempStore();
 });
 
+let pushed: (string | null)[] = [];
 function make(notice: string | null) {
+  pushed = [];
   const files = createFiles({
     store,
     defaultRoot: path.join(os.tmpdir(), "handlers-root"),
@@ -39,6 +41,7 @@ function make(notice: string | null) {
     submitToTronClass: () => Promise.reject(new Error("unused")),
     version: "1.2.3",
     clearAllData: () => Promise.resolve(),
+    push: (s) => void pushed.push(s.notice),
   });
 }
 
@@ -359,8 +362,10 @@ describe("tronclass", () => {
     expect(saved.ok).toBe(true);
     expect(JSON.stringify(saved)).not.toContain("super-secret-password");
     expect(saved.ok && saved.value.loggedIn).toBe(true);
-    // Signing in brings the courses and 作業 in by itself.
+    // Signing in brings the courses and 作業 in by itself, and tells the student only a failure.
     expect(checkTronClass).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(checkTronClass).toHaveReturned());
+    expect(pushed).toEqual([]);
 
     expect(await h.removeTronClassAccount()).toEqual({
       ok: true,
@@ -369,4 +374,15 @@ describe("tronclass", () => {
     const after = await h.getTronClassStatus();
     expect(after.ok && after.value.configured).toBe(false);
   });
+});
+
+test("a background TronClass check that fails tells the student, now and on the next read", async () => {
+  const h = make(null);
+  checkTronClass.mockRejectedValueOnce(new ActionError("連不上學校"));
+  h.checkInBackground();
+  await vi.waitFor(() =>
+    expect(pushed).toEqual(["TronClass 同步：連不上學校"]),
+  );
+  expect((await h.getState()).notice).toBe("TronClass 同步：連不上學校");
+  expect((await h.getState()).notice).toBeNull();
 });

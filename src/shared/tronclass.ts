@@ -32,6 +32,14 @@ export type TronClassCheckResult = {
   errors: { course: string; message: string }[];
 };
 
+/** What a 重新整理作業 that worked tells the student: only the courses it could not read. */
+export function checkProblem(r: TronClassCheckResult): string | null {
+  const first = r.errors[0];
+  if (!first) return null;
+  const more = r.errors.length > 1 ? `等 ${r.errors.length} 項` : "";
+  return `無法讀取 ${first.course}：${first.message}${more}`;
+}
+
 /** How far a running 重新整理作業 is: courses read. */
 export type TronClassProgress = { done: number; total: number };
 

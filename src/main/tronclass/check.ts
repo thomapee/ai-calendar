@@ -17,6 +17,9 @@ export type TronClassCheck = (
 ) => Promise<TronClassCheckResult>;
 
 const LABEL = "TronClass 同步";
+/** The longest a 重新整理作業 may take: it never waits on the student, so longer is a hang. */
+const CHECK_TIMEOUT_MS = 5 * 60 * 1000;
+const TIMED_OUT = "TronClass 太久沒有回應，請稍後再試";
 
 /** Ends a store change whose plan changes nothing, carrying that plan out. */
 class Unchanged extends Error {
@@ -87,7 +90,7 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
 /**
  * 重新整理作業: brings the current semester's courses and 作業 into the app, without AI. All
  * 課程 and 作業 changes are one undo entry. A check asked for while one runs gets that one's
- * result. Files come with 下載 (`download.ts`).
+ * result; it stops only when all of them have stopped. Files come with 下載 (`download.ts`).
  */
 export function createTronClassCheck({
   tronclass,
@@ -104,8 +107,6 @@ export function createTronClassCheck({
   /** How many courses a running check has read, whoever started it (the student or the AI). */
   onProgress?: (progress: TronClassProgress) => void;
 }): TronClassCheck {
-  let running: Promise<TronClassCheckResult> | null = null;
-
   async function run(signal?: AbortSignal): Promise<TronClassCheckResult> {
     const remote = parseSnapshot(
       await tronclass.snapshot(signal, (done, total) =>
@@ -144,8 +145,51 @@ export function createTronClassCheck({
     return { ...plan.summary, errors: [...plan.errors, ...lookupErrors] };
   }
 
-  return (signal) =>
-    (running ??= run(signal).finally(() => {
-      running = null;
-    }));
+  /** Stops the shared run once every caller that could stop has; null when none is running. */
+  let shared: {
+    result: Promise<TronClassCheckResult>;
+    leave: () => void;
+    join: () => void;
+  } | null = null;
+
+  function start() {
+    const stop = new AbortController();
+    const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
+    let waiting = 0;
+    const result = run(AbortSignal.any([stop.signal, timeout]))
+      .catch((err: unknown) => {
+        throw timeout.aborted ? new ActionError(TIMED_OUT) : err;
+      })
+      .finally(() => {
+        shared = null;
+      });
+    return {
+      result,
+      join: () => void waiting++,
+      leave: () => {
+        if (--waiting === 0) stop.abort();
+      },
+    };
+  }
+
+  return (signal) => {
+    const s = (shared ??= start());
+    // A caller that cannot stop (the check on launch) keeps the run going for everyone.
+    if (!signal) {
+      s.join();
+      return s.result;
+    }
+    if (signal.aborted) return Promise.reject(new ActionError(STOPPED));
+    s.join();
+    return new Promise((resolve, reject) => {
+      const leave = () => {
+        reject(new ActionError(STOPPED));
+        s.leave();
+      };
+      signal.addEventListener("abort", leave, { once: true });
+      s.result
+        .then(resolve, reject)
+        .finally(() => signal.removeEventListener("abort", leave));
+    });
+  };
 }
