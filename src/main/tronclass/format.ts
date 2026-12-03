@@ -163,12 +163,6 @@ export function activeCourses(rawCourses: unknown[]): Dict[] {
   return active.length > 0 ? active : courses;
 }
 
-/** Whether a homework says it was handed in. */
-export function isSubmitted(hw: Dict): boolean {
-  const status = str(hw.submit_status) || str(hw.status);
-  return hw.submitted === true || status === "submitted" || status === "graded";
-}
-
 /** The fields of TronClass objects the AI is shown; the rest is layout and bookkeeping. */
 const KEEP = new Set([
   ...["id", "name", "title", "display_name", "type", "course_code"],
