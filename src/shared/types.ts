@@ -10,6 +10,7 @@ import type {
   scopeSchema,
   settingsPatchSchema,
   settingsSchema,
+  modelSchema,
   thinkingSchema,
   tronClassSyncSchema,
   writtenSchema,
@@ -20,8 +21,9 @@ export type Repeat = z.infer<typeof repeatSchema>;
 export type CalendarEvent = z.infer<typeof eventSchema>;
 export type Course = z.infer<typeof courseSchema>;
 export type Assignment = z.infer<typeof assignmentSchema>;
-/** Pi's thinking levels offered in 設定: 關 / 低 / 中 / 高. */
+/** The thinking levels both models take: 低 / 中 / 高. */
 export type ThinkingLevel = z.infer<typeof thinkingSchema>;
+export type ModelId = z.infer<typeof modelSchema>;
 export type AiSettings = z.infer<typeof aiSettingsSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
 export type Written = z.infer<typeof writtenSchema>;

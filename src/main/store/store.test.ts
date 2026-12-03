@@ -63,7 +63,7 @@ test("a file from a newer app is refused and left as it is", async () => {
   expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ version: 7 });
 });
 
-test("a version 5 file keeps its data and loses its 類別 and colours", async () => {
+test("a version 5 file keeps its data, loses its 類別 and colours, and gets a model and 思考程度 offered now", async () => {
   const { store } = await Store.open(file);
   await store.change("新增行程：打工", (d) => {
     d.events.push(ev("打工"));
@@ -76,6 +76,10 @@ test("a version 5 file keeps its data and loses its 類別 and colours", async (
     version: 5,
     categories: [{ id: "k1", name: "課程" }],
     events: v6.events.map((e) => ({ ...e, categoryId: "k1" })),
+    settings: {
+      ...store.data.settings,
+      ai: { model: "gemini-2.5-pro", systemPrompt: null, thinking: "off" },
+    },
   };
   await writeFile(file, JSON.stringify(v5));
   const { store: again, recovered } = await Store.open(file);
@@ -83,6 +87,11 @@ test("a version 5 file keeps its data and loses its 類別 and colours", async (
   expect(again.data.version).toBe(6);
   expect(again.data.events).toEqual(store.data.events);
   expect(again.data).not.toHaveProperty("categories");
+  expect(again.data.settings.ai).toEqual({
+    model: "gemini-4-hydrogen",
+    systemPrompt: null,
+    thinking: "low",
+  });
 });
 
 test("change saves to disk and reopening reads it back", async () => {

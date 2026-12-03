@@ -1,3 +1,5 @@
+import type { ModelId, ThinkingLevel } from "./types";
+
 /** What the AI panel shows; built in the main process from Pi's session tree. */
 
 export type ToolStepView = {
@@ -16,8 +18,21 @@ export type AiContext = {
   assignmentId?: string;
 };
 
-/** The Gemini model new data starts on; it searches the web. */
-export const DEFAULT_MODEL = "gemini-4-hydrogen";
+/** What the picker beside the chat calls each model. */
+export const MODEL_NAMES: Record<ModelId, string> = {
+  "gemini-4-hydrogen": "Hydrogen（便宜）",
+  "gemini-4-neon": "Neon（聰明）",
+};
+
+/** The model new data starts on. */
+export const DEFAULT_MODEL: ModelId = "gemini-4-hydrogen";
+
+/** What the picker calls each 思考程度. */
+export const THINKING_NAMES: Record<ThinkingLevel, string> = {
+  low: "思考：低",
+  medium: "思考：中",
+  high: "思考：高",
+};
 
 /** What the chat calls each of the AI's app tools. */
 export const APP_TOOL_LABELS: Record<string, string> = {

@@ -106,8 +106,8 @@ export type AgentDeps = {
   reveal: (path: string) => void;
   /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
   supportsSearch?: typeof supportsGoogleTools;
-  /** A fixed provider and model in place of Google and the one chosen in 設定 (tests). */
-  model?: { provider: string; id: string };
+  /** Another provider in place of Google, with models under the same ids (tests). */
+  provider?: string;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -130,8 +130,11 @@ export function createAgent(deps: AgentDeps) {
   const { store, keys, emit } = deps;
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
-  /** The provider and model in use: Google and the model chosen in 設定. */
-  const chosen = () => deps.model ?? { provider: AI_PROVIDER, id: ai().model };
+  /** The provider and model in use: Google and the model picked beside the chat. */
+  const chosen = () => ({
+    provider: deps.provider ?? AI_PROVIDER,
+    id: ai().model,
+  });
   const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
@@ -339,7 +342,7 @@ export function createAgent(deps: AgentDeps) {
       throw new ActionError("請先到 設定 → AI 貼上 Google Gemini 的 API 金鑰");
     const runtime = await deps.runtime();
     const model = runtime.getModel(provider, id);
-    if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");
+    if (!model) throw new ActionError("找不到這個模型，請重新選擇");
     const cwd = root();
     await mkdir(cwd, { recursive: true });
     const hasTronClass = Boolean(await deps.tronclass?.configured());

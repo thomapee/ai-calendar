@@ -21,7 +21,10 @@ export const emptyAgentView: AgentView = {
 
 export const testAiOptions: AiOptions = {
   hasKey: true,
-  models: [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }],
+  models: [
+    { id: "gemini-4-hydrogen", name: "Hydrogen（便宜）" },
+    { id: "gemini-4-neon", name: "Neon（聰明）" },
+  ],
   defaultSystemPrompt: "預設提示詞",
   canStoreKeys: true,
 };

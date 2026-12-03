@@ -46,24 +46,37 @@ const view = (patch: Partial<AgentView>): AgentView => ({
   ...patch,
 });
 
-test("the AI toggle shows and hides the panel on both pages", async () => {
+test("the AI panel is open on both pages, with no button to hide it", async () => {
   setup();
   render(<App />);
-  const toggle = await screen.findByRole("button", { name: "AI" });
-  expect(toggle).toHaveAttribute("aria-pressed", "false");
-
-  await userEvent.click(toggle);
   expect(
     await screen.findByRole("complementary", { name: "AI" }),
   ).toBeVisible();
-
-  // The panel stays open on the 課程 page.
+  expect(screen.queryByRole("button", { name: "AI" })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "課程" }));
+  expect(screen.getByRole("complementary", { name: "AI" })).toBeVisible();
+});
+
+test("the model and 思考程度 beside the chat save the choice and lock while the AI works", async () => {
+  const updateAiSettings = vi.fn(() => Promise.resolve(ok));
+  const { emit } = setup({ updateAiSettings });
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+  const model = await screen.findByLabelText("模型");
+  await waitFor(() => expect(model).toBeEnabled());
   expect(
-    await screen.findByRole("complementary", { name: "AI" }),
-  ).toBeVisible();
-  await userEvent.click(screen.getByRole("button", { name: "AI" }));
-  expect(screen.queryByRole("complementary", { name: "AI" })).toBeNull();
+    [...model.querySelectorAll("option")].map((o) => o.textContent),
+  ).toEqual(["Hydrogen（便宜）", "Neon（聰明）"]);
+  await userEvent.selectOptions(model, "Neon（聰明）");
+  expect(updateAiSettings).toHaveBeenLastCalledWith({ model: "gemini-4-neon" });
+  const thinking = screen.getByLabelText("思考程度");
+  expect(
+    [...thinking.querySelectorAll("option")].map((o) => o.textContent),
+  ).toEqual(["思考：低", "思考：中", "思考：高"]);
+  await userEvent.selectOptions(thinking, "思考：高");
+  expect(updateAiSettings).toHaveBeenLastCalledWith({ thinking: "high" });
+  emit({ type: "view", view: view({ running: true }) });
+  expect(model).toBeDisabled();
+  expect(thinking).toBeDisabled();
 });
 
 test("an empty conversation suggests what to hand over", async () => {
@@ -205,7 +218,6 @@ test("前往設定 opens 設定 and 返回 comes back to the same page", async (
   });
   render(<App />);
   await userEvent.click(await screen.findByRole("button", { name: "課程" }));
-  await userEvent.click(screen.getByRole("button", { name: "AI" }));
   await userEvent.click(
     await screen.findByRole("button", { name: "前往設定" }),
   );

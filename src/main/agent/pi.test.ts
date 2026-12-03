@@ -3,7 +3,9 @@ import { existsSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { loadPi, piEnvironment } from "./pi";
+import { modelSchema, thinkingSchema } from "../../shared/schema";
+import { AI_PROVIDER } from "./agent";
+import { loadPi, piEnvironment, piRuntime } from "./pi";
 import { fakeModel } from "./test-faux";
 
 describe("pi", () => {
@@ -68,4 +70,22 @@ describe("pi", () => {
     expect(JSON.stringify(last)).toContain("好");
     expect(existsSync(path.join(home, ".pi"))).toBe(false);
   });
+
+  it.each(modelSchema.options)(
+    "knows %s, and Google takes each 思考程度 offered for it",
+    async (id) => {
+      const [{ clampThinkingLevel }, { resolveGoogleThinkingLevel }] =
+        await Promise.all([
+          import("@earendil-works/pi-ai/models"),
+          import("@earendil-works/pi-ai/api/google-shared"),
+        ]);
+      const dir = await mkdtemp(path.join(os.tmpdir(), "pi-models-"));
+      const model = (await piRuntime(dir)).getModel(AI_PROVIDER, id);
+      expect(model).toBeDefined();
+      for (const level of thinkingSchema.options) {
+        expect(clampThinkingLevel(model!, level)).toBe(level);
+        expect(resolveGoogleThinkingLevel(model as never, level)).toBe(level);
+      }
+    },
+  );
 });

@@ -3,6 +3,7 @@ import type { Data } from "../../../shared/types";
 import { MAX_ATTACHMENTS } from "../../../shared/attachments";
 import { Button, Toast, useFileDrop, useInlineError, useToast } from "../ui";
 import { Composer } from "./Composer";
+import { ModelPicker } from "./ModelPicker";
 import { SubmitCard } from "./SubmitCard";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
@@ -180,6 +181,11 @@ export function AgentPanel({
               />
             </div>
           )}
+          <ModelPicker
+            settings={data.settings.ai}
+            disabled={view.running}
+            onChange={(patch) => void run(window.api.updateAiSettings(patch))}
+          />
           <Composer
             running={view.running}
             focusKey={focusKey}

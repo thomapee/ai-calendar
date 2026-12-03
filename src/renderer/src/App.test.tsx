@@ -33,7 +33,7 @@ const state: AppState = {
       dayEnd: "23:00",
       slotMinutes: 30,
       ai: {
-        model: "m",
+        model: "gemini-4-hydrogen",
         systemPrompt: null,
         thinking: "low",
       },

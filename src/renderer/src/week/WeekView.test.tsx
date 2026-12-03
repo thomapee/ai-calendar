@@ -13,7 +13,7 @@ const data: Data = {
     dayStart: "08:00",
     dayEnd: "23:00",
     slotMinutes: 30,
-    ai: { model: "m", systemPrompt: null, thinking: "low" },
+    ai: { model: "gemini-4-hydrogen", systemPrompt: null, thinking: "low" },
     workspaceRoot: null,
   },
 };

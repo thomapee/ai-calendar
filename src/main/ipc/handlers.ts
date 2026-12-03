@@ -7,7 +7,11 @@ import type {
   Result,
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
-import type { AiContext, AiOptions } from "../../shared/agent";
+import {
+  MODEL_NAMES,
+  type AiContext,
+  type AiOptions,
+} from "../../shared/agent";
 import type {
   TronClassInput,
   TronClassDownloadInput,
@@ -22,6 +26,7 @@ import {
   attachmentPathsSchema,
   apiKeySchema,
   entryIdSchema,
+  modelSchema,
   pastedInputSchema,
   tronClassInputSchema,
   tronClassDownloadSchema,
@@ -253,13 +258,13 @@ export function createHandlers(
       ),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => {
-        const models = (await runtime())
-          .getModels(AI_PROVIDER)
-          .map((m) => ({ id: m.id, name: m.name }));
-        // A chosen model no longer listed still shows, so the choice is not silently changed.
-        const chosen = store.data.settings.ai.model;
-        if (!models.some((m) => m.id === chosen))
-          models.unshift({ id: chosen, name: chosen });
+        // The two models, as far as Pi knows them (it may drop one in an update).
+        const known = new Set(
+          (await runtime()).getModels(AI_PROVIDER).map((m) => m.id),
+        );
+        const models = modelSchema.options
+          .filter((id) => known.has(id))
+          .map((id) => ({ id, name: MODEL_NAMES[id] }));
         return {
           hasKey: await keys.has(),
           models,

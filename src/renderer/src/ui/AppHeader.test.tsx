@@ -14,8 +14,6 @@ function setup(canUndo: boolean, canRedo: boolean) {
       onUndo={onUndo}
       onRedo={onRedo}
       onSettings={vi.fn()}
-      aiOpen={false}
-      onToggleAi={vi.fn()}
     />,
   );
   return { onUndo, onRedo };

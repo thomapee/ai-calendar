@@ -258,7 +258,8 @@ async function main() {
     await check("getAiOptions ok (Pi loaded)", async () => {
       const r = await cdp.evaluate("window.api.getAiOptions()");
       if (!r?.ok) throw new Error(JSON.stringify(r));
-      if (!Array.isArray(r.value.models) || r.value.models.length === 0)
+      // Hydrogen and Neon, both known to the Pi inside the package.
+      if (!Array.isArray(r.value.models) || r.value.models.length !== 2)
         throw new Error(JSON.stringify(r.value));
       return `${r.value.models.length} models`;
     });

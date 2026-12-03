@@ -47,8 +47,6 @@ export function App() {
   const { toast, show: showMessage } = useToast();
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
-  // Stays open across pages.
-  const [aiOpen, setAiOpen] = useState(false);
   // What the panel sends along with each message. Kept here so it outlives the panel, which 設定
   // unmounts.
   const [aiContext, setAiContext] = useState<AiContext>({});
@@ -56,13 +54,12 @@ export function App() {
   const aiRunning = useAiRunning();
   const aiOpening = useRef(false);
 
-  /** Opens the panel on a 作業 in a new conversation; while the AI runs, only the chip changes. */
+  /** Puts a 作業 in the panel, in a new conversation; while the AI runs, only the chip changes. */
   async function askAi(context: AiContext) {
     // A second click while the first is still opening the conversation does nothing.
     if (aiOpening.current) return;
     aiOpening.current = true;
     try {
-      setAiOpen(true);
       if (!aiRunning) {
         const r = await window.api.agentNew();
         if (!r.ok) return showMessage(r.error);
@@ -116,7 +113,7 @@ export function App() {
     setBackTo(page);
     go({ page: "settings" });
   };
-  const aiPanel = aiOpen ? (
+  const aiPanel = (
     <AgentPanel
       onOpenSettings={openSettings}
       data={state.data}
@@ -124,7 +121,7 @@ export function App() {
       onClearContext={() => setAiContext({})}
       focusKey={aiFocusKey}
     />
-  ) : undefined;
+  );
   const header = (controls?: ReactNode) => (
     <AppHeader
       page={page}
@@ -134,8 +131,6 @@ export function App() {
       onUndo={() => void undoRedo("undo")}
       onRedo={() => void undoRedo("redo")}
       onSettings={openSettings}
-      aiOpen={aiOpen}
-      onToggleAi={() => setAiOpen(!aiOpen)}
     >
       {controls}
     </AppHeader>

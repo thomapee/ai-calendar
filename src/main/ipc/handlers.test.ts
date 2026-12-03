@@ -238,18 +238,17 @@ describe("ai", () => {
     expect(JSON.stringify(options)).not.toContain("AIza-secret");
     expect(options.ok && options.value.hasKey).toBe(true);
     expect(options.ok && options.value.models).toEqual([
-      { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
+      { id: "gemini-4-hydrogen", name: "Hydrogen（便宜）" },
     ]);
   });
 
-  test("a chosen model Google no longer lists still shows", async () => {
+  test("only Hydrogen and Neon can be picked", async () => {
     const h = make(null);
-    await h.updateAiSettings({ model: "gemini-old" });
-    const options = await h.getAiOptions();
-    expect(options.ok && options.value.models[0]).toEqual({
-      id: "gemini-old",
-      name: "gemini-old",
-    });
+    expect(
+      await h.updateAiSettings({ model: "gemini-old" as never }),
+    ).toMatchObject({ ok: false });
+    await h.updateAiSettings({ model: "gemini-4-neon" });
+    expect(h.state().data.settings.ai.model).toBe("gemini-4-neon");
   });
 
   test("an empty message is refused", async () => {

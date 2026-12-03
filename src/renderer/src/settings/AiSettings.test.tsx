@@ -58,46 +58,6 @@ test("移除 removes the key", async () => {
   expect(removeApiKey).toHaveBeenCalledWith();
 });
 
-test("choosing 高 saves the 思考程度", async () => {
-  const updateAiSettings = vi.fn(() =>
-    Promise.resolve({ ok: true as const, value: undefined }),
-  );
-  setup(testAiOptions, { updateAiSettings });
-  await userEvent.selectOptions(await screen.findByLabelText("思考程度"), "高");
-  expect(updateAiSettings).toHaveBeenCalledWith({ thinking: "high" });
-});
-
-test("choosing a model saves it", async () => {
-  const updateAiSettings = vi.fn(() =>
-    Promise.resolve({ ok: true as const, value: undefined }),
-  );
-  setup(
-    {
-      ...testAiOptions,
-      models: [
-        { id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
-        { id: "gemini-3.8-flash", name: "Gemini 3.8 Flash" },
-      ],
-    },
-    { updateAiSettings },
-    { ...settings, model: "gemini-4-hydrogen" },
-  );
-  await userEvent.selectOptions(
-    await screen.findByLabelText("模型"),
-    "Gemini 3.8 Flash",
-  );
-  expect(updateAiSettings).toHaveBeenCalledWith({ model: "gemini-3.8-flash" });
-});
-
-test("the model is disabled until a key is set", async () => {
-  setup({
-    ...testAiOptions,
-    hasKey: false,
-  });
-  expect(await screen.findByLabelText("模型")).toBeDisabled();
-  expect(screen.getByText("先貼上 API 金鑰")).toBeInTheDocument();
-});
-
 test("editing the prompt saves it on blur; an empty one sends null", async () => {
   const updateAiSettings = vi.fn(() =>
     Promise.resolve({ ok: true as const, value: undefined }),

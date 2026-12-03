@@ -16,6 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import type { AgentEvent, ChatItem } from "../../shared/agent";
+import { modelSchema } from "../../shared/schema";
 import { addAssignment, addCourse, updateAiSettings } from "../actions";
 import { openTempStore } from "../actions/test-helpers";
 import { setWorkspaceRoot } from "../actions";
@@ -73,7 +74,11 @@ async function setup(
   await setWorkspaceRoot(store, root);
   const keys = createKeys(path.join(dir, "keys.json"), cipher);
   if (options.key !== false) await keys.set("test-key");
-  const fake = await fakeModel(path.join(dir, "pi"), options);
+  // The faux provider takes the real model ids, so picking a model works as with Google.
+  const fake = await fakeModel(path.join(dir, "pi"), {
+    tokensPerSecond: options.tokensPerSecond,
+    models: [...modelSchema.options],
+  });
   const events: AgentEvent[] = [];
   const opened: string[] = [];
   const revealed: string[] = [];
@@ -98,7 +103,7 @@ async function setup(
         trashed.push(p);
         await rm(p);
       },
-      model: { provider: "faux", id: "faux-1" },
+      provider: "faux",
       supportsSearch: () => options.search === true,
       thumbnail: () => "data:image/png;base64,thumb",
       openPath: (p) => {
@@ -195,6 +200,30 @@ describe("agent", () => {
       expect(names.includes("tronclass_submit")).toBe(tronclass);
     },
   );
+
+  it("answers each message with the model and 思考程度 picked at the time", async () => {
+    const s = await setup();
+    const asked: string[] = [];
+    const reply =
+      (text: string) =>
+      (...args: unknown[]) => {
+        const model = args[3] as { id: string };
+        const options = args[1] as { reasoning?: string } | undefined;
+        asked.push(`${model.id}:${options?.reasoning}`);
+        return fauxAssistantMessage(text);
+      };
+    s.fake.respond([reply("一"), reply("二")]);
+    await s.agent.send("第一題");
+    await settled(s.agent);
+    await updateAiSettings(s.store, {
+      model: "gemini-4-neon",
+      thinking: "high",
+    });
+    await s.agent.send("第二題");
+    const view = await settled(s.agent);
+    expect(asked).toEqual(["gemini-4-hydrogen:low", "gemini-4-neon:high"]);
+    expect(view.items.map(texts)).toEqual(["第一題", "一", "第二題", "二"]);
+  });
 
   describe("a hand-in the AI asks for", () => {
     async function asked(submitHomework: () => Promise<void>) {

@@ -4,13 +4,6 @@ import type { Result } from "../../../shared/api";
 import type { AiSettings as AiSettingsData } from "../../../shared/types";
 import { Button, Field, inputClass, useInlineError } from "../ui";
 
-const THINKING: [AiSettingsData["thinking"], string][] = [
-  ["off", "關"],
-  ["low", "低"],
-  ["medium", "中"],
-  ["high", "高"],
-];
-
 /** The Gemini key: a field to paste it into, or 已設定. The key itself is never shown. */
 function KeyRow({
   name,
@@ -62,7 +55,7 @@ function KeyRow({
   );
 }
 
-/** 設定 → AI: the Gemini model and API key, 思考程度 and the system prompt. */
+/** 設定 → AI: the Gemini API key and the system prompt; the model and 思考程度 are beside the chat. */
 export function AiSettings({ settings }: { settings: AiSettingsData }) {
   const [options, setOptions] = useState<AiOptions | null>(null);
   const { error, setError, run: runCall } = useInlineError();
@@ -123,24 +116,6 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
       </p>
 
       <div className="flex flex-col gap-4">
-        <Field label="模型">
-          <select
-            className={inputClass}
-            disabled={!options.hasKey}
-            value={settings.model}
-            onChange={(e) => void update({ model: e.target.value })}
-          >
-            {options.models.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.name}
-              </option>
-            ))}
-          </select>
-        </Field>
-        {!options.hasKey && (
-          <p className="-mt-3 text-[12px] text-ink-soft">先貼上 API 金鑰</p>
-        )}
-
         <div className="flex flex-col gap-2">
           <span className="text-[12px] text-ink-soft">API 金鑰</span>
           {keysDisabled && (
@@ -154,24 +129,6 @@ export function AiSettings({ settings }: { settings: AiSettingsData }) {
             onRemove={() => void run(window.api.removeApiKey(), true)}
           />
         </div>
-
-        <Field label="思考程度">
-          <select
-            className={inputClass}
-            value={settings.thinking}
-            onChange={(e) =>
-              void update({
-                thinking: e.target.value as AiSettingsData["thinking"],
-              })
-            }
-          >
-            {THINKING.map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </Field>
 
         <Field label="系統提示詞">
           <textarea

@@ -47,7 +47,7 @@ test("saved data with an impossible date still loads", () => {
       dayStart: "08:00",
       dayEnd: "23:00",
       slotMinutes: 30,
-      ai: { provider: "g", model: "m", systemPrompt: null, thinking: "off" },
+      ai: { model: "gemini-4-neon", systemPrompt: null, thinking: "high" },
       workspaceRoot: null,
     },
   };

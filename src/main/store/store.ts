@@ -1,7 +1,8 @@
 import { readFile, rename } from "node:fs/promises";
 import path from "node:path";
 import { fileStamp } from "../../shared/calendar";
-import { dataSchema } from "../../shared/schema";
+import { DEFAULT_MODEL } from "../../shared/agent";
+import { dataSchema, modelSchema } from "../../shared/schema";
 import type { Data } from "../../shared/types";
 import { writeAtomic } from "./atomic";
 import { defaultData } from "./defaults";
@@ -14,13 +15,35 @@ function versionOf(raw: unknown): number | null {
   return typeof version === "number" ? version : null;
 }
 
+type Version5 = { settings?: { ai?: { model?: unknown; thinking?: unknown } } };
+
 /**
- * Version 5 had 類別 and colours, which version 6 dropped: the rest reads as version 6, and the
- * schema leaves those fields out. A version 5 app then refuses the file instead of setting it
- * aside as broken.
+ * Version 5 had 類別 and colours, which version 6 dropped, any Gemini model, and 思考程度 關.
+ * The rest reads as version 6: the schema leaves the dropped fields out, another model becomes
+ * Hydrogen and 關 becomes 低, the lowest both models take. A version 5 app then refuses the file
+ * instead of setting it aside as broken.
  */
 function fromVersion5(raw: unknown): unknown {
-  return versionOf(raw) === 5 ? { ...(raw as object), version: 6 } : raw;
+  if (versionOf(raw) !== 5) return raw;
+  const v5 = raw as Version5;
+  const ai = v5.settings?.ai;
+  return {
+    ...v5,
+    version: 6,
+    ...(v5.settings &&
+      ai && {
+        settings: {
+          ...v5.settings,
+          ai: {
+            ...ai,
+            model: modelSchema.safeParse(ai.model).success
+              ? ai.model
+              : DEFAULT_MODEL,
+            thinking: ai.thinking === "off" ? "low" : ai.thinking,
+          },
+        },
+      }),
+  };
 }
 
 type Entry = { label: string; data: Data };
