@@ -20,15 +20,7 @@ import { NCUE_TRONCLASS } from "./ncue";
 import type { TronClassTransport, TronClassUser } from "./electron-session";
 import {
   activeCourses,
-  formatActivityDetail,
-  formatBulletins,
-  formatCourses,
-  formatCourseSummary,
-  formatExams,
-  formatHomeworks,
-  formatMaterials,
-  formatScores,
-  formatTodos,
+  forAi,
   MAX_DOWNLOAD_BYTES,
   num,
   parseContentDispositionFilename,
@@ -47,11 +39,10 @@ export type CourseSection =
   | "activity";
 
 const NOT_CONFIGURED =
-  "尚未設定 TronClass 帳號，請先到 設定 → TronClass 填入學校網址與帳號密碼";
+  "尚未設定 TronClass 帳號，請先到 設定 → TronClass 填入帳號密碼";
 const AUTH_FAILED =
   "TronClass 登入失敗或階段已過期，請到 設定 → TronClass 檢查帳號密碼或重新登入";
-const NO_COURSE_LIST =
-  "找不到 TronClass 課程清單端點，請確認學校網址是否正確。";
+const NO_COURSE_LIST = "TronClass 沒有回傳課程清單，請稍後再試";
 const MAX_PAGES = 5;
 const PAGE_SIZE = 50;
 
@@ -102,11 +93,12 @@ function looksUnauthenticated(res: Response, baseUrl: string): boolean {
   }
 }
 
+/** The list in a TronClass answer: the answer itself, or its first list under `keys` or `items`. */
 function pickArray(data: unknown, keys: readonly string[]): unknown[] {
   if (Array.isArray(data)) return data;
   if (data && typeof data === "object") {
     const obj = data as Record<string, unknown>;
-    for (const k of keys) {
+    for (const k of [...keys, "items"]) {
       if (Array.isArray(obj[k])) return obj[k] as unknown[];
     }
   }
@@ -239,7 +231,7 @@ export function createTronClass({
       } catch (err) {
         if (signal?.aborted) throw new ActionError(STOPPED);
         if (err instanceof ActionError) throw err;
-        throw new ActionError("連不上學校 TronClass 伺服器，請檢查網路或網址");
+        throw new ActionError("連不上學校 TronClass 伺服器，請檢查網路");
       }
     };
 
@@ -428,26 +420,6 @@ export function createTronClass({
     return items;
   }
 
-  /** A course's bulletins from the first endpoint the school has; null when none. */
-  async function bulletinList(
-    courseId: number,
-    signal?: AbortSignal,
-  ): Promise<unknown[] | null> {
-    for (const ep of [
-      `/api/courses/${courseId}/bulletins`,
-      `/api/courses/${courseId}/notices`,
-      `/api/courses/${courseId}/announcements`,
-    ]) {
-      const list = await fetchPaginated(
-        ep,
-        ["bulletins", "notices", "announcements", "items"],
-        signal,
-      );
-      if (list !== null) return list;
-    }
-    return null;
-  }
-
   const homeworkList = (id: number, signal?: AbortSignal) =>
     fetchPaginated(
       `/api/courses/${id}/homework-activities`,
@@ -559,16 +531,22 @@ export function createTronClass({
         signal,
       }: { allSemesters?: boolean; signal?: AbortSignal } = {},
     ): Promise<string> {
-      if (what === "todos") {
-        const data = await tryJson(["/api/todos"], signal);
-        const list = pickArray(data, ["todo_list", "todos", "items"]);
-        return formatTodos(list);
-      }
-
+      if (what === "todos")
+        return forAi(
+          pickArray(await tryJson(["/api/todos"], signal), [
+            "todo_list",
+            "todos",
+          ]),
+          "TronClass 目前沒有待辦事項。",
+        );
       const list = await courseList(signal);
-      return list === null
-        ? NO_COURSE_LIST
-        : formatCourses(list, { allSemesters });
+      if (list === null) return NO_COURSE_LIST;
+      const shown = allSemesters ? list : activeCourses(list);
+      const note =
+        shown.length < list.length
+          ? "只列進行中的課程；allSemesters: true 可看歷年課程。\n"
+          : "";
+      return note + forAi(shown, "TronClass 目前沒有課程。");
     },
 
     /**
@@ -613,6 +591,7 @@ export function createTronClass({
       };
     },
 
+    /** One section of a course for the AI, every endpoint it reads from fetched at once. */
     async course(
       courseId: number,
       section: CourseSection,
@@ -623,104 +602,103 @@ export function createTronClass({
     ): Promise<string> {
       if (!Number.isInteger(courseId) || courseId <= 0)
         throw new ActionError("課程編號不正確");
+      const at = `/api/courses/${courseId}`;
+      const one = (p: string) => tryJson([p], signal);
+      const optional = (p: string) => one(p).catch(() => null);
+      const list = async (paths: string[], keys: string[]) => {
+        for (const p of paths) {
+          const items = await fetchPaginated(p, keys, signal);
+          if (items !== null) return items;
+        }
+        return null;
+      };
+      const all = async (
+        parts: Record<string, Promise<unknown>>,
+      ): Promise<Record<string, unknown>> =>
+        Object.fromEntries(
+          await Promise.all(
+            Object.entries(parts).map(
+              async ([k, p]): Promise<[string, unknown]> => [k, await p],
+            ),
+          ),
+        );
 
       switch (section) {
-        case "summary": {
-          const [detail, modulesData] = await Promise.all([
-            tryJson([`/api/courses/${courseId}`], signal),
-            tryJson([`/api/courses/${courseId}/modules`], signal),
-          ]);
-          const modules = pickArray(modulesData, ["modules", "items"]);
-          return formatCourseSummary(detail, modules);
-        }
-
-        case "homeworks": {
-          const [homeworks, scoresData] = await Promise.all([
-            fetchPaginated(
-              `/api/courses/${courseId}/homework-activities`,
-              ["homework_activities", "activities", "items"],
-              signal,
-            ),
-            tryJson([`/api/courses/${courseId}/homework-scores`], signal).catch(
-              () => null,
-            ),
-          ]);
-          const scores = pickArray(scoresData, [
-            "homework_scores",
-            "scores",
-            "items",
-          ]);
-          return formatHomeworks(homeworks ?? [], scores);
-        }
-
-        case "materials": {
-          const [modulesData, activitiesData, extraMaterials] =
-            await Promise.all([
-              tryJson([`/api/courses/${courseId}/modules`], signal),
-              tryJson([`/api/courses/${courseId}/activities`], signal),
-              tryJson([`/api/courses/${courseId}/materials`], signal).catch(
-                () => null,
+        case "summary":
+          return forAi(
+            await all({
+              course: one(at),
+              modules: one(`${at}/modules`).then((d) =>
+                pickArray(d, ["modules"]),
               ),
-            ]);
-          const modules = pickArray(modulesData, ["modules", "items"]);
-          const activities = pickArray(activitiesData, ["activities", "items"]);
-          const extra = pickArray(extraMaterials, [
-            "materials",
-            "uploads",
-            "items",
-          ]);
-          return formatMaterials(modules, activities, extra);
-        }
-
-        case "bulletins": {
-          const list = await bulletinList(courseId, signal);
-          return list === null ? "這門課目前沒有公告。" : formatBulletins(list);
-        }
-
-        case "exams": {
-          for (const ep of [
-            `/api/courses/${courseId}/exams`,
-            `/api/courses/${courseId}/online-exams`,
-          ]) {
-            const list = await fetchPaginated(
-              ep,
-              ["exams", "online_exams", "items"],
+            }),
+          );
+        case "homeworks":
+          return forAi(
+            await all({
+              homeworks: list(
+                [`${at}/homework-activities`],
+                ["homework_activities", "activities"],
+              ),
+              scores: optional(`${at}/homework-scores`).then((d) =>
+                pickArray(d, ["homework_scores", "scores"]),
+              ),
+            }),
+            "這門課目前沒有作業。",
+          );
+        case "materials":
+          return forAi(
+            await all({
+              modules: one(`${at}/modules`).then((d) =>
+                pickArray(d, ["modules"]),
+              ),
+              activities: one(`${at}/activities`).then((d) =>
+                pickArray(d, ["activities"]),
+              ),
+              materials: optional(`${at}/materials`).then((d) =>
+                pickArray(d, ["materials", "uploads"]),
+              ),
+            }),
+            "這門課目前沒有教材或活動。",
+          );
+        case "bulletins":
+          return forAi(
+            await list(
+              [`${at}/bulletins`, `${at}/notices`, `${at}/announcements`],
+              ["bulletins", "notices", "announcements"],
+            ),
+            "這門課目前沒有公告。",
+          );
+        case "exams":
+          return forAi(
+            await list(
+              [`${at}/exams`, `${at}/online-exams`],
+              ["exams", "online_exams"],
+            ),
+            "這門課目前沒有測驗或考試。",
+          );
+        case "scores":
+          return forAi(
+            await tryJson(
+              [`${at}/my-score`, `${at}/scores`, `${at}/homework-scores`],
               signal,
-            );
-            if (list !== null) return formatExams(list);
-          }
-          return "這門課目前沒有測驗或考試。";
-        }
-
-        case "scores": {
-          const data = await tryJson(
-            [
-              `/api/courses/${courseId}/my-score`,
-              `/api/courses/${courseId}/scores`,
-              `/api/courses/${courseId}/homework-scores`,
-            ],
-            signal,
+            ),
+            "這門課目前沒有公開的成績紀錄。",
           );
-          return formatScores(data);
-        }
-
-        case "activity": {
-          if (
-            activityId === undefined ||
-            !Number.isInteger(activityId) ||
-            activityId <= 0
-          )
+        case "activity":
+          if (!Number.isInteger(activityId) || activityId! <= 0)
             throw new ActionError("查詢活動詳情需要提供 activityId");
-          const data = await tryJson(
-            [
-              `/api/activities/${activityId}`,
-              `/api/courses/${courseId}/homework-activities/${activityId}`,
-              `/api/exams/${activityId}`,
-            ],
-            signal,
+          return forAi(
+            await tryJson(
+              [
+                `/api/activities/${activityId}`,
+                `${at}/homework-activities/${activityId}`,
+                `/api/exams/${activityId}`,
+              ],
+              signal,
+            ),
+            "找不到這個活動或作業的詳細內容。",
           );
-          return formatActivityDetail(data);
-        }
       }
     },
 

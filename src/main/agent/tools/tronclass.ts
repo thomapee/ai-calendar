@@ -69,7 +69,7 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
       name: "tronclass_download",
       label: APP_TOOL_LABELS.tronclass_download!,
       description:
-        "Save an upload to a course's 教材 or assignment's 附件 (local targetId).",
+        "Save a file (its id in uploads) to a course's 教材 or assignment's 附件 (local targetId).",
       params: z.object({
         uploadId: z.number(),
         target: z.enum(["教材", "附件"]),

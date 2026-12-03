@@ -128,7 +128,7 @@ test("saveAccount encrypts credentials, logs in, and auto-relogs when session ex
   const courses = await tc.overview("courses");
   expect(getLoginCalls()).toBe(2);
   expect(courses).toContain("資料結構");
-  expect(courses).toContain("courseId: 101");
+  expect(courses).toContain('"id":101');
 
   const todos = await tc.overview("todos");
   expect(todos).toContain("Lab 1");
@@ -197,13 +197,13 @@ test("course sections fetch homeworks (paginated), materials, bulletins, exams, 
   const hws = await tc.course(101, "homeworks");
   expect(hws).toContain("作業一");
   expect(hws).toContain("作業二");
-  expect(await tc.course(101, "materials")).toContain("uploadId: 801");
+  expect(await tc.course(101, "materials")).toContain('"id":801');
   expect(await tc.course(101, "bulletins")).toContain("期中考通知");
   expect(await tc.course(101, "exams")).toContain("第一次小考");
   expect(await tc.course(101, "scores")).toContain("92");
   const detail = await tc.course(101, "activity", { activityId: 401 });
   expect(detail).toContain("完成習題 1-5");
-  expect(detail).toContain("uploadId: 901");
+  expect(detail).toContain('"id":901');
 });
 
 test("downloadFile saves into destination, deduplicates names, and sets read-only for 教材", async () => {
