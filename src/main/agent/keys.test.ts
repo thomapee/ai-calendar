@@ -1,7 +1,8 @@
 import { mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createKeys, type Cipher } from "./keys";
+import type { Cipher } from "../store";
+import { createKeys } from "./keys";
 
 const fakeCipher = (available = true): Cipher => ({
   available: () => Promise.resolve(available),
@@ -19,32 +20,30 @@ describe("keys", () => {
   it("stores a key encrypted and reads it back", async () => {
     const file = await tempFile();
     const keys = createKeys(file, fakeCipher());
-    await keys.set("google", "  AIza-secret  ");
-    expect(await keys.get("google")).toBe("AIza-secret");
+    await keys.set("  AIza-secret  ");
+    expect(await keys.get()).toBe("AIza-secret");
     expect(await readFile(file, "utf8")).not.toContain("AIza-secret");
-    expect(await keys.status()).toEqual({ google: true });
+    expect(await keys.has()).toBe(true);
   });
 
   it("removes a key", async () => {
     const keys = createKeys(await tempFile(), fakeCipher());
-    await keys.set("google", "k");
-    await keys.remove("google");
-    expect(await keys.get("google")).toBeNull();
-    expect(await keys.status()).toEqual({});
+    await keys.set("k");
+    await keys.remove();
+    expect(await keys.get()).toBeNull();
+    expect(await keys.has()).toBe(false);
   });
 
   it("refuses to save without encryption instead of saving plain text", async () => {
     const file = await tempFile();
     const keys = createKeys(file, fakeCipher(false));
-    await expect(keys.set("google", "k")).rejects.toThrow(
-      "這台電腦無法安全保存金鑰",
-    );
+    await expect(keys.set("k")).rejects.toThrow("這台電腦無法安全保存金鑰");
     await expect(readFile(file)).rejects.toThrow();
   });
 
   it("refuses an empty key", async () => {
     const keys = createKeys(await tempFile(), fakeCipher());
-    await expect(keys.set("google", "  ")).rejects.toThrow("請貼上 API 金鑰");
+    await expect(keys.set("  ")).rejects.toThrow("請貼上 API 金鑰");
   });
 
   it("does not count a key that can no longer be decrypted", async () => {
@@ -54,14 +53,14 @@ describe("keys", () => {
       ...fakeCipher(),
       decrypt: () => Promise.reject(new Error("bad")),
     });
-    expect(await keys.status()).toEqual({});
+    expect(await keys.has()).toBe(false);
   });
 
   it("reads a corrupt file as no keys", async () => {
     const file = await tempFile();
     await writeFile(file, "{not json", "utf8");
     const keys = createKeys(file, fakeCipher());
-    expect(await keys.status()).toEqual({});
-    expect(await keys.get("google")).toBeNull();
+    expect(await keys.has()).toBe(false);
+    expect(await keys.get()).toBeNull();
   });
 });

@@ -17,7 +17,7 @@ import { STOPPED } from "../browser";
 import { setReadOnly, uniqueName } from "../courses";
 import type { CredentialStore, TronClassCredentials } from "./credentials";
 import { NCUE_TRONCLASS } from "./ncue";
-import type { TronClassTransport, TronClassUser } from "./electron-session";
+import type { TronClassTransport } from "./electron-session";
 import {
   activeCourses,
   forAi,
@@ -80,13 +80,11 @@ function looksSignedOut(res: Response): boolean {
  * For API calls a non-JSON answer from another origin is also a login page. Not for
  * downloads: blobs usually redirect to signed storage on another host.
  */
-function looksUnauthenticated(res: Response, baseUrl: string): boolean {
+function looksUnauthenticated(res: Response): boolean {
   if (looksSignedOut(res)) return true;
   try {
     return (
-      !!res.url &&
-      new URL(res.url).origin !== new URL(baseUrl).origin &&
-      !isJson(res)
+      !!res.url && new URL(res.url).origin !== NCUE_TRONCLASS && !isJson(res)
     );
   } catch {
     return false;
@@ -183,13 +181,12 @@ export function createTronClass({
       silent?: boolean;
       signal?: AbortSignal;
     } = {},
-  ): Promise<TronClassUser> {
-    const user = await transport.login(creds, {
+  ): Promise<void> {
+    await transport.login(creds, {
       ...options,
       autoFill: await credentials.autoLoginAllowed(),
       onAutoFillFailed: () => credentials.markAutoLoginFailed(),
     });
-    return user;
   }
 
   const ensureLoggedIn = (creds: TronClassCredentials, signal?: AbortSignal) =>
@@ -206,7 +203,7 @@ export function createTronClass({
   ): Promise<JsonResult> {
     checkAbort(signal);
     const creds = await requireCreds();
-    const url = `${creds.baseUrl}${apiPath}`;
+    const url = `${NCUE_TRONCLASS}${apiPath}`;
     const headers: Record<string, string> = {
       Accept: "application/json",
       "X-Requested-With": "XMLHttpRequest",
@@ -238,7 +235,7 @@ export function createTronClass({
     // A write TronClass refuses with a JSON 403 is a refusal, not a lost session.
     const signedOut = (res: Response) =>
       !(write && res.status === 403 && isJson(res)) &&
-      (looksUnauthenticated(res, creds.baseUrl) || notApi(res));
+      (looksUnauthenticated(res) || notApi(res));
     let res = await call();
     if (signedOut(res)) {
       await ensureLoggedIn(creds, signal);
@@ -261,7 +258,8 @@ export function createTronClass({
     }
   }
 
-  let userIds = new Map<string, number>();
+  /** The user id found for an account, so it is looked up once per account. */
+  let known: { username: string; id: number } | null = null;
 
   /**
    * The signed-in student's TronClass user id, which the submission path needs. nelson.py gets
@@ -269,9 +267,8 @@ export function createTronClass({
    * home page's markup is searched (both guessed).
    */
   async function userId(signal?: AbortSignal): Promise<number> {
-    const creds = await requireCreds();
-    const known = userIds.get(creds.baseUrl);
-    if (known) return known;
+    const { username } = await requireCreds();
+    if (known?.username === username) return known.id;
     let id: number | null = null;
     const profile = await requestJson("/api/profile", signal);
     if (profile.ok)
@@ -279,7 +276,7 @@ export function createTronClass({
         num(field(profile.data, "id")) ?? num(field(profile.data, "user_id"));
     if (id === null) {
       const page = await transport
-        .fetch(`${creds.baseUrl}/user/index`, { signal })
+        .fetch(`${NCUE_TRONCLASS}/user/index`, { signal })
         .then((r) => (r.ok ? r.text() : ""))
         .catch(() => "");
       const m =
@@ -291,7 +288,7 @@ export function createTronClass({
       throw new ActionError(
         "無法取得 TronClass 使用者編號，請改到 TronClass 網站繳交",
       );
-    userIds = new Map([[creds.baseUrl, id]]);
+    known = { username, id };
     return id;
   }
 
@@ -314,7 +311,6 @@ export function createTronClass({
     file: LocalFile,
     signal?: AbortSignal,
   ): Promise<number> {
-    const creds = await requireCreds();
     const created = await requestJson("/api/uploads", signal, {
       method: "POST",
       json: {
@@ -337,7 +333,7 @@ export function createTronClass({
       text(field(created.data, "url"));
     let target: URL | null = null;
     try {
-      target = rawUrl ? new URL(rawUrl, creds.baseUrl) : null;
+      target = rawUrl ? new URL(rawUrl, NCUE_TRONCLASS) : null;
     } catch {
       target = null;
     }
@@ -458,30 +454,17 @@ export function createTronClass({
 
   /** The saved account; with `probe`, also whether TronClass still has it signed in. */
   async function status(probe = true): Promise<TronClassStatus> {
-    const [meta, canStore] = await Promise.all([
-      credentials.meta(),
+    const [username, canStore] = await Promise.all([
+      credentials.username(),
       credentials.canStore(),
     ]);
-    if (!meta) {
-      return {
-        configured: false,
-        baseUrl: "",
-        username: "",
-        canStore,
-        loggedIn: false,
-        userName: null,
-      };
-    }
-    const user = probe
-      ? await transport.probe(meta.baseUrl).catch(() => null)
-      : undefined;
+    if (username === null)
+      return { configured: false, username: "", canStore, loggedIn: false };
     return {
       configured: true,
-      baseUrl: meta.baseUrl,
-      username: meta.username,
+      username,
       canStore,
-      loggedIn: user === undefined ? null : user !== null,
-      userName: user?.name ?? null,
+      loggedIn: probe ? await transport.probe().catch(() => false) : null,
     };
   }
 
@@ -489,24 +472,13 @@ export function createTronClass({
     status,
 
     configured: async (): Promise<boolean> =>
-      (await credentials.meta()) !== null,
+      (await credentials.username()) !== null,
 
     async saveAccount(input: TronClassInput): Promise<TronClassStatus> {
-      const prev = await credentials.meta();
-      // Only NCUE's TronClass is offered.
-      const normalizedUrl = NCUE_TRONCLASS;
+      const prev = await credentials.username();
       const username = input.username.trim();
-      if (
-        prev &&
-        (prev.baseUrl !== normalizedUrl || prev.username !== username)
-      ) {
-        await transport.clearSession();
-      }
-      await credentials.set({
-        baseUrl: normalizedUrl,
-        username,
-        password: input.password,
-      });
+      if (prev !== null && prev !== username) await transport.clearSession();
+      await credentials.set({ username, password: input.password });
       await signIn(await requireCreds(), { interactive: false });
       return status();
     },
@@ -558,7 +530,7 @@ export function createTronClass({
       signal?: AbortSignal,
       onCourse?: (done: number, total: number) => void,
     ): Promise<RawSnapshot> {
-      const { baseUrl } = await requireCreds();
+      await requireCreds();
       const list = await courseList(signal);
       if (list === null) throw new ActionError(NO_COURSE_LIST);
       const current = activeCourses(list).flatMap((course) => {
@@ -572,7 +544,7 @@ export function createTronClass({
         onCourse?.(++done, current.length);
         return raw;
       });
-      return { baseUrl, courses };
+      return { courses };
     },
 
     /** A course's homeworks and activities as TronClass sent them, for 下載教材 and 下載作業. */
@@ -782,7 +754,7 @@ export function createTronClass({
 
       let res: Response | null = null;
       for (const p of paths) {
-        const url = `${creds.baseUrl}${p}`;
+        const url = `${NCUE_TRONCLASS}${p}`;
         const call = async () => {
           try {
             return await transport.fetch(url, { signal });

@@ -6,7 +6,7 @@ import type {
   TronClassSync,
 } from "../../shared/types";
 import { defaultData } from "../store";
-import { NCUE_TRONCLASS, ncueTerm } from "./ncue";
+import { ncueTerm } from "./ncue";
 import {
   cleanCourseName,
   parseCourseFiles,
@@ -235,7 +235,6 @@ test("a failed course is reported and left alone; the others still sync", () => 
 
 test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML description, submit status", () => {
   const remote = parseSnapshot({
-    baseUrl: "https://eclass.school.edu.tw",
     courses: [
       {
         course: { id: 101, name: " 1151-資料結構-41005 " },
@@ -270,7 +269,7 @@ test("parseSnapshot reads TronClass JSON loosely: deadline in Taipei time, HTML 
   ]);
 });
 
-const term = ncueTerm(NCUE_TRONCLASS, "115_1_41005")!;
+const term = ncueTerm("115_1_41005")!;
 const MON = { weekday: 1, start: "13:10", end: "14:55", room: "13102" };
 const FRI = { weekday: 5, start: "10:15", end: "12:00", room: "" };
 
@@ -414,7 +413,6 @@ test("parseCourseFiles reads 教材 from material activities and each homework's
 
 test("補繳: TronClass's make-up time comes in with a new 作業 and follows it afterwards", () => {
   const parsed = parseSnapshot({
-    baseUrl: "https://eclass.school.edu.tw",
     courses: [
       {
         course: { id: 101, name: "人工智慧" },

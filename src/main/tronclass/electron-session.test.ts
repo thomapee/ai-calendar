@@ -2,6 +2,7 @@
 import {
   createElectronTransport,
   NEEDS_STUDENT,
+  persistentCopies,
   probeWithFetch,
 } from "./electron-session";
 
@@ -22,7 +23,6 @@ const { document, jsdom } = globalThis as unknown as {
   };
 };
 
-const BASE = "https://tronclass.school.edu.tw";
 const NCUE = "https://tronclass.ncue.edu.tw";
 const KEYCLOAK =
   "https://identity.ncue.edu.tw/auth/realms/ncue/protocol/cas/login?service=x";
@@ -136,10 +136,10 @@ beforeEach(() => {
   });
 });
 
-function signIn(baseUrl: string) {
+function signIn() {
   const onAutoFillFailed = vi.fn();
   const login = createElectronTransport().login(
-    { baseUrl, username: "s1234567", password: PASSWORD },
+    { username: "s1234567", password: PASSWORD },
     { silent: true, onAutoFillFailed },
   );
   return { login, onAutoFillFailed };
@@ -165,7 +165,7 @@ test("follows the school's link past Keycloak's CAPTCHA, then fills and submits 
     fake.state.signedIn = true;
     fake.state.url = `${NCUE}/user/index`;
   };
-  const { login, onAutoFillFailed } = signIn(NCUE);
+  const { login, onAutoFillFailed } = signIn();
   await expect(login).resolves.not.toBeNull();
   expect(fake.state.loaded).toEqual([`${NCUE}/login`, BROKER]);
   expect(sent).toEqual([{ Ecom_User_ID: "s1234567", Ecom_Password: PASSWORD }]);
@@ -173,7 +173,7 @@ test("follows the school's link past Keycloak's CAPTCHA, then fills and submits 
 });
 
 test("a password that does not sign in is marked so it is not sent again", async () => {
-  const { login, onAutoFillFailed } = signIn(NCUE);
+  const { login, onAutoFillFailed } = signIn();
   expect(await settle(login)).toHaveProperty("message", NEEDS_STUDENT);
   expect(sent).toHaveLength(1);
   expect(onAutoFillFailed).toHaveBeenCalledOnce();
@@ -197,16 +197,11 @@ test("the password goes to no page off the listed school's own route", async () 
   };
   for (const route of Object.values(routes)) {
     fake.state.load = route;
-    expect(await settle(signIn(NCUE).login)).toHaveProperty(
+    expect(await settle(signIn().login)).toHaveProperty(
       "message",
       NEEDS_STUDENT,
     );
   }
-  // An unlisted school, even one whose window shows the listed school's sign-in.
-  fake.state.load = () => show(NAM, NAM_FORM);
-  await expect(signIn("https://tronclass.other.edu.tw").login).rejects.toThrow(
-    NEEDS_STUDENT,
-  );
   expect(fake.state.loaded).not.toContain(EVIL);
   expect(sent).toEqual([]);
   expect(document.querySelector("#Ecom_Password")?.value).toBe("");
@@ -234,9 +229,65 @@ function signedOut(): Promise<Response> {
 }
 
 test("a signed-in session is recognized from an endpoint TronClass really has", async () => {
-  expect(await probeWithFetch(signedIn, BASE)).not.toBeNull();
+  expect(await probeWithFetch(signedIn)).toBe(true);
 });
 
 test("a session that lands on the login page is signed out", async () => {
-  expect(await probeWithFetch(signedOut, BASE)).toBeNull();
+  expect(await probeWithFetch(signedOut)).toBe(false);
+});
+
+test("cookies sent to TronClass or its sign-in host get a 30-day expiry; others are left alone", () => {
+  const now = 1_000_000_000_000;
+  const out = persistentCopies(
+    [
+      {
+        name: "session",
+        value: "v1",
+        domain: "tronclass.ncue.edu.tw",
+        hostOnly: true,
+        path: "/",
+        secure: true,
+        httpOnly: true,
+        session: true,
+        sameSite: "lax",
+      },
+      {
+        name: "KEYCLOAK_SESSION",
+        value: "v2",
+        domain: ".identity.ncue.edu.tw",
+        path: "/realms/x",
+        secure: true,
+        session: true,
+        sameSite: "no_restriction",
+      },
+      { name: "kept", value: "v3", domain: "ncue.edu.tw", session: false },
+      { name: "other", value: "v4", domain: "ntu.edu.tw", session: true },
+    ],
+    ["tronclass.ncue.edu.tw", "identity.ncue.edu.tw", "nam.ncue.edu.tw"],
+    now,
+  );
+  const exp = now / 1000 + 30 * 86_400;
+  expect(out).toEqual([
+    {
+      url: "https://tronclass.ncue.edu.tw/",
+      name: "session",
+      value: "v1",
+      path: "/",
+      secure: true,
+      httpOnly: true,
+      sameSite: "lax",
+      expirationDate: exp,
+    },
+    {
+      url: "https://identity.ncue.edu.tw/realms/x",
+      name: "KEYCLOAK_SESSION",
+      value: "v2",
+      domain: ".identity.ncue.edu.tw",
+      path: "/realms/x",
+      secure: true,
+      httpOnly: undefined,
+      sameSite: "no_restriction",
+      expirationDate: exp,
+    },
+  ]);
 });

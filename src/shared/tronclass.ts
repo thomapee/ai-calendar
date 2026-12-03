@@ -1,14 +1,11 @@
 /** What 設定 → TronClass shows; the password is never returned to the renderer. */
 export type TronClassStatus = {
   configured: boolean;
-  baseUrl: string;
   username: string;
   /** Whether this computer can encrypt credentials (Electron safeStorage). */
   canStore: boolean;
   /** Null when not asked yet (the quick status answers before TronClass does). */
   loggedIn: boolean | null;
-  /** Display name of the logged-in TronClass user, when known. */
-  userName: string | null;
 };
 
 /** What the student submits in 設定 → TronClass. */

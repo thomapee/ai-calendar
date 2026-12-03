@@ -45,8 +45,8 @@ async function client(submitStatus = 200) {
         );
       return Promise.resolve(json({}, 404));
     },
-    probe: () => Promise.resolve({ id: null, name: null }),
-    login: () => Promise.resolve({ id: null, name: null }),
+    probe: () => Promise.resolve(true),
+    login: () => Promise.resolve(),
     clearSession: () => Promise.resolve(),
   };
   const storage = vi.fn((url: string, init?: RequestInit) => {
@@ -60,7 +60,6 @@ async function client(submitStatus = 200) {
     decrypt: (b) => Promise.resolve(b.toString()),
   });
   await credentials.set({
-    baseUrl: "https://eclass.school.edu.tw",
     username: "u",
     password: "p",
   });
@@ -79,7 +78,7 @@ test("submitHomework uploads each file, marks it uploaded, then submits the uplo
     comment: "請查收",
   });
 
-  const site = "https://eclass.school.edu.tw";
+  const site = "https://tronclass.ncue.edu.tw";
   expect(calls).toEqual([
     { method: "GET", url: `${site}/api/profile`, body: undefined },
     {

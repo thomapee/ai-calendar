@@ -7,11 +7,9 @@ import { TronClassSettings } from "./TronClassSettings";
 test("saves TronClass credentials, shows connected status, and clears password input", async () => {
   const connected = {
     configured: true,
-    baseUrl: "https://tronclass.ncue.edu.tw",
     username: "B11100001",
     canStore: true,
     loggedIn: true,
-    userName: "林小明",
   };
   const save = vi.fn(() =>
     Promise.resolve({ ok: true as const, value: connected }),
@@ -34,7 +32,7 @@ test("saves TronClass credentials, shows connected status, and clears password i
     username: "B11100001",
     password: "my-pw",
   });
-  expect(await screen.findByText("已連線（林小明）")).toBeInTheDocument();
+  expect(await screen.findByText("已連線（B11100001）")).toBeInTheDocument();
   expect(screen.queryByText("my-pw")).toBeNull();
 });
 
@@ -51,11 +49,9 @@ test("allows removing a saved TronClass account", async () => {
         value: configured
           ? {
               configured: true,
-              baseUrl: "https://tronclass.ncue.edu.tw",
               username: "B11100001",
               canStore: true,
               loggedIn: true,
-              userName: "林小明",
             }
           : testTronClassStatus,
       }),
@@ -63,7 +59,7 @@ test("allows removing a saved TronClass account", async () => {
   });
 
   render(<TronClassSettings />);
-  expect(await screen.findByText("已連線（林小明）")).toBeInTheDocument();
+  expect(await screen.findByText("已連線（B11100001）")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "移除" }));
   expect(remove).toHaveBeenCalled();
   expect(await screen.findByLabelText("TronClass 帳號")).toBeInTheDocument();

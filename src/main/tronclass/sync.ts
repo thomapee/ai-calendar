@@ -74,11 +74,7 @@ export type RawCourse = {
   error: string | null;
 };
 
-export type RawSnapshot = {
-  /** The TronClass origin read from. */
-  baseUrl: string;
-  courses: RawCourse[];
-};
+export type RawSnapshot = { courses: RawCourse[] };
 
 type Patch = Partial<
   Pick<Assignment, "title" | "due" | "description" | "status" | "makeUpUntil">
@@ -185,7 +181,7 @@ export function cleanCourseName(name: string): string {
   return /^\d{3,5}-(.+)-[0-9A-Za-z]+$/.exec(name)?.[1]?.trim() || name;
 }
 
-function parseCourse(raw: RawCourse, baseUrl: string): RemoteCourse | null {
+function parseCourse(raw: RawCourse): RemoteCourse | null {
   const c = asDict(raw.course);
   const id = num(c?.id);
   if (!c || id === null) return null;
@@ -196,7 +192,7 @@ function parseCourse(raw: RawCourse, baseUrl: string): RemoteCourse | null {
     name,
     rawName,
     error: raw.error,
-    term: ncueTerm(baseUrl, str(c.course_code) || null),
+    term: ncueTerm(str(c.course_code) || null),
     meetings: null,
     homeworks: asList(raw.homeworks).flatMap((hw) => {
       const hid = num(hw.id);
@@ -209,7 +205,7 @@ function parseCourse(raw: RawCourse, baseUrl: string): RemoteCourse | null {
 export function parseSnapshot(raw: RawSnapshot): RemoteSnapshot {
   return {
     courses: raw.courses
-      .map((c) => parseCourse(c, raw.baseUrl))
+      .map(parseCourse)
       .filter((c): c is RemoteCourse => c !== null),
   };
 }

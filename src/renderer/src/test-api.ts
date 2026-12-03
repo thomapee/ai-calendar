@@ -16,7 +16,6 @@ export const emptyAgentView: AgentView = {
   costUsd: 0,
   error: null,
   hasKey: true,
-  provider: "Google Gemini",
 };
 
 export const testAiOptions: AiOptions = {
@@ -28,11 +27,9 @@ export const testAiOptions: AiOptions = {
 
 export const testTronClassStatus: TronClassStatus = {
   configured: false,
-  baseUrl: "",
   username: "",
   canStore: true,
   loggedIn: false,
-  userName: null,
 };
 
 export const testTronClassCheck: TronClassCheckResult = {

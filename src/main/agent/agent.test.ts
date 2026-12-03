@@ -22,7 +22,8 @@ import { setWorkspaceRoot } from "../actions";
 import { NO_DISK } from "../courses";
 import type { Store } from "../store";
 import { createAgent, type Agent, type AgentDeps } from "./agent";
-import { createKeys, type Cipher } from "./keys";
+import type { Cipher } from "../store";
+import { createKeys } from "./keys";
 import { piEnvironment } from "./pi";
 import { fakeModel, type FakeModel } from "./test-faux";
 
@@ -69,7 +70,7 @@ async function setup(
   const store = await openTempStore();
   await setWorkspaceRoot(store, root);
   const keys = createKeys(path.join(dir, "keys.json"), cipher);
-  if (options.key !== false) await keys.set("faux", "test-key");
+  if (options.key !== false) await keys.set("test-key");
   const fake = await fakeModel(path.join(dir, "pi"), options);
   const events: AgentEvent[] = [];
   const opened: string[] = [];
@@ -577,7 +578,7 @@ describe("agent", () => {
   it("asks for a key when there is none", async () => {
     const { agent } = await setup({ key: false });
     await expect(agent.send("嗨")).rejects.toThrow(
-      "請先到 設定 → AI 貼上 faux 的 API 金鑰",
+      "請先到 設定 → AI 貼上 Google Gemini 的 API 金鑰",
     );
     expect((await agent.view()).hasKey).toBe(false);
   });

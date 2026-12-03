@@ -1,12 +1,7 @@
-export { createCredentialStore, normalizeBaseUrl } from "./credentials";
-export type {
-  Cipher,
-  CredentialStore,
-  TronClassCredentials,
-  TronClassMeta,
-} from "./credentials";
+export { createCredentialStore } from "./credentials";
+export type { CredentialStore, TronClassCredentials } from "./credentials";
 export { createElectronTransport } from "./electron-session";
-export type { TronClassTransport, TronClassUser } from "./electron-session";
+export type { TronClassTransport } from "./electron-session";
 export { createTronClass } from "./client";
 export type { CourseSection, TronClass } from "./client";
 export { createTronClassCheck } from "./check";

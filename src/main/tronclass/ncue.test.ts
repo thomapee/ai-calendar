@@ -1,10 +1,4 @@
-import {
-  lookupMeetings,
-  NCUE_TRONCLASS,
-  ncueTerm,
-  parseTimePlace,
-  type Fetch,
-} from "./ncue";
+import { lookupMeetings, ncueTerm, parseTimePlace, type Fetch } from "./ncue";
 
 test("parseTimePlace reads weekday, periods and room, several groups, a single period, and skips junk", () => {
   expect(parseTimePlace("(一) 05-06 13102 ")).toEqual([
@@ -22,22 +16,21 @@ test("parseTimePlace reads weekday, periods and room, several groups, a single p
   expect(parseTimePlace("另訂 (三) 99 X (一) 06-05")).toEqual([]);
 });
 
-test("ncueTerm maps an NCUE course_code to its semester and nothing else", () => {
-  expect(ncueTerm(NCUE_TRONCLASS, "115_1_41005")).toMatchObject({
+test("ncueTerm maps an NCUE course_code to its semester", () => {
+  expect(ncueTerm("115_1_41005")).toMatchObject({
     year: "115",
     semester: "1",
     code: "41005",
     start: "2026-09-14",
     end: "2027-01-15",
   });
-  expect(ncueTerm("https://eclass.school.edu.tw", "115_1_41005")).toBeNull();
   // A year without the official 行事曆 gets the default semester.
-  expect(ncueTerm(NCUE_TRONCLASS, "117_2_41005")).toMatchObject({
+  expect(ncueTerm("117_2_41005")).toMatchObject({
     start: "2029-02-22",
     end: "2029-06-27",
     noClass: [],
   });
-  expect(ncueTerm(NCUE_TRONCLASS, null)).toBeNull();
+  expect(ncueTerm(null)).toBeNull();
 });
 
 test("lookupMeetings gets a token and cookie, then posts the query and reads the course's row", async () => {
@@ -61,7 +54,7 @@ test("lookupMeetings gets a token and cookie, then posts the query and reads the
           ),
     );
   };
-  const term = ncueTerm(NCUE_TRONCLASS, "115_1_41005")!;
+  const term = ncueTerm("115_1_41005")!;
 
   expect(await lookupMeetings(term, fake)).toEqual([
     { weekday: 1, start: "13:10", end: "14:55", room: "13102" },

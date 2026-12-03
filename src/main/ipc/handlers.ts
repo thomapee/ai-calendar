@@ -249,7 +249,7 @@ export function createHandlers(
         if (!models.some((m) => m.id === chosen))
           models.unshift({ id: chosen, name: chosen });
         return {
-          hasKey: (await keys.status())[AI_PROVIDER] === true,
+          hasKey: await keys.has(),
           models,
           defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
           canStoreKeys: await canStoreKeys(),
@@ -257,12 +257,12 @@ export function createHandlers(
       }),
     setApiKey: (key: string) =>
       run(async () => {
-        await keys.set(AI_PROVIDER, parse(apiKeySchema, key));
+        await keys.set(parse(apiKeySchema, key));
         await agent.refresh();
       }),
     removeApiKey: () =>
       run(async () => {
-        await keys.remove(AI_PROVIDER);
+        await keys.remove();
         await agent.refresh();
       }),
     updateAiSettings: (patch: Partial<AiSettings>) =>

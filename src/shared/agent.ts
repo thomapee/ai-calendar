@@ -112,10 +112,8 @@ export type AgentView = {
   costUsd: number;
   /** A problem outside any reply, such as a missing key. */
   error: string | null;
-  /** Whether the chosen provider has a key. */
+  /** Whether a Gemini API key is saved. */
   hasKey: boolean;
-  /** The chosen provider's name, such as Google Gemini. */
-  provider: string;
 };
 
 export type ConversationSummary = {

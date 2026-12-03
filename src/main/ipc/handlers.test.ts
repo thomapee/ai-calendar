@@ -41,7 +41,7 @@ function make(notice: string | null) {
   });
 }
 
-let tcSaved: { baseUrl: string; username: string } | null = null;
+let tcSaved: { username: string } | null = null;
 const checkTronClass = vi.fn(() =>
   Promise.resolve({
     newCourses: [],
@@ -57,17 +57,12 @@ const tronclass: HandlerDeps["tronclass"] = {
   status: () =>
     Promise.resolve({
       configured: tcSaved !== null,
-      baseUrl: tcSaved?.baseUrl ?? "",
       username: tcSaved?.username ?? "",
       canStore: true,
       loggedIn: tcSaved !== null,
-      userName: tcSaved ? "林小明" : null,
     }),
   saveAccount: (input) => {
-    tcSaved = {
-      baseUrl: "https://tronclass.ncue.edu.tw",
-      username: input.username,
-    };
+    tcSaved = { username: input.username };
     return tronclass.status();
   },
   login: () => tronclass.status(),
@@ -77,15 +72,12 @@ const tronclass: HandlerDeps["tronclass"] = {
   },
 };
 
-const stored = new Map<string, string>();
+let stored: string | null = null;
 const keys: Keys = {
-  get: (p) => Promise.resolve(stored.get(p) ?? null),
-  set: (p, k) => Promise.resolve(void stored.set(p, k)),
-  remove: (p) => Promise.resolve(void stored.delete(p)),
-  status: () =>
-    Promise.resolve(
-      Object.fromEntries([...stored.keys()].map((p) => [p, true])),
-    ),
+  get: () => Promise.resolve(stored),
+  set: (k) => Promise.resolve(void (stored = k)),
+  remove: () => Promise.resolve(void (stored = null)),
+  has: () => Promise.resolve(stored !== null),
 };
 const sent: unknown[] = [];
 const agent: HandlerDeps["agent"] = {
@@ -117,7 +109,7 @@ const runtime = {
       : [],
 } as unknown as ModelRuntime;
 beforeEach(() => {
-  stored.clear();
+  stored = null;
   sent.length = 0;
   tcSaved = null;
 });

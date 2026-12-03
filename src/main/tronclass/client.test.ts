@@ -1,7 +1,8 @@
 import { mkdtemp, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createCredentialStore, type Cipher } from "./credentials";
+import type { Cipher } from "../store";
+import { createCredentialStore } from "./credentials";
 import { createTronClass } from "./client";
 import type { TronClassTransport } from "./electron-session";
 
@@ -40,7 +41,7 @@ async function setup(routes: Record<string, () => Response>) {
         return Promise.resolve(jsonResponse({ error: "not found" }, 404));
       return Promise.resolve(handler());
     },
-    probe: () => Promise.resolve(loggedIn ? { id: 7, name: "林小明" } : null),
+    probe: () => Promise.resolve(loggedIn),
     login: async (_creds, options) => {
       loginCalls++;
       loginOptions.push(options?.autoFill);
@@ -50,7 +51,6 @@ async function setup(routes: Record<string, () => Response>) {
         throw new Error("已取消登入 TronClass");
       }
       loggedIn = true;
-      return { id: 7, name: "林小明" };
     },
     clearSession: () => {
       loggedIn = false;
@@ -116,10 +116,8 @@ test("saveAccount encrypts credentials, logs in, and auto-relogs when session ex
   });
   expect(saved).toMatchObject({
     configured: true,
-    baseUrl: "https://tronclass.ncue.edu.tw",
     username: "B11100001",
     loggedIn: true,
-    userName: "林小明",
   });
   expect(getLoginCalls()).toBe(1);
 

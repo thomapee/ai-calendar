@@ -39,7 +39,6 @@ import {
 } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
-import { providerName } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
 import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
@@ -203,7 +202,6 @@ export function createAgent(deps: AgentDeps) {
   }
 
   async function view(): Promise<AgentView> {
-    const status = await keys.status();
     const first = manager
       ?.getBranch()
       .find((e) => e.type === "message" && e.message.role === "user");
@@ -224,8 +222,7 @@ export function createAgent(deps: AgentDeps) {
       running,
       costUsd: manager ? costOf(manager) : 0,
       error,
-      hasKey: status[chosen().provider] === true,
-      provider: providerName(chosen().provider),
+      hasKey: await keys.has(),
     };
   }
 
@@ -282,11 +279,9 @@ export function createAgent(deps: AgentDeps) {
   async function ready(): Promise<AgentSession> {
     const settings = ai();
     const { provider, id } = chosen();
-    const key = await keys.get(provider);
+    const key = await keys.get();
     if (!key)
-      throw new ActionError(
-        `請先到 設定 → AI 貼上 ${providerName(provider)} 的 API 金鑰`,
-      );
+      throw new ActionError("請先到 設定 → AI 貼上 Google Gemini 的 API 金鑰");
     const runtime = await deps.runtime();
     const model = runtime.getModel(provider, id);
     if (!model) throw new ActionError("找不到這個模型，請到設定重新選擇");

@@ -80,15 +80,8 @@ export type Meeting = {
   room: string;
 };
 
-/**
- * The course's NCUE semester, from a TronClass `course_code` like `115_1_41005`; `baseUrl` is the
- * saved (normalized) TronClass origin.
- */
-export function ncueTerm(
-  baseUrl: string,
-  courseCode: string | null,
-): ClassTerm | null {
-  if (baseUrl !== NCUE_TRONCLASS) return null;
+/** The course's NCUE semester, from a TronClass `course_code` like `115_1_41005`. */
+export function ncueTerm(courseCode: string | null): ClassTerm | null {
   const m = /^(\d+)_([12])_(\w+)$/.exec(courseCode?.trim() ?? "");
   if (!m) return null;
   const [, year, half, code] = m as unknown as [string, string, string, string];

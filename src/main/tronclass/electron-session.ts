@@ -2,11 +2,7 @@ import electron from "electron";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import type { TronClassCredentials } from "./credentials";
-import {
-  persistentCopies,
-  schoolLogin,
-  type TronClassLogin,
-} from "./login-site";
+import { NCUE_TRONCLASS } from "./ncue";
 
 const PARTITION = "persist:tronclass";
 // NetIQ → Keycloak → TronClass can take a while; too short a wait marks a good password refused.
@@ -14,11 +10,6 @@ const AUTO_WAIT_MS = 20_000;
 const INTERACTIVE_TIMEOUT_MS = 180_000;
 const FORM_WAIT_MS = 15_000;
 const POLL_MS = 450;
-
-export type TronClassUser = {
-  id: number | null;
-  name: string | null;
-};
 
 export type LoginOptions = {
   interactive?: boolean;
@@ -34,18 +25,15 @@ export const NEEDS_STUDENT = "TronClass 需要學生登入";
 export type TronClassTransport = {
   /** Performs an HTTP request carrying the persistent TronClass session cookies. */
   fetch(url: string, init?: RequestInit): Promise<Response>;
-  /** Probes whether the current session is already authenticated, without opening any window. */
-  probe(baseUrl: string, signal?: AbortSignal): Promise<TronClassUser | null>;
+  /** Whether the session is signed in, found out without opening any window. */
+  probe(signal?: AbortSignal): Promise<boolean>;
   /**
-   * Signs into TronClass using `creds`. For a listed school (and unless `autoFill` is false) it
-   * first follows the school's fixed route to its sign-in page and fills and submits it in a
-   * hidden window; otherwise, or when that does not sign in, it shows the window so the student
-   * can finish signing in. `onAutoFillFailed` runs when a submitted password did not sign in.
+   * Signs into TronClass using `creds`. Unless `autoFill` is false it first follows NCUE's
+   * route to its sign-in page and fills and submits it in a hidden window; when that does not
+   * sign in, it shows the window so the student can finish signing in. `onAutoFillFailed` runs
+   * when a submitted password did not sign in.
    */
-  login(
-    creds: TronClassCredentials,
-    options?: LoginOptions,
-  ): Promise<TronClassUser>;
+  login(creds: TronClassCredentials, options?: LoginOptions): Promise<void>;
   /** Clears cookies and site storage for the TronClass partition. */
   clearSession(): Promise<void>;
 };
@@ -74,17 +62,15 @@ function isAllowedNav(rawUrl: string): boolean {
 }
 
 /**
- * Whether the session is signed in: `/api/todos` (an endpoint every TronClass has; there is no
- * "current user" one) answers JSON when signed in and ends on the school's HTML login page when
- * not. TronClass gives no user name here, so the user is anonymous.
+ * Whether the session is signed in: `/api/todos` (there is no "current user" endpoint) answers
+ * JSON when signed in and ends on the school's HTML login page when not.
  */
 export async function probeWithFetch(
   doFetch: (url: string, init?: RequestInit) => Promise<Response>,
-  baseUrl: string,
   signal?: AbortSignal,
-): Promise<TronClassUser | null> {
+): Promise<boolean> {
   try {
-    const res = await doFetch(`${baseUrl}/api/todos`, {
+    const res = await doFetch(`${NCUE_TRONCLASS}/api/todos`, {
       headers: {
         Accept: "application/json",
         "X-Requested-With": "XMLHttpRequest",
@@ -92,11 +78,11 @@ export async function probeWithFetch(
       signal,
     });
     const ct = (res.headers.get("content-type") ?? "").toLowerCase();
-    return res.ok && ct.includes("json") ? { id: null, name: null } : null;
+    return res.ok && ct.includes("json");
   } catch (err) {
     if (signal?.aborted) throw new ActionError(STOPPED);
     if (err instanceof ActionError) throw err;
-    return null;
+    return false;
   }
 }
 
@@ -133,7 +119,7 @@ function linkScript(entry: { host: string; link: string }): string {
  * may have moved on after its address was read.
  */
 function fillScript(
-  login: TronClassLogin,
+  login: typeof NCUE_LOGIN,
   username: string,
   password: string,
 ): string {
@@ -156,9 +142,78 @@ function fillScript(
   })()`;
 }
 
+/**
+ * NCUE's sign-in. Keycloak's own form asks for a CAPTCHA; its 統一身份認證登入 link leads to the
+ * school's NetIQ sign-in, which does not.
+ */
+const NCUE_LOGIN = {
+  entry: { host: "identity.ncue.edu.tw", link: "a.sso-login-link" },
+  host: "nam.ncue.edu.tw",
+  username: "#Ecom_User_ID",
+  password: "#Ecom_Password",
+} as const;
+
+/** The fields of an Electron cookie that `persistentCopies` reads. */
+export type StoredCookie = {
+  name: string;
+  value: string;
+  domain?: string;
+  hostOnly?: boolean;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  session?: boolean;
+  sameSite?: "unspecified" | "no_restriction" | "lax" | "strict";
+};
+
+export type CookieToSet = {
+  url: string;
+  name: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  sameSite?: "unspecified" | "no_restriction" | "lax" | "strict";
+  expirationDate: number;
+};
+
+/**
+ * The session cookies (no expiry) sent to any of `hosts` (TronClass and its sign-in page),
+ * re-set to last `days` days so a sign-in survives app restarts. Other cookies are left alone.
+ */
+export function persistentCopies(
+  cookies: readonly StoredCookie[],
+  hosts: readonly string[],
+  nowMs: number,
+  days = 30,
+): CookieToSet[] {
+  const expirationDate = Math.floor(nowMs / 1000) + days * 86_400;
+  const sentTo = (c: StoredCookie, d: string) =>
+    hosts.some((h) => h === d || (!c.hostOnly && h.endsWith(`.${d}`)));
+  return cookies
+    .filter((c) => c.session !== false && c.domain)
+    .filter((c) => sentTo(c, (c.domain ?? "").replace(/^\./, "")))
+    .map((c) => {
+      const host = (c.domain ?? "").replace(/^\./, "");
+      const path = c.path ?? "/";
+      return {
+        url: `${c.secure ? "https" : "http"}://${host}${path}`,
+        name: c.name,
+        value: c.value,
+        ...(c.hostOnly ? {} : { domain: c.domain }),
+        path,
+        secure: c.secure,
+        httpOnly: c.httpOnly,
+        sameSite: c.sameSite,
+        expirationDate,
+      };
+    });
+}
+
 /** One login window shared by every caller waiting on it. */
 type LoginRun = {
-  promise: Promise<TronClassUser>;
+  promise: Promise<void>;
   stop: AbortController;
   waiting: number;
   interactive: boolean;
@@ -178,12 +233,12 @@ function showRunWindow(run: LoginRun): void {
  * Gives the session cookies of TronClass and its sign-in route a fixed expiry and writes them to
  * disk, so TronClass's own browser-session cookie survives an app restart.
  */
-async function persistSession(baseUrl: string): Promise<void> {
+async function persistSession(): Promise<void> {
   const cookies = getSession().cookies;
-  const login = schoolLogin(baseUrl);
   const hosts = [
-    new URL(baseUrl).hostname,
-    ...(login ? [login.host, ...(login.entry ? [login.entry.host] : [])] : []),
+    new URL(NCUE_TRONCLASS).hostname,
+    NCUE_LOGIN.host,
+    NCUE_LOGIN.entry.host,
   ];
   const copies = persistentCopies(await cookies.get({}), hosts, Date.now());
   for (const c of copies) await cookies.set(c).catch(() => undefined);
@@ -197,21 +252,15 @@ export function createElectronTransport(): TronClassTransport {
   const doFetch = (url: string, init?: RequestInit): Promise<Response> =>
     getSession().fetch(url, init);
 
-  const probe = (
-    baseUrl: string,
-    signal?: AbortSignal,
-  ): Promise<TronClassUser | null> => probeWithFetch(doFetch, baseUrl, signal);
+  const probe = (signal?: AbortSignal) => probeWithFetch(doFetch, signal);
 
   async function runLogin(
     creds: TronClassCredentials,
     run: LoginRun,
     { autoFill = true, onAutoFillFailed }: LoginOptions,
-  ): Promise<TronClassUser> {
+  ): Promise<void> {
     const signal = run.stop.signal;
-    if (!run.interactive) {
-      const existing = await probe(creds.baseUrl, signal);
-      if (existing) return existing;
-    }
+    if (!run.interactive && (await probe(signal))) return;
     if (signal.aborted) throw new ActionError(STOPPED);
 
     const sess = getSession();
@@ -251,17 +300,16 @@ export function createElectronTransport(): TronClassTransport {
     signal.addEventListener("abort", onAbort, { once: true });
 
     try {
-      await wc.loadURL(`${creds.baseUrl}/login`).catch(() => {
+      await wc.loadURL(`${NCUE_TRONCLASS}/login`).catch(() => {
         // Redirects during login can reject loadURL with ERR_ABORTED; probing below checks real state.
       });
 
-      const already = await probe(creds.baseUrl, signal);
-      if (already) return already;
+      if (await probe(signal)) return;
 
-      // Auto-fill only along a listed school's own route to its sign-in page, and only while this
-      // saved password has not been refused before.
-      const login = autoFill ? schoolLogin(creds.baseUrl) : null;
-      if (login) {
+      // Auto-fill only along NCUE's own route to its sign-in page, and only while this saved
+      // password has not been refused before.
+      const login = NCUE_LOGIN;
+      if (autoFill) {
         const live = () => !closedByUser && !win.isDestroyed();
         const isOn = (url: string, host: string) => {
           try {
@@ -285,10 +333,9 @@ export function createElectronTransport(): TronClassTransport {
         let followed = false;
         const formDeadline = Date.now() + FORM_WAIT_MS;
         while (!sent && live() && Date.now() < formDeadline) {
-          const user = await probe(creds.baseUrl, signal);
-          if (user) return user;
+          if (await probe(signal)) return;
           const { entry } = login;
-          if (entry && !followed) {
+          if (!followed) {
             // The link leads on only within the entry page's own host.
             const href = await runOn(entry.host, linkScript(entry));
             if (isOn(href, entry.host)) {
@@ -309,8 +356,7 @@ export function createElectronTransport(): TronClassTransport {
           const deadline = Date.now() + AUTO_WAIT_MS;
           while (live() && Date.now() < deadline) {
             await delay(POLL_MS, signal);
-            const user = await probe(creds.baseUrl, signal);
-            if (user) return user;
+            if (await probe(signal)) return;
           }
           if (signal.aborted) throw new ActionError(STOPPED);
           // Never re-send a refused password on its own: school SSOs lock the account.
@@ -318,7 +364,7 @@ export function createElectronTransport(): TronClassTransport {
         }
       }
 
-      // If auto-login did not sign in (2FA, wrong password, unlisted school), the student finishes.
+      // If auto-login did not sign in (2FA, wrong password), the student finishes.
       if (run.silent && !run.interactive) throw new ActionError(NEEDS_STUDENT);
       showRunWindow(run);
       const interactiveDeadline = Date.now() + INTERACTIVE_TIMEOUT_MS;
@@ -326,14 +372,12 @@ export function createElectronTransport(): TronClassTransport {
         if (signal.aborted) throw new ActionError(STOPPED);
         if (Date.now() > interactiveDeadline)
           throw new ActionError("登入 TronClass 逾時，請再試一次");
-        const user = await probe(creds.baseUrl, signal);
-        if (user) return user;
+        if (await probe(signal)) return;
         await delay(900, signal);
       }
 
       // One final check in case the window closed right after login completed.
-      const finalUser = await probe(creds.baseUrl, signal);
-      if (finalUser) return finalUser;
+      if (await probe(signal)) return;
       throw new ActionError("已取消登入 TronClass");
     } finally {
       signal.removeEventListener("abort", onAbort);
@@ -348,7 +392,7 @@ export function createElectronTransport(): TronClassTransport {
   function waitFor(
     run: LoginRun,
     signal: AbortSignal | undefined,
-  ): Promise<TronClassUser> {
+  ): Promise<void> {
     run.waiting++;
     return new Promise((resolve, reject) => {
       let left = false;
@@ -367,10 +411,10 @@ export function createElectronTransport(): TronClassTransport {
         }
       };
       run.promise.then(
-        (user) => {
+        () => {
           if (left) return;
           leave();
-          resolve(user);
+          resolve();
         },
         (err: unknown) => {
           if (left) return;
@@ -385,15 +429,15 @@ export function createElectronTransport(): TronClassTransport {
 
   return {
     fetch: doFetch,
-    async probe(baseUrl, signal) {
-      const user = await probe(baseUrl, signal);
-      if (user) await persistSession(baseUrl).catch(() => undefined);
-      return user;
+    async probe(signal) {
+      const signedIn = await probe(signal);
+      if (signedIn) await persistSession().catch(() => undefined);
+      return signedIn;
     },
     login(creds, options = {}) {
       if (!current) {
         const run: LoginRun = {
-          promise: Promise.resolve(null as never),
+          promise: Promise.resolve(),
           stop: new AbortController(),
           waiting: 0,
           interactive: options.interactive ?? false,
@@ -401,10 +445,7 @@ export function createElectronTransport(): TronClassTransport {
           win: null,
         };
         run.promise = runLogin(creds, run, options)
-          .then(async (user) => {
-            await persistSession(creds.baseUrl).catch(() => undefined);
-            return user;
-          })
+          .then(() => persistSession().catch(() => undefined))
           .finally(() => {
             if (current === run) current = null;
           });

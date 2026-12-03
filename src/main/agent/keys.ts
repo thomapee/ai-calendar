@@ -1,94 +1,39 @@
-import { readFile } from "node:fs/promises";
 import { ActionError } from "../actions";
-import { writeAtomic } from "../store";
-
-/** Electron `safeStorage` in the app; a reversible fake in tests. */
-export type Cipher = {
-  available(): Promise<boolean>;
-  encrypt(text: string): Promise<Buffer>;
-  decrypt(data: Buffer): Promise<string>;
-};
+import { secretFile, type Cipher } from "../store";
 
 export type Keys = {
-  get(provider: string): Promise<string | null>;
-  set(provider: string, key: string): Promise<void>;
-  remove(provider: string): Promise<void>;
-  /** Which providers have a key; never the keys themselves. Worked out once, until a key changes. */
-  status(): Promise<Record<string, boolean>>;
+  get(): Promise<string | null>;
+  set(key: string): Promise<void>;
+  remove(): Promise<void>;
+  /** Whether a key is saved and readable; worked out once, until the key changes. */
+  has(): Promise<boolean>;
 };
 
-const PROVIDER_NAMES: Record<string, string> = { google: "Google Gemini" };
-
-export const providerName = (id: string): string => PROVIDER_NAMES[id] ?? id;
-
-type Stored = Record<string, string>;
-
-/** API keys, each encrypted with `cipher`, in one JSON file of base64 strings. */
+/** The Gemini API key, encrypted with `cipher`, saved as `google` in a JSON file. */
 export function createKeys(file: string, cipher: Cipher): Keys {
-  let queue: Promise<unknown> = Promise.resolve();
-  const serial = <T>(fn: () => Promise<T>): Promise<T> => {
-    const next = queue.then(fn, fn);
-    queue = next.catch(() => undefined);
-    return next;
+  const secrets = secretFile(file, cipher);
+  /** `has`, kept: every view the chat gets asks for it, and each answer decrypts the key. */
+  let has: Promise<boolean> | null = null;
+  const write = async (google: string | null) => {
+    await secrets.write(async () => {
+      const fields = await secrets.read();
+      delete fields.google;
+      return google ? { ...fields, google } : fields;
+    });
+    has = null;
   };
 
-  async function load(): Promise<Stored> {
-    try {
-      const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
-      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed))
-        return {};
-      return Object.fromEntries(
-        Object.entries(parsed).filter(
-          (e): e is [string, string] => typeof e[1] === "string",
-        ),
-      );
-    } catch {
-      return {};
-    }
-  }
-
-  /** `status`, kept: every view the chat gets asks for it, and each answer decrypts every key. */
-  let status: Promise<Record<string, boolean>> | null = null;
-
-  async function save(stored: Stored): Promise<void> {
-    await writeAtomic(file, JSON.stringify(stored));
-    status = null;
-  }
-
   const keys: Keys = {
-    get: async (provider) => {
-      const value = (await load())[provider];
-      if (!value || !(await cipher.available())) return null;
-      try {
-        return await cipher.decrypt(Buffer.from(value, "base64"));
-      } catch {
-        return null;
-      }
+    get: async () => secrets.open((await secrets.read()).google),
+    set: async (key) => {
+      const trimmed = key.trim();
+      if (!trimmed) throw new ActionError("請貼上 API 金鑰");
+      if (!(await secrets.available()))
+        throw new ActionError("這台電腦無法安全保存金鑰");
+      await write(await secrets.seal(trimmed));
     },
-    set: (provider, key) =>
-      serial(async () => {
-        const trimmed = key.trim();
-        if (!trimmed) throw new ActionError("請貼上 API 金鑰");
-        if (!(await cipher.available()))
-          throw new ActionError("這台電腦無法安全保存金鑰");
-        const stored = await load();
-        stored[provider] = (await cipher.encrypt(trimmed)).toString("base64");
-        await save(stored);
-      }),
-    remove: (provider) =>
-      serial(async () => {
-        const stored = await load();
-        if (!(provider in stored)) return;
-        delete stored[provider];
-        await save(stored);
-      }),
-    status: () =>
-      (status ??= (async () => {
-        const result: Record<string, boolean> = {};
-        for (const provider of Object.keys(await load()))
-          if (await keys.get(provider)) result[provider] = true;
-        return result;
-      })()),
+    remove: () => write(null),
+    has: () => (has ??= keys.get().then(Boolean)),
   };
   return keys;
 }

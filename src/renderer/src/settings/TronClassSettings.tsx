@@ -114,7 +114,7 @@ export function TronClassSettings() {
               {status.loggedIn === null
                 ? "已儲存帳號（確認登入狀態中…）"
                 : status.loggedIn
-                  ? `已連線（${status.userName ?? status.username}）`
+                  ? `已連線（${status.username}）`
                   : "已儲存帳號（尚未登入或階段已過期）"}
             </span>
             <span className="text-ink-soft">帳號：{status.username}</span>

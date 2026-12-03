@@ -63,11 +63,9 @@ const ROUTES: Routes = {
 async function setup(
   extra: () => Routes = () => ({}),
   {
-    baseUrl = "https://eclass.school.edu.tw",
     publicFetch,
     onProgress,
   }: {
-    baseUrl?: string;
     publicFetch?: Fetch;
     onProgress?: (p: TronClassProgress) => void;
   } = {},
@@ -82,8 +80,8 @@ async function setup(
       const route = routes[pathname];
       return Promise.resolve(route ? route() : json({}, 404));
     },
-    probe: () => Promise.resolve({ id: 7, name: "林小明" }),
-    login: () => Promise.resolve({ id: 7, name: "林小明" }),
+    probe: () => Promise.resolve(true),
+    login: () => Promise.resolve(),
     clearSession: () => Promise.resolve(),
   };
   const credentials = createCredentialStore(path.join(dir, "tc.json"), {
@@ -92,7 +90,6 @@ async function setup(
     decrypt: (b) => Promise.resolve(b.toString()),
   });
   await credentials.set({
-    baseUrl,
     username: "u",
     password: "p",
   });
@@ -177,7 +174,7 @@ test("at NCUE a check puts looked-up class times on the calendar in the same und
           ],
         }),
     }),
-    { baseUrl: "https://tronclass.ncue.edu.tw", publicFetch },
+    { publicFetch },
   );
 
   const first = await check();
@@ -467,7 +464,7 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
           ],
         }),
     }),
-    { baseUrl: "https://tronclass.ncue.edu.tw", publicFetch },
+    { publicFetch },
   );
   expect((await check()).scheduledCourses).toEqual(["資料結構", "線性代數"]);
 
