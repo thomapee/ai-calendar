@@ -90,6 +90,8 @@ export interface Api {
   /** 還原檔案: puts back the files the AI changed from this message's turn on. */
   agentRestoreFiles(entryId: string): Promise<Result<FileRestoreSummary>>;
   agentStop(): Promise<Result>;
+  /** 確認繳交 (yes) or 取消 on the card for a hand-in the AI asked for. */
+  agentAnswerSubmit(id: string, yes: boolean): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
   setApiKey(key: string): Promise<Result>;
   removeApiKey(): Promise<Result>;
@@ -156,6 +158,7 @@ const methods = [
   "agentEdit",
   "agentRestoreFiles",
   "agentStop",
+  "agentAnswerSubmit",
   "getAiOptions",
   "setApiKey",
   "removeApiKey",

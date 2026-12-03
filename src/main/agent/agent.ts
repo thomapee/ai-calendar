@@ -12,6 +12,7 @@ import type {
   AiContext,
   ConversationSummary,
   FileRestoreSummary,
+  SubmitRequest,
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
@@ -155,6 +156,11 @@ export function createAgent(deps: AgentDeps) {
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let lastLive = 0;
   let pendingLive: unknown = null;
+  /** The hand-in the card shows, and what answers it. */
+  let submitRequest: {
+    request: SubmitRequest;
+    answer: (yes: boolean) => void;
+  } | null = null;
 
   const root = () => workspaceRoot(store.data, deps.defaultRoot);
   const ai = () => store.data.settings.ai;
@@ -230,7 +236,29 @@ export function createAgent(deps: AgentDeps) {
       costUsd: manager ? costOf(manager) : 0,
       error,
       hasKey: await keys.has(),
+      submitRequest: submitRequest?.request ?? null,
     };
+  }
+
+  /** Shows the 確認繳交 card and waits for the student; 停止 counts as no. */
+  function confirmSubmit(
+    request: Omit<SubmitRequest, "id">,
+    signal?: AbortSignal,
+  ): Promise<boolean> {
+    return new Promise((resolve) => {
+      const id = crypto.randomUUID();
+      const done = (yes: boolean) => {
+        signal?.removeEventListener("abort", onAbort);
+        if (submitRequest?.request.id === id) submitRequest = null;
+        resolve(yes);
+        void emitView();
+      };
+      const onAbort = () => done(false);
+      if (signal?.aborted) return done(false);
+      signal?.addEventListener("abort", onAbort);
+      submitRequest = { request: { id, ...request }, answer: done };
+      void emitView();
+    });
   }
 
   /** Sends the view at once; what the disk says about attached files follows in a second one. */
@@ -412,6 +440,7 @@ export function createAgent(deps: AgentDeps) {
               tronclass: deps.tronclass,
               store,
               defaultRoot: () => deps.defaultRoot,
+              confirmSubmit,
             })
           : []),
       ];
@@ -638,6 +667,13 @@ export function createAgent(deps: AgentDeps) {
       );
       await emitView();
       return summary;
+    },
+
+    /** The student's answer on the 確認繳交 card. */
+    answerSubmit(id: string, yes: boolean): void {
+      if (submitRequest?.request.id !== id)
+        throw new ActionError("這筆繳交已經結束");
+      submitRequest.answer(yes);
     },
 
     async stop(): Promise<void> {

@@ -10,4 +10,4 @@ export { createTronClassDownload } from "./download";
 export type { TronClassDownload } from "./download";
 export { formatCheckResult } from "./sync";
 export { createTronClassSubmit } from "./submit";
-export type { TronClassSubmit } from "./submit";
+export type { ConfirmSubmit, TronClassSubmit } from "./submit";

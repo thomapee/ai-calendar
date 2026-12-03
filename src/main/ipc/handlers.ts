@@ -1,5 +1,5 @@
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
-import { ZodError } from "zod";
+import { ZodError, z } from "zod";
 import type {
   AppState,
   AssignmentPatch,
@@ -93,6 +93,7 @@ export type HandlerDeps = {
     | "edit"
     | "restoreFiles"
     | "stop"
+    | "answerSubmit"
     | "refresh"
   >;
   keys: Keys;
@@ -244,6 +245,12 @@ export function createHandlers(
     agentRestoreFiles: (entryId: string) =>
       run(() => agent.restoreFiles(parse(entryIdSchema, entryId))),
     agentStop: () => run(() => agent.stop()),
+    agentAnswerSubmit: (id: string, yes: boolean) =>
+      run(() =>
+        Promise.resolve(
+          agent.answerSubmit(parse(entryIdSchema, id), parse(z.boolean(), yes)),
+        ),
+      ),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => {
         const models = (await runtime())

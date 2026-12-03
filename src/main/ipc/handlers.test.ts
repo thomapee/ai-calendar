@@ -102,6 +102,7 @@ const agent: HandlerDeps["agent"] = {
     Promise.resolve(void sent.push(["open", id, file])),
   restoreFiles: () => Promise.resolve({ restored: [], skipped: [] }),
   stop: () => Promise.resolve(),
+  answerSubmit: (id, yes) => void sent.push(["answer", id, yes]),
   refresh: () => Promise.resolve(),
 };
 const runtime = {
@@ -180,6 +181,19 @@ test("file errors come back as the student's message", async () => {
     ok: false,
     error: "找不到這個檔案",
   });
+});
+
+test("the answer on the 確認繳交 card reaches the AI only as a yes or a no", async () => {
+  const h = make(null);
+  sent.length = 0;
+  expect(await h.agentAnswerSubmit("r1", true)).toEqual({
+    ok: true,
+    value: undefined,
+  });
+  expect(await h.agentAnswerSubmit("r1", "yes" as never)).toMatchObject({
+    ok: false,
+  });
+  expect(sent).toEqual([["answer", "r1", true]]);
 });
 
 test("every channel has a handler", () => {

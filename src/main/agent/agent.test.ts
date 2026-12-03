@@ -19,7 +19,7 @@ import type { AgentEvent, ChatItem } from "../../shared/agent";
 import { addAssignment, addCourse, updateAiSettings } from "../actions";
 import { openTempStore } from "../actions/test-helpers";
 import { setWorkspaceRoot } from "../actions";
-import { NO_DISK } from "../courses";
+import { folderOf, NO_DISK } from "../courses";
 import type { Store } from "../store";
 import { createAgent, type Agent, type AgentDeps } from "./agent";
 import type { Cipher } from "../store";
@@ -62,6 +62,8 @@ async function setup(
     loadImages?: AgentDeps["loadImages"];
     /** Whether a TronClass account is saved. */
     tronclass?: boolean;
+    /** What 繳交到 TronClass does. */
+    submitHomework?: () => Promise<void>;
   } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
@@ -112,7 +114,8 @@ async function setup(
         overview: () => Promise.resolve(""),
         course: () => Promise.resolve(""),
         downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
-        submitHomework: () => Promise.reject(new Error("unused")),
+        submitHomework:
+          options.submitHomework ?? (() => Promise.reject(new Error("unused"))),
         check: () => Promise.reject(new Error("unused")),
       },
       liveInterval: 0,
@@ -192,6 +195,71 @@ describe("agent", () => {
       expect(names.includes("tronclass_submit")).toBe(tronclass);
     },
   );
+
+  describe("a hand-in the AI asks for", () => {
+    async function asked(submitHomework: () => Promise<void>) {
+      const s = await setup({ tronclass: true, submitHomework });
+      const c = await addCourse(s.store, { name: "統計學" });
+      const a = await addAssignment(s.store, c, { title: "報告" });
+      await s.store.change("連結", (d) => {
+        d.assignments.find((x) => x.id === a)!.tronclassId = 401;
+      });
+      const out = folderOf(s.store.data, s.root, "產出", a)!;
+      await mkdir(out, { recursive: true });
+      await writeFile(path.join(out, "報告.docx"), "DOCX");
+      s.fake.respond([
+        fauxAssistantMessage(
+          fauxToolCall("tronclass_submit", {
+            assignmentId: a,
+            files: ["報告.docx"],
+          }),
+          { stopReason: "toolUse" },
+        ),
+        fauxAssistantMessage("好"),
+      ]);
+      await s.agent.send("交作業");
+      let request = null as Awaited<ReturnType<Agent["view"]>>["submitRequest"];
+      await vi.waitFor(
+        async () => {
+          request = (await s.agent.view()).submitRequest;
+          if (!request) throw new Error("no card yet");
+        },
+        { timeout: 5000, interval: 10 },
+      );
+      return { s, a, request: request! };
+    }
+
+    it("waits for 確認繳交 and then hands in", async () => {
+      const submitHomework = vi.fn(() => Promise.resolve());
+      const { s, a, request } = await asked(submitHomework);
+      expect(request).toMatchObject({
+        course: "統計學",
+        assignment: "報告",
+        files: ["報告.docx"],
+        comment: "",
+      });
+      expect(submitHomework).not.toHaveBeenCalled();
+      expect(() => s.agent.answerSubmit("other", true)).toThrow(
+        "這筆繳交已經結束",
+      );
+      s.agent.answerSubmit(request.id, true);
+      const view = await settled(s.agent);
+      expect(submitHomework).toHaveBeenCalledTimes(1);
+      expect(view.submitRequest).toBeNull();
+      expect(s.store.data.assignments.find((x) => x.id === a)!.status).toBe(
+        "已繳交",
+      );
+    });
+
+    it("sends nothing when the student presses 停止 instead", async () => {
+      const submitHomework = vi.fn(() => Promise.resolve());
+      const { s } = await asked(submitHomework);
+      await s.agent.stop();
+      const view = await settled(s.agent);
+      expect(view.submitRequest).toBeNull();
+      expect(submitHomework).not.toHaveBeenCalled();
+    });
+  });
 
   it.each([
     ["the default prompt", null],

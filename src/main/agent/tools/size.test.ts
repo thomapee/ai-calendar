@@ -55,6 +55,7 @@ test("the TronClass tools stay under their own budget", async () => {
     },
     store,
     defaultRoot: () => "",
+    confirmSubmit: () => Promise.resolve(true),
   });
   const sizes = tools.map((t) => `${t.name}:${size(t)}`).join(" ");
   const total = tools.reduce((n, t) => n + size(t), 0);

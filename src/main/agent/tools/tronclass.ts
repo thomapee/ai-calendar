@@ -5,6 +5,7 @@ import { ActionError } from "../../actions";
 import { folderOf } from "../../courses";
 import type { Changes } from "../../store";
 import {
+  type ConfirmSubmit,
   createTronClassSubmit,
   formatCheckResult,
   type TronClass,
@@ -22,6 +23,8 @@ export type TronClassToolDeps = {
   };
   store: Changes;
   defaultRoot: () => string;
+  /** Shows the 確認繳交 card; a hand-in is sent only when the student presses it. */
+  confirmSubmit: ConfirmSubmit;
 };
 
 /**
@@ -126,6 +129,7 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
           tronclass: deps.tronclass,
           store: aiChanges(deps.store),
           defaultRoot: deps.defaultRoot(),
+          confirm: deps.confirmSubmit,
         })({ assignmentId, files, comment: comment ?? "" }, ctx?.signal),
     }),
   ];

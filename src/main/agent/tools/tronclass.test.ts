@@ -40,6 +40,7 @@ test("tronclass_overview and tronclass_course delegate to the TronClass client",
     },
     store,
     defaultRoot: () => root,
+    confirmSubmit: () => Promise.resolve(true),
   });
 
   expect(await runTool(tools, "tronclass_overview", {})).toContain("1 門");
@@ -91,6 +92,7 @@ test("tronclass_download resolves 教材 (read-only) and 附件 folders and refu
     },
     store,
     defaultRoot: () => root,
+    confirmSubmit: () => Promise.resolve(true),
   });
 
   const matOut = await runTool(tools, "tronclass_download", {
@@ -157,6 +159,7 @@ test("tronclass_check runs 重新整理作業 and returns its summary as text", 
     },
     store,
     defaultRoot: () => "",
+    confirmSubmit: () => Promise.resolve(true),
   });
   const out = await runTool(tools, "tronclass_check", {});
   expect(check).toHaveBeenCalledOnce();
@@ -185,6 +188,10 @@ test("tronclass_submit hands in 產出 files through 繳交到 TronClass and ref
   await writeFile(path.join(root, "secret.txt"), "x");
 
   const submitHomework = vi.fn(() => Promise.resolve());
+  const confirmSubmit = vi
+    .fn<(r: object) => Promise<boolean>>()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValue(true);
   const tools = tronclassTools({
     tronclass: {
       overview: () => Promise.resolve(""),
@@ -195,6 +202,7 @@ test("tronclass_submit hands in 產出 files through 繳交到 TronClass and ref
     },
     store,
     defaultRoot: () => root,
+    confirmSubmit,
   });
 
   await expect(
@@ -204,6 +212,17 @@ test("tronclass_submit hands in 產出 files through 繳交到 TronClass and ref
     }),
   ).rejects.toThrow("要繳交「產出」資料夾裡的檔名，或寫一段留言");
   expect(submitHomework).not.toHaveBeenCalled();
+  expect(confirmSubmit).not.toHaveBeenCalled();
+
+  const ask = { assignmentId, files: ["報告.docx"], comment: " 請查收 " };
+  await expect(runTool(tools, "tronclass_submit", ask)).rejects.toThrow(
+    "學生沒有按「確認繳交」，沒有繳交",
+  );
+  expect(submitHomework).not.toHaveBeenCalled();
+  expect(confirmSubmit.mock.lastCall?.[0]).toMatchObject({
+    files: ["報告.docx"],
+    comment: "請查收",
+  });
 
   expect(
     await runTool(tools, "tronclass_submit", {

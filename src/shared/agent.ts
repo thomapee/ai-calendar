@@ -98,6 +98,15 @@ export type FileRestoreSummary = {
 export type ChatItem =
   ({ role: "user" } & UserView) | ({ role: "assistant" } & AssistantView);
 
+/** A hand-in the AI asked for, sent only when the student presses 確認繳交. */
+export type SubmitRequest = {
+  id: string;
+  course: string;
+  assignment: string;
+  files: string[];
+  comment: string;
+};
+
 export type AgentView = {
   conversationId: string | null;
   title: string;
@@ -109,6 +118,8 @@ export type AgentView = {
   error: string | null;
   /** Whether a Gemini API key is saved. */
   hasKey: boolean;
+  /** The hand-in waiting for 確認繳交, if any. */
+  submitRequest: SubmitRequest | null;
 };
 
 export type ConversationSummary = {

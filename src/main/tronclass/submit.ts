@@ -1,6 +1,7 @@
 import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { tronClassSubmitSchema } from "../../shared/schema";
+import type { SubmitRequest } from "../../shared/agent";
 import type { TronClassSubmitInput } from "../../shared/tronclass";
 import { ActionError } from "../actions";
 import { folderOf } from "../courses";
@@ -45,19 +46,28 @@ async function outputs(dir: string, names: readonly string[]) {
   return files;
 }
 
+/** Asks the student about a checked hand-in; resolves true on 確認繳交. */
+export type ConfirmSubmit = (
+  request: Omit<SubmitRequest, "id">,
+  signal?: AbortSignal,
+) => Promise<boolean>;
+
 /**
  * 繳交到 TronClass: hands in files from a linked 作業's 產出 (only those, by name) with an
  * optional comment, then marks the 作業 已繳交 as one undo entry. The button (IPC) and the AI's
- * `tronclass_submit` both call this.
+ * `tronclass_submit` both call this; the AI's passes `confirm`, so nothing is sent until the
+ * student agrees.
  */
 export function createTronClassSubmit({
   tronclass,
   store,
   defaultRoot,
+  confirm,
 }: {
   tronclass: Pick<TronClass, "submitHomework">;
   store: Changes;
   defaultRoot: string;
+  confirm?: ConfirmSubmit;
 }) {
   return async (
     input: TronClassSubmitInput,
@@ -77,6 +87,20 @@ export function createTronClassSubmit({
     const dir = folderOf(store.data, defaultRoot, "產出", assignmentId);
     if (!dir) throw new ActionError("找不到這個作業");
     const chosen = await outputs(dir, files);
+    const course = store.data.courses.find((c) => c.id === a.courseId);
+    if (
+      confirm &&
+      !(await confirm(
+        {
+          course: course?.name ?? "",
+          assignment: a.title,
+          files: chosen.map((f) => f.name),
+          comment: comment.trim(),
+        },
+        signal,
+      ))
+    )
+      throw new ActionError("學生沒有按「確認繳交」，沒有繳交");
     await tronclass.submitHomework({
       activityId: a.tronclassId,
       files: chosen,

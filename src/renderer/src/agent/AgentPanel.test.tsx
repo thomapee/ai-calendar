@@ -100,6 +100,34 @@ test("停止 shows while running and calls agentStop", async () => {
   expect(agentStop).toHaveBeenCalled();
 });
 
+test("a hand-in the AI asks for shows a card; 確認繳交 and 取消 answer it", async () => {
+  const agentAnswerSubmit = vi.fn(() => Promise.resolve(ok));
+  const submitRequest = {
+    id: "r1",
+    course: "統計學",
+    assignment: "期中報告",
+    files: ["報告.docx"],
+    comment: "請查收",
+  };
+  setup({
+    agentAnswerSubmit,
+    agentView: () =>
+      Promise.resolve({
+        ok: true,
+        value: view({ running: true, submitRequest }),
+      }),
+  });
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+  const card = await screen.findByRole("region", { name: "確認繳交" });
+  expect(card).toHaveTextContent("統計學・期中報告");
+  expect(card).toHaveTextContent("報告.docx");
+  expect(card).toHaveTextContent("留言：請查收");
+  await userEvent.click(screen.getByRole("button", { name: "確認繳交" }));
+  expect(agentAnswerSubmit).toHaveBeenLastCalledWith("r1", true);
+  await userEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(agentAnswerSubmit).toHaveBeenLastCalledWith("r1", false);
+});
+
 test("a view event re-renders the panel", async () => {
   const { emit } = setup();
   render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);

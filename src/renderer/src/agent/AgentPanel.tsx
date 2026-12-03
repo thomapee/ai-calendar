@@ -3,6 +3,7 @@ import type { Data } from "../../../shared/types";
 import { MAX_ATTACHMENTS } from "../../../shared/attachments";
 import { Button, Toast, useFileDrop, useInlineError, useToast } from "../ui";
 import { Composer } from "./Composer";
+import { SubmitCard } from "./SubmitCard";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
@@ -156,6 +157,13 @@ export function AgentPanel({
               onOpenAttachment={(id, path) =>
                 void run(window.api.agentOpenAttachment(id, path))
               }
+            />
+          )}
+          {view.submitRequest && (
+            <SubmitCard
+              key={view.submitRequest.id}
+              request={view.submitRequest}
+              onAnswer={(id, yes) => run(window.api.agentAnswerSubmit(id, yes))}
             />
           )}
           {shownError && (
