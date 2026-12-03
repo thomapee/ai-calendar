@@ -1,11 +1,12 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
   addAssignment,
   addCourse,
   deleteCourse,
+  undoStep,
   updateCourse,
 } from "../actions";
 import { Store } from "../store";
@@ -54,6 +55,22 @@ test("renaming a course renames its folder with its files, and undo renames it b
   await idle();
   expect(await readFile(file, "utf8")).toBe("pdf");
   expect(existsSync(path.join(root, "微積分二"))).toBe(false);
+});
+
+test("an undo whose folder is in use is refused, and the data and the disk still agree", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  await idle();
+  await updateCourse(store, c, { name: "微積分二" });
+  await idle();
+  const held = await open(path.join(root, "微積分二", "教材", "開著.txt"), "w");
+  await expect(undoStep(store, "undo", root)).rejects.toThrow("請先關閉再試");
+  expect(store.data.courses[0]!.name).toBe("微積分二");
+  expect(existsSync(path.join(root, "微積分二"))).toBe(true);
+  await held.close();
+  await undoStep(store, "undo", root);
+  await idle();
+  expect(store.data.courses[0]!.name).toBe("微積分");
+  expect(existsSync(path.join(root, "微積分", "教材", "開著.txt"))).toBe(true);
 });
 
 test("deleting a course leaves its folder, and undo finds it again", async () => {

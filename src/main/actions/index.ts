@@ -13,6 +13,7 @@ export {
   addCourse,
   deleteCourse,
   newFolder,
+  undoStep,
   updateCourse,
 } from "./courses";
 export {

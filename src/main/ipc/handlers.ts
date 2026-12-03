@@ -36,6 +36,7 @@ import type {
 } from "../../shared/types";
 import {
   ActionError,
+  undoStep,
   addCategory,
   addEvent,
   deleteCategory,
@@ -117,6 +118,8 @@ export type HandlerDeps = {
   clearAllData: () => Promise<void>;
   /** Sends the window a new state, when there is a window. */
   push: (state: AppState) => void;
+  /** The default 工作資料夾, for the folders 復原 and 重做 rename. */
+  defaultRoot: string;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -137,6 +140,7 @@ export function createHandlers(
     version,
     clearAllData,
     push,
+    defaultRoot,
   }: HandlerDeps,
 ) {
   let pending = notice;
@@ -302,8 +306,8 @@ export function createHandlers(
 
     clearAllData: () => run(() => clearAllData()),
 
-    undo: () => run(() => store.undo()),
-    redo: () => run(() => store.redo()),
+    undo: () => run(() => undoStep(store, "undo", defaultRoot)),
+    redo: () => run(() => undoStep(store, "redo", defaultRoot)),
   } satisfies Record<InvokeMethod, (...args: never[]) => Promise<unknown>> & {
     state: () => AppState;
     checkInBackground: () => void;

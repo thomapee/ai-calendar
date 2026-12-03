@@ -9,4 +9,4 @@ export {
 } from "./paths";
 export { defaultRootName } from "./root";
 export { setReadOnly } from "./read-only";
-export { followStore, syncFolders } from "./sync";
+export { followStore, moveFoldersFirst, syncFolders } from "./sync";

@@ -238,6 +238,7 @@ async function start(): Promise<void> {
           app.exit(0);
         },
       }),
+    defaultRoot,
     push: (state) => {
       if (win && !win.isDestroyed())
         win.webContents.send(EVENT_CHANNELS.state, state);

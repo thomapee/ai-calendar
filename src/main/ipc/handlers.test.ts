@@ -42,6 +42,7 @@ function make(notice: string | null) {
     version: "1.2.3",
     clearAllData: () => Promise.resolve(),
     push: (s) => void pushed.push(s.notice),
+    defaultRoot: path.join(os.tmpdir(), "handlers-root"),
   });
 }
 

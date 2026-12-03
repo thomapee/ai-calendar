@@ -16,6 +16,15 @@ function versionOf(raw: unknown): number | null {
 
 type Entry = { label: string; data: Data };
 
+/**
+ * Runs before an undo or redo is saved, with the data now and the data it brings back; what it
+ * throws refuses the step. It returns what puts its own work back, should the save then fail.
+ */
+export type StepPrepare = (
+  current: Readonly<Data>,
+  target: Readonly<Data>,
+) => Promise<() => Promise<void>>;
+
 /** The app's data file: kept in memory, saved whole on every change, with undo and redo. */
 export class Store {
   #file: string;
@@ -130,19 +139,30 @@ export class Store {
     });
   }
 
-  undo(): Promise<string | null> {
-    return this.#serial(() => this.#step(this.#past, this.#future));
+  undo(prepare?: StepPrepare): Promise<string | null> {
+    return this.#serial(() => this.#step(this.#past, this.#future, prepare));
   }
 
-  redo(): Promise<string | null> {
-    return this.#serial(() => this.#step(this.#future, this.#past));
+  redo(prepare?: StepPrepare): Promise<string | null> {
+    return this.#serial(() => this.#step(this.#future, this.#past, prepare));
   }
 
   /** Restores the newest entry of `from`; the entry leaves `from` only once saved. */
-  async #step(from: Entry[], to: Entry[]): Promise<string | null> {
+  async #step(
+    from: Entry[],
+    to: Entry[],
+    prepare?: StepPrepare,
+  ): Promise<string | null> {
     const entry = from.at(-1);
     if (!entry) return null;
-    const previous = await this.#commit(entry.data);
+    const putBack = await prepare?.(this.#data, entry.data);
+    let previous: Data;
+    try {
+      previous = await this.#commit(entry.data);
+    } catch (err) {
+      await putBack?.();
+      throw err;
+    }
     from.pop();
     to.push({ label: entry.label, data: previous });
     this.#notify();

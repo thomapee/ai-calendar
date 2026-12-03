@@ -33,23 +33,29 @@ async function follow(
  * is renamed on disk. Nothing is deleted and no file inside is touched, so undoing a rename
  * renames back and undoing a delete finds the folder still there.
  */
-export async function syncFolders(
+type FolderChange = { from: string | null; to: string; subfolders: string[] };
+
+/** The folders a data change gives a new place: renamed from `from`, or new when it is null. */
+function folderChanges(
   prev: Readonly<Data>,
   next: Readonly<Data>,
   defaultRoot: string,
-): Promise<void> {
+): FolderChange[] {
   const prevRoot = workspaceRoot(prev, defaultRoot);
   const root = workspaceRoot(next, defaultRoot);
-
+  const out: FolderChange[] = [];
   for (const course of next.courses) {
     const old = prev.courses.find((c) => c.id === course.id);
     if (old && old.folder === course.folder) continue;
     // A relinked (absolute) folder is the student's own; it is never a rename source.
     const from =
       old && !path.isAbsolute(old.folder) ? courseDir(prevRoot, old) : null;
-    await follow(from, courseDir(root, course), COURSE_SUBFOLDERS);
+    out.push({
+      from,
+      to: courseDir(root, course),
+      subfolders: COURSE_SUBFOLDERS,
+    });
   }
-
   for (const a of next.assignments) {
     const course = next.courses.find((c) => c.id === a.courseId);
     if (!course) continue;
@@ -60,8 +66,48 @@ export async function syncFolders(
       old && oldCourse && !path.isAbsolute(old.folder)
         ? assignmentDir(prevRoot, oldCourse, old)
         : null;
-    await follow(from, assignmentDir(root, course, a), ASSIGNMENT_SUBFOLDERS);
+    out.push({
+      from,
+      to: assignmentDir(root, course, a),
+      subfolders: ASSIGNMENT_SUBFOLDERS,
+    });
   }
+  return out;
+}
+
+export async function syncFolders(
+  prev: Readonly<Data>,
+  next: Readonly<Data>,
+  defaultRoot: string,
+): Promise<void> {
+  for (const { from, to, subfolders } of folderChanges(prev, next, defaultRoot))
+    await follow(from, to, subfolders);
+}
+
+/**
+ * Renames the folders a data change renames, before it is saved: all of them, or, when Windows
+ * refuses one (a file inside is open), none, and then it throws. Returns what renames them back.
+ */
+export async function moveFoldersFirst(
+  prev: Readonly<Data>,
+  next: Readonly<Data>,
+  defaultRoot: string,
+): Promise<() => Promise<void>> {
+  const done: { from: string; to: string }[] = [];
+  const back = async () => {
+    for (const { from, to } of done.reverse())
+      await moveFolder(to, from).catch(() => false);
+  };
+  for (const { from, to } of folderChanges(prev, next, defaultRoot)) {
+    if (!from) continue;
+    try {
+      if (await moveFolder(from, to)) done.push({ from, to });
+    } catch (err) {
+      await back();
+      throw err;
+    }
+  }
+  return back;
 }
 
 /**

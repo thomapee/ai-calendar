@@ -11,12 +11,13 @@ import type { CalendarEvent, Course, Data } from "../../shared/types";
 import {
   courseDir,
   folderName,
+  moveFoldersFirst,
   NO_DISK,
   uniqueName,
   workspaceRoot,
   type Disk,
 } from "../courses";
-import type { Changes } from "../store";
+import type { Changes, Store } from "../store";
 import { ActionError, BAD_INPUT, parse } from "./errors";
 
 const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
@@ -80,6 +81,24 @@ export async function moveThen<T>(
     }
     throw err;
   }
+}
+
+/**
+ * 復原 or 重做: the folders the step renames are renamed first, so a folder in use refuses the
+ * step and the data and the disk keep agreeing.
+ */
+export function undoStep(
+  store: Pick<Store, "undo" | "redo">,
+  which: "undo" | "redo",
+  defaultRoot: string,
+): Promise<string | null> {
+  return store[which](async (current, target) => {
+    try {
+      return await moveFoldersFirst(current, target, defaultRoot);
+    } catch {
+      throw new ActionError("資料夾裡有檔案正在使用，請先關閉再試");
+    }
+  });
 }
 
 export function findCourse(data: Readonly<Data>, id: string): Course {
