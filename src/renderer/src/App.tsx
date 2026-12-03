@@ -20,9 +20,22 @@ type Screen = {
   assignmentId: string | null;
 };
 
+/** Inputs that take no text: Ctrl+Z on one is the app's 復原, not the field's. */
+const NOT_TEXT = new Set([
+  "checkbox",
+  "radio",
+  "button",
+  "submit",
+  "reset",
+  "range",
+  "color",
+  "file",
+]);
 const isTyping = (t: EventTarget | null) =>
-  t instanceof HTMLElement &&
-  (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable);
+  t instanceof HTMLInputElement
+    ? !NOT_TEXT.has(t.type)
+    : t instanceof HTMLElement &&
+      (["TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable);
 
 export function App() {
   const { state, notice, dismissNotice } = useAppState();

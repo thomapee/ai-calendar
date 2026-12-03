@@ -1,9 +1,40 @@
 export type DiffLine = { kind: "same" | "removed" | "added"; text: string };
 
-/** A line diff of two texts, by the longest common run of lines. */
+/** Past this many line pairs the table below would hold up the window: the lines then show as replaced. */
+const MAX_CELLS = 1_000_000;
+
+/**
+ * A line diff of two texts: the lines both start and end with, and between them the longest
+ * common run of lines, or, when that part is too large to compare, all of it removed and added.
+ */
 export function lineDiff(before: string, after: string): DiffLine[] {
-  const a = before === "" ? [] : before.split("\n");
-  const b = after === "" ? [] : after.split("\n");
+  const all = (s: string) => (s === "" ? [] : s.split("\n"));
+  const x = all(before);
+  const y = all(after);
+  let head = 0;
+  while (head < x.length && head < y.length && x[head] === y[head]) head++;
+  let tail = 0;
+  while (
+    tail < x.length - head &&
+    tail < y.length - head &&
+    x[x.length - 1 - tail] === y[y.length - 1 - tail]
+  )
+    tail++;
+  const same = (lines: string[]) =>
+    lines.map((text): DiffLine => ({ kind: "same", text }));
+  return [
+    ...same(x.slice(0, head)),
+    ...middle(x.slice(head, x.length - tail), y.slice(head, y.length - tail)),
+    ...same(x.slice(x.length - tail)),
+  ];
+}
+
+function middle(a: string[], b: string[]): DiffLine[] {
+  if ((a.length + 1) * (b.length + 1) > MAX_CELLS)
+    return [
+      ...a.map((text): DiffLine => ({ kind: "removed", text })),
+      ...b.map((text): DiffLine => ({ kind: "added", text })),
+    ];
   // common[i][j]: lines in common between a[i..] and b[j..].
   const common = Array.from({ length: a.length + 1 }, () =>
     new Array<number>(b.length + 1).fill(0),

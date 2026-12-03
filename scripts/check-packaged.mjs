@@ -123,6 +123,10 @@ async function main() {
     console.log(`FAIL start: ${exe} does not exist (run pnpm package first)`);
     process.exit(1);
   }
+  report(
+    !existsSync(path.join(path.dirname(exe), "resources", "default_app.asar")),
+    "no default_app.asar",
+  );
   const dataDir = mkdtempSync(path.join(tmpdir(), "ai-calendar-check-"));
   const inRepo = !path.relative(root, exe).startsWith("..");
   const appDir = inRepo

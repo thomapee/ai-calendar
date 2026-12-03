@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { TronClassStatus } from "../../../shared/tronclass";
 import { Button, Field, inputClass, useInlineError } from "../ui";
 
@@ -10,17 +10,22 @@ export function TronClassSettings() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const { error, setError } = useInlineError();
+  // Bumped by every save, sign-in and removal: a status asked for before one is out of date.
+  const changes = useRef(0);
 
   const load = useCallback(
-    (probe = true) =>
-      window.api.getTronClassStatus(probe).then((r) => {
+    (probe = true) => {
+      const asked = changes.current;
+      return window.api.getTronClassStatus(probe).then((r) => {
+        if (asked !== changes.current) return;
         if (r.ok) {
           setStatus(r.value);
           setUsername((prev) => prev || r.value.username);
         } else {
           setError(r.error);
         }
-      }),
+      });
+    },
     [setError],
   );
 
@@ -43,6 +48,7 @@ export function TronClassSettings() {
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (!canSubmit) return;
+    changes.current++;
     setBusy(true);
     setError(null);
     try {
@@ -64,6 +70,7 @@ export function TronClassSettings() {
   }
 
   async function login() {
+    changes.current++;
     setBusy(true);
     setError(null);
     try {
@@ -76,6 +83,7 @@ export function TronClassSettings() {
   }
 
   async function remove() {
+    changes.current++;
     setBusy(true);
     setError(null);
     try {

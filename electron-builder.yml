@@ -23,6 +23,7 @@ files:
   - "!**/node_modules/@aws-crypto/**"
   - "!**/node_modules/@smithy/**"
 npmRebuild: false
+afterPack: scripts/after-pack.cjs
 # Chromium's UI strings: only the app's language and the English fallback.
 electronLanguages:
   - zh-TW

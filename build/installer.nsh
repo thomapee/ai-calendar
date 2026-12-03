@@ -6,8 +6,9 @@
   ${ifNot} ${isUpdated}
     SetShellVarContext current
     RMDir /r "$APPDATA\AI日曆"
-    IfFileExists "$DOCUMENTS\AI日曆\*.*" 0 +3
+    ${If} ${FileExists} "$DOCUMENTS\AI日曆\*.*"
       nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('$DOCUMENTS\AI日曆', 'OnlyErrorDialogs', 'SendToRecycleBin')"`
       Pop $0
+    ${EndIf}
   ${endIf}
 !macroend
