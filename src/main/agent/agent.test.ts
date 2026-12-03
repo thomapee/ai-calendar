@@ -575,6 +575,33 @@ describe("agent", () => {
     expect(view.items).toEqual([]);
   });
 
+  it("refuses a second send or a switch of conversation while a run is prepared, and a stop then ends it", async () => {
+    const { agent, fake } = await setup();
+    fake.respond([fauxAssistantMessage("不該出現")]);
+    const sending = agent.send("嗨");
+    await expect(agent.send("再一次")).rejects.toThrow("AI 還在準備");
+    await expect(agent.newConversation()).rejects.toThrow("AI 還在做事");
+    await agent.stop();
+    await sending;
+    await settled(agent);
+    expect(fake.calls()).toBe(0);
+  });
+
+  it("an edit stopped while it is prepared leaves the conversation where it was", async () => {
+    const { agent, fake } = await setup();
+    fake.respond([fauxAssistantMessage("一"), fauxAssistantMessage("二")]);
+    await agent.send("第一");
+    await settled(agent);
+    await agent.send("第二");
+    const before = await settled(agent);
+    const first = before.items[0]!.id;
+    const editing = agent.edit(first, "改過");
+    await agent.stop();
+    await editing;
+    const after = await settled(agent);
+    expect(after.items.map((i) => i.id)).toEqual(before.items.map((i) => i.id));
+  });
+
   it("asks for a key when there is none", async () => {
     const { agent } = await setup({ key: false });
     await expect(agent.send("嗨")).rejects.toThrow(

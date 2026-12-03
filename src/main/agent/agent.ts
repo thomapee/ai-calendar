@@ -31,12 +31,7 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints, listFiles } from "./checkpoints";
-import {
-  guardedFileTools,
-  insideAny,
-  type PrivateArea,
-  type Reach,
-} from "./guard";
+import { guardedFileTools, type PrivateArea, type Reach } from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
@@ -118,6 +113,7 @@ export type Agent = ReturnType<typeof createAgent>;
 export const AI_PROVIDER = "google";
 
 const BUSY = "AI 還在做事，請先停止";
+const PREPARING = "AI 還在準備，請稍候";
 
 /** The open conversation and its Pi session; one run at a time. */
 export function createAgent(deps: AgentDeps) {
@@ -144,10 +140,8 @@ export function createAgent(deps: AgentDeps) {
   let running = false;
   /** Within a run: whether Pi's prompt has been called (steering needs it). */
   let started = false;
-  /** 停止 pressed while the session was still being prepared. */
+  /** 停止 pressed, or the AI closed, while the run was still being prepared. */
   let stopRequested = false;
-  /** Aborts when 停止 is pressed, also while the run is still being prepared. */
-  let runStop = new AbortController();
   let error: string | null = null;
   let liveTimer: ReturnType<typeof setTimeout> | null = null;
   let lastLive = 0;
@@ -267,6 +261,26 @@ export function createAgent(deps: AgentDeps) {
     if (running) throw new ActionError(BUSY);
   }
 
+  /**
+   * Claims the AI for a run, before anything is awaited, so a second send or a switch of
+   * conversation meanwhile is refused and 停止 already finds it running.
+   */
+  function begin(): void {
+    running = true;
+    started = false;
+    stopRequested = false;
+  }
+
+  /** The attached files where the AI may read them: one from elsewhere is copied in. */
+  function readableFiles(attached: readonly string[]): Promise<string[]> {
+    const readable = [root(), attachments];
+    return Promise.all(
+      uniqueAttachments(attached).map((file) =>
+        readableAttachment(file, readable, attachments),
+      ),
+    );
+  }
+
   async function conversationManager(): Promise<SessionManager> {
     if (manager) return manager;
     const pi = await loadPi();
@@ -337,7 +351,6 @@ export function createAgent(deps: AgentDeps) {
         ? {
             exe: path.join(deps.pythonDir, "python.exe"),
             script: path.join(deps.resourcesDir, "scripts", "read_document.py"),
-            env: { ...process.env, PYTHONUTF8: "1", PYTHONNOUSERSITE: "1" },
           }
         : null;
       // The AI reads and writes the 工作資料夾 and reads pasted attachments and our skills; on a
@@ -400,30 +413,27 @@ export function createAgent(deps: AgentDeps) {
   }
 
   /**
-   * Starts a run with `text` and the `images` it comes with; resolves once it has started, not
-   * when it ends.
+   * Starts a run claimed with `begin`, with `text` and the `images` it comes with; resolves once
+   * it has started, not when it ends. A stop while it is prepared ends it before the model is
+   * asked, and before `prepare` moves the conversation.
    */
   async function run(
     text: string,
     images: () => Promise<ImageContent[]>,
     prepare?: (s: AgentSession) => Promise<unknown>,
   ): Promise<void> {
-    running = true;
-    started = false;
-    stopRequested = false;
-    runStop = new AbortController();
     error = null;
-    await emitView();
-    // The read-only attribute is what keeps PowerShell out of 教材; files a student copied in
-    // with File Explorer are locked here, before the AI can touch them.
-    for (const dir of materialDirs(store.data, deps.defaultRoot))
-      await setReadOnly(dir, true);
     let s: AgentSession;
     let attached: ImageContent[];
     try {
+      await emitView();
+      // The read-only attribute is what keeps PowerShell out of 教材; files a student copied in
+      // with File Explorer are locked here, before the AI can touch them.
+      for (const dir of materialDirs(store.data, deps.defaultRoot))
+        await setReadOnly(dir, true);
       s = await ready();
       attached = await images();
-      await prepare?.(s);
+      if (!stopRequested) await prepare?.(s);
     } catch (err) {
       running = false;
       await emitView();
@@ -480,6 +490,8 @@ export function createAgent(deps: AgentDeps) {
       const list = await pi.SessionManager.listAll(deps.conversationsDir);
       const info = list.find((i) => i.id === id);
       if (!info) throw new ActionError("找不到這段對話");
+      // A send may have started a run while the list was read.
+      refuseWhileRunning();
       dropSession();
       // Files that could not be read before are tried again.
       attachmentCache.reset();
@@ -501,49 +513,36 @@ export function createAgent(deps: AgentDeps) {
       ctx: AiContext = {},
       attached: readonly string[] = [],
     ): Promise<void> {
-      // A file from elsewhere (Downloads, the desktop) is copied in, where the AI may read it.
-      // Without one, nothing is awaited, so a stop right after the send still finds it running.
-      const listed = uniqueAttachments(attached);
-      const readable = [root(), attachments];
-      const files = listed.every((file) => insideAny(file, readable))
-        ? listed
-        : await Promise.all(
-            listed.map((file) =>
-              readableAttachment(file, readable, attachments),
-            ),
-          );
-      if (running) {
-        if (!started || !session) throw new ActionError("AI 還在準備，請稍候");
-        const images = await loadImages(files);
-        // The run may have ended while the images were read; then this starts the next one
-        // instead of queueing a message nobody would deliver.
-        if (running && session) {
-          // Always behind a block of our own, so what the student typed is never read as one.
-          await session.steer(
-            withContext(
-              contextBlock(store.data, deps.defaultRoot, {}, now(), files),
-              text,
-            ),
-            images,
-          );
-          return;
-        }
-        await run(
-          withContext(
-            contextBlock(store.data, deps.defaultRoot, ctx, now(), files),
-            text,
-          ),
-          () => Promise.resolve(images),
+      const prompt = (files: string[], c: AiContext) =>
+        withContext(
+          contextBlock(store.data, deps.defaultRoot, c, now(), files),
+          text,
         );
+      if (!running) {
+        begin();
+        let files: string[];
+        try {
+          files = await readableFiles(attached);
+        } catch (err) {
+          running = false;
+          throw err;
+        }
+        await run(prompt(files, ctx), () => loadImages(files));
         return;
       }
-      await run(
-        withContext(
-          contextBlock(store.data, deps.defaultRoot, ctx, now(), files),
-          text,
-        ),
-        () => loadImages(files),
-      );
+      if (!started || !session) throw new ActionError(PREPARING);
+      const files = await readableFiles(attached);
+      const images = await loadImages(files);
+      // The run may have ended while the files were read; then this starts the next one instead
+      // of queueing a message nobody would deliver.
+      if (!running) {
+        begin();
+        await run(prompt(files, ctx), () => Promise.resolve(images));
+        return;
+      }
+      if (!started || !session) throw new ActionError(PREPARING);
+      // Always behind a block of our own, so what the student typed is never read as one.
+      await session.steer(prompt(files, {}), images);
     },
 
     /** Saves pasted data that has no file (a screenshot); returns the path of the saved file. */
@@ -589,6 +588,7 @@ export function createAgent(deps: AgentDeps) {
       const images = Array.isArray(entry.message.content)
         ? entry.message.content.filter((c) => c.type === "image")
         : [];
+      begin();
       await run(
         withContext(block, text),
         () => Promise.resolve(images),
@@ -631,7 +631,6 @@ export function createAgent(deps: AgentDeps) {
       if (!running) return;
       if (!started) {
         stopRequested = true;
-        runStop.abort();
         return;
       }
       // Steering not yet delivered is dropped with the run.
@@ -647,6 +646,8 @@ export function createAgent(deps: AgentDeps) {
 
     /** Aborts a running run (Pi kills its PowerShell tree on abort) and drops the session. */
     async dispose(): Promise<void> {
+      // A run still being prepared never reaches the model.
+      stopRequested = true;
       if (running) await session?.abort();
       dropSession();
     },

@@ -269,6 +269,8 @@ export function sandboxedOperations(
             }, timeout * 1000)
           : undefined;
       signal?.addEventListener("abort", kill, { once: true });
+      // 停止 pressed while the container started: the listener came too late to hear it.
+      if (signal?.aborted) kill();
       try {
         const { exitCode } = await proc.wait();
         await Promise.all([ended(stdout, 1000), ended(stderr, 1000)]);
