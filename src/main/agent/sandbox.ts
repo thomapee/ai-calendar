@@ -56,6 +56,8 @@ export type SandboxPolicy = {
   trashItem: (fullPath: string) => Promise<void>;
   /** Whether a path is one the Recycle Bin requests may not take: 教材, the app's own folders. */
   keep: (fullPath: string) => boolean;
+  /** Keeps a file as it is, for 還原檔案, before the bundled Python overwrites it. */
+  snapshot: (fullPath: string) => Promise<void>;
 };
 
 /** The shell and its arguments before the command (Pi's `getPowerShellConfig`). */
@@ -157,25 +159,46 @@ async function trashFor(
   }
 }
 
+/** Keeps `target` for 還原檔案: 0 when kept, 5 when it is not a file inside one of `roots`. */
+async function snapshotFor(
+  target: string,
+  roots: readonly string[],
+  policy: Pick<SandboxPolicy, "snapshot">,
+): Promise<number> {
+  if (!path.isAbsolute(target) || !insideAny(target, roots)) return 5;
+  try {
+    await policy.snapshot(target);
+    return 0;
+  } catch {
+    return 1;
+  }
+}
+
 /**
- * Answers the prelude's Recycle Bin requests in `channel` while a command runs: `<id>.req` holds
- * a path, `<id>.res` gets the result code. Returns the function that stops it, after answering
- * what is left.
+ * Answers the container's requests in `channel` while a command runs: `<id>.req` (the prelude
+ * and the bundled Python) asks for the Recycle Bin, `<id>.keep` (the bundled Python) for a copy
+ * before an overwrite; each holds a path, and `<id>.res` gets the result code. Returns the
+ * function that stops it, after answering what is left.
  */
-function serveTrash(
+function serveRequests(
   channel: string,
   roots: readonly string[],
-  policy: Pick<SandboxPolicy, "trashItem" | "keep">,
+  policy: Pick<SandboxPolicy, "trashItem" | "keep" | "snapshot">,
 ): () => Promise<void> {
   let busy: Promise<void> = Promise.resolve();
   const answer = async () => {
     const names = await readdir(channel).catch(() => [] as string[]);
-    for (const name of names.filter((n) => n.endsWith(".req"))) {
+    for (const name of names) {
+      const kind = path.extname(name);
+      if (kind !== ".req" && kind !== ".keep") continue;
       const request = path.join(channel, name);
       const target = (await readFile(request, "utf8").catch(() => "")).trim();
       await rm(request, { force: true });
-      const code = await trashFor(target, roots, policy);
-      const result = request.replace(/\.req$/, ".res");
+      const code =
+        kind === ".req"
+          ? await trashFor(target, roots, policy)
+          : await snapshotFor(target, roots, policy);
+      const result = path.join(channel, `${path.basename(name, kind)}.res`);
       await writeFile(`${result}.tmp`, String(code));
       await rename(`${result}.tmp`, result);
     }
@@ -261,7 +284,7 @@ export function sandboxedOperations(
       const stderr = proc.standardError;
       stdout?.on("data", onData);
       stderr?.on("data", onData);
-      const stopTrash = serveTrash(channel, roots, policy);
+      const stopTrash = serveRequests(channel, roots, policy);
       let timedOut = false;
       const kill = () => proc.kill();
       const timer =

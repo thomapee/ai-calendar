@@ -1,7 +1,14 @@
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readdir, rename, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rename,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -97,6 +104,7 @@ describe("sandboxEnv", () => {
 
 const mxc = await loadMxc();
 
+const bundledPython = path.resolve("build", "python", "python.exe");
 const windowsPowerShell = path.join(
   process.env.SystemRoot ?? "C:\\Windows",
   "System32",
@@ -118,6 +126,7 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       for (const d of [root, outside, bin]) await mkdir(d, { recursive: true });
       await writeFile(path.join(outside, "secret.txt"), "SECRET");
       const trashed: string[] = [];
+      const snapshots: [string, string][] = [];
       const pi = await loadPi();
       const tool = guardedPowerShell(
         pi,
@@ -132,7 +141,9 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
               : pi.getPowerShellConfig(),
           {
             root,
-            readonly: [],
+            readonly: existsSync(bundledPython)
+              ? [path.dirname(bundledPython)]
+              : [],
             denied: [],
             temp: path.join(dir, "temp"),
             trashItem: async (file) => {
@@ -140,6 +151,9 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
               await rename(file, path.join(bin, path.basename(file)));
             },
             keep: (file) => insideAny(file, [path.join(root, "教材")]),
+            snapshot: async (file) => {
+              snapshots.push([file, await readFile(file, "utf8")]);
+            },
           },
         ),
       );
@@ -148,7 +162,7 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
           "powershell",
           timeout === undefined ? { command } : { command, timeout },
         );
-      return { root, outside, bin, trashed, tool, shell };
+      return { root, outside, bin, trashed, snapshots, tool, shell };
     }
 
     it("reads and writes the 工作資料夾 and nothing outside it", async () => {
@@ -197,6 +211,36 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       expect(kept?.isError).toBe(true);
       expect(existsSync(path.join(s.root, "教材", "k.txt"))).toBe(true);
     }, 120_000);
+
+    it.skipIf(!existsSync(bundledPython))(
+      "the bundled Python sends what it deletes to the Recycle Bin and keeps what it overwrites",
+      async () => {
+        const s = await setup();
+        await writeFile(path.join(s.root, "舊.txt"), "舊");
+        await writeFile(path.join(s.root, "改.txt"), "原本");
+        await mkdir(path.join(s.root, "資料夾"));
+        await writeFile(path.join(s.root, "資料夾", "x.txt"), "x");
+        const script = [
+          "import os, shutil",
+          "os.remove('舊.txt')",
+          "shutil.rmtree('資料夾')",
+          "open('改.txt', 'w', encoding='utf-8').write('改過')",
+          "open('新.txt', 'w', encoding='utf-8').write('新')",
+          "print('ok')",
+        ].join(";");
+        const [ran] = await runTools(
+          [s.tool],
+          [s.shell(`& '${bundledPython}' -c "${script}"`)],
+        );
+        expect(ran?.text).toContain("ok");
+        expect((await readdir(s.bin)).sort()).toEqual(["舊.txt", "資料夾"]);
+        expect(s.snapshots).toEqual([[path.join(s.root, "改.txt"), "原本"]]);
+        expect(await readFile(path.join(s.root, "改.txt"), "utf8")).toBe(
+          "改過",
+        );
+      },
+      120_000,
+    );
 
     it("stops a command at its timeout", async () => {
       const s = await setup();

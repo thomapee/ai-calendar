@@ -382,6 +382,7 @@ export function createAgent(deps: AgentDeps) {
             denied: [deps.privateDir],
             temp: path.join(deps.privateDir, "shell"),
             trashItem: deps.trashItem,
+            snapshot: (file) => track(file, () => Promise.resolve()),
             keep: (target) =>
               insideAny(target, materials()) ||
               courseFolders(store.data, deps.defaultRoot).some((dir) =>
@@ -616,10 +617,10 @@ export function createAgent(deps: AgentDeps) {
     },
 
     /**
-     * 還原檔案: puts back the files the AI's write, edit and export_pdf changed in this message's
-     * turn and every later turn on the branch, and sends the files its PowerShell created in the
-     * 工作資料夾 to the Recycle Bin. Files PowerShell changed or deleted are not included (its
-     * deletions are in the Recycle Bin already).
+     * 還原檔案: puts back the files the AI's write, edit and export_pdf, and in the container the
+     * bundled Python, changed in this message's turn and every later turn on the branch, and
+     * sends the files its commands created in the 工作資料夾 to the Recycle Bin. Files a
+     * PowerShell cmdlet changed are not included; deletions are in the Recycle Bin already.
      */
     async restoreFiles(userEntryId: string): Promise<FileRestoreSummary> {
       refuseWhileRunning();

@@ -51,21 +51,11 @@ const work = path.join(buildDir, "python.tmp");
 const sitePackages = path.join(work, "Lib", "site-packages");
 const STAMP = ".stamp";
 
-/**
- * The embeddable build's ._pth file makes CPython ignore the script's folder, so a script could
- * not import a sibling module. This puts it back on sys.path the way a normal python does: the
- * script's folder, or the current folder (as "") for -c, -m and an interactive session.
- */
-const SITECUSTOMIZE = `import os
-import sys
-
-_script = sys.argv[0] if sys.argv else ""
-if _script and _script not in ("-c", "-m") and os.path.isfile(_script):
-    sys.path.insert(0, os.path.dirname(os.path.abspath(_script)))
-else:
-    sys.path.insert(0, "")
-del _script
-`;
+/** The bundled Python's sitecustomize.py: the script's folder on sys.path, and the AI's hooks. */
+const SITECUSTOMIZE = readFileSync(
+  path.join(buildDir, "sitecustomize.py"),
+  "utf8",
+);
 
 const PIP_MESSAGE =
   "不能安裝套件，只能用內建的套件：python-docx、python-pptx、openpyxl、pymupdf、matplotlib、pillow";
