@@ -23,7 +23,7 @@ async function runTool(
   return first?.type === "text" ? first.text : "";
 }
 
-test("tronclass_overview and tronclass_course delegate to the TronClass client", async () => {
+test("tronclass_read reads the overview without a courseId and a course section with one", async () => {
   const store = await openTempStore();
   const root = await mkdtemp(path.join(os.tmpdir(), "tc-tools-"));
   const overview = vi.fn(() => Promise.resolve("TronClass 課程（1 門）"));
@@ -43,20 +43,26 @@ test("tronclass_overview and tronclass_course delegate to the TronClass client",
     confirmSubmit: () => Promise.resolve(true),
   });
 
-  expect(await runTool(tools, "tronclass_overview", {})).toContain("1 門");
+  expect(await runTool(tools, "tronclass_read", {})).toContain("1 門");
   expect(overview).toHaveBeenCalledWith("courses", {
     allSemesters: undefined,
     signal: undefined,
   });
 
   expect(
-    await runTool(tools, "tronclass_course", {
+    await runTool(tools, "tronclass_read", {
       courseId: 101,
       section: "homeworks",
     }),
   ).toContain("2 份");
   expect(course).toHaveBeenCalledWith(101, "homeworks", {
     activityId: undefined,
+    signal: undefined,
+  });
+
+  await runTool(tools, "tronclass_read", { section: "todos" });
+  expect(overview).toHaveBeenLastCalledWith("todos", {
+    allSemesters: undefined,
     signal: undefined,
   });
 });

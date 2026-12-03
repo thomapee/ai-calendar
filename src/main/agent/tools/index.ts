@@ -4,9 +4,9 @@ import type { Store } from "../../store";
 import { changeTools } from "./change";
 import { readTools } from "./read";
 
-export { aiChanges, appTool } from "./define";
+export { aiChanges, appTool, brief } from "./define";
 export type { AppToolSpec } from "./define";
-export { documentTools } from "./document";
+export { documentTools, withDocuments } from "./document";
 export type { DocumentDeps } from "./document";
 export { pdfTools } from "./pdf";
 export type { PdfDeps } from "./pdf";

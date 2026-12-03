@@ -54,6 +54,8 @@ import {
   documentTools,
   pdfTools,
   tronclassTools,
+  withDocuments,
+  brief,
   type PdfDeps,
 } from "./tools";
 import {
@@ -342,12 +344,11 @@ export function createAgent(deps: AgentDeps) {
     await mkdir(cwd, { recursive: true });
     const hasTronClass = Boolean(await deps.tronclass?.configured());
     const pi = await loadPi();
-    const prompt = systemPrompt(settings, cwd, {
+    const prompt = systemPrompt(settings, {
       python: deps.hasPython,
       windowsPowerShell: isWindowsPowerShell(pi),
-      tronClass: hasTronClass,
     });
-    const want = [key, prompt, cwd].join("\n");
+    const want = [key, prompt, cwd, hasTronClass].join("\n");
     try {
       await runtime.setRuntimeApiKey(provider, key);
     } catch {
@@ -403,16 +404,33 @@ export function createAgent(deps: AgentDeps) {
               ),
           })
         : undefined;
+      const [read, ...writers] = guardedFileTools(pi, cwd, {
+        reach,
+        materialDirs: materials,
+        track,
+      });
+      const [document] = documentTools({
+        root: () => cwd,
+        reach,
+        python,
+        contain: mxc ? (run) => runContained(mxc, run) : undefined,
+      });
+      const [write, edit] = writers;
       const tools = [
-        ...guardedFileTools(pi, cwd, { reach, materialDirs: materials, track }),
-        guardedPowerShell(pi, cwd, privateArea, watchShell, sandbox),
+        brief(
+          withDocuments(read!, document!),
+          'Read a file: text, an image, or a PDF, docx, pptx or xlsx (pages with pictures or little text come with images). Long text: offset (first line, from 1) and limit (lines). Documents: pages "3" or "5-12", first 20 by default; pageImages shows every PDF page as an image (formulas, layout).',
+        ),
+        brief(write!, "Write a file, creating its folders; overwrites."),
+        brief(
+          edit!,
+          "Replace exact text in a file. Each edits[].oldText must be unique in the file and not overlap another; merge nearby changes into one edit.",
+        ),
+        brief(
+          guardedPowerShell(pi, cwd, privateArea, watchShell, sandbox),
+          "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB (the rest is saved to a temp file). timeout in seconds, default 120, at most 600.",
+        ),
         ...appTools({ store, disk: deps.disk }),
-        ...documentTools({
-          root: () => cwd,
-          reach,
-          python,
-          contain: mxc ? (run) => runContained(mxc, run) : undefined,
-        }),
         ...pdfTools({
           root: () => cwd,
           reach,
@@ -420,7 +438,7 @@ export function createAgent(deps: AgentDeps) {
           printToPdf: (html, pdf, opts, signal) =>
             track(pdf, () => deps.browser.printToPdf(html, pdf, opts, signal)),
         }),
-        // Only with a saved account; the account shows in the prompt, so a change rebuilds this.
+        // Only with a saved account; `want` holds whether there is one, so a change rebuilds this.
         ...(deps.tronclass && hasTronClass
           ? tronclassTools({
               tronclass: deps.tronclass,
@@ -621,7 +639,7 @@ export function createAgent(deps: AgentDeps) {
       if (text === "" && attachments.length === 0)
         throw new ActionError("請輸入訊息");
       const block = old
-        ? refreshBlock(old, store.data, now())
+        ? refreshBlock(old, now())
         : contextBlock(store.data, deps.defaultRoot, {}, now());
       // The images the model saw stay with the message, even if a file has gone since.
       const images = Array.isArray(entry.message.content)

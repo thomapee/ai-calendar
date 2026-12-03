@@ -154,17 +154,14 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_courses",
       label: APP_TOOL_LABELS.read_courses!,
       description:
-        "All courses, one line each: name, id, count of unfinished assignments.",
-      params: z.object({}),
-      run: () => Promise.resolve(readCourses(deps.store.data)),
-    }),
-    appTool({
-      name: "read_course",
-      label: APP_TOOL_LABELS.read_course!,
-      description:
-        "One course: folders, unfinished assignments (due, folder), finished ones as titles.",
-      params: z.object({ id: z.string() }),
-      run: ({ id }) => Promise.resolve(readCourse(deps.store.data, root(), id)),
+        "No id: every course, one line each (name, id, unfinished count). id: that course's folders, unfinished assignments (due, folder) and finished ones as titles.",
+      params: z.object({ id: z.string().optional() }),
+      run: ({ id }) =>
+        Promise.resolve(
+          id
+            ? readCourse(deps.store.data, root(), id)
+            : readCourses(deps.store.data),
+        ),
     }),
   ];
 }

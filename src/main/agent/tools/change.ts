@@ -52,10 +52,11 @@ const classTime = z.object({
 });
 
 const newEvent = z.object({
-  title: z.string(),
+  title: z.string().optional(),
   date: z.string(),
   start: z.string(),
-  end: z.string(),
+  end: z.string().optional(),
+  assignmentId: z.string().optional(),
   notes: z.string().optional(),
   repeat: z.object({ until: z.string().optional() }).optional(),
 });
@@ -63,10 +64,10 @@ const newEvent = z.object({
 /** An event the model described, as the action takes it. */
 function eventInput(e: z.infer<typeof newEvent>): EventInput {
   return {
-    title: e.title,
+    title: e.title!,
     date: e.date,
     start: e.start,
-    end: e.end,
+    end: e.end!,
     notes: e.notes ?? "",
     repeat: e.repeat ? { until: e.repeat.until ?? null } : null,
   };
@@ -97,6 +98,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   const eventById = (id: string) => data().events.find((e) => e.id === id);
   const assignment = (id: string) =>
     data().assignments.find((a) => a.id === id);
+  const course = (id: string) => data().courses.find((c) => c.id === id);
 
   const tool = <S extends z.ZodType>(
     name: string,
@@ -109,10 +111,23 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   return [
     tool(
       "add_event",
-      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever.`,
+      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. assignmentId: a study session for that assignment (title from it, 1 hour if no end).`,
       z.object({ events: z.array(newEvent).min(1).max(100) }),
       async ({ events }) => {
-        const ids = await addEvents(ai, events.map(eventInput));
+        const plain = events.filter((e) => !e.assignmentId);
+        if (plain.some((e) => !e.title || !e.end))
+          throw new ActionError("行程要有標題和結束時間");
+        const ids = plain.length
+          ? await addEvents(ai, plain.map(eventInput))
+          : [];
+        for (const e of events.filter((e) => e.assignmentId))
+          ids.push(
+            await scheduleAssignment(ai, e.assignmentId!, {
+              date: e.date,
+              start: e.start,
+              ...(e.end && { end: e.end }),
+            }),
+          );
         const lines = ids.map((id) => {
           const e = eventById(id)!;
           return `「${e.title}」${when(e)}${e.repeat ? "，每週重複" : ""}（id: ${id}）`;
@@ -173,9 +188,66 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
       },
     ),
     tool(
-      "delete_event",
-      "Delete 1-100 events. occurrenceDate on a repeating event removes only that week.",
+      "save_course",
+      `No id: add a course. id: rename it and/or add class times (kept with existing). classTimes: weekly (repeat from date to the end of its semester), so a 課表 is one call. ${FORMATS}`,
       z.object({
+        id: z.string().optional(),
+        name: z.string().optional(),
+        classTimes: z.array(classTime).optional(),
+      }),
+      async ({ id, name, classTimes }) => {
+        if (!id) {
+          if (name === undefined) throw new ActionError(BAD_INPUT);
+          const added = await addCourse(ai, { name, classTimes }, disk);
+          const n = classTimes?.length ?? 0;
+          return `已新增課程「${course(added)!.name}」${n ? `和 ${n} 個上課時間` : ""}（id: ${added}）`;
+        }
+        if (name === undefined && !classTimes?.length)
+          throw new ActionError(BAD_INPUT);
+        if (name !== undefined)
+          await updateCourse(ai, id, { name, classTimes }, disk);
+        else await addClassTimes(ai, id, classTimes!);
+        return `已修改課程「${course(id)!.name}」（id: ${id}）`;
+      },
+    ),
+    tool(
+      "save_assignment",
+      "No id: add an assignment (courseId, title). id: change only the fields given. due YYYY-MM-DDTHH:MM, null for none.",
+      z.object({
+        id: z.string().optional(),
+        courseId: z.string().optional(),
+        title: z.string().optional(),
+        due: z.string().nullable().optional(),
+        description: z.string().optional(),
+        status: z.enum(["未完成", "已繳交"]).optional(),
+      }),
+      async ({ id, courseId, ...fields }) => {
+        if (!id) {
+          if (!courseId || fields.title === undefined)
+            throw new ActionError(BAD_INPUT);
+          const added = await addAssignment(
+            ai,
+            courseId,
+            {
+              title: fields.title,
+              due: fields.due,
+              description: fields.description,
+            },
+            disk,
+          );
+          const a = assignment(added)!;
+          return `已新增作業「${a.title}」${a.due ? `，截止 ${a.due.replace("T", " ")}` : ""}（id: ${added}）`;
+        }
+        await updateAssignment(ai, id, patchOf(fields), disk);
+        const a = assignment(id)!;
+        return `已修改作業「${a.title}」（${a.status}，id: ${id}）`;
+      },
+    ),
+    tool(
+      "delete",
+      "Delete 1-100 events, courses (with their assignments and events) or assignments (with their study sessions); folders stay. occurrenceDate on a repeating event removes only that week.",
+      z.object({
+        kind: z.enum(["event", "course", "assignment"]),
         items: z
           .array(
             z.object({ id: z.string(), occurrenceDate: z.string().optional() }),
@@ -183,119 +255,34 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           .min(1)
           .max(100),
       }),
-      async ({ items }) => {
-        const titles = items.map((i) => eventById(i.id)?.title ?? "");
-        await deleteEvents(
-          ai,
-          items.map((i) => ({
-            id: i.id,
-            scope: scopeOf(
-              data().events,
-              i.id,
-              i.occurrenceDate ? "single" : "all",
-              i.occurrenceDate,
-            ),
-          })),
-        );
-        return `已刪除 ${items.length} 個行程：${titles.map((t) => `「${t}」`).join("、")}`;
-      },
-    ),
-    tool(
-      "add_course",
-      `Add a course. classTimes: weekly class times (repeat from date to the end of its semester), so a 課表 is one call. ${FORMATS}`,
-      z.object({ name: z.string(), classTimes: z.array(classTime).optional() }),
-      async ({ name, classTimes }) => {
-        const id = await addCourse(ai, { name, classTimes }, disk);
-        const course = data().courses.find((c) => c.id === id)!;
-        const n = classTimes?.length ?? 0;
-        return `已新增課程「${course.name}」${n ? `和 ${n} 個上課時間` : ""}（id: ${id}）`;
-      },
-    ),
-    tool(
-      "update_course",
-      `Rename a course and/or add class times (kept with existing). ${FORMATS}`,
-      z.object({
-        id: z.string(),
-        name: z.string().optional(),
-        classTimes: z.array(classTime).optional(),
-      }),
-      async ({ id, name, classTimes }) => {
-        if (name === undefined && !classTimes?.length)
-          throw new ActionError(BAD_INPUT);
-        if (name !== undefined)
-          await updateCourse(ai, id, { name, classTimes }, disk);
-        else await addClassTimes(ai, id, classTimes!);
-        return `已修改課程「${data().courses.find((c) => c.id === id)!.name}」（id: ${id}）`;
-      },
-    ),
-    tool(
-      "delete_course",
-      "Delete a course with its assignments and events (its folder stays).",
-      z.object({ id: z.string() }),
-      async ({ id }) => {
-        const name = data().courses.find((c) => c.id === id)?.name ?? "";
-        await deleteCourse(ai, id);
-        return `已刪除課程「${name}」`;
-      },
-    ),
-    tool(
-      "add_assignment",
-      "Add an assignment; due is YYYY-MM-DDTHH:MM.",
-      z.object({
-        courseId: z.string(),
-        title: z.string(),
-        due: z.string().optional(),
-        description: z.string().optional(),
-      }),
-      async ({ courseId, ...fields }) => {
-        const id = await addAssignment(ai, courseId, fields, disk);
-        const a = assignment(id)!;
-        return `已新增作業「${a.title}」${a.due ? `，截止 ${a.due.replace("T", " ")}` : ""}（id: ${id}）`;
-      },
-    ),
-    tool(
-      "update_assignment",
-      "Change an assignment, only changed fields. due YYYY-MM-DDTHH:MM or null.",
-      z.object({
-        id: z.string(),
-        title: z.string().optional(),
-        due: z.string().nullable().optional(),
-        description: z.string().optional(),
-        status: z.enum(["未完成", "已繳交"]).optional(),
-      }),
-      async ({ id, ...fields }) => {
-        await updateAssignment(ai, id, patchOf(fields), disk);
-        const a = assignment(id)!;
-        return `已修改作業「${a.title}」（${a.status}，id: ${id}）`;
-      },
-    ),
-    tool(
-      "delete_assignment",
-      "Delete an assignment and its planned events (its folder stays).",
-      z.object({ id: z.string() }),
-      async ({ id }) => {
-        const title = assignment(id)?.title ?? "";
-        await deleteAssignment(ai, id);
-        return `已刪除作業「${title}」`;
-      },
-    ),
-    tool(
-      "schedule_study",
-      `Put a study session for an assignment on the calendar (1 hour if no end). ${FORMATS}`,
-      z.object({
-        assignmentId: z.string(),
-        date: z.string(),
-        start: z.string(),
-        end: z.string().optional(),
-      }),
-      async ({ assignmentId, ...slot }) => {
-        const eventId = await scheduleAssignment(
-          ai,
-          assignmentId,
-          patchOf(slot) as typeof slot,
-        );
-        const e = eventById(eventId)!;
-        return `已安排讀書時段「${e.title}」${when(e)}（行程 id: ${eventId}）`;
+      async ({ kind, items }) => {
+        if (kind === "event") {
+          const titles = items.map((i) => eventById(i.id)?.title ?? "");
+          await deleteEvents(
+            ai,
+            items.map((i) => ({
+              id: i.id,
+              scope: scopeOf(
+                data().events,
+                i.id,
+                i.occurrenceDate ? "single" : "all",
+                i.occurrenceDate,
+              ),
+            })),
+          );
+          return `已刪除 ${items.length} 個行程：${titles.map((t) => `「${t}」`).join("、")}`;
+        }
+        const names: string[] = [];
+        for (const { id } of items) {
+          if (kind === "course") {
+            names.push(course(id)?.name ?? "");
+            await deleteCourse(ai, id);
+          } else {
+            names.push(assignment(id)?.title ?? "");
+            await deleteAssignment(ai, id);
+          }
+        }
+        return `已刪除${kind === "course" ? "課程" : "作業"}：${names.map((t) => `「${t}」`).join("、")}`;
       },
     ),
   ];

@@ -5,7 +5,6 @@ import { mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
-import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { imageMime } from "../../../shared/attachments";
 import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
@@ -131,17 +130,16 @@ function runHere(
 }
 
 /**
- * `read_document`: the text of a PDF, Word, PowerPoint, Excel or text file, extracted by code
- * (the bundled Python), with page images for pages that hold little text. Read-only, so it works
- * on 教材 too.
+ * The text of a PDF, Word, PowerPoint, Excel or text file, extracted by code (the bundled
+ * Python), with page images for pages that hold little text. Read-only, so it works on 教材 too.
+ * The model reaches it through `read` (`withDocuments`).
  */
 export function documentTools(deps: DocumentDeps): ToolDefinition[] {
   return [
     appTool({
       name: "read_document",
-      label: APP_TOOL_LABELS.read_document!,
-      description:
-        "Read a PDF, docx, pptx, xlsx, txt or md file (教材 too); pages with pictures, charts or little text come with images. First 20 pages by default.",
+      label: "讀取",
+      description: "",
       params: z.object({
         path: z.string(),
         pages: z.string().optional().describe('"3" or "5-12"'),
@@ -259,4 +257,56 @@ ${text}`
       "（圖片一次最多 8 張，有些頁的圖沒附上；用 pages 指定較少頁再讀）",
     );
   return { text: parts.join("\n\n"), images };
+}
+
+/** Files `read` hands to the document reader; everything else goes to Pi's own read. */
+const DOCUMENT = /\.(?:pdf|docx|pptx|xlsx)$/i;
+
+type Props = Record<string, unknown>;
+const propsOf = (t: ToolDefinition): Props =>
+  (t.parameters as unknown as { properties: Props }).properties;
+
+/**
+ * Pi's `read` that also reads documents: a PDF, docx, pptx or xlsx goes to `document` (the tool
+ * `documentTools` makes) with `pages` and `pageImages`, anything else to `read` with `offset` and
+ * `limit`. One tool for every file, as the model expects.
+ */
+export function withDocuments(
+  read: ToolDefinition,
+  document: ToolDefinition,
+): ToolDefinition {
+  const doc = propsOf(document);
+  return {
+    ...read,
+    parameters: {
+      ...read.parameters,
+      properties: {
+        ...propsOf(read),
+        pages: doc.pages,
+        pageImages: doc.pageImages,
+      },
+    },
+    execute: (id, params, ...rest) => {
+      const {
+        path: file,
+        pages,
+        pageImages,
+        offset,
+        limit,
+      } = params as {
+        path?: unknown;
+        pages?: unknown;
+        pageImages?: unknown;
+        offset?: unknown;
+        limit?: unknown;
+      };
+      const only = (o: Record<string, unknown>) =>
+        Object.fromEntries(
+          Object.entries(o).filter(([, v]) => v !== undefined),
+        );
+      return typeof file === "string" && DOCUMENT.test(file)
+        ? document.execute(id, only({ path: file, pages, pageImages }), ...rest)
+        : read.execute(id, only({ path: file, offset, limit }), ...rest);
+    },
+  };
 }

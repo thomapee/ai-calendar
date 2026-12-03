@@ -33,18 +33,9 @@ const ATTACHMENT = "附件：";
 /** A name the student typed, on one line: a newline in it must not make a line of its own. */
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
-const COURSES = "課程：";
-
-/** One line of 課程 names and ids, so the AI needs no lookup for them. */
-function lookupLines(data: Readonly<Data>): string[] {
-  if (data.courses.length === 0) return [];
-  const list = data.courses.map((c) => `${oneLine(c.name)}（id: ${c.id}）`);
-  return [`${COURSES}${list.join("、")}`];
-}
-
 /**
- * The block for a message: always the time, then one line of course names and ids, then the 作業
- * and 時段 when given, then one line per attached file (its absolute path).
+ * The block for a message: always the time, then the 作業 when given, then one line per attached
+ * file (its absolute path). The AI looks 課程 up with its tools when it needs them.
  */
 export function contextBlock(
   data: Readonly<Data>,
@@ -53,7 +44,7 @@ export function contextBlock(
   now: Date,
   attachments: readonly string[] = [],
 ): string {
-  const lines = [nowLine(now), ...lookupLines(data)];
+  const lines = [nowLine(now)];
   const a = ctx.assignmentId
     ? data.assignments.find((x) => x.id === ctx.assignmentId)
     : undefined;
@@ -94,21 +85,12 @@ export function splitContext(message: string): {
   };
 }
 
-/**
- * The same block with the time and the course line brought up to date (for 編輯); the
- * 作業, 時段 and 附件 lines stay as they were.
- */
-export function refreshBlock(
-  block: string,
-  data: Readonly<Data>,
-  now: Date,
-): string {
+/** The same block with the time brought up to date (for 編輯); the 作業 and 附件 lines stay. */
+export function refreshBlock(block: string, now: Date): string {
   const rest = block
     .split(NL)
     .slice(1, -1)
-    // A 類別 line comes from a conversation saved before 類別 were removed.
-    .filter(
-      (line) => !/^(現在|類別)：/.test(line) && !line.startsWith(COURSES),
-    );
-  return `${OPEN}${[nowLine(now), ...lookupLines(data), ...rest].join(NL)}${CLOSE}`;
+    // 類別 and 課程 lines come from conversations saved before they were dropped.
+    .filter((line) => !/^(現在|類別|課程)：/.test(line));
+  return `${OPEN}${[nowLine(now), ...rest].join(NL)}${CLOSE}`;
 }

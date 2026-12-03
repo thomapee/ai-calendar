@@ -179,14 +179,14 @@ describe("agent", () => {
     return names;
   }
 
-  it("offers Pi's read, write, edit and powershell, export_pdf, read_document and read_course, and no web tools of our own", async () => {
+  it("offers Pi's read, write, edit and powershell, export_pdf and read_courses, and no web tools of our own", async () => {
     const names = await offered(await setup());
     for (const name of ["read", "write", "edit", "powershell"])
       expect(names).toContain(name);
     expect(names).not.toContain("ls");
     expect(names).toContain("export_pdf");
-    expect(names).toContain("read_document");
-    expect(names).toContain("read_course");
+    expect(names).toContain("read_courses");
+    expect(names).not.toContain("read_document");
     expect(names).not.toContain("add_class_time");
     expect(names).not.toContain("web_search");
     expect(names).not.toContain("read_webpage");
@@ -196,7 +196,7 @@ describe("agent", () => {
     "offers the TronClass tools only with a saved account (%s)",
     async (tronclass) => {
       const names = await offered(await setup({ tronclass }));
-      expect(names.includes("tronclass_course")).toBe(tronclass);
+      expect(names.includes("tronclass_read")).toBe(tronclass);
       expect(names.includes("tronclass_submit")).toBe(tronclass);
     },
   );

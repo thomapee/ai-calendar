@@ -168,6 +168,6 @@ describe("read_courses text", () => {
       store,
       disk: { ...NO_DISK, defaultRoot: ROOT },
     }).find((t) => t.name === "read_courses")!;
-    expect(tool.description).toContain("count of unfinished assignments");
+    expect(tool.description).toContain("unfinished count");
   });
 });

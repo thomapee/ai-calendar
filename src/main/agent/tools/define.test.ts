@@ -2,7 +2,7 @@ import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { z } from "zod";
 import { ActionError, addEvent } from "../../actions";
 import { input, openTempStore } from "../../actions/test-helpers";
-import { aiChanges, appTool, MAX_OUTPUT_BYTES } from "./define";
+import { aiChanges, appTool, brief, MAX_OUTPUT_BYTES } from "./define";
 import { runTools } from "./test-run";
 
 describe("aiChanges", () => {
@@ -185,5 +185,45 @@ describe("appTool output", () => {
     expect(JSON.stringify(long.parameters)).not.toContain(
       "additionalProperties",
     );
+  });
+});
+
+test("brief gives a tool a new description and drops its parameters' own", () => {
+  const tool = brief(
+    {
+      name: "t",
+      label: "t",
+      description: "long",
+      parameters: {
+        type: "object",
+        properties: {
+          path: { type: "string", description: "Path to the file" },
+          edits: {
+            type: "array",
+            description: "Edits",
+            items: {
+              type: "object",
+              properties: { description: { type: "string" } },
+            },
+          },
+        },
+      },
+      execute: () => Promise.resolve({ content: [], details: undefined }),
+    } as never,
+    "short",
+  );
+  expect(tool.description).toBe("short");
+  expect(tool.parameters).toEqual({
+    type: "object",
+    properties: {
+      path: { type: "string" },
+      edits: {
+        type: "array",
+        items: {
+          type: "object",
+          properties: { description: { type: "string" } },
+        },
+      },
+    },
   });
 });

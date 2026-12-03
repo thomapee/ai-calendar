@@ -1,7 +1,7 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
-import { ActionError } from "../../actions";
+import { ActionError, BAD_INPUT } from "../../actions";
 import { folderOf } from "../../courses";
 import type { Changes } from "../../store";
 import {
@@ -35,38 +35,37 @@ export type TronClassToolDeps = {
 export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
   return [
     appTool({
-      name: "tronclass_overview",
-      label: APP_TOOL_LABELS.tronclass_overview!,
-      description: "TronClass courses (allSemesters: past too) or todos.",
+      name: "tronclass_read",
+      label: APP_TOOL_LABELS.tronclass_read!,
+      description:
+        "TronClass. No courseId: courses (allSemesters: past too) or section todos. courseId: that section; activity needs activityId.",
       params: z.object({
-        what: z.enum(["courses", "todos"]).default("courses"),
+        courseId: z.number().optional(),
+        section: z
+          .enum([
+            "todos",
+            "summary",
+            "homeworks",
+            "materials",
+            "bulletins",
+            "exams",
+            "scores",
+            "activity",
+          ])
+          .optional(),
+        activityId: z.number().optional(),
         allSemesters: z.boolean().optional(),
       }),
-      run: ({ what, allSemesters }, ctx) =>
-        deps.tronclass.overview(what, { allSemesters, signal: ctx?.signal }),
-    }),
-    appTool({
-      name: "tronclass_course",
-      label: APP_TOOL_LABELS.tronclass_course!,
-      description: "TronClass course section; activity needs activityId.",
-      params: z.object({
-        courseId: z.number(),
-        section: z.enum([
-          "summary",
-          "homeworks",
-          "materials",
-          "bulletins",
-          "exams",
-          "scores",
-          "activity",
-        ]),
-        activityId: z.number().optional(),
-      }),
-      run: ({ courseId, section, activityId }, ctx) =>
-        deps.tronclass.course(courseId, section, {
-          activityId,
-          signal: ctx?.signal,
-        }),
+      run: ({ courseId, section, activityId, allSemesters }, ctx) => {
+        const signal = ctx?.signal;
+        if (courseId === undefined)
+          return deps.tronclass.overview(
+            section === "todos" ? "todos" : "courses",
+            { allSemesters, signal },
+          );
+        if (!section || section === "todos") throw new ActionError(BAD_INPUT);
+        return deps.tronclass.course(courseId, section, { activityId, signal });
+      },
     }),
     appTool({
       name: "tronclass_download",
@@ -118,7 +117,8 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
     appTool({
       name: "tronclass_submit",
       label: APP_TOOL_LABELS.tronclass_submit!,
-      description: "Hand in a linked assignment's 產出 files (names).",
+      description:
+        "Hand in a linked assignment's 產出 files (names). The student decides on a 確認繳交 card in the chat; a hand-in cannot be undone.",
       params: z.object({
         assignmentId: z.string(),
         files: z.array(z.string()),

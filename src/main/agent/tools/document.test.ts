@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { hasBundledPython, pythonEnv } from "../python";
 import { loadMxc, runContained } from "../sandbox";
-import { documentTools } from "./document";
+import { documentTools, withDocuments } from "./document";
 
 // Python and Pi start slowly on a cold, busy machine.
 vi.setConfig({ testTimeout: 30_000 });
@@ -266,5 +266,47 @@ describe.skipIf(!hasPython || !mxc)("read_document in an MXC container", () => {
     expect(out.content[0]!.text).toContain("hello");
     expect(out.content.some((c) => c.type === "image")).toBe(true);
     expect(await readdir(s.materials)).toEqual(before);
+  });
+});
+
+describe("withDocuments", () => {
+  const fake = (name: string, calls: unknown[]) =>
+    ({
+      name,
+      label: name,
+      description: name,
+      parameters: {
+        type: "object",
+        properties: { path: { type: "string" }, [name]: { type: "string" } },
+      },
+      execute: (_id: string, params: unknown) => {
+        calls.push([name, params]);
+        return Promise.resolve({ content: [], details: undefined });
+      },
+    }) as unknown as ToolDefinition;
+
+  it("sends documents to the document reader and other files to Pi's read, each with its own arguments", async () => {
+    const calls: unknown[] = [];
+    const read = withDocuments(fake("offset", calls), {
+      ...fake("pages", calls),
+      parameters: {
+        type: "object",
+        properties: { pages: { type: "string" }, pageImages: {} },
+      },
+    });
+    expect(read.name).toBe("offset");
+    expect(
+      Object.keys(
+        (read.parameters as unknown as { properties: object }).properties,
+      ),
+    ).toEqual(["path", "offset", "pages", "pageImages"]);
+    const run = (params: object) =>
+      read.execute("1", params, undefined, undefined, undefined as never);
+    await run({ path: "報告.PDF", pages: "2", offset: 5 });
+    await run({ path: "筆記.txt", offset: 5, pages: "2" });
+    expect(calls).toEqual([
+      ["pages", { path: "報告.PDF", pages: "2" }],
+      ["offset", { path: "筆記.txt", offset: 5 }],
+    ]);
   });
 });

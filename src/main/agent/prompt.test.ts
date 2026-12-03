@@ -5,28 +5,27 @@ import { DEFAULT_SYSTEM_PROMPT, materialDirs, systemPrompt } from "./prompt";
 describe("systemPrompt", () => {
   const ai = defaultData().settings.ai;
 
-  it("uses the default and adds that the tools reach only the 工作資料夾", () => {
-    const text = systemPrompt({ ...ai, systemPrompt: null }, "D:\\x", {
-      python: false,
-      windowsPowerShell: false,
-      tronClass: false,
-    });
-    expect(text).toBe(
-      `${DEFAULT_SYSTEM_PROMPT}\n\n只能讀寫工作資料夾裡的檔案；學生附加的檔案可以讀。\n\n工作資料夾：D:\\x`,
+  it("puts the default first, then the app's rules", () => {
+    const text = systemPrompt(
+      { ...ai, systemPrompt: null },
+      { python: false, windowsPowerShell: false },
     );
+    expect(text.startsWith(`${DEFAULT_SYSTEM_PROMPT}\n\n- 工作資料夾`)).toBe(
+      true,
+    );
+    expect(text).not.toContain("Python");
+    expect(text).not.toContain("PowerShell 是 5.1");
   });
 
-  it("uses the student's own prompt and adds what the system knows", () => {
-    const text = systemPrompt({ ...ai, systemPrompt: "只用英文" }, "D:\\x", {
-      python: true,
-      windowsPowerShell: true,
-      tronClass: true,
-    });
-    expect(text.startsWith("只用英文\n\n")).toBe(true);
+  it("keeps the app's rules after the student's own part, with what the system knows", () => {
+    const text = systemPrompt(
+      { ...ai, systemPrompt: "只用英文" },
+      { python: true, windowsPowerShell: true },
+    );
+    expect(text.startsWith("只用英文\n\n- 工作資料夾")).toBe(true);
+    expect(text).toContain("<context>");
     expect(text).toContain("Python 3.15");
-    expect(text).toContain("Windows PowerShell 5.1");
-    expect(text).toContain("TronClass");
-    expect(text.endsWith("工作資料夾：D:\\x")).toBe(true);
+    expect(text).toContain("PowerShell 是 5.1");
   });
 });
 

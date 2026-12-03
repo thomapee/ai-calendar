@@ -111,3 +111,31 @@ export function appTool<S extends z.ZodType>(
     },
   };
 }
+
+/** A copy of `schema` without the `description` of any property: the tool's own says it all. */
+function withoutDescriptions(schema: unknown): unknown {
+  if (Array.isArray(schema)) return schema.map(withoutDescriptions);
+  if (!schema || typeof schema !== "object") return schema;
+  return Object.fromEntries(
+    Object.entries(schema)
+      .filter(([key, v]) => key !== "description" || typeof v !== "string")
+      .map(([key, v]) => [key, withoutDescriptions(v)]),
+  );
+}
+
+/**
+ * One of Pi's tools as the model is told of it in `description` alone, its parameters' own
+ * descriptions dropped: every request carries them, and Pi's are written for coding at length.
+ */
+export function brief(
+  tool: ToolDefinition,
+  description: string,
+): ToolDefinition {
+  return {
+    ...tool,
+    description,
+    parameters: withoutDescriptions(
+      tool.parameters,
+    ) as ToolDefinition["parameters"],
+  };
+}
