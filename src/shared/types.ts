@@ -1,110 +1,40 @@
-export type Category = { id: string; name: string; color: string };
+import type { z } from "zod";
+import type {
+  aiSettingsSchema,
+  assignmentSchema,
+  categorySchema,
+  courseSchema,
+  dataSchema,
+  eventInputSchema,
+  eventSchema,
+  repeatSchema,
+  scopeSchema,
+  settingsPatchSchema,
+  settingsSchema,
+  thinkingSchema,
+  tronClassSyncSchema,
+  writtenSchema,
+} from "./schema";
 
-/** Weekly repeat; `skip` lists occurrence dates left out of the series. */
-export type Repeat = { until: string | null; skip: string[] };
-
-export type CalendarEvent = {
-  id: string;
-  title: string;
-  categoryId: string | null;
-  notes: string;
-  /** "YYYY-MM-DD"; for a repeat, the first occurrence. */
-  date: string;
-  /** "HH:MM" local wall-clock time. */
-  start: string;
-  end: string;
-  repeat: Repeat | null;
-  courseId: string | null;
-  assignmentId: string | null;
-};
-
-export type Course = {
-  id: string;
-  name: string;
-  color: string;
-  folder: string;
-  /** The TronClass course this 課程 is linked to by 檢查 TronClass. */
-  tronclassId?: number;
-};
-
-export type Assignment = {
-  id: string;
-  courseId: string;
-  title: string;
-  /** "YYYY-MM-DDTHH:MM" or null. */
-  due: string | null;
-  description: string;
-  status: "未完成" | "已繳交";
-  folder: string;
-  /** The TronClass homework activity this 作業 was imported from. */
-  tronclassId?: number;
-  /** "YYYY-MM-DDTHH:MM": TronClass still takes it after 截止 (補繳) until then. */
-  makeUpUntil?: string;
-};
-
+/* The data's shapes, defined once as the zod schemas that check them. */
+export type Category = z.infer<typeof categorySchema>;
+export type Repeat = z.infer<typeof repeatSchema>;
+export type CalendarEvent = z.infer<typeof eventSchema>;
+export type Course = z.infer<typeof courseSchema>;
+export type Assignment = z.infer<typeof assignmentSchema>;
 /** Pi's thinking levels offered in 設定: 關 / 低 / 中 / 高. */
-export type ThinkingLevel = "off" | "low" | "medium" | "high";
-
-export type AiSettings = {
-  /** A Google Gemini model id. */
-  model: string;
-  systemPrompt: string | null;
-  thinking: ThinkingLevel;
-};
-
-export type Settings = {
-  weekStartsOn: 0 | 1;
-  dayStart: string;
-  dayEnd: string;
-  slotMinutes: 15 | 30 | 60;
-  ai: AiSettings;
-  workspaceRoot: string | null;
-};
-
-/** What 檢查 TronClass last wrote into a 作業, so the student's own edits can be told apart. */
-export type Written = {
-  title: string;
-  due: string | null;
-  description: string;
-  /** Whether 已繳交 was set (or seen), so it is set only once. */
-  submitted: boolean;
-};
-
-/**
- * What 檢查 TronClass brought in, kept in the data so 復原 undoes it with the 課程, 作業 and 行程
- * it created: homework ids → what was last written (the student's own edits are kept), and course
- * ids whose class times were put on the calendar (deleted class 行程 of a 課程 still here are not
- * re-added).
- */
-export type TronClassSync = {
-  homeworks: Record<string, Written>;
-  scheduled: number[];
-};
-
-export type Data = {
-  version: 5;
-  categories: Category[];
-  events: CalendarEvent[];
-  courses: Course[];
-  assignments: Assignment[];
-  settings: Settings;
-  tronclassSync: TronClassSync;
-};
-
+export type ThinkingLevel = z.infer<typeof thinkingSchema>;
+export type AiSettings = z.infer<typeof aiSettingsSchema>;
+export type Settings = z.infer<typeof settingsSchema>;
+export type Written = z.infer<typeof writtenSchema>;
+export type TronClassSync = z.infer<typeof tronClassSyncSchema>;
+export type Data = z.infer<typeof dataSchema>;
 /** What the student (or the AI) supplies to create or edit a 行程. */
-export type EventInput = Pick<
-  CalendarEvent,
-  "title" | "categoryId" | "notes" | "date" | "start" | "end"
-> & { repeat: { until: string | null } | null };
-
+export type EventInput = z.infer<typeof eventInputSchema>;
 /** Which part of a repeating 行程 an edit applies to. */
-export type Scope =
-  { mode: "single"; occurrenceDate: string } | { mode: "all" };
-
+export type Scope = z.infer<typeof scopeSchema>;
 /** The week options the student can change in 設定. */
-export type WeekSettingsPatch = Partial<
-  Pick<Settings, "weekStartsOn" | "dayStart" | "dayEnd" | "slotMinutes">
->;
+export type WeekSettingsPatch = z.infer<typeof settingsPatchSchema>;
 
 /** The file folders of a 課程 (教材) and of a 作業 (附件, 產出). */
 export type FileKind = "教材" | "附件" | "產出";

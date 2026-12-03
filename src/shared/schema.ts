@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { MAX_ATTACHMENTS, MAX_PASTED_BYTES } from "./attachments";
 import type { TronClassDownloadInput, TronClassSubmitInput } from "./tronclass";
-import type { Data } from "./types";
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -22,75 +21,105 @@ export const categorySchema = z.object({
   color: z.string(),
 });
 
+/** Weekly repeat; `skip` lists occurrence dates left out of the series. */
+export const repeatSchema = z.object({
+  until: savedDateSchema.nullable(),
+  skip: z.array(savedDateSchema),
+});
+
 export const eventSchema = z.object({
   id,
   title: z.string(),
   categoryId: id.nullable(),
   notes: z.string(),
+  /** "YYYY-MM-DD"; for a repeat, the first occurrence. */
   date: savedDateSchema,
+  /** "HH:MM" local wall-clock time. */
   start: timeSchema,
   end: timeSchema,
-  repeat: z
-    .object({
-      until: savedDateSchema.nullable(),
-      skip: z.array(savedDateSchema),
-    })
-    .nullable(),
+  repeat: repeatSchema.nullable(),
   courseId: id.nullable(),
   assignmentId: id.nullable(),
+});
+
+export const courseSchema = z.object({
+  id,
+  name: z.string(),
+  color: z.string(),
+  folder: z.string(),
+  /** The TronClass course this 課程 is linked to by 檢查 TronClass. */
+  tronclassId,
+});
+
+const statusSchema = z.enum(["未完成", "已繳交"]);
+
+export const assignmentSchema = z.object({
+  id,
+  courseId: id,
+  title: z.string(),
+  /** "YYYY-MM-DDTHH:MM" or null. */
+  due: z.string().nullable(),
+  description: z.string(),
+  status: statusSchema,
+  folder: z.string(),
+  /** The TronClass homework activity this 作業 was imported from. */
+  tronclassId,
+  /** "YYYY-MM-DDTHH:MM": TronClass still takes it after 截止 (補繳) until then. */
+  makeUpUntil: savedDueSchema.optional(),
+});
+
+const weekStartsOnSchema = z.union([z.literal(0), z.literal(1)]);
+const slotMinutesSchema = z.union([
+  z.literal(15),
+  z.literal(30),
+  z.literal(60),
+]);
+
+export const aiSettingsSchema = z.object({
+  /** A Google Gemini model id. */
+  model: z.string(),
+  systemPrompt: z.string().nullable(),
+  thinking: thinkingSchema,
+});
+
+export const settingsSchema = z.object({
+  weekStartsOn: weekStartsOnSchema,
+  dayStart: timeSchema,
+  dayEnd: timeSchema,
+  slotMinutes: slotMinutesSchema,
+  ai: aiSettingsSchema,
+  workspaceRoot: z.string().nullable(),
+});
+
+/** What 檢查 TronClass last wrote into a 作業, so the student's own edits can be told apart. */
+export const writtenSchema = z.object({
+  title: z.string(),
+  due: z.string().nullable(),
+  description: z.string(),
+  /** Whether 已繳交 was set (or seen), so it is set only once. */
+  submitted: z.boolean(),
+});
+
+/**
+ * What 檢查 TronClass brought in, kept in the data so 復原 undoes it with the 課程, 作業 and 行程
+ * it created: homework ids → what was last written (the student's own edits are kept), and course
+ * ids whose class times were put on the calendar (deleted class 行程 of a 課程 still here are not
+ * re-added).
+ */
+export const tronClassSyncSchema = z.object({
+  homeworks: z.record(z.string(), writtenSchema),
+  scheduled: z.array(z.number()),
 });
 
 export const dataSchema = z.object({
   version: z.literal(5),
   categories: z.array(categorySchema),
   events: z.array(eventSchema),
-  courses: z.array(
-    z.object({
-      id,
-      name: z.string(),
-      color: z.string(),
-      folder: z.string(),
-      tronclassId,
-    }),
-  ),
-  assignments: z.array(
-    z.object({
-      id,
-      courseId: id,
-      title: z.string(),
-      due: z.string().nullable(),
-      description: z.string(),
-      status: z.enum(["未完成", "已繳交"]),
-      folder: z.string(),
-      tronclassId,
-      makeUpUntil: savedDueSchema.optional(),
-    }),
-  ),
-  settings: z.object({
-    weekStartsOn: z.union([z.literal(0), z.literal(1)]),
-    dayStart: timeSchema,
-    dayEnd: timeSchema,
-    slotMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
-    ai: z.object({
-      model: z.string(),
-      systemPrompt: z.string().nullable(),
-      thinking: thinkingSchema,
-    }),
-    workspaceRoot: z.string().nullable(),
-  }),
-  tronclassSync: z.object({
-    homeworks: z.record(
-      z.string(),
-      z.object({
-        title: z.string(),
-        due: z.string().nullable(),
-        description: z.string(),
-        submitted: z.boolean(),
-      }),
-    ),
-    scheduled: z.array(z.number()),
-  }),
-}) satisfies z.ZodType<Data>;
+  courses: z.array(courseSchema),
+  assignments: z.array(assignmentSchema),
+  settings: settingsSchema,
+  tronclassSync: tronClassSyncSchema,
+});
 
 const repeatInputSchema = z.object({ until: dateSchema.nullable() }).nullable();
 
@@ -115,13 +144,8 @@ export const categoryInputSchema = z.object({ name: z.string() });
 
 export const categoryPatchSchema = categoryInputSchema.partial();
 
-export const settingsPatchSchema = z
-  .object({
-    weekStartsOn: z.union([z.literal(0), z.literal(1)]),
-    dayStart: timeSchema,
-    dayEnd: timeSchema,
-    slotMinutes: z.union([z.literal(15), z.literal(30), z.literal(60)]),
-  })
+export const settingsPatchSchema = settingsSchema
+  .pick({ weekStartsOn: true, dayStart: true, dayEnd: true, slotMinutes: true })
   .partial();
 
 export const aiSettingsPatchSchema = z
@@ -168,7 +192,7 @@ export const assignmentPatchSchema = z
     title: z.string(),
     due: dueSchema,
     description: z.string(),
-    status: z.enum(["未完成", "已繳交"]),
+    status: statusSchema,
   })
   .partial();
 
