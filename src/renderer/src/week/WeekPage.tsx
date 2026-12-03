@@ -35,7 +35,6 @@ type Props = {
 function toInput(occ: Occurrence): EventInput {
   return {
     title: occ.title,
-    categoryId: occ.categoryId,
     notes: occ.notes,
     date: occ.occurrenceDate,
     start: occ.start,
@@ -114,7 +113,6 @@ export function WeekPage({
               kind: "new",
               initial: {
                 title: "",
-                categoryId: null,
                 notes: "",
                 date,
                 ...range,
@@ -181,7 +179,6 @@ export function WeekPage({
 
       {editing && (
         <EventEditor
-          categories={data.categories}
           initial={editing.initial}
           existing={
             editing.kind === "edit"

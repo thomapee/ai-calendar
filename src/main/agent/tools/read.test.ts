@@ -88,7 +88,7 @@ describe("readCalendar", () => {
 });
 
 describe("readCourses", () => {
-  it("gives one line per course with its id and unfinished 作業, then the categories", async () => {
+  it("gives one line per course with its id and unfinished 作業", async () => {
     const { store, courseId } = await sample();
     await addAssignment(store, courseId, { title: "期中報告" });
     const done = await addAssignment(store, courseId, { title: "小考" });
@@ -100,10 +100,6 @@ describe("readCourses", () => {
     expect(lines[1]).toBe(`國文（id: ${other}，未完成作業 0）`);
     expect(text).not.toContain("期中報告");
     expect(text).not.toContain(ROOT);
-    for (const c of store.data.categories) {
-      expect(text).toContain(c.name);
-      expect(text).toContain(c.id);
-    }
   });
 
   it("says so when there are no courses", async () => {

@@ -34,8 +34,8 @@ describe("materialDirs", () => {
   it("lists each course's 教材, relinked ones included", () => {
     const data = defaultData();
     data.courses = [
-      { id: "a", name: "微積分", color: "#000000", folder: "微積分" },
-      { id: "b", name: "統計", color: "#000000", folder: "D:\\別處\\統計" },
+      { id: "a", name: "微積分", folder: "微積分" },
+      { id: "b", name: "統計", folder: "D:\\別處\\統計" },
     ];
     expect(materialDirs(data, "C:\\R")).toEqual([
       path.join("C:\\R", "微積分", "教材"),

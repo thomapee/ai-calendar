@@ -7,7 +7,6 @@ function o(start: string, end: string): Occurrence {
   return {
     id: `e${n}`,
     title: `行程${n}`,
-    categoryId: null,
     notes: "",
     date: "2026-11-18",
     start,

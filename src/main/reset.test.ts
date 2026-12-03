@@ -82,8 +82,8 @@ test("in a 工作資料夾 the student chose, only the app's own folders go", as
   const data = defaultData();
   data.settings.workspaceRoot = root;
   data.courses.push(
-    { id: "c1", name: "微積分", color: "#000", folder: "微積分" },
-    { id: "c2", name: "國文", color: "#000", folder: "國文" },
+    { id: "c1", name: "微積分", folder: "微積分" },
+    { id: "c2", name: "國文", folder: "國文" },
   );
   data.assignments.push({
     id: "a1",

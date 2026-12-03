@@ -1,12 +1,10 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { Category, EventInput } from "../../../shared/types";
+import type { EventInput } from "../../../shared/types";
 import { EventEditor } from "./EventEditor";
 
-const categories: Category[] = [{ id: "c1", name: "打工", color: "#ff8a3d" }];
 const initial: EventInput = {
   title: "統計學",
-  categoryId: null,
   notes: "",
   date: "2026-11-17",
   start: "10:00",
@@ -20,7 +18,6 @@ function setup(over: Partial<Parameters<typeof EventEditor>[0]> = {}) {
   const onClose = vi.fn();
   render(
     <EventEditor
-      categories={categories}
       initial={initial}
       existing={{ occurrenceDate: "2026-11-17", repeating: true }}
       onSave={onSave}
@@ -59,16 +56,15 @@ test("EventEditor shows the api error under the form and stays open", async () =
   expect(onClose).not.toHaveBeenCalled();
 });
 
-test("a new 行程 saves with scope all, with the chosen 類別 and repeat", async () => {
+test("a new 行程 saves with scope all and the repeat", async () => {
   const { onSave } = setup({
     existing: null,
     initial: { ...initial, repeat: null },
   });
-  await userEvent.selectOptions(screen.getByLabelText("類別"), "c1");
   await userEvent.click(screen.getByLabelText("每週重複"));
   await userEvent.click(screen.getByRole("button", { name: "儲存" }));
   expect(onSave).toHaveBeenCalledWith(
-    expect.objectContaining({ categoryId: "c1", repeat: { until: null } }),
+    expect.objectContaining({ repeat: { until: null } }),
     { mode: "all" },
   );
 });

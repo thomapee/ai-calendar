@@ -39,13 +39,10 @@ import {
   ActionError,
   BAD_INPUT,
   undoStep,
-  addCategory,
   addEvent,
-  deleteCategory,
   deleteEvent,
   setWorkspaceRoot,
   updateAssignment,
-  updateCategory,
   updateEvent,
   updateSettings,
   updateAiSettings,
@@ -80,8 +77,6 @@ async function run<T>(fn: () => Promise<T>): Promise<Result<T>> {
     return { ok: false, error: UNEXPECTED };
   }
 }
-
-type Patch = Partial<{ name: string }>;
 
 export type HandlerDeps = {
   /** Shows the folder dialog; null when cancelled. */
@@ -189,11 +184,6 @@ export function createHandlers(
       }),
     deleteEvent: (id: string, scope: Scope) =>
       run(() => deleteEvent(store, id, scope)),
-    addCategory: (input: { name: string }) =>
-      run(() => addCategory(store, input)),
-    updateCategory: (id: string, patch: Patch) =>
-      run(() => updateCategory(store, id, patch)),
-    deleteCategory: (id: string) => run(() => deleteCategory(store, id)),
     updateSettings: (patch: WeekSettingsPatch) =>
       run(() => updateSettings(store, patch)),
 

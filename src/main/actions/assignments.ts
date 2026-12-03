@@ -181,7 +181,6 @@ export async function scheduleAssignment(
         const event: CalendarEvent = {
           id: crypto.randomUUID(),
           title: assignment.title,
-          categoryId: null,
           notes: "",
           date: value.date,
           start: value.start,

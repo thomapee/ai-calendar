@@ -26,13 +26,10 @@ test("addEvent refuses an empty title or an end not after start", async () => {
   expect(store.data.events).toEqual([]);
 });
 
-test("addEvent refuses malformed input, an unknown 類別 and an end date before the start", async () => {
+test("addEvent refuses malformed input and an end date before the start", async () => {
   await expect(
     addEvent(store, { ...input, start: "25:00" }),
   ).rejects.toBeInstanceOf(ActionError);
-  await expect(
-    addEvent(store, { ...input, categoryId: "nope" }),
-  ).rejects.toThrow("找不到這個類別");
   await expect(
     addEvent(store, { ...weekly, repeat: { until: "2026-09-01" } }),
   ).rejects.toThrow("重複結束日期不能早於開始日期");

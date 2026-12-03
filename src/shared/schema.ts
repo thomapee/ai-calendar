@@ -15,12 +15,6 @@ export const thinkingSchema = z.enum(["off", "low", "medium", "high"]);
 const id = z.string().min(1);
 const tronclassId = z.number().int().positive().optional();
 
-export const categorySchema = z.object({
-  id,
-  name: z.string(),
-  color: z.string(),
-});
-
 /** Weekly repeat; `skip` lists occurrence dates left out of the series. */
 export const repeatSchema = z.object({
   until: savedDateSchema.nullable(),
@@ -30,7 +24,6 @@ export const repeatSchema = z.object({
 export const eventSchema = z.object({
   id,
   title: z.string(),
-  categoryId: id.nullable(),
   notes: z.string(),
   /** "YYYY-MM-DD"; for a repeat, the first occurrence. */
   date: savedDateSchema,
@@ -45,7 +38,6 @@ export const eventSchema = z.object({
 export const courseSchema = z.object({
   id,
   name: z.string(),
-  color: z.string(),
   folder: z.string(),
   /** The TronClass course this 課程 is linked to by 檢查 TronClass. */
   tronclassId,
@@ -112,8 +104,7 @@ export const tronClassSyncSchema = z.object({
 });
 
 export const dataSchema = z.object({
-  version: z.literal(5),
-  categories: z.array(categorySchema),
+  version: z.literal(6),
   events: z.array(eventSchema),
   courses: z.array(courseSchema),
   assignments: z.array(assignmentSchema),
@@ -129,7 +120,6 @@ const repeatInputSchema = z.object({ until: dateSchema.nullable() }).nullable();
 
 export const eventInputSchema = z.object({
   title: nameText,
-  categoryId: id.nullable(),
   notes: longText,
   date: dateSchema,
   start: timeSchema,
@@ -143,10 +133,6 @@ export const scopeSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("single"), occurrenceDate: dateSchema }),
   z.object({ mode: z.literal("all") }),
 ]);
-
-export const categoryInputSchema = z.object({ name: nameText });
-
-export const categoryPatchSchema = categoryInputSchema.partial();
 
 export const settingsPatchSchema = settingsSchema
   .pick({ weekStartsOn: true, dayStart: true, dayEnd: true, slotMinutes: true })

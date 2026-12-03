@@ -47,7 +47,6 @@ test("只改這次 and one-offs pass the patch through", () => {
 test("an edit sends only the fields the student changed", () => {
   const before = {
     title: "統計學",
-    categoryId: null,
     notes: "",
     date: "2026-11-17",
     start: "10:00",

@@ -5,7 +5,6 @@ function ev(over: Partial<CalendarEvent>): CalendarEvent {
   return {
     id: "e",
     title: "行程",
-    categoryId: null,
     notes: "",
     date: "2026-11-18",
     start: "10:00",

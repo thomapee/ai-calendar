@@ -8,10 +8,19 @@ import { defaultData } from "./defaults";
 
 const HISTORY_LIMIT = 50;
 
-/** The format version of data read from disk; this app writes 5. */
+/** The format version of data read from disk; this app writes 6. */
 function versionOf(raw: unknown): number | null {
   const version = (raw as { version?: unknown } | null)?.version;
   return typeof version === "number" ? version : null;
+}
+
+/**
+ * Version 5 had 類別 and colours, which version 6 dropped: the rest reads as version 6, and the
+ * schema leaves those fields out. A version 5 app then refuses the file instead of setting it
+ * aside as broken.
+ */
+function fromVersion5(raw: unknown): unknown {
+  return versionOf(raw) === 5 ? { ...(raw as object), version: 6 } : raw;
 }
 
 type Entry = { label: string; data: Data };
@@ -68,7 +77,7 @@ export class Store {
     } catch {
       // Unparseable: handled as invalid below.
     }
-    const parsed = dataSchema.safeParse(raw);
+    const parsed = dataSchema.safeParse(fromVersion5(raw));
     if (parsed.success)
       return {
         store: new Store(file, parsed.data),
@@ -76,7 +85,7 @@ export class Store {
         older: false,
       };
     const version = versionOf(raw);
-    if (version !== null && version > 5)
+    if (version !== null && version > 6)
       throw new Error("資料檔是較新版本的 AI日曆 寫的，請安裝最新版再開啟。");
 
     const { dir, name } = path.parse(file);

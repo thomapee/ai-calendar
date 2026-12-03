@@ -53,9 +53,6 @@ export interface Api {
     scope: Scope,
   ): Promise<Result>;
   deleteEvent(id: string, scope: Scope): Promise<Result>;
-  addCategory(input: { name: string }): Promise<Result<string>>;
-  updateCategory(id: string, patch: Partial<{ name: string }>): Promise<Result>;
-  deleteCategory(id: string): Promise<Result>;
   updateSettings(patch: WeekSettingsPatch): Promise<Result>;
 
   updateAssignment(id: string, patch: AssignmentPatch): Promise<Result>;
@@ -146,9 +143,6 @@ const methods = [
   "addEvent",
   "updateEvent",
   "deleteEvent",
-  "addCategory",
-  "updateCategory",
-  "deleteCategory",
   "updateSettings",
   "updateAssignment",
   "chooseWorkspaceRoot",

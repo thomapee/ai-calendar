@@ -7,7 +7,6 @@ import {
   scheduleAssignment,
   updateAssignment,
 } from "./assignments";
-import { addCategory, deleteCategory, updateCategory } from "./categories";
 import {
   addClassTimes,
   addCourse,
@@ -48,7 +47,6 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
   const c = await addCourse(store, { name: "微積分" });
   const a = await addAssignment(store, c, { title: "報告" });
   const e = await addEvent(store, input);
-  const cat = await addCategory(store, { name: "新" });
 
   const gone = (p: Promise<unknown>, msg: string) =>
     expect(p).rejects.toMatchObject({ name: "ActionError", message: msg });
@@ -74,14 +72,6 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
   ];
   await d3;
   await Promise.all(r3);
-
-  const d4 = deleteCategory(store, cat);
-  const r4 = [
-    gone(updateCategory(store, cat, { name: "x" }), "找不到這個類別"),
-    gone(deleteCategory(store, cat), "找不到這個類別"),
-  ];
-  await d4;
-  await Promise.all(r4);
 
   const d5 = deleteCourse(store, c);
   const r5 = [

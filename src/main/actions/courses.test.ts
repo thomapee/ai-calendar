@@ -1,5 +1,4 @@
 import path from "node:path";
-import { PALETTE } from "../../shared/palette";
 import type { Store } from "../store";
 import {
   addClassTimes,
@@ -16,32 +15,9 @@ beforeEach(async () => {
 
 const course = (id: string) => store.data.courses.find((c) => c.id === id)!;
 
-test("addCourse stores the name, a folder named after it and a default color", async () => {
+test("addCourse stores the name and a folder named after it", async () => {
   const id = await addCourse(store, { name: " 微積分 " });
   expect(course(id)).toMatchObject({ name: "微積分", folder: "微積分" });
-  expect(course(id).color).toMatch(/^#[0-9a-f]{6}$/);
-});
-
-test("a new course gets the first palette colour no course uses, cycling when all are used", async () => {
-  const ids: string[] = [];
-  for (let i = 0; i < PALETTE.length; i++)
-    ids.push(await addCourse(store, { name: `課${i}` }));
-  expect(ids.map((id) => course(id).color)).toEqual([...PALETTE]);
-  const again = await addCourse(store, { name: "再一門" });
-  expect(course(again).color).toBe(PALETTE[0]);
-});
-
-test("addCourse and updateCourse ignore a colour key", async () => {
-  const id = await addCourse(store, {
-    name: "微積分",
-    color: "#123456",
-  } as { name: string });
-  const color = course(id).color;
-  expect(color).not.toBe("#123456");
-  await updateCourse(store, id, { color: "#123456" } as unknown as {
-    name: string;
-  });
-  expect(course(id).color).toBe(color);
 });
 
 test("addCourse refuses an empty or taken name", async () => {
@@ -88,7 +64,7 @@ test("updateCourse refuses a name another course has", async () => {
   );
 });
 
-test("a class time is a weekly 行程 to the end of the semester, named after the course, in 課程", async () => {
+test("a class time is a weekly 行程 to the end of the semester, named after the course", async () => {
   const id = await addCourse(store, { name: "微積分" });
   await addClassTimes(store, id, [
     {
@@ -98,11 +74,9 @@ test("a class time is a weekly 行程 to the end of the semester, named after th
     },
   ]);
   const e = store.data.events.at(-1)!;
-  const category = store.data.categories.find((c) => c.name === "課程")!;
   expect(e).toMatchObject({
     title: "微積分",
     courseId: id,
-    categoryId: category.id,
     date: "2026-11-23",
     start: "10:10",
     end: "12:00",

@@ -16,7 +16,6 @@ function ev(title: string): CalendarEvent {
   return {
     id: crypto.randomUUID(),
     title,
-    categoryId: null,
     notes: "",
     date: "2026-11-25",
     start: "14:00",
@@ -27,16 +26,9 @@ function ev(title: string): CalendarEvent {
   };
 }
 
-test("a missing file opens default data with five 類別", async () => {
+test("a missing file opens default data", async () => {
   const { store, recovered } = await Store.open(file);
   expect(recovered).toBeNull();
-  expect(store.data.categories.map((c) => c.name)).toEqual([
-    "課程",
-    "社團",
-    "打工",
-    "讀書",
-    "其他",
-  ]);
   expect(store.data.settings).toMatchObject({
     weekStartsOn: 1,
     dayStart: "08:00",
@@ -66,9 +58,31 @@ test("a file in an earlier app's format is set aside as older, not broken", asyn
 });
 
 test("a file from a newer app is refused and left as it is", async () => {
-  await writeFile(file, JSON.stringify({ version: 6 }));
+  await writeFile(file, JSON.stringify({ version: 7 }));
   await expect(Store.open(file)).rejects.toThrow("請安裝最新版");
-  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ version: 6 });
+  expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ version: 7 });
+});
+
+test("a version 5 file keeps its data and loses its 類別 and colours", async () => {
+  const { store } = await Store.open(file);
+  await store.change("新增行程：打工", (d) => {
+    d.events.push(ev("打工"));
+  });
+  const v6 = JSON.parse(await readFile(file, "utf8")) as {
+    events: object[];
+  };
+  const v5 = {
+    ...v6,
+    version: 5,
+    categories: [{ id: "k1", name: "課程" }],
+    events: v6.events.map((e) => ({ ...e, categoryId: "k1" })),
+  };
+  await writeFile(file, JSON.stringify(v5));
+  const { store: again, recovered } = await Store.open(file);
+  expect(recovered).toBeNull();
+  expect(again.data.version).toBe(6);
+  expect(again.data.events).toEqual(store.data.events);
+  expect(again.data).not.toHaveProperty("categories");
 });
 
 test("change saves to disk and reopening reads it back", async () => {

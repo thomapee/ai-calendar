@@ -10,14 +10,12 @@ const state: AppState = {
   canRedo: false,
   notice: "資料檔損毀，已另存為 data.broken-1.json 並重新開始",
   data: {
-    version: 5,
+    version: 6,
     tronclassSync: { homeworks: {}, scheduled: [] },
-    categories: [{ id: "c1", name: "打工", color: "#ff8a3d" }],
     events: [
       {
         id: "e1",
         title: "便利商店打工",
-        categoryId: "c1",
         notes: "",
         date: localToday(),
         start: "10:00",

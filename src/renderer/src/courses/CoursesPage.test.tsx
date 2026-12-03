@@ -8,7 +8,6 @@ import { CoursesPage } from "./CoursesPage";
 const course: Course = {
   id: "c1",
   name: "微積分",
-  color: "#4f7cff",
   folder: "微積分",
 };
 

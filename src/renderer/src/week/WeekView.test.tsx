@@ -3,9 +3,8 @@ import type { Data } from "../../../shared/types";
 import { WeekView } from "./WeekView";
 
 const data: Data = {
-  version: 5,
+  version: 6,
   tronclassSync: { homeworks: {}, scheduled: [] },
-  categories: [],
   events: [],
   courses: [],
   assignments: [],
@@ -99,7 +98,6 @@ test("a 讀書時段 of a 作業 already handed in shows a check", () => {
           {
             id: "e1",
             title: "報告",
-            categoryId: null,
             notes: "",
             date: "2026-11-18",
             start: "14:00",

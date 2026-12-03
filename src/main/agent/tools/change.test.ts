@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { addAssignment, addCategory, addCourse, addEvent } from "../../actions";
+import { addAssignment, addCourse, addEvent } from "../../actions";
 import { input, openTempStore } from "../../actions/test-helpers";
 import { realDisk } from "../../courses";
 import type { Store } from "../../store";
@@ -50,9 +50,6 @@ test("every tool in the plan exists", () => {
       "update_assignment",
       "delete_assignment",
       "schedule_study",
-      "add_category",
-      "update_category",
-      "delete_category",
     ].sort(),
   );
 });
@@ -263,26 +260,6 @@ test("schedule_study without an end plans an hour", async () => {
   expect(store.data.events[0]!.end).toBe("20:00");
 });
 
-test("the category tools add, rename and delete a 類別 as the AI's", async () => {
-  const text = await call("add_category", { name: "健身" });
-  const k = store.data.categories.find((c) => c.name === "健身")!;
-  expect(text).toContain(k.id);
-  await call("update_category", { id: k.id, name: "運動" });
-  expect(store.data.categories.find((c) => c.id === k.id)!.name).toBe("運動");
-  const e = await addEvent(store, { ...input, categoryId: k.id });
-  await call("delete_category", { id: k.id });
-  expect(store.data.categories.some((c) => c.id === k.id)).toBe(false);
-  expect(store.data.events.find((x) => x.id === e)!.categoryId).toBeNull();
-  expect(await store.undo()).toBe("AI 刪除類別：運動");
-});
-
-test("a duplicate 類別 name reaches the model as the action's message", async () => {
-  await addCategory(store, { name: "健身" });
-  await expect(call("add_category", { name: "健身" })).rejects.toThrow(
-    "已有同名類別",
-  );
-});
-
 test("a faux run adds a 行程 and a 課程 end to end", async () => {
   const results = await runTools(tools, [
     fauxToolCall("add_event", {
@@ -364,13 +341,8 @@ test("a single change on a day the 行程 does not happen is refused", async () 
   expect(store.data.events[0]!.repeat!.skip).toEqual([]);
 });
 
-test("update_event changes the 類別 (an empty one clears it) and stops a weekly repeat", async () => {
+test("update_event with repeat: null stops a weekly repeat", async () => {
   const id = await repeating();
-  const category = store.data.categories[0]!;
-  await call("update_event", { id, scope: "all", categoryId: category.id });
-  expect(store.data.events[0]!.categoryId).toBe(category.id);
-  await call("update_event", { id, scope: "all", categoryId: "" });
-  expect(store.data.events[0]!.categoryId).toBeNull();
   await call("update_event", { id, scope: "all", repeat: null });
   expect(store.data.events[0]!.repeat).toBeNull();
 });
@@ -390,12 +362,9 @@ test("update_course with a name and class times is one undo entry", async () => 
   expect(store.data.events).toEqual([]);
 });
 
-test("the tool texts say where 類別 ids come from and how to stop a repeat", () => {
-  const text = (name: string) =>
-    tools.find((t) => t.name === name)!.description;
-  expect(text("add_event")).toContain("類別 line of <context>");
-  expect(text("update_event")).toContain("repeat: null stops a weekly repeat");
-  expect(text("update_event")).toContain('categoryId "" clears');
+test("the update_event text says how to stop a repeat", () => {
+  const text = tools.find((t) => t.name === "update_event")!.description;
+  expect(text).toContain("repeat: null stops a weekly repeat");
 });
 
 test("update_course adding several class times is one entry named 「AI 新增上課時間：<課名>」", async () => {

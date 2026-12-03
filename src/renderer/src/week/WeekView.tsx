@@ -9,7 +9,6 @@ import {
   type Occurrence,
 } from "../../../shared/calendar";
 import type { Data } from "../../../shared/types";
-import { occurrenceColor } from "./colors";
 import { moveRange, rangeFromDrag, resizeEnd, type GridMetrics } from "./drag";
 import { DueBadge } from "./DueBadge";
 import { dueMarkers } from "./due";
@@ -105,7 +104,6 @@ export function WeekView({
   };
   const dayStartMin = toMinutes(visible.start);
   const height = (toMinutes(visible.end) - dayStartMin) * PX_PER_MIN;
-  const colorOf = (occ: Occurrence) => occurrenceColor(data, occ);
   /** A 讀書時段 of a 作業 already handed in. */
   const studyDone = (occ: Occurrence) =>
     occ.assignmentId !== null && handedIn.has(occ.assignmentId);
@@ -203,18 +201,17 @@ export function WeekView({
   const top = (time: string) => (toMinutes(time) - dayStartMin) * PX_PER_MIN;
 
   // The dashed preview of what the current drag will produce.
-  let ghost: { day: number; range: Range; color: string } | null = null;
+  let ghost: { day: number; range: Range } | null = null;
   if (drag?.kind === "create") {
     ghost = {
       day: drag.day,
       range: rangeFromDrag(drag.y0, drag.y1, metrics),
-      color: "#1f2b2e",
     };
   } else if (
     drag?.kind === "move" &&
     (Math.abs(drag.dx) >= CLICK_PX || Math.abs(drag.dy) >= CLICK_PX)
   ) {
-    ghost = { ...moveTarget(drag), color: colorOf(drag.occ) };
+    ghost = moveTarget(drag);
   } else if (drag?.kind === "resize") {
     const day = dates.indexOf(drag.occ.occurrenceDate);
     ghost = {
@@ -223,14 +220,12 @@ export function WeekView({
         start: drag.occ.start,
         end: resizeEnd(drag.occ.start, drag.occ.end, drag.dy, metrics),
       },
-      color: colorOf(drag.occ),
     };
   }
   if (!ghost && preview && dates.includes(preview.date)) {
     ghost = {
       day: dates.indexOf(preview.date),
       range: preview.range,
-      color: colorOf(preview.occ),
     };
   }
   const dragging =
@@ -316,7 +311,6 @@ export function WeekView({
                   onPointerDown={(e) => startCreate(e, day)}
                 >
                   {placed.map((p) => {
-                    const color = colorOf(p.occ);
                     const done = studyDone(p.occ);
                     const faded =
                       dragging?.id === p.occ.id &&
@@ -328,14 +322,12 @@ export function WeekView({
                         role="button"
                         tabIndex={0}
                         aria-label={`${p.occ.title} ${p.occ.start}–${p.occ.end}`}
-                        className={`absolute overflow-hidden rounded-[5px] border-l-[3px] px-1.5 py-1 text-left ${faded ? "opacity-30" : done ? "opacity-55" : ""}`}
+                        className={`absolute overflow-hidden rounded-[5px] border-l-[3px] border-event bg-event-wash px-1.5 py-1 text-left ${faded ? "opacity-30" : done ? "opacity-55" : ""}`}
                         style={{
                           top: p.top + 1,
                           height: Math.max(p.height - 2, 14),
                           left: `calc(${(p.col / p.cols) * 100}% + 2px)`,
                           width: `calc(${100 / p.cols}% - 4px)`,
-                          borderLeftColor: color,
-                          background: `color-mix(in srgb, ${color} 15%, white)`,
                         }}
                         onPointerDown={(e) => startMove(e, p.occ, day)}
                         onKeyDown={(e) => {
@@ -363,12 +355,10 @@ export function WeekView({
 
                   {ghost && ghost.day === day && (
                     <div
-                      className="pointer-events-none absolute inset-x-0.5 rounded-[5px] border-[1.5px] border-dashed"
+                      className="pointer-events-none absolute inset-x-0.5 rounded-[5px] border-[1.5px] border-dashed border-event bg-event-wash/50"
                       style={{
                         top: top(ghost.range.start),
                         height: top(ghost.range.end) - top(ghost.range.start),
-                        borderColor: ghost.color,
-                        background: `color-mix(in srgb, ${ghost.color} 8%, transparent)`,
                       }}
                     >
                       <span className="px-1.5 font-num text-[11px] text-ink tabular-nums">

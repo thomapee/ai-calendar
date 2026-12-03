@@ -24,10 +24,6 @@ export function CourseList({ courses, selectedId, onSelect }: Props) {
                   : "hover:bg-ink/4")
               }
             >
-              <span
-                className="size-2.5 shrink-0 rounded-full"
-                style={{ background: c.color }}
-              />
               <span className="truncate">{c.name}</span>
             </button>
           </li>

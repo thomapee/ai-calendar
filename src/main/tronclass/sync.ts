@@ -353,13 +353,11 @@ function planClassTimes(
     return;
   }
   if (rc.meetings.length === 0) return;
-  const categoryId = data.categories.find((c) => c.name === "課程")?.id ?? null;
   for (const m of rc.meetings) {
     const date = firstOn(term.start, m.weekday);
     plan.newEvents.push({
       id: newId(),
       title: course.name,
-      categoryId,
       notes: m.room ? `教室：${m.room}` : "",
       date,
       start: m.start,

@@ -91,7 +91,7 @@ export function readCalendar(
   return [`${header}：`, ...rows.map((r) => r.line)].join("\n");
 }
 
-/** One line per 課程 (name, id, unfinished 作業), then the 類別; the details are `readCourse`. */
+/** One line per 課程 (name, id, unfinished 作業); the details are `readCourse`. */
 export function readCourses(data: Readonly<Data>): string {
   const lines = data.courses.map((c) => {
     const open = data.assignments.filter(
@@ -100,11 +100,6 @@ export function readCourses(data: Readonly<Data>): string {
     return `${c.name}（id: ${c.id}，未完成作業 ${open}）`;
   });
   if (lines.length === 0) lines.push("還沒有課程。");
-  lines.push(
-    data.categories.length === 0
-      ? "沒有類別。"
-      : `類別：${data.categories.map((k) => `${k.name}（id: ${k.id}）`).join("、")}`,
-  );
   return lines.join("\n");
 }
 
@@ -159,7 +154,7 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_courses",
       label: APP_TOOL_LABELS.read_courses!,
       description:
-        "All courses, one line each: name, id, count of unfinished assignments; then the categories.",
+        "All courses, one line each: name, id, count of unfinished assignments.",
       params: z.object({}),
       run: () => Promise.resolve(readCourses(deps.store.data)),
     }),

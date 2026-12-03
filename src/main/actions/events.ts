@@ -26,16 +26,11 @@ function badBatch(): ActionError {
   return new ActionError(`一次要新增或刪除 1 到 ${MAX_BATCH} 個行程`);
 }
 
-function check(data: Readonly<Data>, e: CalendarEvent): void {
+function check(e: CalendarEvent): void {
   if (!e.title) throw new ActionError("請輸入標題");
   if (e.end <= e.start) throw new ActionError("結束時間要晚於開始時間");
   if (e.repeat?.until != null && e.repeat.until < e.date)
     throw new ActionError("重複結束日期不能早於開始日期");
-  if (
-    e.categoryId !== null &&
-    !data.categories.some((c) => c.id === e.categoryId)
-  )
-    throw new ActionError("找不到這個類別");
 }
 
 function find(data: Readonly<Data>, id: string): CalendarEvent {
@@ -78,7 +73,6 @@ function newEvent(input: EventInput): CalendarEvent {
     {
       id: crypto.randomUUID(),
       title: "",
-      categoryId: null,
       notes: "",
       date: value.date,
       start: value.start,
@@ -97,7 +91,7 @@ export async function addEvent(
 ): Promise<string> {
   const event = newEvent(input);
   return store.change(`新增行程：${event.title}`, (d) => {
-    check(d, event);
+    check(event);
     d.events.push(event);
     return event.id;
   });
@@ -116,7 +110,7 @@ export async function addEvents(
       : `新增 ${events.length} 個行程`,
     (d) => {
       for (const e of events) {
-        check(d, e);
+        check(e);
         d.events.push(e);
       }
       return events.map((e) => e.id);
@@ -151,13 +145,13 @@ export async function updateEvent(
           { ...fields, date: value.date ?? where.occurrenceDate },
           crypto.randomUUID(),
         );
-        check(d, single);
+        check(single);
         d.events = d.events.map((e) => (e.id === id ? series : e));
         d.events.push(single);
         return { id: single.id, title: single.title };
       }
       const next = apply(current, value);
-      check(d, next);
+      check(next);
       d.events = d.events.map((e) => (e.id === id ? next : e));
       return { id, title: next.title };
     },

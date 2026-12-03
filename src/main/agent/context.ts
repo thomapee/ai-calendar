@@ -34,23 +34,16 @@ const ATTACHMENT = "附件：";
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
 const COURSES = "課程：";
-const CATEGORIES = "類別：";
 
-/** One line of 課程 names and ids and one of 類別, so the AI needs no lookup for them. */
+/** One line of 課程 names and ids, so the AI needs no lookup for them. */
 function lookupLines(data: Readonly<Data>): string[] {
-  const list = (items: readonly { id: string; name: string }[]) =>
-    items.map((x) => `${oneLine(x.name)}（id: ${x.id}）`).join("、");
-  return [
-    ...(data.courses.length > 0 ? [`${COURSES}${list(data.courses)}`] : []),
-    ...(data.categories.length > 0
-      ? [`${CATEGORIES}${list(data.categories)}`]
-      : []),
-  ];
+  if (data.courses.length === 0) return [];
+  const list = data.courses.map((c) => `${oneLine(c.name)}（id: ${c.id}）`);
+  return [`${COURSES}${list.join("、")}`];
 }
 
 /**
- * The block for a message: always the time, then one line of course names and ids and one of 類別
- * names and ids, then the 作業
+ * The block for a message: always the time, then one line of course names and ids, then the 作業
  * and 時段 when given, then one line per attached file (its absolute path).
  */
 export function contextBlock(
@@ -102,7 +95,7 @@ export function splitContext(message: string): {
 }
 
 /**
- * The same block with the time and the course and 類別 lines brought up to date (for 編輯); the
+ * The same block with the time and the course line brought up to date (for 編輯); the
  * 作業, 時段 and 附件 lines stay as they were.
  */
 export function refreshBlock(
@@ -113,11 +106,9 @@ export function refreshBlock(
   const rest = block
     .split(NL)
     .slice(1, -1)
+    // A 類別 line comes from a conversation saved before 類別 were removed.
     .filter(
-      (line) =>
-        !line.startsWith("現在：") &&
-        !line.startsWith(COURSES) &&
-        !line.startsWith(CATEGORIES),
+      (line) => !/^(現在|類別)：/.test(line) && !line.startsWith(COURSES),
     );
   return `${OPEN}${[nowLine(now), ...lookupLines(data), ...rest].join(NL)}${CLOSE}`;
 }

@@ -9,7 +9,7 @@ import { testState } from "./test-state";
 const ok = { ok: true as const, value: undefined };
 
 const state = testState({
-  courses: [{ id: "c1", name: "微積分", color: "#4f7cff", folder: "微積分" }],
+  courses: [{ id: "c1", name: "微積分", folder: "微積分" }],
   assignments: [
     {
       id: "a1",

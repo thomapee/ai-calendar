@@ -6,24 +6,20 @@ import {
   addClassTimes,
   addCourse,
   addEvents,
-  addCategory,
   BAD_INPUT,
   deleteAssignment,
-  deleteCategory,
   deleteCourse,
   deleteEvents,
   scheduleAssignment,
   updateAssignment,
-  updateCategory,
   updateCourse,
   updateEvent,
 } from "../../actions";
 import {
   dayOfWeek,
-  occurrencesInWeek,
+  occursOn,
   shiftSeriesDate,
   WEEKDAYS,
-  weekStart,
 } from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import type { CalendarEvent, EventInput, Scope } from "../../../shared/types";
@@ -61,7 +57,6 @@ const newEvent = z.object({
   start: z.string(),
   end: z.string(),
   notes: z.string().optional(),
-  categoryId: z.string().optional(),
   repeat: z.object({ until: z.string().optional() }).optional(),
 });
 
@@ -73,7 +68,6 @@ function eventInput(e: z.infer<typeof newEvent>): EventInput {
     start: e.start,
     end: e.end,
     notes: e.notes ?? "",
-    categoryId: e.categoryId || null,
     repeat: e.repeat ? { until: e.repeat.until ?? null } : null,
   };
 }
@@ -91,16 +85,9 @@ function scopeOf(
   const event = events.find((e) => e.id === id);
   if (scope === "all" || !event?.repeat) return { mode: "all" };
   if (!occurrenceDate) throw new ActionError("只改這次需要指定日期");
-  if (!happensOn(event, occurrenceDate))
+  if (!occursOn(event, occurrenceDate))
     throw new ActionError("這天沒有這個行程");
   return { mode: "single", occurrenceDate };
-}
-
-/** Whether `event` has an occurrence on `date`. */
-function happensOn(event: CalendarEvent, date: string): boolean {
-  return occurrencesInWeek([event], weekStart(date, 0)).some(
-    (o) => o.occurrenceDate === date,
-  );
 }
 
 export function changeTools(deps: AppToolDeps): ToolDefinition[] {
@@ -110,8 +97,6 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   const eventById = (id: string) => data().events.find((e) => e.id === id);
   const assignment = (id: string) =>
     data().assignments.find((a) => a.id === id);
-  const categoryName = (id: string) =>
-    data().categories.find((c) => c.id === id)?.name ?? "";
 
   const tool = <S extends z.ZodType>(
     name: string,
@@ -124,7 +109,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   return [
     tool(
       "add_event",
-      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. categoryId from the 類別 line of <context>.`,
+      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever.`,
       z.object({ events: z.array(newEvent).min(1).max(100) }),
       async ({ events }) => {
         const ids = await addEvents(ai, events.map(eventInput));
@@ -142,7 +127,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_event",
-      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes). repeat: null stops a weekly repeat; categoryId "" clears the 類別.`,
+      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes). repeat: null stops a weekly repeat.`,
       z.object({
         id: z.string(),
         scope: z.enum(["single", "all"]),
@@ -152,17 +137,15 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
         start: z.string().optional(),
         end: z.string().optional(),
         notes: z.string().optional(),
-        categoryId: z.string().optional(),
         repeat: z
           .object({ until: z.string().optional() })
           .nullable()
           .optional(),
       }),
-      async ({ id, scope, occurrenceDate, repeat, categoryId, ...fields }) => {
+      async ({ id, scope, occurrenceDate, repeat, ...fields }) => {
         const where = scopeOf(data().events, id, scope, occurrenceDate);
         const patch: Partial<EventInput> = patchOf({
           ...fields,
-          categoryId: categoryId === undefined ? undefined : categoryId || null,
           repeat: repeat && { until: repeat.until ?? null },
         });
         const current = eventById(id);
@@ -177,7 +160,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
             throw new ActionError(
               "改整個重複行程的日期時，要用 occurrenceDate 說明是從哪一次移過去",
             );
-          if (!happensOn(current, occurrenceDate))
+          if (!occursOn(current, occurrenceDate))
             throw new ActionError("這天沒有這個行程");
           patch.date = shiftSeriesDate(
             current.date,
@@ -313,34 +296,6 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
         );
         const e = eventById(eventId)!;
         return `已安排讀書時段「${e.title}」${when(e)}（行程 id: ${eventId}）`;
-      },
-    ),
-    tool(
-      "add_category",
-      "Add an event category; it gets the next color.",
-      z.object({ name: z.string() }),
-      async ({ name }) => {
-        const id = await addCategory(ai, { name });
-        return `已新增類別「${categoryName(id)}」（id: ${id}）`;
-      },
-    ),
-    tool(
-      "update_category",
-      "Rename a category.",
-      z.object({ id: z.string(), name: z.string() }),
-      async ({ id, name }) => {
-        await updateCategory(ai, id, { name });
-        return `已修改類別「${categoryName(id)}」（id: ${id}）`;
-      },
-    ),
-    tool(
-      "delete_category",
-      "Delete a category; its events become uncategorized.",
-      z.object({ id: z.string() }),
-      async ({ id }) => {
-        const name = categoryName(id);
-        await deleteCategory(ai, id);
-        return `已刪除類別「${name}」`;
       },
     ),
   ];

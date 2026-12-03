@@ -21,7 +21,6 @@ export async function openTempStore(): Promise<Store> {
 
 export const input: EventInput = {
   title: "讀書",
-  categoryId: null,
   notes: "",
   date: "2026-11-18",
   start: "14:00",

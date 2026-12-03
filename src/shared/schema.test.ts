@@ -14,7 +14,6 @@ test("input dates must exist on the calendar", () => {
   expect(
     eventInputSchema.safeParse({
       title: "a",
-      categoryId: null,
       notes: "",
       date: "2026-02-31",
       start: "10:00",
@@ -26,14 +25,12 @@ test("input dates must exist on the calendar", () => {
 
 test("saved data with an impossible date still loads", () => {
   const data = {
-    version: 5,
+    version: 6,
     tronclassSync: { homeworks: {}, scheduled: [] },
-    categories: [],
     events: [
       {
         id: "e",
         title: "t",
-        categoryId: null,
         notes: "",
         date: "2026-02-31",
         start: "10:00",

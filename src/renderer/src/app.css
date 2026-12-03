@@ -10,6 +10,9 @@
   --color-line-strong: #c4ccc3;
   --color-today: #e8efe6;
   --color-danger: #b5402c;
+  /* Every 行程 on the week grid: its left edge, and a light wash of it behind. */
+  --color-event: #8fa89b;
+  --color-event-wash: #eef3ef;
 
   --font-sans:
     "Microsoft JhengHei UI", "Microsoft JhengHei", "Segoe UI Variable Text",

@@ -77,7 +77,6 @@ test("scheduleAssignment makes a 讀書時段 linked to the 作業, an hour long
     start: "19:00",
     end: "20:00",
     repeat: null,
-    categoryId: null,
     courseId,
     assignmentId: a,
   });

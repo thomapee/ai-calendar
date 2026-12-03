@@ -41,10 +41,6 @@ export function AssignmentDetail({
             onClick={onBack}
             className="flex items-center gap-1.5 self-start text-[13px] text-ink-soft hover:text-ink"
           >
-            <span
-              className="size-2 rounded-full"
-              style={{ background: course.color }}
-            />
             ← {course.name}
           </button>
           <div className="flex items-center gap-2">

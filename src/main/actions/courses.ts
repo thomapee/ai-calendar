@@ -1,5 +1,4 @@
 import path from "node:path";
-import { nextColor } from "../../shared/palette";
 import { semesterOf } from "../../shared/calendar";
 import {
   classTimeInputSchema,
@@ -135,7 +134,6 @@ export async function addCourse(
     const course: Course = {
       id: crypto.randomUUID(),
       name,
-      color: nextColor(d.courses.map((c) => c.color)),
       folder: newFolder(
         name,
         d.courses.map((c) => c.folder),
@@ -244,11 +242,9 @@ function classEvent(
   course: Course,
   time: ClassTime,
 ): CalendarEvent {
-  const category = d.categories.find((c) => c.name === "課程");
   return {
     id: crypto.randomUUID(),
     title: course.name,
-    categoryId: category?.id ?? null,
     notes: "",
     ...time,
     repeat: { until: semesterOf(time.date).end, skip: [] },

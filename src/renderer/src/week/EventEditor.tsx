@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Result } from "../../../shared/api";
-import type { Category, EventInput, Scope } from "../../../shared/types";
+import type { EventInput, Scope } from "../../../shared/types";
 import { Button, Field, inputClass } from "../ui";
 
 type Props = {
-  categories: Category[];
   initial: EventInput;
   /** Set when editing an existing 行程. */
   existing: { occurrenceDate: string; repeating: boolean } | null;
@@ -16,7 +15,6 @@ type Props = {
 type Asking = null | "save" | "delete";
 
 export function EventEditor({
-  categories,
   initial,
   existing,
   onSave,
@@ -141,21 +139,6 @@ export function EventEditor({
             />
           </Field>
         </div>
-
-        <Field label="類別" className="mt-3">
-          <select
-            className={inputClass}
-            value={form.categoryId ?? ""}
-            onChange={(e) => set("categoryId", e.target.value || null)}
-          >
-            <option value="">未分類</option>
-            {categories.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
-        </Field>
 
         <div className="mt-3 flex h-9 items-center gap-3">
           <label className="flex items-center gap-2 text-[13px]">

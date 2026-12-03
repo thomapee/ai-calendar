@@ -4,7 +4,6 @@ import { fromMinutes } from "../../../shared/calendar";
 import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button, Field, inputClass, useInlineError } from "../ui";
 import { AiSettings } from "./AiSettings";
-import { CategoryList } from "./CategoryList";
 import { TronClassSettings } from "./TronClassSettings";
 
 /** The 工作資料夾 as the student knows it. */
@@ -20,7 +19,7 @@ export function SettingsScreen({
   state: AppState;
   onBack: () => void;
 }) {
-  const { categories, settings } = state.data;
+  const { settings } = state.data;
   const { error, run } = useInlineError();
   const [version, setVersion] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -41,19 +40,6 @@ export function SettingsScreen({
 
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="mx-auto flex max-w-[560px] flex-col gap-10 px-5 py-8">
-          <section>
-            <h2 className="mb-1 text-[15px] font-semibold">類別</h2>
-            <p className="mb-4 text-[13px] text-ink-soft">
-              行程在週曆上用類別的顏色顯示。
-            </p>
-            <CategoryList
-              categories={categories}
-              onAdd={(input) => window.api.addCategory(input)}
-              onUpdate={(id, patch) => window.api.updateCategory(id, patch)}
-              onDelete={(id) => window.api.deleteCategory(id)}
-            />
-          </section>
-
           <section>
             <h2 className="mb-4 text-[15px] font-semibold">週曆</h2>
             <div className="grid grid-cols-2 gap-3">
@@ -139,7 +125,7 @@ export function SettingsScreen({
           <section>
             <h2 className="mb-1 text-[15px] font-semibold">清空所有資料</h2>
             <p className="mb-4 text-[13px] text-ink-soft">
-              行程、課程、作業、類別、設定、AI 對話、API 金鑰和 TronClass
+              行程、課程、作業、設定、AI 對話、API 金鑰和 TronClass
               帳號都會刪除，無法復原；工作資料夾會移到資源回收筒。之後 AI日曆
               會重新開啟。
             </p>

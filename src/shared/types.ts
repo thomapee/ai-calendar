@@ -2,7 +2,6 @@ import type { z } from "zod";
 import type {
   aiSettingsSchema,
   assignmentSchema,
-  categorySchema,
   courseSchema,
   dataSchema,
   eventInputSchema,
@@ -17,7 +16,6 @@ import type {
 } from "./schema";
 
 /* The data's shapes, defined once as the zod schemas that check them. */
-export type Category = z.infer<typeof categorySchema>;
 export type Repeat = z.infer<typeof repeatSchema>;
 export type CalendarEvent = z.infer<typeof eventSchema>;
 export type Course = z.infer<typeof courseSchema>;

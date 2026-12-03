@@ -1,4 +1,3 @@
-import { nextColor } from "../../shared/palette";
 import type {
   TronClassCheckResult,
   TronClassProgress,
@@ -38,7 +37,6 @@ function applyPlan(d: Data, plan: SyncPlan, disk: Disk): void {
   for (const c of plan.newCourses) {
     d.courses.push({
       ...c,
-      color: nextColor(d.courses.map((x) => x.color)),
       folder: newFolder(
         c.name,
         d.courses.map((x) => x.folder),

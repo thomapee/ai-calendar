@@ -38,7 +38,6 @@ function data(
 const course = (id: string, name: string, tronclassId?: number): Course => ({
   id,
   name,
-  color: "#4f7cff",
   folder: name,
   ...(tronclassId ? { tronclassId } : {}),
 });
@@ -276,7 +275,6 @@ const FRI = { weekday: 5, start: "10:15", end: "12:00", room: "" };
 const event = (over: Partial<CalendarEvent>): CalendarEvent => ({
   id: "e1",
   title: "基礎寫作",
-  categoryId: null,
   notes: "",
   date: "2026-09-14",
   start: "13:10",
@@ -299,18 +297,15 @@ test("class times: a course with a semester is looked up, then gets weekly 行�
   expect(before.newEvents).toEqual([]);
 
   const plan = planSync(remote({ meetings: [MON, FRI] }), local, newId);
-  const category = local.categories.find((c) => c.name === "課程")!.id;
   expect(plan.lookups).toEqual([]);
   expect(plan.newEvents).toEqual([
     event({
       id: "new-1",
-      categoryId: category,
       notes: "教室：13102",
       repeat: { until: "2027-01-15", skip: ["2026-09-28", "2026-10-26"] },
     }),
     event({
       id: "new-2",
-      categoryId: category,
       date: "2026-09-18",
       start: "10:15",
       end: "12:00",
