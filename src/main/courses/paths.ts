@@ -9,12 +9,12 @@ export function workspaceRoot(
   return data.settings.workspaceRoot ?? defaultRoot;
 }
 
-/** A course folder is relative to the 工作資料夾, or absolute after 重新指定. */
+/** A course folder is relative to the 工作資料夾; absolute only in data from when 重新指定 existed. */
 export function courseDir(root: string, course: Course): string {
   return path.resolve(root, course.folder);
 }
 
-/** An assignment folder is relative to its course folder, or absolute after 重新指定. */
+/** An assignment folder is relative to its course folder; absolute only in data from when 重新指定 existed. */
 export function assignmentDir(
   root: string,
   course: Course,

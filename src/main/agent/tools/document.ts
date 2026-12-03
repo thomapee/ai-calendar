@@ -30,7 +30,7 @@ export const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
 /** Why a page comes with a picture: little text, a figure on it, or the model asked. */
 type Why = "sparse" | "figure" | "asked";
 type Page = { n: number; text: string; images: { path: string; why: Why }[] };
-export type Result = {
+type Result = {
   error?: string;
   total: number;
   unit: string;
@@ -58,7 +58,7 @@ function parsePages(pages: string | undefined): [number, number] {
   return [first, Math.min(last, first + DEFAULT_PAGES - 1)];
 }
 
-export function runPython(
+function runPython(
   python: NonNullable<DocumentDeps["python"]>,
   args: string[],
   signal: AbortSignal | undefined,

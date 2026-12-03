@@ -15,8 +15,6 @@ type Props = {
   onRemoveAttachment: (id: number) => void;
   /** Focuses the box each time this number changes (and at the start when above 0). */
   focusKey?: number;
-  /** The box starts with this text and focus (a message handed over while there was no key). */
-  initialText?: string;
 };
 
 /** Enter inside an input method's candidate window confirms text; it must not send. */
@@ -32,9 +30,8 @@ export function Composer({
   onAttach,
   onRemoveAttachment,
   focusKey = 0,
-  initialText = "",
 }: Props) {
-  const [text, setText] = useState(initialText);
+  const [text, setText] = useState("");
   const box = useRef<HTMLTextAreaElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
@@ -96,7 +93,6 @@ export function Composer({
         />
         <textarea
           ref={box}
-          autoFocus={initialText !== ""}
           aria-label="給 AI 的訊息"
           rows={2}
           value={text}

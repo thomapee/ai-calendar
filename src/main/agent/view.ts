@@ -94,11 +94,9 @@ function toolStep(
     ? result
       ? (textOf(result.content).split(/\r?\n/)[0] ?? "")
       : str(args.title)
-    : tool === "powershell" || tool === "bash"
+    : tool === "powershell"
       ? str(args.command)
-      : tool === "grep" || tool === "find"
-        ? str(args.pattern)
-        : str(args.path) || (tool === "ls" ? "." : "");
+      : str(args.path) || (tool === "ls" ? "." : "");
   let change: ToolStepView["change"] = null;
   if (tool === "edit" && Array.isArray(args.edits)) {
     const edits = args.edits as { oldText?: unknown; newText?: unknown }[];

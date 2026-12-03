@@ -15,7 +15,12 @@ import type {
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
-import { courseFolders, setReadOnly, workspaceRoot, type Disk } from "../courses";
+import {
+  courseFolders,
+  setReadOnly,
+  workspaceRoot,
+  type Disk,
+} from "../courses";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck } from "../tronclass";
 import {
