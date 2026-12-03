@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readdir, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { insideAny } from "./guard";
 import { loadPi } from "./pi";
 import { guardedPowerShell } from "./powershell";
 import {
@@ -138,6 +139,7 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
               trashed.push(file);
               await rename(file, path.join(bin, path.basename(file)));
             },
+            keep: (file) => insideAny(file, [path.join(root, "教材")]),
           },
         ),
       );
@@ -172,7 +174,9 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       for (const f of ["a.txt", "b.txt", "c.txt"])
         await writeFile(path.join(s.root, f), f);
       await mkdir(path.join(s.root, "sub"));
-      const [removed, outside, moved] = await runTools(
+      await mkdir(path.join(s.root, "教材"));
+      await writeFile(path.join(s.root, "教材", "k.txt"), "k");
+      const [removed, outside, moved, kept] = await runTools(
         [s.tool],
         [
           s.shell("Remove-Item a.txt; Test-Path a.txt"),
@@ -180,6 +184,7 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
           s.shell(
             `Move-Item b.txt sub; Rename-Item sub\\b.txt d.txt; Get-ChildItem c.txt | Move-Item -Destination '${path.join(s.root, "sub")}'; (Get-ChildItem sub -Name) -join ','`,
           ),
+          s.shell("Remove-Item 教材 -Recurse"),
         ],
       );
       expect(removed?.isError).toBe(false);
@@ -189,6 +194,8 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       expect(outside?.isError).toBe(true);
       expect(existsSync(path.join(s.outside, "secret.txt"))).toBe(true);
       expect(moved?.text).toContain("c.txt,d.txt");
+      expect(kept?.isError).toBe(true);
+      expect(existsSync(path.join(s.root, "教材", "k.txt"))).toBe(true);
     }, 120_000);
 
     it("stops a command at its timeout", async () => {

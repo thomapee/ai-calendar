@@ -15,7 +15,7 @@ import type {
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
-import { setReadOnly, workspaceRoot, type Disk } from "../courses";
+import { appFolders, setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck } from "../tronclass";
 import {
@@ -31,7 +31,12 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints, listFiles } from "./checkpoints";
-import { guardedFileTools, type PrivateArea, type Reach } from "./guard";
+import {
+  guardedFileTools,
+  insideAny,
+  type PrivateArea,
+  type Reach,
+} from "./guard";
 import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
 import type { Keys } from "./keys";
 import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
@@ -174,13 +179,17 @@ export function createAgent(deps: AgentDeps) {
 
   /**
    * Runs one of the AI's PowerShell commands, noting for 還原檔案 the files it created in the
-   * 工作資料夾 (教材 and tool folders left out), under the turn of the newest student message.
+   * 工作資料夾, under the turn of the newest student message. 教材, 附件 and tool folders are left
+   * out: what comes in there meanwhile is a download, not the AI's.
    */
   async function watchShell<T>(run: () => Promise<T>): Promise<T> {
     const turn = userEntries().at(-1);
     if (!manager || !turn) return run();
     const conv = manager.getSessionId();
-    const list = () => listFiles(root(), materials()).catch(() => null);
+    const skip = appFolders(store.data, deps.defaultRoot).filter(
+      (dir) => path.basename(dir) === "教材" || path.basename(dir) === "附件",
+    );
+    const list = () => listFiles(root(), skip).catch(() => null);
     const before = await list();
     try {
       return await run();
@@ -368,6 +377,11 @@ export function createAgent(deps: AgentDeps) {
             denied: [deps.privateDir],
             temp: path.join(deps.privateDir, "shell"),
             trashItem: deps.trashItem,
+            keep: (target) =>
+              insideAny(target, materials()) ||
+              appFolders(store.data, deps.defaultRoot).some((dir) =>
+                insideAny(dir, [target]),
+              ),
           })
         : undefined;
       const tools = [

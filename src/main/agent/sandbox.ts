@@ -54,6 +54,8 @@ export type SandboxPolicy = {
   temp: string;
   /** Sends a file to the Recycle Bin, which the container cannot reach (`shell.trashItem`). */
   trashItem: (fullPath: string) => Promise<void>;
+  /** Whether a path is one the Recycle Bin requests may not take: 教材, the app's own folders. */
+  keep: (fullPath: string) => boolean;
 };
 
 /** The shell and its arguments before the command (Pi's `getPowerShellConfig`). */
@@ -132,22 +134,23 @@ export function sandboxEnv(
 
 /**
  * Sends `target` to the Recycle Bin for the container: 0 when it went, 5 (access denied) when it
- * is not inside one of `roots` by its real path (a junction cannot point it elsewhere) or is a
- * root itself, 1 when it failed.
+ * is not inside one of `roots` by its real path (a junction cannot point it elsewhere), is a root
+ * itself or is one `policy` keeps, 1 when it failed.
  */
 async function trashFor(
   target: string,
   roots: readonly string[],
-  trashItem: (fullPath: string) => Promise<void>,
+  policy: Pick<SandboxPolicy, "trashItem" | "keep">,
 ): Promise<number> {
   if (
     !path.isAbsolute(target) ||
     !insideAny(target, roots) ||
-    roots.some((root) => insideAny(root, [target]))
+    roots.some((root) => insideAny(root, [target])) ||
+    policy.keep(target)
   )
     return 5;
   try {
-    await trashItem(target);
+    await policy.trashItem(target);
     return 0;
   } catch {
     return 1;
@@ -162,7 +165,7 @@ async function trashFor(
 function serveTrash(
   channel: string,
   roots: readonly string[],
-  trashItem: (fullPath: string) => Promise<void>,
+  policy: Pick<SandboxPolicy, "trashItem" | "keep">,
 ): () => Promise<void> {
   let busy: Promise<void> = Promise.resolve();
   const answer = async () => {
@@ -171,7 +174,7 @@ function serveTrash(
       const request = path.join(channel, name);
       const target = (await readFile(request, "utf8").catch(() => "")).trim();
       await rm(request, { force: true });
-      const code = await trashFor(target, roots, trashItem);
+      const code = await trashFor(target, roots, policy);
       const result = request.replace(/\.req$/, ".res");
       await writeFile(`${result}.tmp`, String(code));
       await rename(`${result}.tmp`, result);
@@ -258,7 +261,7 @@ export function sandboxedOperations(
       const stderr = proc.standardError;
       stdout?.on("data", onData);
       stderr?.on("data", onData);
-      const stopTrash = serveTrash(channel, roots, policy.trashItem);
+      const stopTrash = serveTrash(channel, roots, policy);
       let timedOut = false;
       const kill = () => proc.kill();
       const timer =
