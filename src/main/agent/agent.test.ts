@@ -57,8 +57,6 @@ async function setup(
     tokensPerSecond?: number;
     key?: boolean;
     hasPython?: boolean;
-    /** Treat the test model like a Gemini 3+ on Google: the built-in tools are on. */
-    search?: boolean;
     /** Replaces the reading and resizing of attached images. */
     loadImages?: AgentDeps["loadImages"];
     /** Whether a TronClass account is saved. */
@@ -104,7 +102,6 @@ async function setup(
         await rm(p);
       },
       provider: "faux",
-      supportsSearch: () => options.search === true,
       thumbnail: () => "data:image/png;base64,thumb",
       openPath: (p) => {
         opened.push(p);
@@ -182,8 +179,11 @@ describe("agent", () => {
     return names;
   }
 
-  it("offers export_pdf, read_document and read_course, and no web tools of our own", async () => {
+  it("offers Pi's read, write, edit and powershell, export_pdf, read_document and read_course, and no web tools of our own", async () => {
     const names = await offered(await setup());
+    for (const name of ["read", "write", "edit", "powershell"])
+      expect(names).toContain(name);
+    expect(names).not.toContain("ls");
     expect(names).toContain("export_pdf");
     expect(names).toContain("read_document");
     expect(names).toContain("read_course");
@@ -320,8 +320,8 @@ describe("agent", () => {
   });
 
   describe("Google's built-in tools", () => {
-    it("loads as an inline extension that changes a Gemini 3+ request", async () => {
-      const s = await setup({ search: true });
+    it("loads as an inline extension that changes a Gemini request", async () => {
+      const s = await setup();
       s.fake.respond([fauxAssistantMessage("好")]);
       await s.agent.send("嗨");
       await settled(s.agent);
@@ -339,127 +339,22 @@ describe("agent", () => {
       });
     });
 
-    it("leaves requests alone when the model does not take them", async () => {
-      const s = await setup({ search: false });
-      s.fake.respond([fauxAssistantMessage("好")]);
+    it("a bad key is reported as one", async () => {
+      const s = await setup();
+      s.fake.respond([
+        fauxAssistantMessage([], {
+          stopReason: "error",
+          errorMessage:
+            '400: {"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
+        }),
+      ]);
       await s.agent.send("嗨");
-      await settled(s.agent);
-      const request = { model: "gemini-2.5-flash", contents: [], config: {} };
-      expect(await s.agent.beforeRequest(request)).toBe(request);
-    });
-
-    const google = { model: "gemini-4-x", contents: [], config: {} };
-    const hasTools = async (s: Setup) =>
-      (
-        (await s.agent.beforeRequest(google)) as {
-          config: { tools?: unknown[] };
-        }
-      ).config.tools !== undefined;
-    /** A scripted reply that first sends a Google request through the session's extensions. */
-    const asRequest =
-      (s: Setup, carried: boolean[], message: ReturnType<typeof error>) =>
-      async () => {
-        carried.push(await hasTools(s));
-        return message;
-      };
-    const error = (errorMessage: string) =>
-      fauxAssistantMessage([], { stopReason: "error", errorMessage });
-    const limitZero = () =>
-      error(
-        '{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details. limit: 0","status":"RESOURCE_EXHAUSTED"}}',
-      );
-    const wait = (s: Setup, calls: number) =>
-      vi.waitFor(
-        async () => {
-          const v = await settled(s.agent);
-          if (s.fake.calls() < calls) throw new Error("not retried yet");
-          return v;
-        },
-        { timeout: 12000, interval: 20 },
-      );
-    const partsOf = (view: Awaited<ReturnType<typeof settled>>) => {
+      const view = await settled(s.agent);
+      expect(s.fake.calls()).toBe(1);
       const reply = view.items.find((i) => i.role === "assistant");
-      return reply?.role === "assistant" ? reply : undefined;
-    };
-
-    it("a 429 limit-0 refusal is retried once without the tools; when that works, says so calmly and keeps search off", async () => {
-      const s = await setup({ search: true });
-      const carried: boolean[] = [];
-      s.fake.respond([
-        asRequest(s, carried, limitZero()),
-        asRequest(s, carried, fauxAssistantMessage("沒搜尋的答案")),
-      ]);
-      await s.agent.send("今天天氣");
-      const view = await wait(s, 2);
-      expect(carried).toEqual([true, false]);
-      expect(view.error).toBeNull();
-      const reply = partsOf(view);
-      expect(reply?.error).toBeNull();
-      expect(reply?.parts).toContainEqual({
-        type: "notice",
-        text: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答",
-      });
-      expect(reply?.parts).toContainEqual({
-        type: "text",
-        text: "沒搜尋的答案",
-      });
-      // Refused: off for this key from now on.
-      expect(await hasTools(s)).toBe(false);
-    }, 20000);
-
-    it("when the retry fails too, shows the original error and turns the tools back on", async () => {
-      const s = await setup({ search: true });
-      const carried: boolean[] = [];
-      s.fake.respond([
-        asRequest(s, carried, error("400 google_search is not supported")),
-        asRequest(s, carried, error("something else broke")),
-      ]);
-      await s.agent.send("嗨");
-      const view = await wait(s, 2);
-      expect(carried).toEqual([true, false]);
-      expect(s.fake.calls()).toBe(2);
-      const reply = partsOf(view);
-      expect(reply?.error).toContain("google_search is not supported");
-      expect(reply?.parts.some((p) => p.type === "notice")).toBe(false);
-      expect(await hasTools(s)).toBe(true);
-    }, 20000);
-
-    it("leaves a transient 503 to Pi's own retry, tools and all", async () => {
-      const s = await setup({ search: true });
-      const carried: boolean[] = [];
-      s.fake.respond([
-        asRequest(s, carried, error("503 service unavailable")),
-        asRequest(s, carried, fauxAssistantMessage("好")),
-      ]);
-      await s.agent.send("嗨");
-      const view = await wait(s, 2);
-      expect(carried).toEqual([true, true]);
-      expect(partsOf(view)?.parts.some((p) => p.type === "notice")).toBe(false);
-      expect(partsOf(view)?.error).toBeNull();
-      expect(await hasTools(s)).toBe(true);
-    }, 20000);
-
-    it("does nothing for a model without the tools", async () => {
-      const s = await setup({ search: false });
-      s.fake.respond([limitZero()]);
-      await s.agent.send("嗨");
-      const view = await settled(s.agent);
-      expect(s.fake.calls()).toBe(1);
-      expect(partsOf(view)?.error).toBe("用量已達上限，請稍後再試");
-    });
-
-    it("a bad key is reported as one, without a second request", async () => {
-      const s = await setup({ search: true });
-      s.fake.respond([
-        error(
-          '400: {"error":{"code":400,"message":"API key not valid.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}',
-        ),
-      ]);
-      await s.agent.send("嗨");
-      const view = await settled(s.agent);
-      expect(s.fake.calls()).toBe(1);
-      expect(partsOf(view)?.error).toBe("API 金鑰無效，請到設定檢查");
-      expect(await hasTools(s)).toBe(true);
+      expect(reply?.role === "assistant" && reply.error).toBe(
+        "API 金鑰無效，請到設定檢查",
+      );
     });
   });
 
@@ -638,7 +533,7 @@ describe("agent", () => {
       return fauxAssistantMessage("改成表格了");
     };
     fake.respond([
-      fauxAssistantMessage([fauxToolCall("ls", { path: "." })], {
+      fauxAssistantMessage([fauxToolCall("read", { path: "筆記.txt" })], {
         stopReason: "toolUse",
       }),
       second,
@@ -1010,9 +905,12 @@ describe("attachments", () => {
     s.fake.respond([
       async () => {
         await steer;
-        return fauxAssistantMessage([fauxToolCall("ls", { path: "." })], {
-          stopReason: "toolUse",
-        });
+        return fauxAssistantMessage(
+          [fauxToolCall("read", { path: "筆記.txt" })],
+          {
+            stopReason: "toolUse",
+          },
+        );
       },
       answering(seen),
     ]);
@@ -1031,7 +929,7 @@ describe("attachments", () => {
     const s = await setup({ tokensPerSecond: 50 });
     const f = await files(s);
     s.fake.respond([
-      fauxAssistantMessage([fauxToolCall("ls", { path: "." })], {
+      fauxAssistantMessage([fauxToolCall("read", { path: "筆記.txt" })], {
         stopReason: "toolUse",
       }),
       fauxAssistantMessage("好"),

@@ -66,7 +66,7 @@ export type Grounding = {
 };
 
 export type AssistantPart =
-  | { type: "text" | "thinking" | "notice"; text: string }
+  | { type: "text" | "thinking"; text: string }
   | { type: "tool"; step: ToolStepView }
   | {
       type: "sources";

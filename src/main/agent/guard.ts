@@ -1,14 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { realpathSync } from "node:fs";
-import {
-  access,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { access, mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { constants } from "node:fs";
 import path from "node:path";
 import type { Pi } from "./pi";
@@ -123,7 +115,7 @@ export type FileGuard = {
 };
 
 /**
- * Pi's `read`, `ls`, `write` and `edit` tools with file operations that stay within `reach`, and
+ * Pi's `read`, `write` and `edit` tools with file operations that stay within `reach`, and
  * for writes out of any 教材 folder. The check runs on the absolute path Pi has already resolved
  * (`/c/…`, `file:///…`, `~`, relative), so no path spelling gets around it. They replace the
  * built-in tools of the same names; write and edit run one at a time, like the app's tools.
@@ -158,22 +150,6 @@ export function guardedFileTools(
         return fileChunks(p);
       },
       detectImageMimeType: (p) => pi.detectSupportedImageMimeTypeFromFile(p),
-    },
-  });
-  const ls = pi.createLsToolDefinition(cwd, {
-    operations: {
-      exists: async (p) => {
-        readable(p);
-        return access(p).then(
-          () => true,
-          () => false,
-        );
-      },
-      stat: (p) => stat(p),
-      readdir: async (p) => {
-        readable(p);
-        return readdir(p);
-      },
     },
   });
   const write = pi.createWriteToolDefinition(cwd, {
@@ -221,7 +197,6 @@ export function guardedFileTools(
   });
   return [
     local(read),
-    local(ls),
     { ...local(write), executionMode: "sequential" },
     { ...local(edit), executionMode: "sequential" },
   ] as ToolDefinition[];

@@ -84,7 +84,7 @@ describe("guarded file tools in a Pi session", () => {
       agentDir,
       model: fake.model,
       modelRuntime: fake.runtime,
-      tools: ["read", "ls", "write", "edit"],
+      tools: ["read", "write", "edit"],
       customTools: guardedFileTools(pi, root, {
         reach: {
           read: [root, `${root}-skills`],
@@ -103,37 +103,35 @@ describe("guarded file tools in a Pi session", () => {
     return { root, materials, app, results };
   }
 
-  it("never reads, lists or writes the app's own folder, but pasted attachments", async () => {
+  it("never reads or writes the app's own folder, but pasted attachments", async () => {
     const { app, results } = await run((r) => [
       fauxToolCall("read", { path: path.join(r, "app", "keys.json") }),
       fauxToolCall("read", { path: "APP/Keys.json" }),
-      fauxToolCall("ls", { path: "app" }),
       fauxToolCall("write", { path: "app/data.json", content: "{}" }),
       fauxToolCall("read", {
         path: "app/conversations/attachments/截圖.txt",
       }),
     ]);
     const texts = results.map((r) => JSON.stringify(r.content));
-    expect(texts.slice(0, 4)).toEqual(
-      Array(4).fill(expect.stringContaining("AI日曆 自己的資料")),
+    expect(texts.slice(0, 3)).toEqual(
+      Array(3).fill(expect.stringContaining("AI日曆 自己的資料")),
     );
-    expect(texts[4]).toContain("貼上的");
+    expect(texts[3]).toContain("貼上的");
     expect(existsSync(path.join(app, "data.json"))).toBe(false);
   });
 
   it("reads the skills but nothing else outside the 工作資料夾, and writes only inside it", async () => {
     const { root, results } = await run((r) => [
       fauxToolCall("read", { path: path.join(`${r}-外`, "secret.txt") }),
-      fauxToolCall("ls", { path: `${r}-外` }),
       fauxToolCall("write", { path: `${r}-外/new.txt`, content: "x" }),
       fauxToolCall("write", { path: `${r}-skills/x.md`, content: "x" }),
       fauxToolCall("read", { path: path.join(`${r}-skills`, "SKILL.md") }),
     ]);
     const texts = results.map((r) => JSON.stringify(r.content));
-    expect(texts.slice(0, 4)).toEqual(
-      Array(4).fill(expect.stringContaining("只能讀寫工作資料夾")),
+    expect(texts.slice(0, 3)).toEqual(
+      Array(3).fill(expect.stringContaining("只能讀寫工作資料夾")),
     );
-    expect(texts[4]).toContain("技能");
+    expect(texts[3]).toContain("技能");
     expect(existsSync(path.join(`${root}-外`, "new.txt"))).toBe(false);
   });
 

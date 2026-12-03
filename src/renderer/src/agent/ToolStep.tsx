@@ -6,9 +6,6 @@ const TOOL_LABELS: Record<string, string> = {
   read: "讀取",
   write: "寫入",
   edit: "修改",
-  ls: "列出",
-  grep: "搜尋",
-  find: "尋找",
   powershell: "PowerShell",
 };
 

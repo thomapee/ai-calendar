@@ -43,9 +43,9 @@ import {
   type PrivateArea,
   type Reach,
 } from "./guard";
-import { googleToolsExtension, supportsGoogleTools } from "./google-tools";
+import { googleToolsExtension } from "./google-tools";
 import type { Keys } from "./keys";
-import { loadPi, loadTransientCheck, type ModelRuntime } from "./pi";
+import { loadPi, type ModelRuntime } from "./pi";
 import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
 import { loadMxc, runContained, sandboxedOperations } from "./sandbox";
@@ -104,8 +104,6 @@ export type AgentDeps = {
   openPath: (path: string) => Promise<string>;
   /** Shows a file in Explorer; for one that would run if it were opened. */
   reveal: (path: string) => void;
-  /** Which provider and model get Google's built-in search; Gemini 3+ on Google by default. */
-  supportsSearch?: typeof supportsGoogleTools;
   /** Another provider in place of Google, with models under the same ids (tests). */
   provider?: string;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
@@ -135,15 +133,12 @@ export function createAgent(deps: AgentDeps) {
     provider: deps.provider ?? AI_PROVIDER,
     id: ai().model,
   });
-  const supportsSearch = deps.supportsSearch ?? supportsGoogleTools;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   const checkpoints = createCheckpoints({
     dir: path.join(deps.conversationsDir, "checkpoints"),
     trashItem: deps.trashItem,
   });
-  /** Keys Google refused the built-in tools for; search stays off for them until a restart. */
-  const refusedKeys = new Set<string>();
 
   let manager: SessionManager | null = null;
   let session: AgentSession | null = null;
@@ -362,7 +357,6 @@ export function createAgent(deps: AgentDeps) {
 
     if (!session || builtWith !== want) {
       dropSession();
-      const transient = await loadTransientCheck();
       const m = await conversationManager();
       const settingsManager = pi.SettingsManager.inMemory({});
       const resourceLoader = new pi.DefaultResourceLoader({
@@ -370,18 +364,7 @@ export function createAgent(deps: AgentDeps) {
         agentDir: deps.agentDir,
         settingsManager,
         noExtensions: true,
-        extensionFactories: [
-          googleToolsExtension({
-            provider,
-            enabled: () =>
-              // The model may change without a rebuild, so this is asked at each request.
-              supportsSearch(provider, chosen().id) && !refusedKeys.has(key),
-            onRefused: () => refusedKeys.add(key),
-            isTransient: (message) =>
-              transient(message, session?.model?.contextWindow ?? 0),
-            supports: supportsSearch,
-          }),
-        ],
+        extensionFactories: [googleToolsExtension()],
         // Nothing from the student's own folders, but the skills we bundle.
         noSkills: true,
         additionalSkillPaths: [path.join(deps.resourcesDir, "skills")],

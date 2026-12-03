@@ -30,10 +30,6 @@ type Msg = {
   errorMessage?: string;
   /** Set by the Google tools extension: what the reply's search found. */
   grounding?: Grounding;
-  /** Set by the extension on the reply that followed a retry without search: a quiet line. */
-  notice?: string;
-  /** Set by the extension on a failed message it made Pi retry: the error to show if no retry follows. */
-  originalError?: string;
   toolCallId?: string;
   isError?: boolean;
   usage?: { cost?: { total?: number } };
@@ -96,7 +92,7 @@ function toolStep(
       : str(args.title)
     : tool === "powershell"
       ? str(args.command)
-      : str(args.path) || (tool === "ls" ? "." : "");
+      : str(args.path);
   let change: ToolStepView["change"] = null;
   if (tool === "edit" && Array.isArray(args.edits)) {
     const edits = args.edits as { oldText?: unknown; newText?: unknown }[];
@@ -144,15 +140,12 @@ function partsOf(
         step: toolStep(c, results.get(str(c.id)), running),
       });
   }
-  if (message.notice) parts.push({ type: "notice", text: message.notice });
   return parts;
 }
 
 /** The error line for a message; a message the extension had retried shows the error that started it. */
 function errorOf(m: Msg): string | null {
-  return m.stopReason === "error"
-    ? friendlyError(m.originalError ?? m.errorMessage)
-    : null;
+  return m.stopReason === "error" ? friendlyError(m.errorMessage) : null;
 }
 
 /** One reply's sources and suggestions, merged: each link once, the last suggestions strip. */

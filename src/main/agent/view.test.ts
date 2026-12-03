@@ -202,48 +202,6 @@ describe("grounding", () => {
       { title: "b", uri: "https://b/" },
     ]);
   });
-
-  it("shows the no-search notice as a line in the reply that followed the retry", () => {
-    const m = SessionManager.inMemory("C:\\");
-    m.appendMessage(user("查"));
-    m.appendMessage(
-      grounded({
-        content: [],
-        stopReason: "error",
-        errorMessage: "service unavailable: retry",
-        originalError: "400 google_search is not supported",
-      }),
-    );
-    m.appendMessage(
-      grounded({ notice: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答" }),
-    );
-    expect(buildItems(m, { running: false })[1]).toMatchObject({
-      parts: [
-        { type: "text", text: "答案" },
-        {
-          type: "notice",
-          text: "這個金鑰沒有開通 Google 搜尋，這次先不搜尋回答",
-        },
-      ],
-      error: null,
-    });
-  });
-
-  it("shows the original error when the retry never came", () => {
-    const m = SessionManager.inMemory("C:\\");
-    m.appendMessage(user("查"));
-    m.appendMessage(
-      grounded({
-        content: [],
-        stopReason: "error",
-        errorMessage: "service unavailable: retry",
-        originalError: "400 google_search is not supported",
-      }),
-    );
-    expect(buildItems(m, { running: false })[1]).toMatchObject({
-      error: "AI 發生錯誤：400 google_search is not supported",
-    });
-  });
 });
 
 describe("buildItems", () => {
