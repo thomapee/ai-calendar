@@ -2,6 +2,7 @@ import { existsSync } from "node:fs";
 import { cp, lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { runsWhenOpened } from "../../shared/attachments";
 import { idSchema } from "../../shared/schema";
 import type {
   FileEntry,
@@ -23,6 +24,8 @@ export type FileDeps = {
   trashItem: (fullPath: string) => Promise<void>;
   /** Electron's shell.openPath: resolves to "" on success, else an error message. */
   openPath: (fullPath: string) => Promise<string>;
+  /** Shows a file in Explorer (shell.showItemInFolder). */
+  reveal: (fullPath: string) => void;
   /** Resolves once folders have caught up with the latest data change. */
   settled: () => Promise<void>;
 };
@@ -159,7 +162,10 @@ export function createFiles(deps: FileDeps) {
     },
 
     async openFile(kind: FileKind, id: string, name: string): Promise<void> {
-      const error = await deps.openPath(await fileIn(kind, id, name));
+      const file = await fileIn(kind, id, name);
+      // A program (the AI may have written one) is shown in Explorer, never run from here.
+      if (runsWhenOpened(file)) return deps.reveal(file);
+      const error = await deps.openPath(file);
       if (error) throw new ActionError("無法開啟這個檔案");
     },
 

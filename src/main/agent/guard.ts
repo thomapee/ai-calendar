@@ -18,6 +18,8 @@ import type { Pi } from "./pi";
  * one place (case, 8.3 short names, junctions) compare equal.
  */
 function canonical(p: string): string {
+  // Never touched: resolving a network path would connect to that host as the student.
+  if (isNetworkPath(p)) return p.toLowerCase();
   let head = path.resolve(p);
   const rest: string[] = [];
   for (;;) {
@@ -32,6 +34,15 @@ function canonical(p: string): string {
     }
   }
   return path.join(head, ...rest).toLowerCase();
+}
+
+/**
+ * A path that would reach another computer or a device (`\\host\share`, `//host`,
+ * `\\?\UNC\…`, `\\.\…`, `file://host/…`): refused before any file system call, which would
+ * otherwise send the student's Windows credentials to that host.
+ */
+export function isNetworkPath(p: string): boolean {
+  return /^\s*([\\/]{2}|file:\/\/(?!\/))/i.test(p);
 }
 
 /** Whether the absolute path `target` is one of `dirs` or inside one (by real path, any case). */
@@ -75,12 +86,14 @@ export type Reach = {
 
 /** Why a tool may not read the absolute path `target`, or null when it may. */
 export function readRefusal(target: string, reach: Reach): string | null {
+  if (isNetworkPath(target)) return OUTSIDE_REFUSAL;
   if (isPrivate(target, reach.privateArea)) return PRIVATE_REFUSAL;
   return insideAny(target, reach.read) ? null : OUTSIDE_REFUSAL;
 }
 
 /** Why a tool may not write the absolute path `target`, or null when it may. */
-function writeRefusal(target: string, reach: Reach): string | null {
+export function writeRefusal(target: string, reach: Reach): string | null {
+  if (isNetworkPath(target)) return OUTSIDE_REFUSAL;
   if (isPrivate(target, reach.privateArea)) return PRIVATE_REFUSAL;
   return insideAny(target, reach.write) ? null : OUTSIDE_REFUSAL;
 }
@@ -191,10 +204,25 @@ export function guardedFileTools(
       },
     },
   });
+  // Pi looks at the path before our operations run, so a network path is refused first.
+  const local = <T extends { execute: (...a: never[]) => unknown }>(
+    tool: T,
+  ): T => ({
+    ...tool,
+    execute: (id: string, params: { path?: unknown }, ...rest: never[]) => {
+      if (typeof params?.path === "string" && isNetworkPath(params.path))
+        throw new Error(OUTSIDE_REFUSAL);
+      return (tool.execute as (...a: unknown[]) => unknown)(
+        id,
+        params,
+        ...rest,
+      );
+    },
+  });
   return [
-    read,
-    ls,
-    { ...write, executionMode: "sequential" },
-    { ...edit, executionMode: "sequential" },
+    local(read),
+    local(ls),
+    { ...local(write), executionMode: "sequential" },
+    { ...local(edit), executionMode: "sequential" },
   ] as ToolDefinition[];
 }

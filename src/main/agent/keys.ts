@@ -33,7 +33,11 @@ export function createKeys(file: string, cipher: Cipher): Keys {
       await write(await secrets.seal(trimmed));
     },
     remove: () => write(null),
-    has: () => (has ??= keys.get().then(Boolean)),
+    has: () =>
+      (has ??= keys.get().then(Boolean, () => {
+        has = null;
+        return false;
+      })),
   };
   return keys;
 }

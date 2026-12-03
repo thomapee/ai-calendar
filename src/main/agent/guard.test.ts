@@ -6,7 +6,7 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { guardedFileTools, insideAny } from "./guard";
+import { guardedFileTools, insideAny, isNetworkPath } from "./guard";
 import { loadPi, piEnvironment } from "./pi";
 import { fakeModel } from "./test-faux";
 
@@ -169,4 +169,19 @@ describe("guarded file tools in a Pi session", () => {
       existsSync(path.join(root, "微積分", "作業", "報告", "產出", "答.md")),
     ).toBe(true);
   });
+});
+
+test("a network or device path is never inside the 工作資料夾, and is told apart without touching it", () => {
+  for (const p of [
+    String.raw`\\attacker.example\s\x.pdf`,
+    "//attacker.example/s/x.pdf",
+    String.raw`\\?\UNC\attacker.example\s\x`,
+    String.raw`\\.\pipe\x`,
+    "file://attacker.example/s/a.png",
+  ]) {
+    expect(isNetworkPath(p)).toBe(true);
+    expect(insideAny(p, [os.tmpdir()])).toBe(false);
+  }
+  expect(isNetworkPath(String.raw`C:\work\a.pdf`)).toBe(false);
+  expect(isNetworkPath("file:///C:/work/a.png")).toBe(false);
 });

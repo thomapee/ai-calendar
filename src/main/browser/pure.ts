@@ -43,7 +43,9 @@ export function pdfRequestAllowed(
   if (url.startsWith("data:")) return true;
   if (!url.startsWith("file:")) return false;
   try {
-    return allowFile(fileURLToPath(url));
+    const file = fileURLToPath(url);
+    // file://host/… is a network share: never fetched.
+    return !/^[\\/]{2}/.test(file) && allowFile(file);
   } catch {
     return false;
   }

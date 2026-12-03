@@ -26,3 +26,16 @@ export function extensionOf(name: string): string {
 export function imageMime(name: string): string | null {
   return IMAGE_TYPES[extensionOf(name)] ?? null;
 }
+
+/** Files that would run, not open, when double-clicked; they are shown in Explorer instead. */
+const RUNS_WHEN_OPENED = new Set(
+  [
+    ...["exe", "bat", "cmd", "com", "msi", "msc", "cpl", "scr", "pif"],
+    ...["ps1", "ps1xml", "vbs", "vbe", "js", "jse", "wsf", "wsh", "hta"],
+    ...["lnk", "url", "scf", "chm", "appref-ms", "settingcontent-ms"],
+    ...["py", "pyw", "reg", "jar"],
+  ],
+);
+
+export const runsWhenOpened = (file: string): boolean =>
+  RUNS_WHEN_OPENED.has(extensionOf(file));

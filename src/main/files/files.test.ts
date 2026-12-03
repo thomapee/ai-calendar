@@ -21,6 +21,8 @@ let courseId: string;
 let assignmentId: string;
 let trashed: string[];
 let openResult: string;
+let opened: string[];
+let revealed: string[];
 let files: ReturnType<typeof createFiles>;
 let settled: () => Promise<void>;
 
@@ -37,6 +39,8 @@ beforeEach(async () => {
   await idle();
   trashed = [];
   openResult = "";
+  opened = [];
+  revealed = [];
   files = createFiles({
     store,
     defaultRoot: root,
@@ -44,7 +48,11 @@ beforeEach(async () => {
       trashed.push(p);
       return Promise.resolve();
     },
-    openPath: () => Promise.resolve(openResult),
+    openPath: (p) => {
+      opened.push(p);
+      return Promise.resolve(openResult);
+    },
+    reveal: (p) => void revealed.push(p),
     settled: () => settled(),
   });
 });
@@ -148,6 +156,13 @@ test("names that leave the folder are refused", async () => {
   expect(trashed).toEqual([]);
 });
 
+test("openFile shows a program in Explorer instead of running it", async () => {
+  await files.addFiles("產出", assignmentId, [await source("報告.hta")]);
+  await files.openFile("產出", assignmentId, "報告.hta");
+  expect(opened).toEqual([]);
+  expect(revealed).toEqual([expect.stringMatching(/報告.hta$/)]);
+});
+
 test("openFile reports a file Windows cannot open", async () => {
   await files.addFiles("教材", courseId, [await source("a.xyz")]);
   openResult = "No application is associated";
@@ -175,9 +190,10 @@ test("a kind or name that would leave the course folders is refused", async () =
       opened = p;
       return Promise.resolve("");
     },
+    reveal: () => undefined,
     settled: () => Promise.resolve(),
   });
-  const escape = "..\..\..\..\Windows\System32";
+  const escape = String.raw`..\..\..\..\Windows\System32`;
   await expect(
     f.openFile(escape as never, assignmentId, "calc.exe"),
   ).rejects.toThrow("輸入有誤");

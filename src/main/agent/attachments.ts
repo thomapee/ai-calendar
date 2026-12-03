@@ -74,16 +74,6 @@ export async function attachedImages(
   return images;
 }
 
-/** Files that would run, not open, when double-clicked; they are shown in Explorer instead. */
-const RUNS_WHEN_OPENED = new Set(
-  "exe bat cmd com msi ps1 vbs vbe js jse wsf wsh hta lnk py pyw scr reg jar".split(
-    " ",
-  ),
-);
-
-export const runsWhenOpened = (file: string): boolean =>
-  RUNS_WHEN_OPENED.has(extensionOf(file));
-
 /**
  * Saves pasted data that has no file (a screenshot) as `<dir>\<yyyyMMdd-HHmmss>-<n>.<ext>`, the
  * extension taken from `name` when it is a plain one, else png. Returns the path.

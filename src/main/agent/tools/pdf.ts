@@ -5,12 +5,20 @@ import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
-import { insideAny, MATERIALS_REFUSAL } from "../guard";
+import {
+  insideAny,
+  MATERIALS_REFUSAL,
+  readRefusal,
+  writeRefusal,
+  type Reach,
+} from "../guard";
 import { appTool } from "./define";
 
 export type PdfDeps = {
   /** The 工作資料夾. */
   root: () => string;
+  /** Where the AI's file tools read and write; the PDF and what the page shows stay within it. */
+  reach: Reach;
   /** Every course's 教材 folder, absolute. */
   materialDirs: () => readonly string[];
   /** Prints a local HTML file to a PDF (see `main/browser`). */
@@ -39,8 +47,9 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
         const root = deps.root();
         const html = path.resolve(root, htmlPath);
         const pdf = path.resolve(root, pdfPath);
-        if (!insideAny(html, [root]) || !insideAny(pdf, [root]))
-          throw new ActionError("檔案要在工作資料夾裡");
+        const why =
+          readRefusal(html, deps.reach) ?? writeRefusal(pdf, deps.reach);
+        if (why) throw new ActionError(why);
         if (!/\.html?$/i.test(html))
           throw new ActionError("要輸出的檔案必須是 .html 或 .htm");
         if (!/\.pdf$/i.test(pdf))
@@ -55,7 +64,8 @@ export function pdfTools(deps: PdfDeps): ToolDefinition[] {
         try {
           await mkdir(path.dirname(pdf), { recursive: true });
           // The page may show pictures from the 工作資料夾, nothing from elsewhere or the web.
-          const allowFile = (file: string) => insideAny(file, [root]);
+          const allowFile = (file: string) =>
+            readRefusal(file, deps.reach) === null;
           await deps.printToPdf(
             html,
             pdf,

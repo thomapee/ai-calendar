@@ -22,6 +22,7 @@ function make(notice: string | null) {
     defaultRoot: path.join(os.tmpdir(), "handlers-root"),
     trashItem: () => Promise.resolve(),
     openPath: () => Promise.resolve(""),
+    reveal: () => undefined,
     settled: () => Promise.resolve(),
   });
   return createHandlers(store, notice, files, {

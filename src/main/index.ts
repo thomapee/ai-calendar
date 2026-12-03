@@ -101,6 +101,7 @@ async function start(): Promise<void> {
     defaultRoot,
     trashItem: (p) => shell.trashItem(p),
     openPath: (p) => shell.openPath(p),
+    reveal: (p) => shell.showItemInFolder(p),
     settled: idle,
   });
   const pickFolder = async () => {

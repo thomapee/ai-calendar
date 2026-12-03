@@ -20,6 +20,11 @@ test("the app tools' descriptions and parameter schemas stay under the budget", 
     ...appTools({ store, disk: realDisk(root) }),
     ...pdfTools({
       root: () => root,
+      reach: {
+        read: [root],
+        write: [root],
+        privateArea: { dir: path.join(root, "app"), except: [] },
+      },
       materialDirs: () => [],
       printToPdf: () => Promise.resolve(),
     }),

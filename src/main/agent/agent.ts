@@ -13,6 +13,7 @@ import type {
   ConversationSummary,
   FileRestoreSummary,
 } from "../../shared/agent";
+import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
@@ -20,7 +21,6 @@ import type { TronClass, TronClassCheck } from "../tronclass";
 import {
   attachedImages,
   readableAttachment,
-  runsWhenOpened,
   savePasted,
   uniqueAttachments,
 } from "./attachments";
@@ -364,6 +364,7 @@ export function createAgent(deps: AgentDeps) {
         ...documentTools({ root: () => cwd, reach, python }),
         ...pdfTools({
           root: () => cwd,
+          reach,
           materialDirs: materials,
           printToPdf: (html, pdf, opts, signal) =>
             track(pdf, () => deps.browser.printToPdf(html, pdf, opts, signal)),

@@ -5,6 +5,12 @@ import path from "node:path";
 import { pdfTools } from "./pdf";
 import { runTools } from "./test-run";
 
+const reachOf = (root: string) => ({
+  read: [root],
+  write: [root],
+  privateArea: { dir: path.join(root, "app-data"), except: [] },
+});
+
 async function setup() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "pdf-"));
   const root = path.join(dir, "工作");
@@ -18,6 +24,7 @@ async function setup() {
   const printed: { html: string; pdf: string; landscape?: boolean }[] = [];
   const tools = pdfTools({
     root: () => root,
+    reach: reachOf(root),
     materialDirs: () => [materials],
     printToPdf: async (html, pdf, opts) => {
       printed.push({ html, pdf, landscape: opts.landscape });
@@ -63,12 +70,12 @@ describe("export_pdf", () => {
       htmlPath: path.join(s.dir, "outside.html"),
       pdfPath: path.join(s.out, "r.pdf"),
     });
-    expect(a).toEqual({ text: "檔案要在工作資料夾裡", isError: true });
+    expect(a).toEqual({ text: "只能讀寫工作資料夾裡的檔案", isError: true });
     const b = await s.run({
       htmlPath: path.join(s.out, "r.html"),
       pdfPath: path.join(s.dir, "x.pdf"),
     });
-    expect(b.text).toBe("檔案要在工作資料夾裡");
+    expect(b.text).toBe("只能讀寫工作資料夾裡的檔案");
     const c = await s.run({
       htmlPath: path.join("..", "outside.html"),
       pdfPath: path.join(s.out, "r.pdf"),
@@ -111,6 +118,7 @@ describe("export_pdf", () => {
     const s = await setup();
     const tools = pdfTools({
       root: () => s.root,
+      reach: reachOf(s.root),
       materialDirs: () => [],
       printToPdf: () => Promise.reject(new Error("匯出 PDF 逾時")),
     });
@@ -132,6 +140,7 @@ describe("export_pdf failures and stopping", () => {
   ) => {
     const tool = pdfTools({
       root: () => s.root,
+      reach: reachOf(s.root),
       materialDirs: () => [],
       printToPdf,
     })[0]!;

@@ -21,10 +21,20 @@ export function secretFile(file: string, cipher: Cipher) {
   return {
     available: () => cipher.available(),
 
-    /** The file's fields; none when it is missing or unreadable. */
+    /**
+     * The file's fields; none when it is missing or not a JSON object. Any other read error
+     * (a lock held by antivirus, say) throws, so a write built on it never replaces the file.
+     */
     async read(): Promise<Fields> {
+      let text: string;
       try {
-        const parsed: unknown = JSON.parse(await readFile(file, "utf8"));
+        text = await readFile(file, "utf8");
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") return {};
+        throw err;
+      }
+      try {
+        const parsed: unknown = JSON.parse(text);
         return parsed && typeof parsed === "object" && !Array.isArray(parsed)
           ? (parsed as Fields)
           : {};
