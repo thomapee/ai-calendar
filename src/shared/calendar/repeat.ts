@@ -19,12 +19,20 @@ export function occurrencesInWeek(
     // The series' weekday falls once in any seven-day window.
     const offset = ((daysBetween(start, e.date) % 7) + 7) % 7;
     const date = addDays(start, offset);
-    if (date < e.date) continue;
-    if (e.repeat.until !== null && date > e.repeat.until) continue;
-    if (e.repeat.skip.includes(date)) continue;
-    out.push({ ...e, occurrenceDate: date });
+    if (occursOn(e, date)) out.push({ ...e, occurrenceDate: date });
   }
   return out;
+}
+
+/** Whether `e` takes place on `date`: its own date, or a week of its series not left out. */
+export function occursOn(e: CalendarEvent, date: string): boolean {
+  if (!e.repeat) return date === e.date;
+  return (
+    date >= e.date &&
+    daysBetween(e.date, date) % 7 === 0 &&
+    (e.repeat.until === null || date <= e.repeat.until) &&
+    !e.repeat.skip.includes(date)
+  );
 }
 
 /**

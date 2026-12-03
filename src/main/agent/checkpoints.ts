@@ -11,6 +11,7 @@ import {
 } from "node:fs/promises";
 import path from "node:path";
 import type { FileRestoreSummary } from "../../shared/agent";
+import { writeAtomic } from "../store";
 import { insideAny } from "./guard";
 
 /** A file larger than this is not copied before the AI changes it, so it cannot be restored. */
@@ -139,7 +140,7 @@ export function createCheckpoints(deps: {
 
   async function save(conv: string, m: Manifest): Promise<void> {
     await mkdir(folder(conv), { recursive: true });
-    await writeFile(manifestFile(conv), JSON.stringify(m), "utf8");
+    await writeAtomic(manifestFile(conv), JSON.stringify(m));
   }
 
   async function drop(conv: string, m: Manifest, ids: ReadonlySet<string>) {
@@ -320,13 +321,6 @@ export function createCheckpoints(deps: {
         await drop(conv, m, done);
         await save(conv, m);
         return summary;
-      }),
-
-    /** Removes a conversation's snapshots, for when the conversation is deleted. */
-    remove: (conv: string): Promise<void> =>
-      serial(async () => {
-        manifests.delete(conv);
-        await rm(folder(conv), { recursive: true, force: true });
       }),
   };
 }

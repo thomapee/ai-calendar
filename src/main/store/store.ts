@@ -8,10 +8,10 @@ import { defaultData } from "./defaults";
 
 const HISTORY_LIMIT = 50;
 
-/** Whether data read from disk was written by a newer app than this one, which writes 5. */
-function isNewer(raw: unknown): boolean {
+/** The format version of data read from disk; this app writes 5. */
+function versionOf(raw: unknown): number | null {
   const version = (raw as { version?: unknown } | null)?.version;
-  return typeof version === "number" && version > 5;
+  return typeof version === "number" ? version : null;
 }
 
 type Entry = { label: string; data: Data };
@@ -36,18 +36,22 @@ export class Store {
    * Opens the data file. A missing file starts from defaults. A file written by a newer app is
    * refused and left as it is. A file that cannot be read as current data is moved aside as
    * `data.broken-<timestamp>.json` before starting fresh, so the only copy is never overwritten;
-   * `recovered` is that copy's path.
+   * `recovered` is that copy's path, and `older` whether it was an earlier app's format.
    */
   static async open(
     file: string,
     now: () => Date = () => new Date(),
-  ): Promise<{ store: Store; recovered: string | null }> {
+  ): Promise<{ store: Store; recovered: string | null; older: boolean }> {
     let text: string;
     try {
       text = await readFile(file, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      return { store: new Store(file, defaultData()), recovered: null };
+      return {
+        store: new Store(file, defaultData()),
+        recovered: null,
+        older: false,
+      };
     }
     let raw: unknown = undefined;
     try {
@@ -57,14 +61,23 @@ export class Store {
     }
     const parsed = dataSchema.safeParse(raw);
     if (parsed.success)
-      return { store: new Store(file, parsed.data), recovered: null };
-    if (isNewer(raw))
+      return {
+        store: new Store(file, parsed.data),
+        recovered: null,
+        older: false,
+      };
+    const version = versionOf(raw);
+    if (version !== null && version > 5)
       throw new Error("資料檔是較新版本的 AI日曆 寫的，請安裝最新版再開啟。");
 
     const { dir, name } = path.parse(file);
     const aside = path.join(dir, `${name}.broken-${fileStamp(now())}.json`);
     await rename(file, aside);
-    return { store: new Store(file, defaultData()), recovered: aside };
+    return {
+      store: new Store(file, defaultData()),
+      recovered: aside,
+      older: version !== null && version < 5,
+    };
   }
 
   get data(): Readonly<Data> {

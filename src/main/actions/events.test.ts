@@ -61,6 +61,21 @@ test("deleteEvent single skips one date; all removes the series", async () => {
   expect(await store.undo()).toBe("刪除行程：讀書");
 });
 
+test("an occurrence the series does not have is refused; a patch key sent as undefined changes nothing", async () => {
+  const id = await addEvent(store, weekly);
+  for (const occurrenceDate of ["2026-11-18", "2026-09-01"])
+    await expect(
+      deleteEvent(store, id, { mode: "single", occurrenceDate }),
+    ).rejects.toThrow("這天沒有這個行程");
+  await updateEvent(
+    store,
+    id,
+    { start: undefined, title: "複習" },
+    { mode: "all" },
+  );
+  expect(store.data.events[0]).toMatchObject({ start: "14:00", title: "複習" });
+});
+
 test("deleteEvent single on a one-off removes it", async () => {
   const id = await addEvent(store, input);
   await deleteEvent(store, id, { mode: "single", occurrenceDate: input.date });

@@ -121,12 +121,16 @@ export const dataSchema = z.object({
   tronclassSync: tronClassSyncSchema,
 });
 
+/** Limits on what the student or the AI types, so one input cannot swell the data file. */
+const nameText = z.string().max(500);
+const longText = z.string().max(20000);
+
 const repeatInputSchema = z.object({ until: dateSchema.nullable() }).nullable();
 
 export const eventInputSchema = z.object({
-  title: z.string(),
+  title: nameText,
   categoryId: id.nullable(),
-  notes: z.string(),
+  notes: longText,
   date: dateSchema,
   start: timeSchema,
   end: timeSchema,
@@ -140,7 +144,7 @@ export const scopeSchema = z.discriminatedUnion("mode", [
   z.object({ mode: z.literal("all") }),
 ]);
 
-export const categoryInputSchema = z.object({ name: z.string() });
+export const categoryInputSchema = z.object({ name: nameText });
 
 export const categoryPatchSchema = categoryInputSchema.partial();
 
@@ -170,7 +174,7 @@ export const aiContextSchema = z
 
 export const idSchema = id;
 
-export const courseInputSchema = z.object({ name: z.string() });
+export const courseInputSchema = z.object({ name: nameText });
 
 export const coursePatchSchema = courseInputSchema.partial();
 
@@ -182,16 +186,16 @@ const dueSchema = z
   .nullable();
 
 export const assignmentInputSchema = z.object({
-  title: z.string(),
+  title: nameText,
   due: dueSchema.optional(),
-  description: z.string().optional(),
+  description: longText.optional(),
 });
 
 export const assignmentPatchSchema = z
   .object({
-    title: z.string(),
+    title: nameText,
     due: dueSchema,
-    description: z.string(),
+    description: longText,
     status: statusSchema,
   })
   .partial();

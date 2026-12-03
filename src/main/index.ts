@@ -86,9 +86,9 @@ let guard: ReturnType<typeof quitGuard> | null = null;
 
 async function start(): Promise<void> {
   const file = path.join(app.getPath("userData"), "data.json");
-  const { store, recovered } = await Store.open(file);
+  const { store, recovered, older } = await Store.open(file);
   const notice = recovered
-    ? `資料檔損毀，已另存為 ${path.basename(recovered)} 並重新開始`
+    ? `${older ? "資料檔是舊版 AI日曆 的格式" : "資料檔損毀"}，已另存為 ${path.basename(recovered)} 並重新開始`
     : null;
   const defaultRoot = path.join(
     app.getPath("documents"),

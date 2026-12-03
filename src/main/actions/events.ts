@@ -1,4 +1,9 @@
-import { addDays, daysBetween, splitOccurrence } from "../../shared/calendar";
+import {
+  addDays,
+  daysBetween,
+  occursOn,
+  splitOccurrence,
+} from "../../shared/calendar";
 import {
   eventInputSchema,
   eventPatchSchema,
@@ -37,6 +42,11 @@ function find(data: Readonly<Data>, id: string): CalendarEvent {
   const e = data.events.find((x) => x.id === id);
   if (!e) throw new ActionError("找不到這個行程");
   return e;
+}
+
+/** A 行程 for one of its occurrences: `date` must be one, not a day the series skips. */
+function mustOccur(e: CalendarEvent, date: string): void {
+  if (!occursOn(e, date)) throw new ActionError("這天沒有這個行程");
 }
 
 /**
@@ -132,6 +142,7 @@ export async function updateEvent(
     (d) => {
       const current = find(d, id);
       if (where.mode === "single" && current.repeat) {
+        mustOccur(current, where.occurrenceDate);
         // splitOccurrence gives the copy its own id and no repeat.
         const fields = apply(current, value);
         const { series, single } = splitOccurrence(
@@ -158,6 +169,7 @@ export async function updateEvent(
 function removeFrom(d: Data, id: string, where: Scope): string {
   const current = find(d, id);
   if (where.mode === "single" && current.repeat) {
+    mustOccur(current, where.occurrenceDate);
     const skip = [...current.repeat.skip, where.occurrenceDate];
     d.events = d.events.map((e) =>
       e.id === id ? { ...e, repeat: { ...current.repeat!, skip } } : e,

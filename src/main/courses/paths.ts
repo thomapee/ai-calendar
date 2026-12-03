@@ -48,7 +48,7 @@ export function folderOf(
 }
 
 /** Every folder the app keeps: each 課程 and its 教材, each 作業 and its 附件 and 產出. */
-export function appFolders(
+export function courseFolders(
   data: Readonly<Data>,
   defaultRoot: string,
 ): string[] {

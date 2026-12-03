@@ -15,4 +15,9 @@ export {
   weekStart,
 } from "./dates";
 export { defaultSemester, semesterOf } from "./semester";
-export { occurrencesInWeek, splitOccurrence, type Occurrence } from "./repeat";
+export {
+  occursOn,
+  occurrencesInWeek,
+  splitOccurrence,
+  type Occurrence,
+} from "./repeat";

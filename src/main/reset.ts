@@ -66,14 +66,15 @@ export type ResetDeps = {
 };
 
 /**
- * 清空所有資料: the student's folders go to the Recycle Bin first (if that fails, nothing else is
- * touched), then the AI and the data file stop, the app's files are deleted for good, and the app
- * quits so that the rest of `userData` (Electron's caches, which it holds open) can go too.
+ * 清空所有資料: the AI stops, so it writes nothing more; the student's folders go to the Recycle
+ * Bin (if that fails, nothing else is touched); then the data file closes, the app's files are
+ * deleted for good, and the app quits so that the rest of `userData` (Electron's caches, which it
+ * holds open) can go too.
  */
 export async function resetApp(deps: ResetDeps): Promise<void> {
+  await deps.stopAgent();
   for (const folder of appFolders(deps.data(), deps.defaultRoot))
     await deps.trashItem(folder);
-  await deps.stopAgent();
   await deps.closeStore();
   await deps.clearTronClass();
   await deps.clearBrowserData();

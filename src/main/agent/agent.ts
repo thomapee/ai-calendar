@@ -15,7 +15,7 @@ import type {
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
-import { appFolders, setReadOnly, workspaceRoot, type Disk } from "../courses";
+import { courseFolders, setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck } from "../tronclass";
 import {
@@ -186,7 +186,7 @@ export function createAgent(deps: AgentDeps) {
     const turn = userEntries().at(-1);
     if (!manager || !turn) return run();
     const conv = manager.getSessionId();
-    const skip = appFolders(store.data, deps.defaultRoot).filter(
+    const skip = courseFolders(store.data, deps.defaultRoot).filter(
       (dir) => path.basename(dir) === "教材" || path.basename(dir) === "附件",
     );
     const list = () => listFiles(root(), skip).catch(() => null);
@@ -379,7 +379,7 @@ export function createAgent(deps: AgentDeps) {
             trashItem: deps.trashItem,
             keep: (target) =>
               insideAny(target, materials()) ||
-              appFolders(store.data, deps.defaultRoot).some((dir) =>
+              courseFolders(store.data, deps.defaultRoot).some((dir) =>
                 insideAny(dir, [target]),
               ),
           })

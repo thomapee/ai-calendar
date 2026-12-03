@@ -9,7 +9,9 @@ export type AtomicOps = {
 };
 
 const REAL: AtomicOps = {
-  writeFile: (file, text) => writeFile(file, text, "utf8"),
+  // Flushed to the disk before the rename, so a power cut cannot leave the new name on no data.
+  writeFile: (file, text) =>
+    writeFile(file, text, { encoding: "utf8", flush: true }),
   rename,
   rm: (file) => rm(file, { force: true }),
   wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

@@ -1,7 +1,7 @@
 export { moveFolder, NO_DISK, realDisk, type Disk } from "./disk";
 export { folderName, uniqueName } from "./names";
 export {
-  appFolders,
+  courseFolders,
   assignmentDir,
   courseDir,
   folderOf,

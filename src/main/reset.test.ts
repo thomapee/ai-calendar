@@ -35,7 +35,7 @@ function deps(data = defaultData()) {
   return { d, steps };
 }
 
-test("the folders go to the Recycle Bin first, the app's files are deleted, then it restarts", async () => {
+test("the AI stops, the folders go to the Recycle Bin, the app's files are deleted, then it restarts", async () => {
   await mkdir(path.join(defaultRoot, "微積分", "教材"), { recursive: true });
   for (const f of [
     "data.json",
@@ -56,8 +56,8 @@ test("the folders go to the Recycle Bin first, the app's files are deleted, then
   await resetApp(d);
 
   expect(steps).toEqual([
-    `trash ${defaultRoot}`,
     "agent",
+    `trash ${defaultRoot}`,
     "store",
     "tronclass",
     "browser",
@@ -66,13 +66,13 @@ test("the folders go to the Recycle Bin first, the app's files are deleted, then
   expect(await readdir(userData)).toEqual(["Local Storage"]);
 });
 
-test("if a folder cannot go to the Recycle Bin, nothing else is touched", async () => {
+test("if a folder cannot go to the Recycle Bin, nothing but the AI is touched", async () => {
   await mkdir(defaultRoot, { recursive: true });
   await writeFile(path.join(userData, "data.json"), "{}");
   const { d, steps } = deps();
   d.trashItem = () => Promise.reject(new Error("in use"));
   await expect(resetApp(d)).rejects.toThrow("in use");
-  expect(steps).toEqual([]);
+  expect(steps).toEqual(["agent"]);
   expect(existsSync(path.join(userData, "data.json"))).toBe(true);
 });
 
