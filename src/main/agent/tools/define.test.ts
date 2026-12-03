@@ -2,7 +2,7 @@ import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { z } from "zod";
 import { ActionError, addEvent } from "../../actions";
 import { input, openTempStore } from "../../actions/test-helpers";
-import { aiChanges, appTool, MAX_OUTPUT } from "./define";
+import { aiChanges, appTool, MAX_OUTPUT_BYTES } from "./define";
 import { runTools } from "./test-run";
 
 describe("aiChanges", () => {
@@ -122,16 +122,23 @@ describe("appTool output", () => {
     label: "長",
     description: "Returns a lot.",
     params: z.object({}),
-    run: () => Promise.resolve("字".repeat(20_000)),
+    run: () => Promise.resolve(("字".repeat(99) + "\n").repeat(400)),
   });
 
-  it("caps the text at 8000 characters and ends with how to narrow the request", async () => {
+  it("caps the text at Pi's 50KB in whole lines and ends with how to narrow the request", async () => {
     const results = await runTools([long], [fauxToolCall("long_test", {})]);
     const text = results[0]!.text;
-    expect(text.length).toBe(MAX_OUTPUT);
-    expect(text.startsWith("字字字")).toBe(true);
-    expect(text.endsWith("）")).toBe(true);
-    expect(text).toContain("縮小範圍");
+    const [kept, note] = text.split("\n…");
+    expect(Buffer.byteLength(kept!)).toBeLessThanOrEqual(MAX_OUTPUT_BYTES);
+    expect(Buffer.byteLength(kept!)).toBeGreaterThan(MAX_OUTPUT_BYTES - 400);
+    expect(kept!.split("\n").every((l) => l === "字".repeat(99))).toBe(true);
+    expect(note).toContain("縮小範圍");
+  });
+
+  it("uses Pi's own byte limit", async () => {
+    const { DEFAULT_MAX_BYTES } =
+      await import("@earendil-works/pi-coding-agent");
+    expect(MAX_OUTPUT_BYTES).toBe(DEFAULT_MAX_BYTES);
   });
 
   it("leaves a text under the cap alone", async () => {

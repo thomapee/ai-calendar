@@ -124,7 +124,7 @@ d.save("${pdf}")
     ).rejects.toThrow("頁碼");
   });
 
-  it("stops before the 8000-character cap and names the last page it read", async () => {
+  it("stops before the 50KB cap and names the last page it read", async () => {
     const s = await setup();
     const pdf = path.join(s.root, "厚.pdf").replace(/\\/g, "/");
     s.make(`
@@ -132,11 +132,11 @@ import pymupdf
 d = pymupdf.open()
 for i in range(30):
     p = d.new_page()
-    p.insert_textbox(pymupdf.Rect(40, 40, 560, 800), ("Page %d " % (i + 1)) + "word " * 180)
+    p.insert_textbox(pymupdf.Rect(40, 40, 560, 800), ("Page %d " % (i + 1)) + "word " * 700, fontsize=4)
 d.save("${pdf}")
 `);
     const text = await s.text({ path: "厚.pdf" });
-    expect(text.length).toBeLessThanOrEqual(8000);
+    expect(Buffer.byteLength(text)).toBeLessThanOrEqual(50 * 1024);
     const read = /這次讀了第 1–(\d+) 頁/.exec(text);
     expect(read).not.toBeNull();
     const last = Number(read![1]);
@@ -155,9 +155,9 @@ d.save("${pdf}")
 
   it("reads a long txt, md or docx in chunks until all of it is read", async () => {
     const s = await setup();
-    await writeFile(path.join(s.root, "長.txt"), "壹".repeat(30_000));
+    await writeFile(path.join(s.root, "長.txt"), "壹".repeat(40_000));
     const first = await s.text({ path: "長.txt" });
-    expect(first.length).toBeLessThanOrEqual(8000);
+    expect(Buffer.byteLength(first)).toBeLessThanOrEqual(50 * 1024);
     expect(first).toMatch(/共 \d+ 段/);
     const total = Number(/共 (\d+) 段/.exec(first)![1]);
     expect(total).toBeGreaterThan(1);
@@ -166,7 +166,7 @@ d.save("${pdf}")
       all +=
         (await s.text({ path: "長.txt", pages: String(n) })).split("壹")
           .length - 1;
-    expect(all).toBe(30_000);
+    expect(all).toBe(40_000);
     expect(
       await s.text({ path: "長.txt", pages: String(total) }),
     ).not.toContain("要看其他的");

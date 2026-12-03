@@ -20,7 +20,7 @@ import sys
 MIN_TEXT = 40
 MAX_IMAGES = 8
 MAX_ROWS = 200
-SEGMENT = 6000
+SEGMENT = 15000
 # A PDF page has a figure when pictures cover this share of it, or it draws this many shapes.
 FIGURE_SHARE = 0.1
 FIGURE_DRAWINGS = 40

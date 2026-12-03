@@ -3,6 +3,7 @@ import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
 import { z } from "zod";
 import { ActionError } from "../../actions";
 import type { Changes } from "../../store";
+import { loadPi } from "../pi";
 
 const UNEXPECTED = "發生錯誤，請再試一次";
 
@@ -22,20 +23,24 @@ export function aiChanges(store: Changes): Changes {
   };
 }
 
-/** The most text an app tool gives the model in one result. */
-export const MAX_OUTPUT = 8000;
+/**
+ * The most UTF-8 bytes an app tool gives the model in one result: Pi's `DEFAULT_MAX_BYTES`, the
+ * limit of its own read and PowerShell tools (kept here because Pi loads only asynchronously).
+ */
+export const MAX_OUTPUT_BYTES = 50 * 1024;
 const TRIMMED =
   "\n…（內容太長，後面已省略。請縮小範圍再查，例如較短的日期、單一課程或較少頁數）";
 
-/**
- * `text`, cut to `MAX_OUTPUT` characters with a note on how to ask for less: at the last line
- * break that fits, when there is one, so no line (one item of a list) is left half.
- */
-function capOutput(text: string): string {
-  if (text.length <= MAX_OUTPUT) return text;
-  const head = text.slice(0, MAX_OUTPUT - TRIMMED.length);
-  const end = head.lastIndexOf("\n");
-  return (end > 0 ? head.slice(0, end) : head) + TRIMMED;
+/** `text` cut with Pi's `truncateHead` (whole lines only) and a note on how to ask for less. */
+async function capOutput(text: string): Promise<string> {
+  const { truncateHead } = await loadPi();
+  const cut = truncateHead(text, { maxBytes: MAX_OUTPUT_BYTES });
+  if (!cut.truncated) return text;
+  // A first line over the cap: Pi keeps nothing of it, so keep its start.
+  const head = cut.firstLineExceedsLimit
+    ? text.slice(0, MAX_OUTPUT_BYTES / 4)
+    : cut.content;
+  return head + TRIMMED;
 }
 
 /** What a tool says: text, with page images when it has any. */
@@ -100,7 +105,7 @@ export function appTool<S extends z.ZodType>(
       const { text, images } =
         typeof out === "string" ? { text: out, images: [] } : out;
       return {
-        content: [{ type: "text", text: capOutput(text) }, ...images],
+        content: [{ type: "text", text: await capOutput(text) }, ...images],
         details: undefined,
       };
     },

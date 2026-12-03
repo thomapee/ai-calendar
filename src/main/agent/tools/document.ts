@@ -12,7 +12,7 @@ import { STOPPED } from "../../browser";
 import { resizedImage } from "../attachments";
 import { readRefusal, type Reach } from "../guard";
 import type { ContainedRun } from "../sandbox";
-import { appTool, MAX_OUTPUT } from "./define";
+import { appTool, MAX_OUTPUT_BYTES } from "./define";
 
 export type DocumentDeps = {
   /** The 工作資料夾; a relative path starts here. */
@@ -183,8 +183,18 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
   ];
 }
 
-/** The text of the pages is kept under this, leaving room for the closing note. */
-const TEXT_BUDGET = MAX_OUTPUT - 600;
+/** The pages' text is kept under this many UTF-8 bytes, leaving room for the closing note. */
+const TEXT_BUDGET = MAX_OUTPUT_BYTES - 2048;
+
+const bytes = (text: string) => Buffer.byteLength(text, "utf-8");
+
+/** The start of `text` that fits in `max` UTF-8 bytes, with no character cut in half. */
+function cutBytes(text: string, max: number): string {
+  return Buffer.from(text, "utf-8")
+    .subarray(0, max)
+    .toString("utf-8")
+    .replace(/�+$/, "");
+}
 
 /**
  * The pages as text, with their pictures, stopping when the next page would not fit under the
@@ -217,14 +227,15 @@ async function compose(
       ? `--- 第 ${page.n} ${r.unit} ---
 ${text}`
       : text;
-    if (parts.length > 0 && used + block.length > TEXT_BUDGET) break;
+    const size = bytes(block);
+    if (parts.length > 0 && used + size > TEXT_BUDGET) break;
     const kept =
-      block.length > TEXT_BUDGET
-        ? block.slice(0, TEXT_BUDGET) + "\n（這一頁太長，後面省略）"
+      size > TEXT_BUDGET
+        ? cutBytes(block, TEXT_BUDGET) + "\n（這一頁太長，後面省略）"
         : block;
     cutShort ||= kept !== block;
     parts.push(kept);
-    used += kept.length;
+    used += bytes(kept);
     last = page.n;
     images.push(...shown);
   }
