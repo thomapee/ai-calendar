@@ -114,8 +114,10 @@ export function readCourse(
 ): string {
   const c = data.courses.find((x) => x.id === id);
   if (!c) throw new ActionError("找不到這個課程");
+  const tron =
+    c.tronclassId !== undefined ? `，TronClass courseId: ${c.tronclassId}` : "";
   const lines = [
-    `${c.name}（id: ${c.id}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
+    `${c.name}（id: ${c.id}${tron}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
   ];
   const mine = data.assignments.filter((a) => a.courseId === c.id);
   const open = mine.filter((a) => a.status === "未完成");
@@ -123,7 +125,11 @@ export function readCourse(
   if (open.length === 0) lines.push("沒有未完成的作業。");
   for (const a of open) {
     const due = a.due ? `截止 ${dueText(a.due)}` : "無截止日";
-    lines.push(`作業：${a.title}（id: ${a.id}，${due}，資料夾：${a.folder}）`);
+    const makeUp = a.makeUpUntil ? `，補繳到 ${dueText(a.makeUpUntil)}` : "";
+    const linked = a.tronclassId !== undefined ? "，已連 TronClass" : "";
+    lines.push(
+      `作業：${a.title}（id: ${a.id}，${due}${makeUp}${linked}，資料夾：${a.folder}）`,
+    );
     if (a.description) lines.push(`  說明：${a.description}`);
   }
   if (done.length > 0)

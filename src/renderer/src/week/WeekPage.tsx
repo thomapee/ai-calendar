@@ -21,8 +21,6 @@ type PendingMove = { occ: Occurrence; patch: Partial<EventInput> };
 
 type Props = {
   state: AppState;
-  notice: string | null;
-  onDismissNotice: () => void;
   /** The app header, with this page's controls inside. */
   header: (controls?: ReactNode) => ReactNode;
   /** A message to show; a new `id` shows it again with a fresh timer. */
@@ -45,8 +43,6 @@ function toInput(occ: Occurrence): EventInput {
 
 export function WeekPage({
   state,
-  notice,
-  onDismissNotice,
   header,
   toast,
   onMessage: setMessage,
@@ -90,15 +86,6 @@ export function WeekPage({
           weekStartsOn={data.settings.weekStartsOn}
           onDate={setAnchor}
         />,
-      )}
-
-      {notice && (
-        <div className="flex items-center gap-3 border-b border-line bg-surface px-5 py-2 text-[13px]">
-          <span>{notice}</span>
-          <Button className="ml-auto" onClick={onDismissNotice}>
-            知道了
-          </Button>
-        </div>
       )}
 
       <div className="flex min-h-0 flex-1">

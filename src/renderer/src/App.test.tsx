@@ -11,7 +11,7 @@ const state: AppState = {
   notice: "資料檔損毀，已另存為 data.broken-1.json 並重新開始",
   data: {
     version: 6,
-    tronclassSync: { homeworks: {}, scheduled: [] },
+    tronclassSync: { homeworks: {}, scheduled: [], ignored: [] },
     events: [
       {
         id: "e1",

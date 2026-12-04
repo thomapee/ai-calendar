@@ -234,6 +234,19 @@ test("a signed-in session is recognized from an endpoint TronClass really has", 
 
 test("a session that lands on the login page is signed out", async () => {
   expect(await probeWithFetch(signedOut)).toBe(false);
+  expect(await probeWithFetch(signedOut, undefined, true)).toBe(false);
+});
+
+test("before a login window opens, a server that is down or out of reach is told, not taken as signed out", async () => {
+  const down = () => Promise.resolve(new Response("", { status: 503 }));
+  const offline = () => Promise.reject(new TypeError("fetch failed"));
+  expect(await probeWithFetch(down)).toBe(false);
+  await expect(probeWithFetch(down, undefined, true)).rejects.toThrow(
+    "暫時有問題",
+  );
+  await expect(probeWithFetch(offline, undefined, true)).rejects.toThrow(
+    "連不上",
+  );
 });
 
 test("cookies sent to TronClass or its sign-in host get a 30-day expiry; others are left alone", () => {

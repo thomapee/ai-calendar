@@ -1,6 +1,7 @@
 import { chmod, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { deleteCourse } from "../actions";
 import { openTempStore } from "../actions/test-helpers";
 import { realDisk } from "../courses";
 import { createTronClassCheck } from "./check";
@@ -406,7 +407,7 @@ test("after 復原 of 「TronClass 同步」 the next check brings the 課程 an
   expect(store.data.assignments).toHaveLength(1);
 });
 
-test("a 課程 and 作業 deleted here while their folders stay are brought back into those folders, nothing fetched again", async () => {
+test("a 課程 and 作業 gone from the data (not by 刪除課程) while their folders stay are brought back into those folders, nothing fetched again", async () => {
   const { dir, store, check, download, requests } = await setup();
   await check();
   await download("all");
@@ -441,7 +442,7 @@ test("a 課程 and 作業 deleted here while their folders stay are brought back
   ).toBe("LAB");
 });
 
-test("after the student deletes a 課程 with its 作業 and files, a check brings them back and schedules its classes, 下載 fetches the files again; a 課程 still here does not get its deleted class 行程 back", async () => {
+test("a 課程 gone from the data (not by 刪除課程) with its 作業 and files comes back with its classes, 下載 fetches the files again; a 課程 still here does not get its deleted class 行程 back", async () => {
   const publicFetch: Fetch = (_url, init) => {
     if (!init?.method)
       return Promise.resolve(
@@ -494,6 +495,15 @@ test("after the student deletes a 課程 with its 作業 and files, a check brin
     { courseId: restored.id, tronclassId: 401 },
   ]);
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(2);
+});
+
+test("a 課程 the student deletes with 刪除課程 stays deleted", async () => {
+  const { store, check } = await setup();
+  await check();
+  const gone = store.data.courses.find((c) => c.tronclassId === 101)!;
+  await deleteCourse(store, gone.id);
+  expect((await check()).newCourses).toEqual([]);
+  expect(store.data.courses.map((c) => c.tronclassId)).toEqual([102]);
 });
 
 test("callers share one check, which stops only when every caller has stopped", async () => {

@@ -162,7 +162,7 @@ function parseHomework(hw: Dict, id: number): RemoteHomework {
   return {
     id,
     title: str(hw.title),
-    due: dueOf(hw.end_time ?? hw.deadline),
+    due: dueOf(hw.end_time || hw.deadline),
     description: clip(
       htmlToText(str(asDict(hw.data)?.description)),
       DESCRIPTION_MAX,
@@ -215,8 +215,10 @@ const sameName = (s: string): string =>
   s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
- * Plans one check: which courses to link or create and which 作業 to add or update. What TronClass has and this app lacks (a 課程, a 作業) comes back, even if the
- * student deleted it. Pure: `newId` names what is created.
+ * Plans one check: which courses to link or create and which 作業 to add or update. A 作業
+ * TronClass has and this app lacks comes back, even if the student deleted it; a 課程 the student
+ * deleted does not. Records of 作業 TronClass no longer lists are dropped. Pure: `newId` names
+ * what is created.
  */
 export function planSync(
   remote: RemoteSnapshot,
@@ -245,8 +247,12 @@ export function planSync(
     sync: {
       homeworks: { ...record.homeworks },
       scheduled: [...record.scheduled],
+      ignored: [...record.ignored],
     },
   };
+  const courses = remote.courses.filter(
+    (rc) => !record.ignored.includes(rc.id),
+  );
   // 課程: linked, else an unlinked one of the same name, else new.
   const unlinked = data.courses.filter((c) => c.tronclassId === undefined);
   const claimed = new Set<string>();
@@ -266,7 +272,7 @@ export function planSync(
     names.push(rc.name);
     local.set(rc.id, { id: c.id, name: rc.name });
   };
-  for (const rc of remote.courses) {
+  for (const rc of courses) {
     const linked = data.courses.find((c) => c.tronclassId === rc.id);
     if (linked) {
       keep(linked, rc);
@@ -295,7 +301,7 @@ export function planSync(
     plan.sync.scheduled = plan.sync.scheduled.filter((x) => x !== rc.id);
   }
 
-  for (const rc of remote.courses) {
+  for (const rc of courses) {
     const course = local.get(rc.id);
     if (!course) continue;
     planClassTimes(plan, data, course, rc, newId);
@@ -304,6 +310,15 @@ export function planSync(
       continue;
     }
     for (const hw of rc.homeworks) planHomework(plan, data, course, hw, newId);
+  }
+  // Each record holds a copy of the 作業 description, so ones TronClass no longer lists (a closed
+  // or deleted course's) go; not when a course could not be read, its 作業 being unknown.
+  if (remote.courses.every((rc) => rc.error === null)) {
+    const listed = new Set(
+      courses.flatMap((rc) => rc.homeworks.map((hw) => String(hw.id))),
+    );
+    for (const key of Object.keys(plan.sync.homeworks))
+      if (!listed.has(key)) delete plan.sync.homeworks[key];
   }
   return plan;
 }
@@ -317,7 +332,8 @@ function uniqueCourseName(name: string, taken: readonly string[]): string {
 
 /**
  * Weekly class 行程 for a course with a known semester, once: open-ended ones the student entered
- * are bounded to the semester; with none, the looked-up meetings are added (none found: next time).
+ * are bounded to the semester; with none, the looked-up meetings are added (not looked up: next
+ * time).
  */
 function planClassTimes(
   plan: SyncPlan,
@@ -352,7 +368,11 @@ function planClassTimes(
     plan.lookups.push({ tronclassId: rc.id, course: course.name, term });
     return;
   }
-  if (rc.meetings.length === 0) return;
+  // No class times (an online course, a practicum): done with, not looked up on every check.
+  if (rc.meetings.length === 0) {
+    plan.sync.scheduled.push(rc.id);
+    return;
+  }
   for (const m of rc.meetings) {
     const date = firstOn(term.start, m.weekday);
     plan.newEvents.push({

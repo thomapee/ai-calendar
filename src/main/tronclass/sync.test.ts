@@ -328,21 +328,68 @@ test("class times: a course with a semester is looked up, then gets weekly 行�
   expect(again.newEvents).toEqual([]);
 });
 
-test("class times: none found is not recorded, so the next check looks again", () => {
+test("class times: none found is recorded, so the next check does not look again; not looked up is not", () => {
   const local = data([course("c1", "基礎寫作", 101)]);
+  const unknown = planSync(
+    snapshot([remoteCourse(101, "基礎寫作", { term })]),
+    local,
+    newId,
+  );
+  expect(unknown.lookups).toHaveLength(1);
+  expect(unknown.sync.scheduled).toEqual([]);
   const plan = planSync(
     snapshot([remoteCourse(101, "基礎寫作", { term, meetings: [] })]),
     local,
     newId,
   );
   expect(plan.newEvents).toEqual([]);
-  expect(plan.sync.scheduled).toEqual([]);
+  expect(plan.sync.scheduled).toEqual([101]);
   const next = planSync(
     snapshot([remoteCourse(101, "基礎寫作", { term })]),
     { ...local, tronclassSync: plan.sync },
     newId,
   );
-  expect(next.lookups).toHaveLength(1);
+  expect(next.lookups).toEqual([]);
+});
+
+test("a course the student deleted is not brought back, nor linked to a 課程 of its name", () => {
+  const local = data([course("c1", "國文")], [], { ignored: [101] });
+  const plan = planSync(
+    snapshot([remoteCourse(101, "國文", { homeworks: [hw(1)] })]),
+    local,
+    newId,
+  );
+  expect(plan.newCourses).toEqual([]);
+  expect(plan.links).toEqual([]);
+  expect(plan.newAssignments).toEqual([]);
+  expect(plan.sync.ignored).toEqual([101]);
+});
+
+test("records of 作業 TronClass no longer lists go, unless a course could not be read", () => {
+  const written = {
+    title: "舊",
+    due: null,
+    description: "長說明",
+    submitted: false,
+  };
+  const local = data([course("c1", "國文", 101)], [], {
+    homeworks: { "1": written, "9": written },
+  });
+  const plan = planSync(
+    snapshot([remoteCourse(101, "國文", { homeworks: [hw(1)] })]),
+    local,
+    newId,
+  );
+  expect(Object.keys(plan.sync.homeworks)).toEqual(["1"]);
+  const failed = planSync(
+    snapshot([
+      remoteCourse(101, "國文", { homeworks: [hw(1)] }),
+      remoteCourse(102, "數學", { error: "讀取失敗" }),
+    ]),
+    local,
+    newId,
+  );
+  expect(Object.keys(failed.sync.homeworks).sort()).toEqual(["1", "9"]);
 });
 
 test("class times: open-ended weekly 行程 the student entered are bounded to the semester without a lookup; a step's or a one-off 行程 is not a class", () => {

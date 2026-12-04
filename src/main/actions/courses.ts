@@ -207,13 +207,22 @@ export async function updateCourse(
   ).then(() => undefined);
 }
 
-/** Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. */
+/**
+ * Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. A TronClass
+ * course is remembered, so 重新整理作業 does not bring it back.
+ */
 export async function deleteCourse(store: Changes, id: string): Promise<void> {
   parse(idSchema, id);
   await store.change(
     (name: string) => `刪除課程：${name}`,
     (d) => {
       const course = findCourse(d, id);
+      const { tronclassId } = course;
+      if (
+        tronclassId !== undefined &&
+        !d.tronclassSync.ignored.includes(tronclassId)
+      )
+        d.tronclassSync.ignored.push(tronclassId);
       d.courses = d.courses.filter((c) => c.id !== id);
       d.assignments = d.assignments.filter((a) => a.courseId !== id);
       d.events = d.events.filter((e) => e.courseId !== id);

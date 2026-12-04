@@ -10,6 +10,7 @@ const AUTO_WAIT_MS = 20_000;
 const INTERACTIVE_TIMEOUT_MS = 180_000;
 const FORM_WAIT_MS = 15_000;
 const POLL_MS = 450;
+const PROBE_TIMEOUT_MS = 30_000;
 
 export type LoginOptions = {
   interactive?: boolean;
@@ -53,38 +54,54 @@ function getSession(): Electron.Session {
   return tronSession;
 }
 
+/** The login window stays on the school's own sites, so no other site shares its cookies. */
 function isAllowedNav(rawUrl: string): boolean {
   try {
     const u = new URL(rawUrl);
-    return u.protocol === "https:";
+    return (
+      u.protocol === "https:" &&
+      (u.hostname === "ncue.edu.tw" || u.hostname.endsWith(".ncue.edu.tw"))
+    );
   } catch {
     return false;
   }
 }
 
+const SERVER_DOWN = "學校 TronClass 伺服器暫時有問題，請稍後再試";
+const OFFLINE = "連不上學校 TronClass 伺服器，請檢查網路";
+
 /**
  * Whether the session is signed in: `/api/todos` (there is no "current user" endpoint) answers
- * JSON when signed in and ends on the school's HTML login page when not.
+ * JSON when signed in and ends on the school's HTML login page when not. `strict`: a server
+ * that is down or out of reach throws instead of counting as signed out, so no login window
+ * opens for it.
  */
 export async function probeWithFetch(
   doFetch: (url: string, init?: RequestInit) => Promise<Response>,
   signal?: AbortSignal,
+  strict = false,
 ): Promise<boolean> {
+  let res: Response;
   try {
-    const res = await doFetch(`${NCUE_TRONCLASS}/api/todos`, {
+    res = await doFetch(`${NCUE_TRONCLASS}/api/todos`, {
       headers: {
         Accept: "application/json",
         "X-Requested-With": "XMLHttpRequest",
       },
-      signal,
+      signal: signal
+        ? AbortSignal.any([signal, AbortSignal.timeout(PROBE_TIMEOUT_MS)])
+        : AbortSignal.timeout(PROBE_TIMEOUT_MS),
     });
-    const ct = (res.headers.get("content-type") ?? "").toLowerCase();
-    return res.ok && ct.includes("json");
   } catch (err) {
     if (signal?.aborted) throw new ActionError(STOPPED);
     if (err instanceof ActionError) throw err;
+    if (strict) throw new ActionError(OFFLINE);
     return false;
   }
+  if (strict && (res.status >= 500 || res.status === 429))
+    throw new ActionError(SERVER_DOWN);
+  const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+  return res.ok && ct.includes("json");
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {
@@ -140,6 +157,15 @@ function fillScript(
     if (button) button.click();
     else pass.form.requestSubmit();
     return "submitted";
+  })()`;
+}
+
+/** In-page script giving "form" while the school's password field is still on the page. */
+function formScript(login: typeof NCUE_LOGIN): string {
+  return `(() => {
+    if (location.origin !== ${JSON.stringify(`https://${login.host}`)}) return "";
+    const pass = document.querySelector(${JSON.stringify(login.password)});
+    return pass instanceof HTMLInputElement && pass.type === "password" ? "form" : "";
   })()`;
 }
 
@@ -260,7 +286,8 @@ export function createElectronTransport(): TronClassTransport {
     { autoFill = true, onAutoFill }: LoginOptions,
   ): Promise<void> {
     const signal = run.stop.signal;
-    if (!run.interactive && (await probe(signal))) return;
+    if ((await probeWithFetch(doFetch, signal, true)) && !run.interactive)
+      return;
     if (signal.aborted) throw new ActionError(STOPPED);
 
     const sess = getSession();
@@ -369,7 +396,11 @@ export function createElectronTransport(): TronClassTransport {
             }
           }
           if (signal.aborted) throw new ActionError(STOPPED);
-          // The mark stays: a refused password is never re-sent on its own.
+          // A refused password leaves the school's form on the page, and the mark stays: it is
+          // never re-sent on its own. With the form gone (a second step, a slow hand-over) the
+          // password was taken, and the student finishes in the window.
+          if ((await runOn(login.host, formScript(login))) !== "form")
+            await mark(false);
         } else if (marked) await mark(false);
       }
 

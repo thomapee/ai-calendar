@@ -101,11 +101,12 @@ export const writtenSchema = z.object({
  * What 檢查 TronClass brought in, kept in the data so 復原 undoes it with the 課程, 作業 and 行程
  * it created: homework ids → what was last written (the student's own edits are kept), and course
  * ids whose class times were put on the calendar (deleted class 行程 of a 課程 still here are not
- * re-added).
+ * re-added), and course ids of 課程 the student deleted, never brought back.
  */
 export const tronClassSyncSchema = z.object({
   homeworks: z.record(z.string(), writtenSchema),
   scheduled: z.array(z.number()),
+  ignored: z.array(z.number()).default([]),
 });
 
 export const dataSchema = z.object({

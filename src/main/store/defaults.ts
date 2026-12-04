@@ -19,6 +19,6 @@ export function defaultData(): Data {
       },
       workspaceRoot: null,
     },
-    tronclassSync: { homeworks: {}, scheduled: [] },
+    tronclassSync: { homeworks: {}, scheduled: [], ignored: [] },
   };
 }

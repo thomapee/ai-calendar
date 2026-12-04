@@ -34,14 +34,15 @@ const skipped = (u: RemoteUpload): boolean =>
   u.media || (u.size !== null && u.size > MAX_DOWNLOAD_BYTES);
 
 /**
- * Whether `destDir` already holds this upload: a file under the name a download gives it, or that
- * name with ` (2)`, ` (3)`… (another upload of that name came first), of TronClass's size when it
- * gave one.
+ * Whether `destDir` already holds this upload ("there"): a file under the name a download gives
+ * it, or that name with ` (2)`, ` (3)`… (another upload of that name came first), of TronClass's
+ * size when it gave one. "stale": only a file of that very name, of another size, an older
+ * version of it.
  */
-async function alreadyThere(
+async function stateIn(
   destDir: string,
   upload: { id: number; name: string; size: number | null },
-): Promise<boolean> {
+): Promise<"there" | "stale" | "missing"> {
   const name = sanitizeDownloadName(upload.name, `tronclass-${upload.id}`);
   const { name: base, ext } = path.parse(name.toLowerCase());
   const ours = (file: string) => {
@@ -52,12 +53,22 @@ async function alreadyThere(
     return mid === "" || /^ \(\d+\)$/.test(mid);
   };
   const files = await readdir(destDir).catch(() => []);
+  let stale = false;
   for (const file of files.filter(ours)) {
     const s = await stat(path.join(destDir, file)).catch(() => null);
-    if (s?.isFile() && (upload.size === null || s.size === upload.size))
-      return true;
+    if (!s?.isFile()) continue;
+    if (upload.size === null || s.size === upload.size) return "there";
+    if (file.toLowerCase() === name.toLowerCase()) stale = true;
   }
-  return false;
+  return stale ? "stale" : "missing";
+}
+
+/** Whether `destDir` already holds this upload, in any version. */
+export async function alreadyThere(
+  destDir: string,
+  upload: { id: number; name: string; size: number | null },
+): Promise<boolean> {
+  return (await stateIn(destDir, upload)) !== "missing";
 }
 
 /**
@@ -79,12 +90,19 @@ export function createTronClassDownload({
   // Downloads under way, by upload and folder, so a second run waits for the first.
   const running = new Map<string, Promise<Outcome>>();
 
-  function fetchOne(w: Wanted, destDir: string, signal?: AbortSignal) {
+  function fetchOne(
+    w: Wanted,
+    destDir: string,
+    replace: boolean,
+    signal?: AbortSignal,
+  ) {
     const key = `${w.upload.id}\n${destDir}`;
     let job = running.get(key);
     if (!job) {
       job = (async (): Promise<Outcome> => {
-        if (await alreadyThere(destDir, w.upload)) return { name: "" };
+        const state = await stateIn(destDir, w.upload);
+        if (state === "there" || (state === "stale" && !replace))
+          return { name: "" };
         try {
           const saved = await tronclass.downloadFile({
             uploadId: w.upload.id,
@@ -92,6 +110,7 @@ export function createTronClassDownload({
             destDir,
             fileName: w.upload.name,
             readOnly: w.kind === "教材",
+            replace: state === "stale",
             signal,
           });
           return { name: saved.name };
@@ -167,23 +186,39 @@ export function createTronClassDownload({
       return [{ w, destDir }];
     });
 
-    // Only the files the folders lack count.
+    // A 教材 TronClass has a newer version of (another size under the same name) takes the old
+    // one's place, unless more than one upload has that name: then each keeps its own file.
+    const nameKey = ({ w, destDir }: { w: Wanted; destDir: string }) =>
+      `${destDir}\n${sanitizeDownloadName(w.upload.name, `tronclass-${w.upload.id}`).toLowerCase()}`;
+    const named = new Map<string, number>();
+    for (const t of wantedHere)
+      named.set(nameKey(t), (named.get(nameKey(t)) ?? 0) + 1);
+    // Only the files the folders lack, or hold an older version of, count.
     const todo = (
       await Promise.all(
-        wantedHere.map(async (t) =>
-          (await alreadyThere(t.destDir, t.w.upload)) ? [] : [t],
-        ),
+        wantedHere.map(async (t) => {
+          const state = await stateIn(t.destDir, t.w.upload);
+          const replace =
+            state === "stale" &&
+            t.w.kind === "教材" &&
+            named.get(nameKey(t)) === 1;
+          return state === "missing" || replace ? [{ ...t, replace }] : [];
+        }),
       )
     ).flat();
     const key = downloadKey(input);
     const total = todo.length;
     let done = 0;
     onProgress?.({ key, done, total });
-    const outcomes = await mapLimit(todo, 3, async ({ w, destDir }) => {
-      const outcome = await fetchOne(w, destDir, signal);
-      onProgress?.({ key, done: ++done, total });
-      return outcome;
-    });
+    const outcomes = await mapLimit(
+      todo,
+      3,
+      async ({ w, destDir, replace }) => {
+        const outcome = await fetchOne(w, destDir, replace, signal);
+        onProgress?.({ key, done: ++done, total });
+        return outcome;
+      },
+    );
     const files = outcomes.flatMap((o, i) =>
       "name" in o && o.name !== ""
         ? [{ course: todo[i]!.w.course, name: o.name }]

@@ -215,11 +215,20 @@ export function createAgent(deps: AgentDeps) {
     };
   }
 
-  /** Shows the 確認繳交 card and waits for the student; 停止 counts as no. */
+  /**
+   * Shows the 確認繳交 card and waits for the student; 停止 counts as no. One card at a time: a
+   * second would hide the first, which then could never be answered.
+   */
   function confirmSubmit(
     request: Omit<SubmitRequest, "id">,
     signal?: AbortSignal,
   ): Promise<boolean> {
+    if (submitRequest)
+      return Promise.reject(
+        new ActionError(
+          "一次只能繳交一份作業，請等學生回覆前一張「確認繳交」卡片",
+        ),
+      );
     return new Promise((resolve) => {
       const id = crypto.randomUUID();
       const done = (yes: boolean) => {

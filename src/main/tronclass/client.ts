@@ -43,6 +43,10 @@ const NOT_CONFIGURED =
 const AUTH_FAILED =
   "TronClass 登入失敗或階段已過期，請到 設定 → TronClass 檢查帳號密碼或重新登入";
 const NO_COURSE_LIST = "TronClass 沒有回傳課程清單，請稍後再試";
+const NO_ANSWER = "學校 TronClass 伺服器沒有回應，請稍後再試";
+/** How long TronClass may take to start answering, and a download to go without data. */
+const ANSWER_MS = 30_000;
+const IDLE_MS = 60_000;
 const MAX_PAGES = 5;
 const PAGE_SIZE = 50;
 
@@ -61,6 +65,38 @@ const text = (v: unknown): string => (typeof v === "string" ? v : "");
 
 function isJson(res: Response): boolean {
   return (res.headers.get("content-type") ?? "").toLowerCase().includes("json");
+}
+
+/**
+ * Fetches, waiting at most `ANSWER_MS` for the answer to start; the body may then take its time.
+ * Without this a server that never answers keeps the student's button busy for good.
+ */
+async function fetchWithin(
+  fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
+  url: string,
+  init: RequestInit,
+): Promise<Response> {
+  const late = new AbortController();
+  const timer = setTimeout(() => late.abort(), ANSWER_MS);
+  const signal = init.signal
+    ? AbortSignal.any([init.signal, late.signal])
+    : late.signal;
+  try {
+    return await fetchFn(url, { ...init, signal });
+  } catch (err) {
+    if (late.signal.aborted && !init.signal?.aborted)
+      throw new ActionError(NO_ANSWER);
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Why TronClass would not give what was read, for the student. */
+function readFailure(status: number): string {
+  return status === 403
+    ? "TronClass 沒有開放這項資料給你（HTTP 403）"
+    : `TronClass 請求失敗（HTTP ${status}）`;
 }
 
 /** A 401/403, or a response that ended on a login page. Enough for downloads. */
@@ -223,7 +259,7 @@ export function createTronClass({
 
     const call = async (): Promise<Response> => {
       try {
-        return await transport.fetch(url, init);
+        return await fetchWithin((u, i) => transport.fetch(u, i), url, init);
       } catch (err) {
         if (signal?.aborted) throw new ActionError(STOPPED);
         if (err instanceof ActionError) throw err;
@@ -231,16 +267,17 @@ export function createTronClass({
       }
     };
 
-    // A write TronClass refuses with a JSON 403 is a refusal, not a lost session.
+    // A write TronClass refuses with a JSON 403 is a refusal, not a lost session. A read may be
+    // either, so it is tried once more signed in; a JSON 403 then is a refusal too.
+    const refused = (res: Response) => res.status === 403 && isJson(res);
     const signedOut = (res: Response) =>
-      !(write && res.status === 403 && isJson(res)) &&
-      (looksUnauthenticated(res) || notApi(res));
+      !(write && refused(res)) && (looksUnauthenticated(res) || notApi(res));
     let res = await call();
     if (signedOut(res)) {
       await ensureLoggedIn(creds, signal);
       checkAbort(signal);
       res = await call();
-      if (signedOut(res)) throw new ActionError(AUTH_FAILED);
+      if (signedOut(res) && !refused(res)) throw new ActionError(AUTH_FAILED);
     }
 
     if (!res.ok) {
@@ -283,7 +320,7 @@ export function createTronClass({
         /["']?user_?id["']?\s*[:=]\s*["']?(\d+)/i.exec(page);
       id = m ? Number(m[1]) : null;
     }
-    if (id === null)
+    if (id === null || id <= 0)
       throw new ActionError(
         "無法取得 TronClass 使用者編號，請改到 TronClass 網站繳交",
       );
@@ -379,7 +416,7 @@ export function createTronClass({
       const r = await requestJson(p, signal);
       if (r.ok) return r.data;
       if (r.status !== 404 && r.status !== 405)
-        throw new ActionError(`TronClass 請求失敗（HTTP ${r.status}）`);
+        throw new ActionError(readFailure(r.status));
     }
     return null;
   }
@@ -397,7 +434,7 @@ export function createTronClass({
     );
     if (!first.ok) {
       if (first.status === 404 || first.status === 405) return null;
-      throw new ActionError(`TronClass 請求失敗（HTTP ${first.status}）`);
+      throw new ActionError(readFailure(first.status));
     }
     const items = [...pickArray(first.data, arrayKeys)];
     const pages = Math.min(pageCount(first.data), MAX_PAGES);
@@ -407,7 +444,8 @@ export function createTronClass({
         `${basePath}${sep}page=${page}&page_size=${PAGE_SIZE}`,
         signal,
       );
-      if (!next.ok) break;
+      // A list missing its later pages would pass for the whole list.
+      if (!next.ok) throw new ActionError(readFailure(next.status));
       const chunk = pickArray(next.data, arrayKeys);
       if (chunk.length === 0) break;
       items.push(...chunk);
@@ -730,6 +768,7 @@ export function createTronClass({
       destDir,
       fileName,
       readOnly = false,
+      replace = false,
       signal,
     }: {
       uploadId: number;
@@ -737,6 +776,8 @@ export function createTronClass({
       destDir: string;
       fileName?: string;
       readOnly?: boolean;
+      /** Writes over a file of the same name (a newer version of it) instead of numbering. */
+      replace?: boolean;
       signal?: AbortSignal;
     }): Promise<{ path: string; name: string; size: number }> {
       if (!Number.isInteger(uploadId) || uploadId <= 0)
@@ -759,19 +800,30 @@ export function createTronClass({
         const url = `${NCUE_TRONCLASS}${p}`;
         const call = async () => {
           try {
-            return await transport.fetch(url, { signal });
+            return await fetchWithin((u, i) => transport.fetch(u, i), url, {
+              signal,
+            });
           } catch (err) {
             if (signal?.aborted) throw new ActionError(STOPPED);
             if (err instanceof ActionError) throw err;
             throw new ActionError("下載 TronClass 檔案時連線失敗");
           }
         };
+        // A web page in place of the file is a login or error page, never saved as the file.
+        const page = (r: Response) =>
+          r.ok &&
+          /html/i.test(r.headers.get("content-type") ?? "") &&
+          !/\.html?$/i.test(fileName ?? "");
         let attempt = await call();
-        if (looksSignedOut(attempt)) {
+        if (looksSignedOut(attempt) || page(attempt)) {
           await ensureLoggedIn(creds, signal);
           checkAbort(signal);
           attempt = await call();
           if (looksSignedOut(attempt)) throw new ActionError(AUTH_FAILED);
+          if (page(attempt))
+            throw new ActionError(
+              "TronClass 回傳的是網頁而不是檔案，請稍後再試",
+            );
         }
         if (attempt.status === 404 || attempt.status === 405) continue;
         if (!attempt.ok)
@@ -812,14 +864,29 @@ export function createTronClass({
       let written = 0;
       try {
         const nodeStream = Readable.fromWeb(res.body);
+        const stalled = () => nodeStream.destroy(new ActionError(NO_ANSWER));
+        let idle = setTimeout(stalled, IDLE_MS);
         nodeStream.on("data", (chunk: Buffer) => {
+          clearTimeout(idle);
+          idle = setTimeout(stalled, IDLE_MS);
           written += chunk.length;
           if (written > MAX_DOWNLOAD_BYTES) {
             nodeStream.destroy(new ActionError("檔案超過 200 MB，已中止下載"));
           }
         });
-        await pipeline(nodeStream, createWriteStream(tempPath), { signal });
+        try {
+          await pipeline(nodeStream, createWriteStream(tempPath), { signal });
+        } finally {
+          clearTimeout(idle);
+        }
         await inFolderTurn(destDir, async () => {
+          if (replace) {
+            // The older version may be a read-only 教材.
+            await setReadOnly(destPath, false).catch(() => undefined);
+            await copyFile(tempPath, destPath);
+            await rm(tempPath, { force: true });
+            return;
+          }
           // Copy without overwriting: a free-looking name can still reach an existing file
           // through its Windows 8.3 short name (HOMEWO~1.PDF), which readdir does not list.
           const taken = await readdir(destDir);

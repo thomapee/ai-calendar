@@ -52,8 +52,10 @@ export function contextBlock(
   if (a && course) {
     const due = a.due ? `截止 ${a.due.replace("T", " ")}` : "沒有截止";
     const dir = assignmentDir(workspaceRoot(data, defaultRoot), course, a);
+    // Whether it can be handed in with tronclass_submit.
+    const linked = a.tronclassId !== undefined ? "，已連 TronClass" : "";
     lines.push(
-      `作業：${oneLine(a.title)}（${oneLine(course.name)}，${due}，id: ${a.id}，資料夾：${dir}）`,
+      `作業：${oneLine(a.title)}（${oneLine(course.name)}，${due}，id: ${a.id}${linked}，資料夾：${dir}）`,
     );
   }
   for (const file of attachments) lines.push(`${ATTACHMENT}${file}`);

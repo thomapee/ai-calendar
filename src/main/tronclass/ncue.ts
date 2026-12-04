@@ -33,8 +33,9 @@ const PERIODS: Record<number, readonly [string, string]> = {
 type Semester = { start: string; end: string; noClass: readonly string[] };
 
 /**
- * `學年_學期` → class dates and weekdays without class, from the official 行事曆. Other years use
- * the default semester (9/14 or 2/22, 18 weeks) with no days off.
+ * `學年_學期` → class dates and weekdays without class, from the official 行事曆, added each year
+ * (a test fails two months before a semester missing here). Other years use the default
+ * semester (from the week of 9/14 or 2/22, 18 weeks) with no days off.
  */
 const SEMESTERS: Record<string, Semester> = {
   "115_1": {

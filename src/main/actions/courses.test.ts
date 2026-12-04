@@ -145,6 +145,17 @@ test("deleting a course removes its 作業 and 行程 in one undoable step", asy
   expect(store.data.events).toHaveLength(3);
 });
 
+test("deleting a TronClass course remembers it, so 重新整理作業 does not bring it back; 復原 forgets it", async () => {
+  const id = await addCourse(store, { name: "導師時間" });
+  await store.change("link", (d) => {
+    d.courses.find((c) => c.id === id)!.tronclassId = 101;
+  });
+  await deleteCourse(store, id);
+  expect(store.data.tronclassSync.ignored).toEqual([101]);
+  await store.undo();
+  expect(store.data.tronclassSync.ignored).toEqual([]);
+});
+
 test("addCourse with class times adds them as part of the same undo entry", async () => {
   const id = await addCourse(store, {
     name: "國文(一)",

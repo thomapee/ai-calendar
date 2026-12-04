@@ -26,11 +26,21 @@ test("ncueTerm maps an NCUE course_code to its semester", () => {
   });
   // A year without the official 行事曆 gets the default semester.
   expect(ncueTerm("117_2_41005")).toMatchObject({
-    start: "2029-02-22",
-    end: "2029-06-27",
+    start: "2029-02-19",
+    end: "2029-06-24",
     noClass: [],
   });
   expect(ncueTerm(null)).toBeNull();
+});
+
+test("the 行事曆 table holds the semester starting within two months", () => {
+  // Failing here means: copy the coming semester's dates and days off from NCUE's 行事曆 into
+  // SEMESTERS in ncue.ts. Without them its classes run on its holidays.
+  const soon = new Date(Date.now() + 60 * 86_400_000);
+  const y = soon.getFullYear() - 1911;
+  const m = soon.getMonth() + 1;
+  const key = m >= 8 ? `${y}_1` : m <= 1 ? `${y - 1}_1` : `${y - 1}_2`;
+  expect(ncueTerm(`${key}_41005`)?.noClass.length, key).toBeGreaterThan(0);
 });
 
 test("lookupMeetings gets a token and cookie, then posts the query and reads the course's row", async () => {

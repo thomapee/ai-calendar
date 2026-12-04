@@ -1,4 +1,4 @@
-import { addDays } from "./dates";
+import { addDays, weekStart } from "./dates";
 
 /** A semester is 18 weeks long. */
 const WEEKS = 18;
@@ -8,12 +8,15 @@ function span(start: string): { start: string; end: string } {
   return { start, end: addDays(start, WEEKS * 7 - 1) };
 }
 
-/** 上學期 starts on 9/14 of `year`, 下學期 on 2/22 of the next year. */
+/**
+ * 上學期 starts in the week of 9/14 of `year`, 下學期 in the week of 2/22 of the next year, on
+ * its Monday, as classes do.
+ */
 export function defaultSemester(
   year: number,
   half: 1 | 2,
 ): { start: string; end: string } {
-  return span(half === 1 ? `${year}-09-14` : `${year + 1}-02-22`);
+  return span(weekStart(half === 1 ? `${year}-09-14` : `${year + 1}-02-22`, 1));
 }
 
 /**

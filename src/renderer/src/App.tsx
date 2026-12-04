@@ -9,7 +9,7 @@ import type { AiContext } from "../../shared/agent";
 import { CoursesPage } from "./courses";
 import { SettingsScreen } from "./settings";
 import { AgentPanel, useAiRunning } from "./agent";
-import { AppHeader, useToast, type Page } from "./ui";
+import { AppHeader, Button, useToast, type Page } from "./ui";
 import { useAppState } from "./use-app-state";
 import { WeekPage } from "./week";
 
@@ -122,7 +122,7 @@ export function App() {
       focusKey={aiFocusKey}
     />
   );
-  const header = (controls?: ReactNode) => (
+  const appHeader = (controls?: ReactNode) => (
     <AppHeader
       page={page}
       onPage={(p) => go({ page: p })}
@@ -134,6 +134,20 @@ export function App() {
     >
       {controls}
     </AppHeader>
+  );
+  // Under the header of every page, so a failed sync is seen wherever the student is.
+  const header = (controls?: ReactNode) => (
+    <>
+      {appHeader(controls)}
+      {notice && (
+        <div className="flex items-center gap-3 border-b border-line bg-surface px-5 py-2 text-[13px]">
+          <span>{notice}</span>
+          <Button className="ml-auto" onClick={dismissNotice}>
+            知道了
+          </Button>
+        </div>
+      )}
+    </>
   );
 
   // One layout for every page, so the AI panel is not remounted when the page changes.
@@ -156,8 +170,6 @@ export function App() {
         ) : (
           <WeekPage
             state={state}
-            notice={notice}
-            onDismissNotice={dismissNotice}
             header={header}
             onOpenAssignment={openAssignment}
             toast={toast}

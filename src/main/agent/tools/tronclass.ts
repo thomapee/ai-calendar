@@ -5,6 +5,7 @@ import { ActionError, BAD_INPUT } from "../../actions";
 import { folderOf } from "../../courses";
 import type { Changes } from "../../store";
 import {
+  alreadyThere,
   type ConfirmSubmit,
   createTronClassSubmit,
   formatCheckResult,
@@ -95,6 +96,16 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
               ? "找不到這個課程，請先確認本地課程 id"
               : "找不到這個作業，請先確認本地作業 id",
           );
+        // As with the 下載 buttons, a file the folder already holds is not fetched again.
+        if (
+          fileName &&
+          (await alreadyThere(destDir, {
+            id: uploadId,
+            name: fileName,
+            size: null,
+          }))
+        )
+          return `${target}裡已經有這個檔案：${fileName}（${destDir}）`;
         const saved = await deps.tronclass.downloadFile({
           uploadId,
           isReference,

@@ -6,7 +6,7 @@ export { createTronClass } from "./client";
 export type { CourseSection, TronClass } from "./client";
 export { createTronClassCheck } from "./check";
 export type { TronClassCheck } from "./check";
-export { createTronClassDownload } from "./download";
+export { alreadyThere, createTronClassDownload } from "./download";
 export type { TronClassDownload } from "./download";
 export { formatCheckResult } from "./sync";
 export { createTronClassSubmit } from "./submit";

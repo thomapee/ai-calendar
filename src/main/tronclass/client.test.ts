@@ -240,6 +240,64 @@ test("downloadFile saves into destination, deduplicates names, and sets read-onl
   expect(second.name).toBe("講義 (2).pdf");
 });
 
+test("a newer version replaces a read-only 教材 of the same name", async () => {
+  let body = "v1";
+  const { dir, tc } = await setup({
+    "/api/uploads/801/blob": () =>
+      new Response(Buffer.from(body), {
+        status: 200,
+        headers: { "content-type": "application/pdf" },
+      }),
+  });
+  await tc.saveAccount({ username: "u", password: "p" });
+  const dest = path.join(dir, "教材");
+  const fileName = "講義.pdf";
+  await tc.downloadFile({
+    uploadId: 801,
+    destDir: dest,
+    fileName,
+    readOnly: true,
+  });
+  body = "version 2";
+  const got = await tc.downloadFile({
+    uploadId: 801,
+    destDir: dest,
+    fileName,
+    readOnly: true,
+    replace: true,
+  });
+  expect(got.name).toBe("講義.pdf");
+  expect(await readdir(dest)).toEqual(["講義.pdf"]);
+  expect(await readFile(got.path, "utf8")).toBe("version 2");
+  expect((await stat(got.path)).mode & 0o200).toBe(0);
+});
+
+test("a web page in place of the file is never saved as it", async () => {
+  const { dir, tc } = await setup({
+    "/api/uploads/801/blob": () =>
+      new Response("<html>維護中</html>", {
+        status: 200,
+        headers: { "content-type": "text/html; charset=utf-8" },
+      }),
+  });
+  await tc.saveAccount({ username: "u", password: "p" });
+  await expect(
+    tc.downloadFile({ uploadId: 801, destDir: dir, fileName: "講義.pdf" }),
+  ).rejects.toThrow("網頁而不是檔案");
+  expect((await readdir(dir)).filter((f) => f !== "tronclass.json")).toEqual(
+    [],
+  );
+});
+
+test("a read TronClass refuses with a JSON 403 is told as not open, not as a failed sign-in", async () => {
+  const { tc } = await setup({
+    "/api/courses/7/bulletins": () =>
+      jsonResponse({ message: "forbidden" }, 403),
+  });
+  await tc.saveAccount({ username: "u", password: "p" });
+  await expect(tc.course(7, "bulletins")).rejects.toThrow("沒有開放");
+});
+
 test("downloadFile follows a blob redirected to a storage host without signing in again", async () => {
   const { dir, tc, getLoginCalls } = await setup({
     "/api/uploads/801/blob": () => {

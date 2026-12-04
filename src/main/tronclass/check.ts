@@ -8,6 +8,7 @@ import { STOPPED } from "../browser";
 import { folderName, workspaceRoot, type Disk } from "../courses";
 import type { Changes } from "../store";
 import type { TronClass } from "./client";
+import { mapLimit } from "./limit";
 import { lookupMeetings, type Fetch } from "./ncue";
 import { changesData, parseSnapshot, planSync, type SyncPlan } from "./sync";
 
@@ -111,21 +112,33 @@ export function createTronClassCheck({
         onProgress?.({ done, total }),
       ),
     );
-    // Class times are looked up one course at a time, only for courses about to be scheduled,
-    // which takes a plan of its own; only NCUE courses have a semester to look up.
+    // Class times are looked up a few courses at a time, only for courses about to be scheduled,
+    // which takes a plan of its own; only NCUE courses have a semester to look up. Once the
+    // school's query fails it is not asked again this check, so a site that is down costs one
+    // wait, not one per course.
     const lookupErrors: TronClassCheckResult["errors"] = [];
     const lookups = remote.courses.some((c) => c.term)
       ? planSync(remote, store.data).lookups
       : [];
-    for (const { tronclassId, course, term } of lookups) {
+    let down = false;
+    await mapLimit(lookups, 4, async ({ tronclassId, course, term }) => {
       const rc = remote.courses.find((c) => c.id === tronclassId)!;
       try {
+        if (down) throw new Error("query down");
         rc.meetings = await lookupMeetings(term, publicFetch, signal);
       } catch {
         if (signal?.aborted) throw new ActionError(STOPPED);
+        down = true;
         lookupErrors.push({ course, message: "查不到上課時間" });
       }
-    }
+    });
+    // Every course without class times at once is more likely a changed query page than a
+    // semester of online courses: they are looked up again next time.
+    const found = lookups.map(({ tronclassId }) =>
+      remote.courses.find((c) => c.id === tronclassId)!,
+    );
+    if (found.length > 1 && found.every((rc) => rc.meetings?.length === 0))
+      for (const rc of found) rc.meetings = null;
     // Planned on the data the change gets, so nothing done meanwhile is lost; a plan that
     // changes nothing is thrown out of the change, which then saves nothing and records no entry.
     const plan = await store
@@ -171,13 +184,13 @@ export function createTronClassCheck({
   }
 
   return (signal) => {
+    if (signal?.aborted) return Promise.reject(new ActionError(STOPPED));
     const s = (shared ??= start());
     // A caller that cannot stop (the check on launch) keeps the run going for everyone.
     if (!signal) {
       s.join();
       return s.result;
     }
-    if (signal.aborted) return Promise.reject(new ActionError(STOPPED));
     s.join();
     return new Promise((resolve, reject) => {
       const leave = () => {
