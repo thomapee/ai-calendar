@@ -50,12 +50,3 @@ test("已繳交 marks the 作業 handed in", async () => {
   await userEvent.click(screen.getByRole("checkbox", { name: "已繳交" }));
   expect(update).toHaveBeenCalledWith("a1", { status: "已繳交" });
 });
-
-test("the 作業 shows its 附件 and 產出 folders", async () => {
-  setup();
-  expect(screen.getByRole("heading", { name: "附件" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "產出" })).toBeInTheDocument();
-  expect(
-    await screen.findAllByText("把檔案拖到這裡，或按「加入檔案」"),
-  ).toHaveLength(2);
-});

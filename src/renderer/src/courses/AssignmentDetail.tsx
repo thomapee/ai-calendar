@@ -3,7 +3,6 @@ import type { Data } from "../../../shared/types";
 import { dueLabel, fromMinutes } from "../../../shared/calendar";
 import { Button, report } from "../ui";
 import { useClock } from "../week";
-import { FileList } from "./FileList";
 import { canMakeUp } from "./groups";
 import { SubmitToTronClass } from "./SubmitToTronClass";
 
@@ -16,7 +15,7 @@ type Props = {
   onAskAi: (assignmentId: string) => void;
 };
 
-/** One 作業: 截止, 說明, 附件, 產出 and whether it is handed in. */
+/** One 作業: 截止, 說明 and whether it is handed in. */
 export function AssignmentDetail({
   data,
   assignmentId,
@@ -84,22 +83,6 @@ export function AssignmentDetail({
             {a.description}
           </p>
         )}
-
-        <FileList
-          kind="附件"
-          id={assignmentId}
-          title="附件"
-          hint="作業題目、截圖等參考檔案。"
-          onMessage={onMessage}
-        />
-
-        <FileList
-          kind="產出"
-          id={assignmentId}
-          title="產出"
-          hint="做好、要繳交的檔案。"
-          onMessage={onMessage}
-        />
 
         {a.tronclassId !== undefined && (
           <SubmitToTronClass assignmentId={assignmentId} />

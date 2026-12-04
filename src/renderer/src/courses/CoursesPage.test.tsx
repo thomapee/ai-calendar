@@ -41,7 +41,7 @@ test("with no courses, the page points to TronClass", () => {
   expect(screen.queryByRole("textbox")).toBeNull();
 });
 
-test("a selected course shows its name, 教材 and 作業, with nothing to edit", async () => {
+test("a selected course shows its name and 作業, with nothing to edit", async () => {
   const a = {
     id: "a1",
     courseId: "c1",
@@ -67,10 +67,6 @@ test("a selected course shows its name, 教材 and 作業, with nothing to edit"
     />,
   );
   expect(screen.getByRole("heading", { name: "微積分" })).toBeInTheDocument();
-  expect(screen.getByRole("heading", { name: "教材" })).toBeInTheDocument();
-  expect(
-    await screen.findByText("把檔案拖到這裡，或按「加入檔案」"),
-  ).toBeInTheDocument();
   expect(screen.queryByRole("textbox")).toBeNull();
   expect(screen.queryByRole("button", { name: /刪除/ })).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: /期中報告/ }));

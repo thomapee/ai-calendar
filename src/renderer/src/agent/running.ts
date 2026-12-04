@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 
 /**
- * Whether the AI is running. The app and every file list read it from this one store, which
+ * Whether the AI is running. The app reads it from this one store, which
  * listens to the main process while anyone reads it, and asks for the conversation once to
  * start from (an event that arrives first wins).
  */

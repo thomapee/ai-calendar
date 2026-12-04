@@ -2,7 +2,12 @@ import os from "node:os";
 import path from "node:path";
 import { INVOKE_CHANNELS } from "../../shared/api";
 import type { AssignmentPatch } from "../../shared/api";
-import { ActionError, addAssignment, addCourse } from "../actions";
+import {
+  ActionError,
+  addAssignment,
+  addCourse,
+  deleteCourse,
+} from "../actions";
 import { input, openTempStore } from "../actions/test-helpers";
 import { createFiles } from "../files";
 import type { Store } from "../store";
@@ -22,9 +27,7 @@ function make(notice: string | null) {
   const files = createFiles({
     store,
     defaultRoot: path.join(os.tmpdir(), "handlers-root"),
-    trashItem: () => Promise.resolve(),
     openPath: () => Promise.resolve(""),
-    reveal: () => undefined,
     settled: () => Promise.resolve(),
   });
   return createHandlers(store, notice, files, {
@@ -177,9 +180,10 @@ test("the 課程 page can only mark a 作業 handed in", async () => {
 test("file errors come back as the student's message", async () => {
   const h = make(null);
   const c = await addCourse(store, { name: "微積分" });
-  expect(await h.trashFile("教材", c, "../x")).toEqual({
+  await deleteCourse(store, c);
+  expect(await h.listFiles("教材", c)).toEqual({
     ok: false,
-    error: "找不到這個檔案",
+    error: "找不到這個課程",
   });
 });
 

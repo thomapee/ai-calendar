@@ -59,13 +59,6 @@ export interface Api {
   chooseWorkspaceRoot(): Promise<Result<boolean>>;
 
   listFiles(kind: FileKind, id: string): Promise<Result<FileListing>>;
-  addFiles(
-    kind: FileKind,
-    id: string,
-    paths: string[],
-  ): Promise<Result<string[]>>;
-  trashFile(kind: FileKind, id: string, name: string): Promise<Result>;
-  openFile(kind: FileKind, id: string, name: string): Promise<Result>;
   openFolder(kind: FolderKind, id: string): Promise<Result>;
 
   agentView(): Promise<Result<AgentView>>;
@@ -144,9 +137,6 @@ const methods = [
   "updateAssignment",
   "chooseWorkspaceRoot",
   "listFiles",
-  "addFiles",
-  "trashFile",
-  "openFile",
   "openFolder",
   "agentView",
   "agentConversations",

@@ -1,8 +1,6 @@
-import { existsSync } from "node:fs";
-import { cp, lstat, mkdir, readdir } from "node:fs/promises";
+import { lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
-import { runsWhenOpened } from "../../shared/attachments";
 import { idSchema } from "../../shared/schema";
 import type {
   FileEntry,
@@ -11,46 +9,26 @@ import type {
   FolderKind,
 } from "../../shared/types";
 import { ActionError, parse as check } from "../actions";
-import { folderOf, setReadOnly, uniqueName } from "../courses";
+import { folderOf } from "../courses";
 import type { Store } from "../store";
 
 const fileKind = z.enum(["教材", "附件", "產出"]);
 const folderKind = z.enum(["課程", "作業", "教材", "附件", "產出"]);
-const sources = z.array(z.string().min(1));
 
 export type FileDeps = {
   store: Store;
   defaultRoot: string;
-  trashItem: (fullPath: string) => Promise<void>;
   /** Electron's shell.openPath: resolves to "" on success, else an error message. */
   openPath: (fullPath: string) => Promise<string>;
-  /** Shows a file in Explorer (shell.showItemInFolder). */
-  reveal: (fullPath: string) => void;
   /** Resolves once folders have caught up with the latest data change. */
   settled: () => Promise<void>;
 };
 
 const isCourseKind = (kind: FolderKind) => kind === "課程" || kind === "教材";
 
-/** Whether `target` is `dir` itself or inside it. */
-function inside(dir: string, target: string): boolean {
-  const rel = path.relative(dir, target);
-  return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
-}
-
-/** `講義.pdf` → `講義 (2).pdf` when taken; folders are numbered on their whole name. */
-function freeName(name: string, taken: string[], isFolder: boolean): string {
-  if (isFolder) return uniqueName(name, taken);
-  const { name: base, ext } = path.parse(name);
-  const stems = taken
-    .filter((t) => path.extname(t).toLowerCase() === ext.toLowerCase())
-    .map((t) => t.slice(0, t.length - ext.length));
-  return uniqueName(base, stems) + ext;
-}
-
 /**
  * File operations on the folders of 課程 and 作業. Every argument is checked, since it comes
- * from the renderer, and no path may leave the folder it names. None of them enters the undo
+ * from the renderer. None of them enters the undo
  * history.
  */
 export function createFiles(deps: FileDeps) {
@@ -73,26 +51,6 @@ export function createFiles(deps: FileDeps) {
     const dir = await folder(kind, id);
     await mkdir(dir, { recursive: true });
     return dir;
-  };
-
-  /** A file directly inside the folder; anything else is refused. */
-  const fileIn = async (
-    kind: FileKind,
-    id: string,
-    name: string,
-  ): Promise<string> => {
-    check(fileKind, kind);
-    check(z.string(), name);
-    const dir = await folder(kind, id);
-    const target = path.join(dir, name);
-    const plain =
-      name !== "" &&
-      name !== "." &&
-      name !== ".." &&
-      !/[\\/]/.test(name) &&
-      path.dirname(target) === dir;
-    if (!plain || !existsSync(target)) throw new ActionError("找不到這個檔案");
-    return target;
   };
 
   return {
@@ -121,52 +79,6 @@ export function createFiles(deps: FileDeps) {
           a.name.localeCompare(b.name, "zh-Hant-TW"),
       );
       return { folder: dir, files };
-    },
-
-    /** Copies files or folders in; the originals stay. Returns the names given. */
-    async addFiles(
-      kind: FileKind,
-      id: string,
-      paths: string[],
-    ): Promise<string[]> {
-      check(fileKind, kind);
-      const list = check(sources, paths);
-      const dir = await existingFolder(kind, id);
-      const added: string[] = [];
-      for (const source of list) {
-        const isFolder = (await lstat(source)).isDirectory();
-        if (isFolder && inside(path.resolve(source), dir))
-          throw new ActionError("不能把資料夾複製到它自己裡面");
-        const name = freeName(
-          path.basename(source),
-          await readdir(dir),
-          isFolder,
-        );
-        const target = path.join(dir, name);
-        await cp(source, target, {
-          recursive: true,
-          force: false,
-          errorOnExist: true,
-        });
-        if (kind === "教材") await setReadOnly(target, true);
-        added.push(name);
-      }
-      return added;
-    },
-
-    /** Sends a file to the Recycle Bin, clearing read-only first so Windows does not ask. */
-    async trashFile(kind: FileKind, id: string, name: string): Promise<void> {
-      const target = await fileIn(kind, id, name);
-      await setReadOnly(target, false);
-      await deps.trashItem(target);
-    },
-
-    async openFile(kind: FileKind, id: string, name: string): Promise<void> {
-      const file = await fileIn(kind, id, name);
-      // A program (the AI may have written one) is shown in Explorer, never run from here.
-      if (runsWhenOpened(file)) return deps.reveal(file);
-      const error = await deps.openPath(file);
-      if (error) throw new ActionError("無法開啟這個檔案");
     },
 
     async openFolder(kind: FolderKind, id: string): Promise<void> {

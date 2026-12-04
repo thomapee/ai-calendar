@@ -6,9 +6,6 @@ import {
 } from "../../../shared/tronclass";
 import { Button } from "../ui";
 
-/** Sent on `window` when a 下載 ends, so the file lists on screen read their folders again. */
-export const FILES_CHANGED = "files-changed";
-
 // The 下載 under way, by button, with its label: 讀取中… until main knows how many files are
 // missing, then 下載中 done/total. Kept outside the components, so a run goes on showing on its
 // button after the student leaves the course and comes back.
@@ -62,14 +59,13 @@ export function DownloadButton({
     running.set(key, "讀取中…");
     changed();
     try {
-      // A 下載 that worked says nothing: the files show in their lists.
+      // A 下載 that worked says nothing; only a failure does.
       const r = await window.api.downloadTronClass(input);
       const error = r.ok ? downloadError(r.value) : r.error;
       if (error) onMessage(error);
     } finally {
       running.delete(key);
       changed();
-      window.dispatchEvent(new Event(FILES_CHANGED));
     }
   }
 

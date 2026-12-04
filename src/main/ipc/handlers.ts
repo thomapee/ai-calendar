@@ -202,12 +202,6 @@ export function createHandlers(
 
     listFiles: (kind: FileKind, id: string) =>
       run(() => files.listFiles(kind, id)),
-    addFiles: (kind: FileKind, id: string, paths: string[]) =>
-      run(() => files.addFiles(kind, id, paths)),
-    trashFile: (kind: FileKind, id: string, name: string) =>
-      run(() => files.trashFile(kind, id, name)),
-    openFile: (kind: FileKind, id: string, name: string) =>
-      run(() => files.openFile(kind, id, name)),
     openFolder: (kind: FolderKind, id: string) =>
       run(() => files.openFolder(kind, id)),
 

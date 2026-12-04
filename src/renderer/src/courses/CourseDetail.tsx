@@ -3,7 +3,6 @@ import type { Assignment, Data } from "../../../shared/types";
 import { Button, report } from "../ui";
 import { useClock } from "../week";
 import { DownloadButton } from "./download";
-import { FileList } from "./FileList";
 import { canMakeUp, groupAssignments } from "./groups";
 
 type Props = {
@@ -13,7 +12,7 @@ type Props = {
   onMessage: (message: string) => void;
 };
 
-/** One course: its 教材 and its 作業, split by where they stand. */
+/** One course: its 作業, split by where they stand. */
 export function CourseDetail({
   data,
   courseId,
@@ -56,14 +55,6 @@ export function CourseDetail({
             </div>
           )}
         </div>
-
-        <FileList
-          kind="教材"
-          id={courseId}
-          title="教材"
-          hint="App 只保存教材，不會修改內容。"
-          onMessage={onMessage}
-        />
 
         <section className="flex flex-col gap-4">
           <h2 className="text-[15px] font-semibold">作業</h2>

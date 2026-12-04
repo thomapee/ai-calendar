@@ -1,12 +1,5 @@
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readFile,
-  rename,
-  stat,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, rename, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { addAssignment, addCourse } from "../actions";
@@ -19,52 +12,30 @@ let root: string;
 let store: Store;
 let courseId: string;
 let assignmentId: string;
-let trashed: string[];
-let openResult: string;
 let opened: string[];
-let revealed: string[];
 let files: ReturnType<typeof createFiles>;
-let settled: () => Promise<void>;
-
-const writable = async (p: string) => ((await stat(p)).mode & 0o200) !== 0;
 
 beforeEach(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), "files-"));
   root = path.join(dir, "AI日曆");
   store = (await Store.open(path.join(dir, "data.json"))).store;
   const { idle } = followStore(store, root);
-  settled = idle;
   courseId = await addCourse(store, { name: "微積分" });
   assignmentId = await addAssignment(store, courseId, { title: "期中報告" });
   await idle();
-  trashed = [];
-  openResult = "";
   opened = [];
-  revealed = [];
   files = createFiles({
     store,
     defaultRoot: root,
-    trashItem: (p) => {
-      trashed.push(p);
-      return Promise.resolve();
-    },
     openPath: (p) => {
       opened.push(p);
-      return Promise.resolve(openResult);
+      return Promise.resolve("");
     },
-    reveal: (p) => void revealed.push(p),
-    settled: () => settled(),
+    settled: idle,
   });
 });
 
 const 教材 = () => path.join(root, "微積分", "教材");
-
-async function source(name: string, content = "x"): Promise<string> {
-  const p = path.join(dir, "src", name);
-  await mkdir(path.dirname(p), { recursive: true });
-  await writeFile(p, content);
-  return p;
-}
 
 test("a folder that is gone is made again, empty", async () => {
   // Moved away in File Explorer, outside the app.
@@ -74,9 +45,6 @@ test("a folder that is gone is made again, empty", async () => {
     files: [],
   });
   expect(existsSync(教材())).toBe(true);
-  await rename(path.join(root, "微積分"), path.join(dir, "又搬走了"));
-  await files.addFiles("教材", courseId, [await source("a.pdf")]);
-  expect(existsSync(path.join(教材(), "a.pdf"))).toBe(true);
 });
 
 test("files put in the folder outside the app are listed, folders first", async () => {
@@ -91,86 +59,6 @@ test("files put in the folder outside the app are listed, folders first", async 
   ]);
 });
 
-test("addFiles copies, keeps the original and never overwrites", async () => {
-  const src = await source("講義.pdf", "one");
-  expect(await files.addFiles("附件", assignmentId, [src])).toEqual([
-    "講義.pdf",
-  ]);
-  expect(await files.addFiles("附件", assignmentId, [src])).toEqual([
-    "講義 (2).pdf",
-  ]);
-  expect(existsSync(src)).toBe(true);
-  const listing = await files.listFiles("附件", assignmentId);
-  expect(listing.files.map((f) => f.name)).toEqual([
-    "講義 (2).pdf",
-    "講義.pdf",
-  ]);
-});
-
-test("addFiles copies a folder with its contents", async () => {
-  await source(path.join("資料", "1.txt"), "1");
-  await files.addFiles("產出", assignmentId, [path.join(dir, "src", "資料")]);
-  const copied = path.join(
-    root,
-    "微積分",
-    "作業",
-    "期中報告",
-    "產出",
-    "資料",
-    "1.txt",
-  );
-  expect(await readFile(copied, "utf8")).toBe("1");
-});
-
-test("教材 added through the app are read-only; listing does not touch the files", async () => {
-  await files.addFiles("教材", courseId, [await source("第1章.pdf")]);
-  expect(await writable(path.join(教材(), "第1章.pdf"))).toBe(false);
-  await writeFile(path.join(教材(), "外面.pdf"), "x");
-  await files.listFiles("教材", courseId);
-  expect(await writable(path.join(教材(), "外面.pdf"))).toBe(true);
-});
-
-test("教材 added as a folder are read-only all the way down", async () => {
-  await source(path.join("講義", "深", "1.txt"), "1");
-  await files.addFiles("教材", courseId, [path.join(dir, "src", "講義")]);
-  expect(await writable(path.join(教材(), "講義", "深", "1.txt"))).toBe(false);
-});
-
-test("trashing a read-only 教材 clears the attribute first", async () => {
-  await files.addFiles("教材", courseId, [await source("第1章.pdf")]);
-  const target = path.join(教材(), "第1章.pdf");
-  await files.trashFile("教材", courseId, "第1章.pdf");
-  expect(trashed).toEqual([target]);
-  expect(await writable(target)).toBe(true);
-});
-
-test("names that leave the folder are refused", async () => {
-  for (const name of ["..\\x", "../x", "a/b", "", ".."]) {
-    await expect(files.trashFile("教材", courseId, name)).rejects.toThrow(
-      "找不到這個檔案",
-    );
-  }
-  await expect(files.trashFile("教材", courseId, "沒有.pdf")).rejects.toThrow(
-    "找不到這個檔案",
-  );
-  expect(trashed).toEqual([]);
-});
-
-test("openFile shows a program in Explorer instead of running it", async () => {
-  await files.addFiles("產出", assignmentId, [await source("報告.hta")]);
-  await files.openFile("產出", assignmentId, "報告.hta");
-  expect(opened).toEqual([]);
-  expect(revealed).toEqual([expect.stringMatching(/報告.hta$/)]);
-});
-
-test("openFile reports a file Windows cannot open", async () => {
-  await files.addFiles("教材", courseId, [await source("a.xyz")]);
-  openResult = "No application is associated";
-  await expect(files.openFile("教材", courseId, "a.xyz")).rejects.toThrow(
-    "無法開啟這個檔案",
-  );
-});
-
 test("unknown ids give the student's messages", async () => {
   await expect(files.listFiles("教材", "nope")).rejects.toThrow(
     "找不到這個課程",
@@ -180,26 +68,18 @@ test("unknown ids give the student's messages", async () => {
   );
 });
 
-test("a kind or name that would leave the course folders is refused", async () => {
-  let opened = "";
-  const f = createFiles({
-    store,
-    defaultRoot: root,
-    trashItem: () => Promise.resolve(),
-    openPath: (p) => {
-      opened = p;
-      return Promise.resolve("");
-    },
-    reveal: () => undefined,
-    settled: () => Promise.resolve(),
-  });
+test("a kind or id that is not one is refused", async () => {
   const escape = String.raw`..\..\..\..\Windows\System32`;
-  await expect(
-    f.openFile(escape as never, assignmentId, "calc.exe"),
-  ).rejects.toThrow("輸入有誤");
-  await expect(f.listFiles(escape as never, assignmentId)).rejects.toThrow(
+  await expect(files.listFiles(escape as never, assignmentId)).rejects.toThrow(
     "輸入有誤",
   );
-  await expect(f.openFolder("教材", 42 as never)).rejects.toThrow("輸入有誤");
-  expect(opened).toBe("");
+  await expect(files.openFolder("教材", 42 as never)).rejects.toThrow(
+    "輸入有誤",
+  );
+  expect(opened).toEqual([]);
+});
+
+test("openFolder opens the 作業 folder", async () => {
+  await files.openFolder("作業", assignmentId);
+  expect(opened).toEqual([path.join(root, "微積分", "作業", "期中報告")]);
 });
