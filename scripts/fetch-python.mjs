@@ -51,7 +51,7 @@ const work = path.join(buildDir, "python.tmp");
 const sitePackages = path.join(work, "Lib", "site-packages");
 const STAMP = ".stamp";
 
-/** The bundled Python's sitecustomize.py: the script's folder on sys.path, and the AI's hooks. */
+/** The bundled Python's sitecustomize.py: the script's folder on sys.path. */
 const SITECUSTOMIZE = readFileSync(
   path.join(buildDir, "sitecustomize.py"),
   "utf8",

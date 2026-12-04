@@ -1,18 +1,10 @@
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import {
-  mkdir,
-  mkdtemp,
-  readdir,
-  readFile,
-  rename,
-  writeFile,
-} from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { insideAny } from "./guard";
 import { loadPi } from "./pi";
 import { guardedPowerShell } from "./powershell";
 import {
@@ -82,9 +74,9 @@ describe("sandboxEnv", () => {
         PYTHONPYCACHEPREFIX: "C:\\Users\\x\\AppData\\Roaming\\AI日曆\\pycache",
         APPDATA: "C:\\Users\\x\\AppData\\Roaming",
         USERPROFILE: "C:\\Users\\x",
+        AI_CALENDAR_ROOT: "R",
       },
       "T",
-      "T\\trash-1",
       ["R", "T"],
     );
     expect(env).toEqual({
@@ -96,7 +88,7 @@ describe("sandboxEnv", () => {
       TMP: "T",
       PYTHONPYCACHEPREFIX: path.join("T", "pycache"),
       MPLCONFIGDIR: path.join("T", "matplotlib"),
-      AI_CALENDAR_TRASH: "T\\trash-1",
+      AI_CALENDAR_ROOT: "R",
       AI_CALENDAR_ROOTS: "R;T",
     });
   });
@@ -122,16 +114,12 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       const dir = await mkdtemp(path.join(os.tmpdir(), "sandbox-"));
       const root = path.join(dir, "工作");
       const outside = path.join(dir, "外面");
-      const bin = path.join(dir, "回收筒");
-      for (const d of [root, outside, bin]) await mkdir(d, { recursive: true });
+      for (const d of [root, outside]) await mkdir(d, { recursive: true });
       await writeFile(path.join(outside, "secret.txt"), "SECRET");
-      const trashed: string[] = [];
-      const snapshots: [string, string][] = [];
       const pi = await loadPi();
       const tool = guardedPowerShell(
         pi,
         root,
-        { dir: path.join(dir, "私人"), except: [] },
         undefined,
         sandboxedOperations(
           mxc!,
@@ -146,14 +134,6 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
               : [],
             denied: [],
             temp: path.join(dir, "temp"),
-            trashItem: async (file) => {
-              trashed.push(file);
-              await rename(file, path.join(bin, path.basename(file)));
-            },
-            keep: (file) => insideAny(file, [path.join(root, "教材")]),
-            snapshot: async (file) => {
-              snapshots.push([file, await readFile(file, "utf8")]);
-            },
           },
         ),
       );
@@ -162,7 +142,7 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
           "powershell",
           timeout === undefined ? { command } : { command, timeout },
         );
-      return { root, outside, bin, trashed, snapshots, tool, shell };
+      return { root, outside, tool, shell };
     }
 
     it("reads and writes the 工作資料夾 and nothing outside it", async () => {
@@ -183,64 +163,30 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       expect(existsSync(path.join(s.outside, "x.txt"))).toBe(false);
     }, 120_000);
 
-    it("sends Remove-Item to the Recycle Bin through the app, and moves and renames", async () => {
+    it("moves what Remove-Item removes into 垃圾桶, and moves and renames", async () => {
       const s = await setup();
       for (const f of ["a.txt", "b.txt", "c.txt"])
         await writeFile(path.join(s.root, f), f);
       await mkdir(path.join(s.root, "sub"));
-      await mkdir(path.join(s.root, "教材"));
-      await writeFile(path.join(s.root, "教材", "k.txt"), "k");
-      const [removed, outside, moved, kept] = await runTools(
+      const [removed, outside, moved] = await runTools(
         [s.tool],
         [
-          s.shell("Remove-Item a.txt; Test-Path a.txt"),
+          s.shell(
+            "Remove-Item a.txt; Test-Path a.txt; (Get-ChildItem -Recurse -File 垃圾桶).Name",
+          ),
           s.shell(`Remove-Item '${path.join(s.outside, "secret.txt")}'`),
           s.shell(
             `Move-Item b.txt sub; Rename-Item sub\\b.txt d.txt; Get-ChildItem c.txt | Move-Item -Destination '${path.join(s.root, "sub")}'; (Get-ChildItem sub -Name) -join ','`,
           ),
-          s.shell("Remove-Item 教材 -Recurse"),
         ],
       );
       expect(removed?.isError).toBe(false);
       expect(removed?.text).toContain("False");
-      expect(s.trashed).toEqual([path.join(s.root, "a.txt")]);
-      expect(await readdir(s.bin)).toEqual(["a.txt"]);
+      expect(removed?.text).toContain("a.txt");
       expect(outside?.isError).toBe(true);
       expect(existsSync(path.join(s.outside, "secret.txt"))).toBe(true);
       expect(moved?.text).toContain("c.txt,d.txt");
-      expect(kept?.isError).toBe(true);
-      expect(existsSync(path.join(s.root, "教材", "k.txt"))).toBe(true);
     }, 120_000);
-
-    it.skipIf(!existsSync(bundledPython))(
-      "the bundled Python sends what it deletes to the Recycle Bin and keeps what it overwrites",
-      async () => {
-        const s = await setup();
-        await writeFile(path.join(s.root, "舊.txt"), "舊");
-        await writeFile(path.join(s.root, "改.txt"), "原本");
-        await mkdir(path.join(s.root, "資料夾"));
-        await writeFile(path.join(s.root, "資料夾", "x.txt"), "x");
-        const script = [
-          "import os, shutil",
-          "os.remove('舊.txt')",
-          "shutil.rmtree('資料夾')",
-          "open('改.txt', 'w', encoding='utf-8').write('改過')",
-          "open('新.txt', 'w', encoding='utf-8').write('新')",
-          "print('ok')",
-        ].join(";");
-        const [ran] = await runTools(
-          [s.tool],
-          [s.shell(`& '${bundledPython}' -c "${script}"`)],
-        );
-        expect(ran?.text).toContain("ok");
-        expect((await readdir(s.bin)).sort()).toEqual(["舊.txt", "資料夾"]);
-        expect(s.snapshots).toEqual([[path.join(s.root, "改.txt"), "原本"]]);
-        expect(await readFile(path.join(s.root, "改.txt"), "utf8")).toBe(
-          "改過",
-        );
-      },
-      120_000,
-    );
 
     it("stops a command at its timeout", async () => {
       const s = await setup();

@@ -50,43 +50,26 @@ export function insideAny(target: string, dirs: readonly string[]): boolean {
 
 export const MATERIALS_REFUSAL = "教材不能修改";
 
-/**
- * The app's own folder (userData: keys, the TronClass account, cookies, data, conversations),
- * which the AI's tools never read or write, but for `except` inside it (pasted attachments).
- */
-export type PrivateArea = { dir: string; except: readonly string[] };
-
-export const PRIVATE_REFUSAL = "這是 AI日曆 自己的資料，不能讀寫";
-
-/** Whether the absolute path `target` is in the app's own folder and not in an exception. */
-export function isPrivate(target: string, area: PrivateArea): boolean {
-  return insideAny(target, [area.dir]) && !insideAny(target, area.except);
-}
-
 export const OUTSIDE_REFUSAL = "只能讀寫工作資料夾裡的檔案";
 
 /**
  * Where the AI's file tools reach: they read in `read` (the 工作資料夾, pasted attachments, the
- * bundled skills) and write in `write` (the 工作資料夾), and never touch the app's own folder,
- * should the 工作資料夾 hold it.
+ * bundled skills) and write in `write` (the 工作資料夾).
  */
 export type Reach = {
   read: readonly string[];
   write: readonly string[];
-  privateArea: PrivateArea;
 };
 
 /** Why a tool may not read the absolute path `target`, or null when it may. */
 export function readRefusal(target: string, reach: Reach): string | null {
   if (isNetworkPath(target)) return OUTSIDE_REFUSAL;
-  if (isPrivate(target, reach.privateArea)) return PRIVATE_REFUSAL;
   return insideAny(target, reach.read) ? null : OUTSIDE_REFUSAL;
 }
 
 /** Why a tool may not write the absolute path `target`, or null when it may. */
 export function writeRefusal(target: string, reach: Reach): string | null {
   if (isNetworkPath(target)) return OUTSIDE_REFUSAL;
-  if (isPrivate(target, reach.privateArea)) return PRIVATE_REFUSAL;
   return insideAny(target, reach.write) ? null : OUTSIDE_REFUSAL;
 }
 

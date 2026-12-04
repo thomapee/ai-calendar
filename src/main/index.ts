@@ -19,9 +19,15 @@ import {
   piEnvironment,
   piRuntime,
   pythonEnv,
+  cleanTrash,
   type ModelRuntime,
 } from "./agent";
-import { defaultRootName, followStore, realDisk } from "./courses";
+import {
+  defaultRootName,
+  followStore,
+  realDisk,
+  workspaceRoot,
+} from "./courses";
 import { printToPdf } from "./browser";
 import { createFiles, recycleOnly } from "./files";
 import { createHandlers, registerHandlers } from "./ipc";
@@ -98,6 +104,9 @@ async function start(): Promise<void> {
     defaultRootName(app.isPackaged),
   );
   const { idle } = followStore(store, defaultRoot);
+  cleanTrash(workspaceRoot(store.data, defaultRoot), new Date()).catch(
+    (err: unknown) => console.error("Cleaning 垃圾桶 failed:", err),
+  );
   const disk = realDisk(defaultRoot);
   const files = createFiles({
     store,

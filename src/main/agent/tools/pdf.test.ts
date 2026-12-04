@@ -8,7 +8,6 @@ import { runTools } from "./test-run";
 const reachOf = (root: string) => ({
   read: [root],
   write: [root],
-  privateArea: { dir: path.join(root, "app-data"), except: [] },
 });
 
 async function setup() {

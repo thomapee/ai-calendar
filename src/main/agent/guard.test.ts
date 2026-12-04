@@ -50,11 +50,6 @@ describe("guarded file tools in a Pi session", () => {
     const materials = path.join(root, "微積分", "教材");
     await mkdir(materials, { recursive: true });
     await writeFile(path.join(materials, "講義.md"), "原文", "utf8");
-    const app = path.join(root, "app");
-    const attachments = path.join(app, "conversations", "attachments");
-    await mkdir(attachments, { recursive: true });
-    await writeFile(path.join(app, "keys.json"), "祕密", "utf8");
-    await writeFile(path.join(attachments, "截圖.txt"), "貼上的", "utf8");
     // Beside the 工作資料夾: a folder outside it, and the bundled skills, which may be read.
     await mkdir(`${root}-外`);
     await writeFile(path.join(`${root}-外`, "secret.txt"), "外面的", "utf8");
@@ -89,7 +84,6 @@ describe("guarded file tools in a Pi session", () => {
         reach: {
           read: [root, `${root}-skills`],
           write: [root],
-          privateArea: { dir: app, except: [attachments] },
         },
         materialDirs: () => [materials],
       }),
@@ -100,25 +94,8 @@ describe("guarded file tools in a Pi session", () => {
     await session.prompt("寫檔");
     const results = session.messages.filter((m) => m.role === "toolResult");
     session.dispose();
-    return { root, materials, app, results };
+    return { root, materials, results };
   }
-
-  it("never reads or writes the app's own folder, but pasted attachments", async () => {
-    const { app, results } = await run((r) => [
-      fauxToolCall("read", { path: path.join(r, "app", "keys.json") }),
-      fauxToolCall("read", { path: "APP/Keys.json" }),
-      fauxToolCall("write", { path: "app/data.json", content: "{}" }),
-      fauxToolCall("read", {
-        path: "app/conversations/attachments/截圖.txt",
-      }),
-    ]);
-    const texts = results.map((r) => JSON.stringify(r.content));
-    expect(texts.slice(0, 3)).toEqual(
-      Array(3).fill(expect.stringContaining("AI日曆 自己的資料")),
-    );
-    expect(texts[3]).toContain("貼上的");
-    expect(existsSync(path.join(app, "data.json"))).toBe(false);
-  });
 
   it("reads the skills but nothing else outside the 工作資料夾, and writes only inside it", async () => {
     const { root, results } = await run((r) => [

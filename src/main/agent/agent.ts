@@ -37,18 +37,13 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints, listFiles } from "./checkpoints";
-import {
-  guardedFileTools,
-  insideAny,
-  type PrivateArea,
-  type Reach,
-} from "./guard";
+import { guardedFileTools, type Reach } from "./guard";
 import { googleToolsExtension } from "./google-tools";
 import type { Keys } from "./keys";
 import { loadPi, type ModelRuntime } from "./pi";
-import { guardedPowerShell, isWindowsPowerShell } from "./powershell";
+import { guardedPowerShell, isWindowsPowerShell, TRASH } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
-import { loadMxc, runContained, sandboxedOperations } from "./sandbox";
+import { loadMxc, sandboxedOperations } from "./sandbox";
 import {
   appTools,
   documentTools,
@@ -166,10 +161,6 @@ export function createAgent(deps: AgentDeps) {
   const ai = () => store.data.settings.ai;
   const materials = () => materialDirs(store.data, deps.defaultRoot);
   const attachments = path.join(deps.conversationsDir, "attachments");
-  const privateArea: PrivateArea = {
-    dir: deps.privateDir,
-    except: [attachments],
-  };
 
   /** The student messages of the current branch, oldest first. */
   const userEntries = () =>
@@ -196,9 +187,12 @@ export function createAgent(deps: AgentDeps) {
     const turn = userEntries().at(-1);
     if (!manager || !turn) return run();
     const conv = manager.getSessionId();
-    const skip = courseFolders(store.data, deps.defaultRoot).filter(
-      (dir) => path.basename(dir) === "教材" || path.basename(dir) === "附件",
-    );
+    const skip = [
+      path.join(root(), TRASH),
+      ...courseFolders(store.data, deps.defaultRoot).filter(
+        (dir) => path.basename(dir) === "教材" || path.basename(dir) === "附件",
+      ),
+    ];
     const list = () => listFiles(root(), skip).catch(() => null);
     const before = await list();
     try {
@@ -386,7 +380,6 @@ export function createAgent(deps: AgentDeps) {
       const reach: Reach = {
         read: [cwd, attachments, path.join(deps.resourcesDir, "skills")],
         write: [cwd],
-        privateArea,
       };
       const mxc = await loadMxc();
       const sandbox = mxc
@@ -395,13 +388,6 @@ export function createAgent(deps: AgentDeps) {
             readonly: [deps.pythonDir, attachments],
             denied: [deps.privateDir],
             temp: path.join(deps.privateDir, "shell"),
-            trashItem: deps.trashItem,
-            snapshot: (file) => track(file, () => Promise.resolve()),
-            keep: (target) =>
-              insideAny(target, materials()) ||
-              courseFolders(store.data, deps.defaultRoot).some((dir) =>
-                insideAny(dir, [target]),
-              ),
           })
         : undefined;
       const [read, ...writers] = guardedFileTools(pi, cwd, {
@@ -413,7 +399,6 @@ export function createAgent(deps: AgentDeps) {
         root: () => cwd,
         reach,
         python,
-        contain: mxc ? (run) => runContained(mxc, run) : undefined,
       });
       const [write, edit] = writers;
       const tools = [
@@ -427,7 +412,7 @@ export function createAgent(deps: AgentDeps) {
           "Replace exact text in a file. Each edits[].oldText must be unique in the file and not overlap another; merge nearby changes into one edit.",
         ),
         brief(
-          guardedPowerShell(pi, cwd, privateArea, watchShell, sandbox),
+          guardedPowerShell(pi, cwd, watchShell, sandbox),
           "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB (the rest is saved to a temp file). timeout in seconds, default 120, at most 600.",
         ),
         ...appTools({ store, disk: deps.disk }),
@@ -654,10 +639,10 @@ export function createAgent(deps: AgentDeps) {
     },
 
     /**
-     * 還原檔案: puts back the files the AI's write, edit and export_pdf, and in the container the
-     * bundled Python, changed in this message's turn and every later turn on the branch, and
-     * sends the files its commands created in the 工作資料夾 to the Recycle Bin. Files a
-     * PowerShell cmdlet changed are not included; deletions are in the Recycle Bin already.
+     * 還原檔案: puts back the files the AI's write, edit and export_pdf changed in this message's
+     * turn and every later turn on the branch, and sends the files its commands created in the
+     * 工作資料夾 to the Recycle Bin. Files a command changed are not included; what it deleted
+     * is in 垃圾桶.
      */
     async restoreFiles(userEntryId: string): Promise<FileRestoreSummary> {
       refuseWhileRunning();

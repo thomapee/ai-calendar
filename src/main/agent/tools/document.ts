@@ -10,7 +10,6 @@ import { ActionError } from "../../actions";
 import { STOPPED } from "../../browser";
 import { resizedImage } from "../attachments";
 import { readRefusal, type Reach } from "../guard";
-import type { ContainedRun } from "../sandbox";
 import { appTool, MAX_OUTPUT_BYTES } from "./define";
 
 export type DocumentDeps = {
@@ -19,11 +18,7 @@ export type DocumentDeps = {
   /** Where it may read: the 工作資料夾, pasted attachments. */
   reach: Reach;
   /** The bundled Python and the script that reads documents; null when there is no Python. */
-  python: { exe: string; script: string; env?: NodeJS.ProcessEnv } | null;
-  /** Runs it in an MXC container (`runContained`), where Windows can. */
-  contain?: (
-    run: ContainedRun,
-  ) => Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }>;
+  python: { exe: string; script: string } | null;
 };
 
 /** Pages (or slides, or sheets) a call reads when `pages` is not given. */
@@ -63,70 +58,45 @@ function parsePages(pages: string | undefined): [number, number] {
   return [first, Math.min(last, first + DEFAULT_PAGES - 1)];
 }
 
-/** A run of the script: in a container when `contain` is given, else as the student. */
+/** One run of the script, which prints the pages as JSON. */
 async function runPython(
-  deps: DocumentDeps,
   python: NonNullable<DocumentDeps["python"]>,
   args: string[],
-  scratch: string,
   signal: AbortSignal | undefined,
 ): Promise<Result> {
-  let out: { exitCode: number; stdout: Buffer; stderr: Buffer };
+  let stdout: Buffer;
   try {
-    out = deps.contain
-      ? await deps.contain({
-          exe: python.exe,
-          args: [python.script, ...args],
-          readonly: [
-            path.dirname(python.exe),
-            path.dirname(python.script),
-            ...deps.reach.read,
-          ],
-          scratch,
-          timeoutMs: TIMEOUT_MS,
+    stdout = await new Promise<Buffer>((resolve, reject) => {
+      execFile(
+        python.exe,
+        [python.script, ...args],
+        {
+          maxBuffer: 64 * 1024 * 1024,
+          timeout: TIMEOUT_MS,
+          windowsHide: true,
+          encoding: "buffer",
           signal,
-        })
-      : await runHere(python, args, signal);
+        },
+        (err, out, stderr) =>
+          err
+            ? reject(
+                new Error(stderr.toString("utf-8") || err.message, {
+                  cause: err,
+                }),
+              )
+            : resolve(out),
+      );
+    });
   } catch (err) {
     if (signal?.aborted) throw new ActionError(STOPPED);
     console.error("read_document failed:", err);
     throw new ActionError(FAILED);
   }
-  if (out.exitCode !== 0) {
-    console.error("read_document failed:", out.stderr.toString("utf-8"));
-    throw new ActionError(FAILED);
-  }
   try {
-    return JSON.parse(out.stdout.toString("utf-8")) as Result;
+    return JSON.parse(stdout.toString("utf-8")) as Result;
   } catch {
     throw new ActionError(FAILED);
   }
-}
-
-/** The script run as the student, where Windows runs no MXC containers. */
-function runHere(
-  python: NonNullable<DocumentDeps["python"]>,
-  args: string[],
-  signal: AbortSignal | undefined,
-): Promise<{ exitCode: number; stdout: Buffer; stderr: Buffer }> {
-  return new Promise((resolve, reject) => {
-    execFile(
-      python.exe,
-      [python.script, ...args],
-      {
-        env: python.env,
-        maxBuffer: 64 * 1024 * 1024,
-        timeout: TIMEOUT_MS,
-        windowsHide: true,
-        encoding: "buffer",
-        signal,
-      },
-      (err, stdout, stderr) =>
-        err
-          ? reject(new Error(err.message, { cause: err }))
-          : resolve({ exitCode: 0, stdout, stderr }),
-    );
-  });
 }
 
 /**
@@ -159,7 +129,6 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
         const temp = await mkdtemp(path.join(os.tmpdir(), "doc-"));
         try {
           const r = await runPython(
-            deps,
             deps.python,
             [
               file,
@@ -168,7 +137,6 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
               temp,
               args.pageImages ? "all" : "auto",
             ],
-            temp,
             ctx?.signal,
           );
           if (r.error) throw new ActionError(r.error);
