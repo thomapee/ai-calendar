@@ -488,30 +488,6 @@ describe("agent", () => {
     });
   });
 
-  it("restores the files a PowerShell command created", async () => {
-    const s = await setup();
-    const file = path.join(s.root, "產出", "結果.txt");
-    s.fake.respond([
-      fauxAssistantMessage(
-        fauxToolCall("powershell", {
-          command:
-            "New-Item -ItemType Directory -Force 產出 | Out-Null; Set-Content 產出\\結果.txt '完成'",
-        }),
-        { stopReason: "toolUse" },
-      ),
-      fauxAssistantMessage("做好了"),
-    ]);
-    await s.agent.send("做");
-    const view = await settled(s.agent);
-    expect(existsSync(file)).toBe(true);
-    expect(view.items[0]).toMatchObject({ canRestoreFiles: true });
-    expect(await s.agent.restoreFiles(view.items[0]!.id)).toEqual({
-      restored: [file],
-      skipped: [],
-    });
-    expect(s.trashed).toEqual([file]);
-  });
-
   it("stops a reply and keeps what was written", async () => {
     const { agent, fake, events } = await setup({ tokensPerSecond: 20 });
     fake.respond([fauxAssistantMessage("這是一段很長很長的回答，".repeat(20))]);

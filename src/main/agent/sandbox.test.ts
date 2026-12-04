@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { loadPi } from "./pi";
-import { guardedPowerShell } from "./powershell";
+import { powershellTool } from "./powershell";
 import {
   commandLine,
   loadMxc,
@@ -117,10 +117,9 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       for (const d of [root, outside]) await mkdir(d, { recursive: true });
       await writeFile(path.join(outside, "secret.txt"), "SECRET");
       const pi = await loadPi();
-      const tool = guardedPowerShell(
+      const tool = powershellTool(
         pi,
         root,
-        undefined,
         sandboxedOperations(
           mxc!,
           () =>

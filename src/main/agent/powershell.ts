@@ -198,18 +198,13 @@ export function isWindowsPowerShell(pi: Pi): boolean {
   }
 }
 
-/** Runs one command; the file checkpoints use it to see which files the command created. */
-export type Watch = <T>(run: () => Promise<T>) => Promise<T>;
-
 /**
  * Pi's `powershell` tool with a timeout by default and `PRELUDE` before each command, told the
- * 工作資料夾 (`cwd`) for 垃圾桶, each run through `watch`, in `operations` (an MXC container)
- * when given. It runs one at a time: a step may need what the one before it made.
+ * 工作資料夾 (`cwd`) for 垃圾桶, in `operations` (an MXC container) when given. It runs one at a time: a step may need what the one before it made.
  */
-export function guardedPowerShell(
+export function powershellTool(
   pi: Pi,
   cwd: string,
-  watch: Watch = (run) => run(),
   operations?: PowerShellOperations,
 ): ToolDefinition {
   const base = pi.createPowerShellToolDefinition(cwd, {
@@ -222,14 +217,12 @@ export function guardedPowerShell(
     }),
   });
   const execute: typeof base.execute = (id, params, signal, onUpdate, ctx) =>
-    watch(() =>
-      base.execute(
-        id,
-        { ...params, timeout: timeoutOf(params.timeout) },
-        signal,
-        onUpdate,
-        ctx,
-      ),
+    base.execute(
+      id,
+      { ...params, timeout: timeoutOf(params.timeout) },
+      signal,
+      onUpdate,
+      ctx,
     );
   return { ...base, execute, executionMode: "sequential" } as ToolDefinition;
 }

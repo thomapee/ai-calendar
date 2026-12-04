@@ -8,7 +8,7 @@ import { promisify } from "node:util";
 import { loadPi } from "./pi";
 import {
   DEFAULT_TIMEOUT,
-  guardedPowerShell,
+  powershellTool,
   MAX_TIMEOUT,
   PRELUDE,
   timeoutOf,
@@ -112,7 +112,7 @@ describe("the tool in a Pi session", () => {
   it("times out and runs with the prelude in the 工作資料夾", async () => {
     const pi = await loadPi();
     const root = await mkdtemp(path.join(os.tmpdir(), "root-"));
-    const tool = guardedPowerShell(pi, root);
+    const tool = powershellTool(pi, root);
     const results = await runTools(
       [tool],
       [

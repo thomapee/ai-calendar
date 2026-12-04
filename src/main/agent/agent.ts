@@ -16,12 +16,7 @@ import type {
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
-import {
-  courseFolders,
-  setReadOnly,
-  workspaceRoot,
-  type Disk,
-} from "../courses";
+import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
 import type { TronClass, TronClassCheck } from "../tronclass";
 import {
@@ -36,12 +31,12 @@ import {
   splitContext,
   withContext,
 } from "./context";
-import { createCheckpoints, listFiles } from "./checkpoints";
+import { createCheckpoints } from "./checkpoints";
 import { guardedFileTools, type Reach } from "./guard";
 import { googleToolsExtension } from "./google-tools";
 import type { Keys } from "./keys";
 import { loadPi, type ModelRuntime } from "./pi";
-import { guardedPowerShell, isWindowsPowerShell, TRASH } from "./powershell";
+import { powershellTool, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
 import { loadMxc, sandboxedOperations } from "./sandbox";
 import {
@@ -176,36 +171,6 @@ export function createAgent(deps: AgentDeps) {
     const turn = userEntries().at(-1);
     if (!manager || !turn) return write();
     return checkpoints.track(manager.getSessionId(), turn.id, file, write);
-  }
-
-  /**
-   * Runs one of the AI's PowerShell commands, noting for 還原檔案 the files it created in the
-   * 工作資料夾, under the turn of the newest student message. 教材, 附件 and tool folders are left
-   * out: what comes in there meanwhile is a download, not the AI's.
-   */
-  async function watchShell<T>(run: () => Promise<T>): Promise<T> {
-    const turn = userEntries().at(-1);
-    if (!manager || !turn) return run();
-    const conv = manager.getSessionId();
-    const skip = [
-      path.join(root(), TRASH),
-      ...courseFolders(store.data, deps.defaultRoot).filter(
-        (dir) => path.basename(dir) === "教材" || path.basename(dir) === "附件",
-      ),
-    ];
-    const list = () => listFiles(root(), skip).catch(() => null);
-    const before = await list();
-    try {
-      return await run();
-    } finally {
-      const after = before && (await list());
-      if (before && after)
-        await checkpoints.shellRan(
-          conv,
-          turn.id,
-          [...after].filter(([key]) => !before.has(key)).map(([, p]) => p),
-        );
-    }
   }
 
   async function view(): Promise<AgentView> {
@@ -412,7 +377,7 @@ export function createAgent(deps: AgentDeps) {
           "Replace exact text in a file. Each edits[].oldText must be unique in the file and not overlap another; merge nearby changes into one edit.",
         ),
         brief(
-          guardedPowerShell(pi, cwd, watchShell, sandbox),
+          powershellTool(pi, cwd, sandbox),
           "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB (the rest is saved to a temp file). timeout in seconds, default 120, at most 600.",
         ),
         ...appTools({ store, disk: deps.disk }),
