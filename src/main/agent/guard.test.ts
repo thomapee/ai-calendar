@@ -6,7 +6,13 @@ import { existsSync } from "node:fs";
 import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { guardedFileTools, insideAny, isNetworkPath } from "./guard";
+import {
+  guardedFileTools,
+  insideAny,
+  isNetworkPath,
+  readRefusal,
+  writeRefusal,
+} from "./guard";
 import { loadPi, piEnvironment } from "./pi";
 import { fakeModel } from "./test-faux";
 
@@ -39,6 +45,21 @@ describe("insideAny", () => {
       insideAny(path.join(course, "作業", "報告", "產出", "a"), dirs),
     ).toBe(false);
   });
+});
+
+test("a wide 工作資料夾 still keeps the app's own folder out, but for what was given inside it", () => {
+  const home = path.join(os.tmpdir(), "學生");
+  const app = path.join(home, "AppData", "Roaming", "AI日曆");
+  const attachments = path.join(app, "conversations", "attachments");
+  const reach = { read: [home, attachments], write: [home], denied: [app] };
+  const doc = path.join(home, "文件", "a.md");
+  expect(readRefusal(doc, reach)).toBeNull();
+  expect(writeRefusal(doc, reach)).toBeNull();
+  expect(readRefusal(path.join(app, "keys.json"), reach)).not.toBeNull();
+  expect(writeRefusal(path.join(app, "data.json"), reach)).not.toBeNull();
+  const pasted = path.join(attachments, "x", "a.png");
+  expect(readRefusal(pasted, reach)).toBeNull();
+  expect(writeRefusal(pasted, reach)).not.toBeNull();
 });
 
 describe("guarded file tools in a Pi session", () => {

@@ -32,7 +32,13 @@ import {
   withContext,
 } from "./context";
 import { createCheckpoints } from "./checkpoints";
-import { guardedFileTools, type Reach } from "./guard";
+import {
+  guardedFileTools,
+  insideAny,
+  MATERIALS_REFUSAL,
+  writeRefusal,
+  type Reach,
+} from "./guard";
 import { googleToolsExtension } from "./google-tools";
 import type { Keys } from "./keys";
 import { loadPi, type ModelRuntime } from "./pi";
@@ -156,6 +162,16 @@ export function createAgent(deps: AgentDeps) {
   const ai = () => store.data.settings.ai;
   const materials = () => materialDirs(store.data, deps.defaultRoot);
   const attachments = path.join(deps.conversationsDir, "attachments");
+  /**
+   * Where the AI's file tools reach: they read and write the 工作資料夾 and read pasted
+   * attachments and our skills, never the app's own folder; on a Windows that runs MXC
+   * containers, its PowerShell is held to the same.
+   */
+  const reachOf = (cwd: string): Reach => ({
+    read: [cwd, attachments, path.join(deps.resourcesDir, "skills")],
+    write: [cwd],
+    denied: [deps.privateDir],
+  });
 
   /** The student messages of the current branch, oldest first. */
   const userEntries = () =>
@@ -340,12 +356,7 @@ export function createAgent(deps: AgentDeps) {
             script: path.join(deps.resourcesDir, "scripts", "read_document.py"),
           }
         : null;
-      // The AI reads and writes the 工作資料夾 and reads pasted attachments and our skills; on a
-      // Windows that runs MXC containers, its PowerShell is held to the same.
-      const reach: Reach = {
-        read: [cwd, attachments, path.join(deps.resourcesDir, "skills")],
-        write: [cwd],
-      };
+      const reach = reachOf(cwd);
       const mxc = await loadMxc();
       const sandbox = mxc
         ? sandboxedOperations(mxc, () => pi.getPowerShellConfig(), {
@@ -612,10 +623,16 @@ export function createAgent(deps: AgentDeps) {
       const ids = userEntries().map((e) => e.id);
       const at = ids.indexOf(userEntryId);
       if (!manager || at < 0) throw new ActionError("找不到這則訊息");
+      // Checked again now: since the AI wrote them, a folder on the way may have become a
+      // link to elsewhere, or the 工作資料夾 may have moved.
+      const reach = reachOf(root());
+      const dirs = materials();
       const summary = await checkpoints.restore(
         manager.getSessionId(),
         ids.slice(at),
-        materials(),
+        (file) =>
+          writeRefusal(file, reach) ??
+          (insideAny(file, dirs) ? MATERIALS_REFUSAL : null),
       );
       await emitView();
       return summary;

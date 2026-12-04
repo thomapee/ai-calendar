@@ -1,5 +1,13 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  readFile,
+  rename,
+  rm,
+  symlink,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -7,6 +15,7 @@ import {
   MAX_SNAPSHOT_BYTES,
   snapshotPlan,
 } from "./checkpoints";
+import { insideAny } from "./guard";
 
 async function setup() {
   const dir = await mkdtemp(path.join(os.tmpdir(), "checkpoints-"));
@@ -27,6 +36,7 @@ async function setup() {
 }
 
 const read = (p: string) => readFile(p, "utf8");
+const none = () => null;
 
 describe("snapshotPlan", () => {
   it("copies a file, notes a missing one and refuses one over 50 MB", () => {
@@ -56,7 +66,7 @@ describe("file checkpoints", () => {
     expect(await checkpoints.turns("c1")).toEqual(new Set(["t1", "t2"]));
 
     // From t2 on: t1's work stays.
-    const later = await checkpoints.restore("c1", ["t2"], []);
+    const later = await checkpoints.restore("c1", ["t2"], none);
     expect(later).toEqual({ restored: [a, c], skipped: [] });
     expect(await read(a)).toBe("第一版改");
     expect(existsSync(c)).toBe(false);
@@ -64,7 +74,7 @@ describe("file checkpoints", () => {
     expect(await checkpoints.turns("c1")).toEqual(new Set(["t1"]));
 
     // From t1 on: back to before the AI.
-    const all = await checkpoints.restore("c1", ["t1"], []);
+    const all = await checkpoints.restore("c1", ["t1"], none);
     expect(all.restored.sort()).toEqual([a, b].sort());
     expect(await read(a)).toBe("原文");
     expect(existsSync(b)).toBe(false);
@@ -87,13 +97,13 @@ describe("file checkpoints", () => {
     await checkpoints.track("c1", "t1", a, () => writeFile(a, "改", "utf8"));
     await checkpoints.track("c1", "t1", b, () => writeFile(b, "新", "utf8"));
 
-    const first = await checkpoints.restore("c1", ["t1"], []);
+    const first = await checkpoints.restore("c1", ["t1"], none);
     expect(first.restored).toEqual([a]);
     expect(first.skipped.map((s) => s.path)).toEqual([b]);
     expect(await checkpoints.turns("c1")).toEqual(new Set(["t1"]));
 
     locked = false;
-    const again = await checkpoints.restore("c1", ["t1"], []);
+    const again = await checkpoints.restore("c1", ["t1"], none);
     expect(again).toEqual({ restored: [b], skipped: [] });
     expect(existsSync(b)).toBe(false);
     expect(await read(a)).toBe("原文");
@@ -111,10 +121,33 @@ describe("file checkpoints", () => {
     await write("t1", m, "AI 改的"); // as if the guard had let it through
     await writeFile(a, "學生改的", "utf8");
 
-    const summary = await checkpoints.restore("c1", ["t1"], [path.dirname(m)]);
+    const summary = await checkpoints.restore("c1", ["t1"], (p) =>
+      p === m ? "教材不能修改" : null,
+    );
     expect(summary.restored).toEqual([]);
     expect(summary.skipped.map((s) => s.path)).toEqual([a, m]);
     expect(await read(a)).toBe("學生改的");
     expect(await read(m)).toBe("AI 改的");
+  });
+
+  it("writes nothing where refusal says no, such as through a folder that became a link", async () => {
+    const { dir, ws, checkpoints, write } = await setup();
+    const outside = path.join(dir, "外面");
+    await mkdir(outside);
+    const sub = path.join(ws, "sub");
+    await mkdir(sub);
+    const a = path.join(sub, "a.md");
+    await writeFile(a, "原文", "utf8");
+    await write("t1", a, "AI 寫的");
+    // The AI's PowerShell swaps the folder for a junction to a file with the same bytes.
+    await rename(sub, path.join(ws, "sub-old"));
+    await symlink(outside, sub, "junction");
+    await writeFile(path.join(outside, "a.md"), "AI 寫的", "utf8");
+
+    const summary = await checkpoints.restore("c1", ["t1"], (p) =>
+      insideAny(p, [ws]) ? null : "只能讀寫工作資料夾裡的檔案",
+    );
+    expect(summary.restored).toEqual([]);
+    expect(await read(path.join(outside, "a.md"))).toBe("AI 寫的");
   });
 });

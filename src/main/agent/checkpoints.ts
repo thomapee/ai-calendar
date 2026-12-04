@@ -11,7 +11,6 @@ import {
 import path from "node:path";
 import type { FileRestoreSummary } from "../../shared/agent";
 import { writeAtomic } from "../store";
-import { insideAny } from "./guard";
 
 /** A file larger than this is not copied before the AI changes it, so it cannot be restored. */
 export const MAX_SNAPSHOT_BYTES = 50 * 1024 * 1024;
@@ -184,14 +183,14 @@ export function createCheckpoints(deps: {
     /**
      * Puts back every file the turns `turnIds` changed (a turn and the later ones on its branch,
      * oldest first): each file to its state before the first of them, a new one to the Recycle
-     * Bin. A file changed since the AI's last write, one inside `materialDirs`, or one too large to
-     * have been kept, is left as it is. The restored turns' snapshots are then dropped, but for a
+     * Bin. A file changed since the AI's last write, one `refusal` gives a reason for (outside the
+     * 工作資料夾, in 教材), or one too large to have been kept, is left as it is. The restored turns' snapshots are then dropped, but for a
      * file that could not be written, which stays restorable.
      */
     restore: (
       conv: string,
       turnIds: readonly string[],
-      materialDirs: readonly string[],
+      refusal: (file: string) => string | null,
     ): Promise<FileRestoreSummary> =>
       serial(async () => {
         const m = await load(conv);
@@ -212,7 +211,8 @@ export function createCheckpoints(deps: {
           summary.skipped.push({ path: p, reason });
         for (const { turn, first, last } of files.values()) {
           const p = first.path;
-          if (insideAny(p, materialDirs)) skip(p, "教材不能修改");
+          const why = refusal(p);
+          if (why) skip(p, why);
           else if (first.before === "too-large")
             skip(p, "檔案超過 50 MB，沒有留下備份");
           else if ((await hashOf(p)) !== last.after)

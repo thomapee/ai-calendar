@@ -54,23 +54,42 @@ export const OUTSIDE_REFUSAL = "只能讀寫工作資料夾裡的檔案";
 
 /**
  * Where the AI's file tools reach: they read in `read` (the 工作資料夾, pasted attachments, the
- * bundled skills) and write in `write` (the 工作資料夾).
+ * bundled skills) and write in `write` (the 工作資料夾), but never in `denied` (the app's own
+ * folder, should a wide 工作資料夾 hold it), unless the folder they were given is itself in it.
+ * The tools run in the app, outside the PowerShell container, so this mirrors its denied folders.
  */
 export type Reach = {
   read: readonly string[];
   write: readonly string[];
+  denied?: readonly string[];
 };
+
+/** Whether one of `dirs` holds `target`, `denied` keeping it out unless that folder lies in it too. */
+function reaches(
+  target: string,
+  dirs: readonly string[],
+  denied: readonly string[],
+): boolean {
+  if (isNetworkPath(target)) return false;
+  const deniedHere = insideAny(target, denied);
+  return dirs.some(
+    (dir) =>
+      insideAny(target, [dir]) && (!deniedHere || insideAny(dir, denied)),
+  );
+}
 
 /** Why a tool may not read the absolute path `target`, or null when it may. */
 export function readRefusal(target: string, reach: Reach): string | null {
-  if (isNetworkPath(target)) return OUTSIDE_REFUSAL;
-  return insideAny(target, reach.read) ? null : OUTSIDE_REFUSAL;
+  return reaches(target, reach.read, reach.denied ?? [])
+    ? null
+    : OUTSIDE_REFUSAL;
 }
 
 /** Why a tool may not write the absolute path `target`, or null when it may. */
 export function writeRefusal(target: string, reach: Reach): string | null {
-  if (isNetworkPath(target)) return OUTSIDE_REFUSAL;
-  return insideAny(target, reach.write) ? null : OUTSIDE_REFUSAL;
+  return reaches(target, reach.write, reach.denied ?? [])
+    ? null
+    : OUTSIDE_REFUSAL;
 }
 
 /**
