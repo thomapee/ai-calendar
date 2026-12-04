@@ -605,9 +605,7 @@ export function createAgent(deps: AgentDeps) {
 
     /**
      * 還原檔案: puts back the files the AI's write, edit and export_pdf changed in this message's
-     * turn and every later turn on the branch, and sends the files its commands created in the
-     * 工作資料夾 to the Recycle Bin. Files a command changed are not included; what it deleted
-     * is in 垃圾桶.
+     * turn and every later turn on the branch; a file they created goes to the Recycle Bin.
      */
     async restoreFiles(userEntryId: string): Promise<FileRestoreSummary> {
       refuseWhileRunning();
