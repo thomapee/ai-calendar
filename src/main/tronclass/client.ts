@@ -294,40 +294,6 @@ export function createTronClass({
     }
   }
 
-  /** The user id found for an account, so it is looked up once per account. */
-  let known: { username: string; id: number } | null = null;
-
-  /**
-   * The signed-in student's TronClass user id, which the submission path needs. nelson.py gets
-   * it from its app login; a browser session has none, so `/api/profile` is asked, then the
-   * home page's markup is searched (both guessed).
-   */
-  async function userId(signal?: AbortSignal): Promise<number> {
-    const { username } = await requireCreds();
-    if (known?.username === username) return known.id;
-    let id: number | null = null;
-    const profile = await requestJson("/api/profile", signal);
-    if (profile.ok)
-      id =
-        num(field(profile.data, "id")) ?? num(field(profile.data, "user_id"));
-    if (id === null) {
-      const page = await transport
-        .fetch(`${NCUE_TRONCLASS}/user/index`, { signal })
-        .then((r) => (r.ok ? r.text() : ""))
-        .catch(() => "");
-      const m =
-        /currentUserId"?\s*(?:value=|:)\s*"?(\d+)/.exec(page) ??
-        /["']?user_?id["']?\s*[:=]\s*["']?(\d+)/i.exec(page);
-      id = m ? Number(m[1]) : null;
-    }
-    if (id === null || id <= 0)
-      throw new ActionError(
-        "無法取得 TronClass 使用者編號，請改到 TronClass 網站繳交",
-      );
-    known = { username, id };
-    return id;
-  }
-
   /** Why TronClass refused a write, for the student. */
   function refusal(what: string, r: { status: number; data: unknown }): string {
     if (r.status === 403)
@@ -715,9 +681,9 @@ export function createTronClass({
     },
 
     /**
-     * Hands in a homework as nelson.py does: each file is uploaded, then the upload ids and the
-     * comment are POSTed to the student's submission (PUT when POST is refused, for a
-     * resubmission). Throws a message for the student when TronClass refuses.
+     * Hands in a homework as TronClass's own web page does: each file is uploaded, then one
+     * submission with the upload ids and the comment is POSTed to the activity (a hand-in again
+     * is a new submission). Throws TronClass's own reason when it refuses.
      */
     async submitHomework({
       activityId,
@@ -737,24 +703,24 @@ export function createTronClass({
           throw new ActionError(
             `${f.name} 超過 200 MB，請直接在 TronClass 網站繳交`,
           );
-      const student = await userId(signal);
       const ids: number[] = [];
       for (const f of files) ids.push(await uploadFile(f, signal));
-      const submission = `/api/course/activities/${activityId}/students/${student}/submission`;
-      const body = {
-        comment,
-        uploads: ids.map((id) => ({ id })),
-        is_draft: false,
-      };
-      let r = await requestJson(submission, signal, {
-        method: "POST",
-        json: body,
-      });
-      if (!r.ok)
-        r = await requestJson(submission, signal, {
-          method: "PUT",
-          json: body,
-        });
+      const r = await requestJson(
+        `/api/course/activities/${activityId}/submissions`,
+        signal,
+        {
+          method: "POST",
+          json: {
+            comment,
+            uploads: ids,
+            slides: [],
+            is_draft: false,
+            mode: "normal",
+            other_resources: [],
+            uploads_in_rich_text: [],
+          },
+        },
+      );
       if (!r.ok) throw new ActionError(refusal("繳交", r));
     },
 

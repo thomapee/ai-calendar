@@ -28,7 +28,6 @@ async function client(submitStatus = 200) {
         typeof init?.body === "string" ? JSON.parse(init.body) : init?.body;
       calls.push({ method, url, body });
       const { pathname } = new URL(url);
-      if (pathname === "/api/profile") return Promise.resolve(json({ id: 9 }));
       if (pathname === "/api/uploads" && method === "POST") {
         const id = nextId++;
         return Promise.resolve(
@@ -36,12 +35,9 @@ async function client(submitStatus = 200) {
         );
       }
       if (pathname.endsWith("/uploaded")) return Promise.resolve(json({}));
-      if (pathname.endsWith("/submission"))
+      if (pathname.endsWith("/submissions"))
         return Promise.resolve(
-          json(
-            { message: method === "POST" ? "use PUT" : "已截止" },
-            method === "POST" ? 400 : submitStatus,
-          ),
+          json(submitStatus === 200 ? {} : { message: "已截止" }, submitStatus),
         );
       return Promise.resolve(json({}, 404));
     },
@@ -67,7 +63,7 @@ async function client(submitStatus = 200) {
   return { dir, tc, calls };
 }
 
-test("submitHomework uploads each file, marks it uploaded, then submits the upload ids", async () => {
+test("submitHomework uploads each file, marks it uploaded, then submits the upload ids as TronClass's web page does", async () => {
   const { dir, tc, calls } = await client();
   const file = path.join(dir, "報告.docx");
   await writeFile(file, "DOCX");
@@ -80,7 +76,6 @@ test("submitHomework uploads each file, marks it uploaded, then submits the uplo
 
   const site = "https://tronclass.ncue.edu.tw";
   expect(calls).toEqual([
-    { method: "GET", url: `${site}/api/profile`, body: undefined },
     {
       method: "POST",
       url: `${site}/api/uploads`,
@@ -103,20 +98,32 @@ test("submitHomework uploads each file, marks it uploaded, then submits the uplo
       body: "報告.docx",
     },
     { method: "PUT", url: `${site}/api/uploads/70/uploaded`, body: undefined },
-    // POST is refused here, so the resubmission PUT follows, as nelson.py does.
-    ...["POST", "PUT"].map((method) => ({
-      method,
-      url: `${site}/api/course/activities/401/students/9/submission`,
-      body: { comment: "請查收", uploads: [{ id: 70 }], is_draft: false },
-    })),
+    {
+      method: "POST",
+      url: `${site}/api/course/activities/401/submissions`,
+      body: {
+        comment: "請查收",
+        uploads: [70],
+        slides: [],
+        is_draft: false,
+        mode: "normal",
+        other_resources: [],
+        uploads_in_rich_text: [],
+      },
+    },
   ]);
 });
 
-test("a refused submission says why", async () => {
-  const { tc } = await client(403);
+test("a refused submission says why, once, without trying another way", async () => {
+  const { tc, calls } = await client(403);
   await expect(
     tc.submitHomework({ activityId: 401, files: [], comment: "只有留言" }),
   ).rejects.toThrow("可能已過截止時間或不開放繳交");
+  const failed = await client(500);
+  await expect(
+    failed.tc.submitHomework({ activityId: 401, files: [], comment: "x" }),
+  ).rejects.toThrow("已截止");
+  expect(calls.filter((c) => c.url.endsWith("/submissions"))).toHaveLength(1);
 });
 
 async function local() {
