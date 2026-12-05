@@ -7,13 +7,21 @@ import { NCUE_TRONCLASS } from "./ncue";
 const PARTITION = "persist:tronclass";
 // NetIQ → Keycloak → TronClass can take a while; too short a wait marks a good password refused.
 const AUTO_WAIT_MS = 20_000;
-const INTERACTIVE_TIMEOUT_MS = 180_000;
+const WINDOW_TIMEOUT_MS = 180_000;
 const FORM_WAIT_MS = 15_000;
 const POLL_MS = 450;
 const PROBE_TIMEOUT_MS = 30_000;
 
+/** What a sign-in the saved password could not finish asks of the student. */
+export const SIGN_IN_IN_SETTINGS =
+  "TronClass 需要重新登入，請到 設定 → TronClass 按「立即登入」";
+
 export type LoginOptions = {
-  interactive?: boolean;
+  /**
+   * The student asked for this sign-in in 設定, so a window may open for them to finish it.
+   * Otherwise (a background check, the AI) only the saved password is tried, unseen.
+   */
+  show?: boolean;
   signal?: AbortSignal;
   autoFill?: boolean;
   /**
@@ -32,8 +40,8 @@ export type TronClassTransport = {
   /**
    * Signs into TronClass using `creds`. Unless `autoFill` is false it first follows NCUE's
    * route to its sign-in page and fills and submits it in a hidden window; when that does not
-   * sign in, it shows the window so the student can finish signing in. `onAutoFill` hears
-   * when a submitted password did not sign in.
+   * sign in, it shows the window for the student to finish (`show`) or throws
+   * `SIGN_IN_IN_SETTINGS`. `onAutoFill` hears when a submitted password did not sign in.
    */
   login(creds: TronClassCredentials, options?: LoginOptions): Promise<void>;
   /** Clears cookies and site storage for the TronClass partition. */
@@ -243,17 +251,9 @@ type LoginRun = {
   promise: Promise<void>;
   stop: AbortController;
   waiting: number;
-  interactive: boolean;
-  win: Electron.BrowserWindow | null;
+  /** Whether a caller waiting on it may see its window (`LoginOptions.show`). */
+  show: boolean;
 };
-
-function showRunWindow(run: LoginRun): void {
-  run.interactive = true;
-  if (run.win && !run.win.isDestroyed() && !run.win.isVisible()) {
-    run.win.show();
-    run.win.focus();
-  }
-}
 
 /**
  * Gives the session cookies of TronClass and its sign-in route a fixed expiry and writes them to
@@ -286,15 +286,14 @@ export function createElectronTransport(): TronClassTransport {
     { autoFill = true, onAutoFill }: LoginOptions,
   ): Promise<void> {
     const signal = run.stop.signal;
-    if ((await probeWithFetch(doFetch, signal, true)) && !run.interactive)
-      return;
+    if (await probeWithFetch(doFetch, signal, true)) return;
     if (signal.aborted) throw new ActionError(STOPPED);
 
     const sess = getSession();
     const win = new electron.BrowserWindow({
       width: 960,
       height: 720,
-      show: run.interactive,
+      show: false,
       title: "登入 TronClass",
       autoHideMenuBar: true,
       webPreferences: {
@@ -305,7 +304,6 @@ export function createElectronTransport(): TronClassTransport {
         session: sess,
       },
     });
-    run.win = win;
 
     let closedByUser = false;
     win.on("closed", () => {
@@ -405,11 +403,13 @@ export function createElectronTransport(): TronClassTransport {
       }
 
       // If auto-login did not sign in (2FA, wrong password), the student finishes.
-      showRunWindow(run);
-      const interactiveDeadline = Date.now() + INTERACTIVE_TIMEOUT_MS;
+      if (!run.show) throw new ActionError(SIGN_IN_IN_SETTINGS);
+      win.show();
+      win.focus();
+      const deadline = Date.now() + WINDOW_TIMEOUT_MS;
       while (!closedByUser && !win.isDestroyed()) {
         if (signal.aborted) throw new ActionError(STOPPED);
-        if (Date.now() > interactiveDeadline)
+        if (Date.now() > deadline)
           throw new ActionError("登入 TronClass 逾時，請再試一次");
         if (await probe(signal)) return;
         await delay(900, signal);
@@ -479,8 +479,7 @@ export function createElectronTransport(): TronClassTransport {
           promise: Promise.resolve(),
           stop: new AbortController(),
           waiting: 0,
-          interactive: options.interactive ?? false,
-          win: null,
+          show: options.show ?? false,
         };
         run.promise = runLogin(creds, run, options)
           .then(() => persistSession().catch(() => undefined))
@@ -488,7 +487,7 @@ export function createElectronTransport(): TronClassTransport {
             if (current === run) current = null;
           });
         current = run;
-      } else if (options.interactive) showRunWindow(current);
+      } else if (options.show) current.show = true;
       return waitFor(current, options.signal);
     },
     async clearSession() {

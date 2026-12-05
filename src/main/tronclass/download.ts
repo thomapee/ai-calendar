@@ -98,7 +98,6 @@ export function createTronClassDownload({
         try {
           const saved = await tronclass.downloadFile({
             uploadId: w.upload.id,
-            isReference: w.upload.isReference,
             destDir,
             fileName: w.upload.name,
             readOnly: w.kind === "教材",

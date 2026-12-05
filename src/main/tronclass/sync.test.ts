@@ -446,10 +446,7 @@ test("parseCourseFiles reads 教材 from material activities and each homework's
     [8, false],
   ]);
   expect([...files.homeworks]).toEqual([
-    [
-      1,
-      [{ id: 5, isReference: false, name: "lab.pdf", size: 10, media: false }],
-    ],
+    [1, [{ id: 5, name: "lab.pdf", size: 10, media: false }]],
   ]);
 });
 

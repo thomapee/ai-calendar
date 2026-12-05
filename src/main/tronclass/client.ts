@@ -15,7 +15,7 @@ import type { TronClassInput, TronClassStatus } from "../../shared/tronclass";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import { setReadOnly, uniqueName } from "../courses";
-import type { CredentialStore, TronClassCredentials } from "./credentials";
+import type { CredentialStore } from "./credentials";
 import { NCUE_TRONCLASS } from "./ncue";
 import type { TronClassTransport } from "./electron-session";
 import {
@@ -189,23 +189,22 @@ export function createTronClass({
    */
   upload?: (url: string, init: RequestInit) => Promise<Response>;
 }) {
-  async function requireCreds(): Promise<TronClassCredentials> {
-    const creds = await credentials.get();
-    if (!creds) throw new ActionError(NOT_CONFIGURED);
-    return creds;
+  async function requireAccount(): Promise<void> {
+    if ((await credentials.username()) === null)
+      throw new ActionError(NOT_CONFIGURED);
   }
 
   /**
    * Signs in, auto-filling the saved password only until it is refused once, so a wrong password
-   * is not re-sent on every expiry (school SSOs lock accounts after a few failures).
+   * is not re-sent on every expiry (school SSOs lock accounts after a few failures). The password
+   * is decrypted only here.
    */
-  async function signIn(
-    creds: TronClassCredentials,
-    options: {
-      interactive?: boolean;
-      signal?: AbortSignal;
-    } = {},
-  ): Promise<void> {
+  async function signIn(options: {
+    show?: boolean;
+    signal?: AbortSignal;
+  }): Promise<void> {
+    const creds = await credentials.get();
+    if (!creds) throw new ActionError(NOT_CONFIGURED);
     await transport.login(creds, {
       ...options,
       autoFill: await credentials.autoLoginAllowed(),
@@ -213,8 +212,8 @@ export function createTronClass({
     });
   }
 
-  const ensureLoggedIn = (creds: TronClassCredentials, signal?: AbortSignal) =>
-    signIn(creds, { interactive: false, signal });
+  /** A sign-in a read or write needs: never a window, which opens only from 設定. */
+  const ensureLoggedIn = (signal?: AbortSignal) => signIn({ signal });
 
   /**
    * Fetches JSON from a TronClass API path, automatically signing in and retrying once when the
@@ -226,7 +225,7 @@ export function createTronClass({
     write?: Write,
   ): Promise<JsonResult> {
     checkAbort(signal);
-    const creds = await requireCreds();
+    await requireAccount();
     const url = `${NCUE_TRONCLASS}${apiPath}`;
     const headers: Record<string, string> = {
       Accept: "application/json",
@@ -263,7 +262,7 @@ export function createTronClass({
       !(write && refused(res)) && (looksUnauthenticated(res) || notApi(res));
     let res = await call();
     if (signedOut(res)) {
-      await ensureLoggedIn(creds, signal);
+      await ensureLoggedIn(signal);
       checkAbort(signal);
       res = await call();
       if (signedOut(res) && !refused(res)) throw new ActionError(AUTH_FAILED);
@@ -460,15 +459,13 @@ export function createTronClass({
         username: input.username.trim(),
         password: input.password,
       });
-      await signIn(await requireCreds(), { interactive: false });
+      await signIn({ show: true });
       return status();
     },
 
-    async login(options?: {
-      interactive?: boolean;
-      signal?: AbortSignal;
-    }): Promise<TronClassStatus> {
-      await signIn(await requireCreds(), options);
+    /** 立即登入: a window opens when the saved password does not sign in on its own. */
+    async login(): Promise<TronClassStatus> {
+      await signIn({ show: true });
       return status();
     },
 
@@ -486,7 +483,7 @@ export function createTronClass({
       signal?: AbortSignal,
       onCourse?: (done: number, total: number) => void,
     ): Promise<RawSnapshot> {
-      await requireCreds();
+      await requireAccount();
       const list = await courseList(signal);
       if (list === null) throw new ActionError(NO_COURSE_LIST);
       const current = activeCourses(list).flatMap((course) => {
@@ -508,7 +505,7 @@ export function createTronClass({
       id: number,
       signal?: AbortSignal,
     ): Promise<{ homeworks: unknown[]; activities: unknown[] }> {
-      await requireCreds();
+      await requireAccount();
       const [homeworks, activities] = await Promise.all([
         homeworkList(id, signal),
         requestJson(`/api/courses/${id}/activities`, signal),
@@ -570,7 +567,6 @@ export function createTronClass({
      */
     async downloadFile({
       uploadId,
-      isReference = false,
       destDir,
       fileName,
       readOnly = false,
@@ -578,7 +574,6 @@ export function createTronClass({
       signal,
     }: {
       uploadId: number;
-      isReference?: boolean;
       destDir: string;
       fileName?: string;
       readOnly?: boolean;
@@ -589,59 +584,38 @@ export function createTronClass({
       if (!Number.isInteger(uploadId) || uploadId <= 0)
         throw new ActionError("檔案編號不正確");
       checkAbort(signal);
-      const creds = await requireCreds();
+      await requireAccount();
 
-      const paths = isReference
-        ? [
-            `/api/uploads/reference/${uploadId}/blob`,
-            `/api/uploads/${uploadId}/blob`,
-          ]
-        : [
-            `/api/uploads/${uploadId}/blob`,
-            `/api/uploads/reference/${uploadId}/blob`,
-          ];
-
-      let res: Response | null = null;
-      for (const p of paths) {
-        const url = `${NCUE_TRONCLASS}${p}`;
-        const call = async () => {
-          try {
-            return await fetchWithin((u, i) => transport.fetch(u, i), url, {
-              signal,
-            });
-          } catch (err) {
-            if (signal?.aborted) throw new ActionError(STOPPED);
-            if (err instanceof ActionError) throw err;
-            throw new ActionError("下載 TronClass 檔案時連線失敗");
-          }
-        };
-        // A web page in place of the file is a login or error page, never saved as the file.
-        const page = (r: Response) =>
-          r.ok &&
-          /html/i.test(r.headers.get("content-type") ?? "") &&
-          !/\.html?$/i.test(fileName ?? "");
-        let attempt = await call();
-        if (looksSignedOut(attempt) || page(attempt)) {
-          await ensureLoggedIn(creds, signal);
-          checkAbort(signal);
-          attempt = await call();
-          if (looksSignedOut(attempt)) throw new ActionError(AUTH_FAILED);
-          if (page(attempt))
-            throw new ActionError(
-              "TronClass 回傳的是網頁而不是檔案，請稍後再試",
-            );
+      const url = `${NCUE_TRONCLASS}/api/uploads/${uploadId}/blob`;
+      const call = async () => {
+        try {
+          return await fetchWithin((u, i) => transport.fetch(u, i), url, {
+            signal,
+          });
+        } catch (err) {
+          if (signal?.aborted) throw new ActionError(STOPPED);
+          if (err instanceof ActionError) throw err;
+          throw new ActionError("下載 TronClass 檔案時連線失敗");
         }
-        if (attempt.status === 404 || attempt.status === 405) continue;
-        if (!attempt.ok)
-          throw new ActionError(`下載失敗（HTTP ${attempt.status}）`);
-        res = attempt;
-        break;
+      };
+      // A web page in place of the file is a login or error page, never saved as the file.
+      const page = (r: Response) =>
+        r.ok &&
+        /html/i.test(r.headers.get("content-type") ?? "") &&
+        !/\.html?$/i.test(fileName ?? "");
+      let res = await call();
+      if (looksSignedOut(res) || page(res)) {
+        await ensureLoggedIn(signal);
+        checkAbort(signal);
+        res = await call();
+        if (looksSignedOut(res)) throw new ActionError(AUTH_FAILED);
+        if (page(res))
+          throw new ActionError("TronClass 回傳的是網頁而不是檔案，請稍後再試");
       }
-
-      if (!res || !res.body)
-        throw new ActionError(
-          "在 TronClass 找不到這個檔案，可能已移除或無權下載",
-        );
+      if (res.status === 404 || res.status === 405)
+        throw new ActionError("在 TronClass 找不到這個檔案，可能已被移除");
+      if (!res.ok) throw new ActionError(`下載失敗（HTTP ${res.status}）`);
+      if (!res.body) throw new ActionError("TronClass 沒有傳來檔案內容");
 
       const contentLen = Number(res.headers.get("content-length") ?? "0");
       if (Number.isFinite(contentLen) && contentLen > MAX_DOWNLOAD_BYTES)

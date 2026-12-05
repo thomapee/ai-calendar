@@ -33,7 +33,6 @@ import {
 
 export type RemoteUpload = {
   id: number;
-  isReference: boolean;
   name: string;
   size: number | null;
   media: boolean;
@@ -127,7 +126,6 @@ function dueOf(raw: unknown): string | null {
 function uploadsOf(list: unknown): RemoteUpload[] {
   return extractUploads(list).map((u: TronClassUpload) => ({
     id: u.id,
-    isReference: u.referenceId !== null && u.id === u.referenceId,
     name: u.name,
     size: u.size,
     media: u.media,

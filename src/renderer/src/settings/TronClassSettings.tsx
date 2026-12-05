@@ -128,9 +128,11 @@ export function TronClassSettings() {
             <span className="text-ink-soft">帳號：{status.username}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button disabled={busy} onClick={() => void login()}>
-              {busy ? "登入中…" : status.loggedIn ? "重新驗證" : "立即登入"}
-            </Button>
+            {status.loggedIn === false && (
+              <Button disabled={busy} onClick={() => void login()}>
+                {busy ? "登入中…" : "立即登入"}
+              </Button>
+            )}
             <Button
               disabled={busy}
               onClick={() => {

@@ -2,7 +2,6 @@ import path from "node:path";
 
 export type TronClassUpload = {
   id: number;
-  referenceId: number | null;
   name: string;
   size: number | null;
   /** A video or audio file (by its type, MIME type or extension). */
@@ -96,16 +95,14 @@ export function extractUploads(raw: unknown): TronClassUpload[] {
   const seen = new Set<number>();
   const out: TronClassUpload[] = [];
   for (const u of asList(raw)) {
-    const id = num(u.id) ?? num(u.upload_id);
-    const refId = num(u.reference_id);
-    const key = id ?? refId;
-    if (key === null || seen.has(key)) continue;
-    seen.add(key);
-    const name = str(u.name) || str(u.file_name) || `檔案-${key}`;
+    // Downloads go by `id` (`/api/uploads/{id}/blob`), also for files carrying a `reference_id`.
+    const id = num(u.id);
+    if (id === null || seen.has(id)) continue;
+    seen.add(id);
+    const name = str(u.name) || `檔案-${id}`;
     const size = num(u.size);
     out.push({
-      id: id ?? key,
-      referenceId: refId,
+      id,
       name,
       size,
       media: isMedia(u, name),
