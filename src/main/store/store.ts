@@ -171,6 +171,16 @@ export class Store {
     });
   }
 
+  /** Saves a change to the settings, which undo and redo leave as they are. */
+  set(fn: (draft: Data) => void): Promise<void> {
+    return this.#serial(async () => {
+      const draft = structuredClone(this.#data);
+      fn(draft);
+      await this.#commit(dataSchema.parse(draft));
+      this.#notify();
+    });
+  }
+
   undo(prepare?: StepPrepare): Promise<string | null> {
     return this.#serial(() => this.#step(this.#past, this.#future, prepare));
   }
@@ -187,10 +197,11 @@ export class Store {
   ): Promise<string | null> {
     const entry = from.at(-1);
     if (!entry) return null;
-    const putBack = await prepare?.(this.#data, entry.data);
+    const target = { ...entry.data, settings: this.#data.settings };
+    const putBack = await prepare?.(this.#data, target);
     let previous: Data;
     try {
-      previous = await this.#commit(entry.data);
+      previous = await this.#commit(target);
     } catch (err) {
       await putBack?.();
       throw err;
@@ -228,3 +239,6 @@ export class Store {
 
 /** What actions need from the store: the data and a way to change it. */
 export type Changes = Pick<Store, "data" | "change">;
+
+/** What settings need from the store: a save that undo leaves alone. */
+export type Settings = Pick<Store, "set">;

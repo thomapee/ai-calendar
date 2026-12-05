@@ -1,14 +1,14 @@
 import { settingsPatchSchema } from "../../shared/schema";
 import type { WeekSettingsPatch } from "../../shared/types";
-import type { Changes } from "../store";
+import type { Settings } from "../store";
 import { ActionError, parse } from "./errors";
 
 export async function updateSettings(
-  store: Changes,
+  store: Settings,
   patch: WeekSettingsPatch,
 ): Promise<void> {
   const value = parse(settingsPatchSchema, patch);
-  await store.change("修改週曆設定", (d) => {
+  await store.set((d) => {
     const next = { ...d.settings, ...value };
     if (next.dayEnd <= next.dayStart)
       throw new ActionError("顯示的結束時間要晚於開始時間");
