@@ -44,8 +44,7 @@ export const APP_TOOL_LABELS: Record<string, string> = {
   save_assignment: "儲存作業",
   delete: "刪除",
   export_pdf: "匯出 PDF",
-  tronclass_read: "查看 TronClass",
-  tronclass_download: "下載 TronClass 檔案",
+  tronclass_download: "下載 TronClass 教材",
   tronclass_check: "重新整理作業",
   tronclass_submit: "繳交到 TronClass",
 };

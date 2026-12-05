@@ -113,9 +113,7 @@ async function setup(
       ...(options.loadImages && { loadImages: options.loadImages }),
       tronclass: {
         configured: () => Promise.resolve(options.tronclass === true),
-        overview: () => Promise.resolve(""),
-        course: () => Promise.resolve(""),
-        downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+        download: () => Promise.reject(new Error("unused")),
         submitHomework:
           options.submitHomework ?? (() => Promise.reject(new Error("unused"))),
         check: () => Promise.reject(new Error("unused")),
@@ -196,7 +194,7 @@ describe("agent", () => {
     "offers the TronClass tools only with a saved account (%s)",
     async (tronclass) => {
       const names = await offered(await setup({ tronclass }));
-      expect(names.includes("tronclass_read")).toBe(tronclass);
+      expect(names.includes("tronclass_download")).toBe(tronclass);
       expect(names.includes("tronclass_submit")).toBe(tronclass);
     },
   );

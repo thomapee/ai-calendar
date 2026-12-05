@@ -105,8 +105,8 @@ export function TronClassSettings() {
     <section>
       <h2 className="mb-1 text-[15px] font-semibold">TronClass</h2>
       <p className="mb-4 text-[13px] text-ink-soft">
-        連接彰師大的 TronClass 後，AI
-        可以直接查詢課程、作業、教材、公告、測驗與成績，並把檔案下載到課程資料夾。帳號密碼會以本機安全儲存加密保存。
+        連接彰師大的 TronClass 後，課程和作業會自動抓進
+        app，教材可以下載到課程資料夾，完成的作業可以繳交回去。帳號密碼會以本機安全儲存加密保存。
       </p>
 
       {!status.canStore && (

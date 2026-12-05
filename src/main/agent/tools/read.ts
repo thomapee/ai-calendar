@@ -114,10 +114,8 @@ export function readCourse(
 ): string {
   const c = data.courses.find((x) => x.id === id);
   if (!c) throw new ActionError("找不到這個課程");
-  const tron =
-    c.tronclassId !== undefined ? `，TronClass courseId: ${c.tronclassId}` : "";
   const lines = [
-    `${c.name}（id: ${c.id}${tron}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
+    `${c.name}（id: ${c.id}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
   ];
   const mine = data.assignments.filter((a) => a.courseId === c.id);
   const open = mine.filter((a) => a.status === "未完成");

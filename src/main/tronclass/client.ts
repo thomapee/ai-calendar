@@ -20,7 +20,6 @@ import { NCUE_TRONCLASS } from "./ncue";
 import type { TronClassTransport } from "./electron-session";
 import {
   activeCourses,
-  forAi,
   MAX_DOWNLOAD_BYTES,
   num,
   parseContentDispositionFilename,
@@ -28,15 +27,6 @@ import {
 } from "./format";
 import { mapLimit } from "./limit";
 import type { RawCourse, RawSnapshot } from "./sync";
-
-export type CourseSection =
-  | "summary"
-  | "homeworks"
-  | "materials"
-  | "bulletins"
-  | "exams"
-  | "scores"
-  | "activity";
 
 const NOT_CONFIGURED =
   "尚未設定 TronClass 帳號，請先到 設定 → TronClass 填入帳號密碼";
@@ -183,9 +173,8 @@ function checkAbort(signal?: AbortSignal): void {
 }
 
 /**
- * TronClass service: manages encrypted credentials, auto-login via persistent Electron session,
- * read-only REST queries across courses/homeworks/materials/bulletins/exams/scores/todos, and
- * safe file downloads into course 教材 or assignment 附件 folders.
+ * TronClass service: the saved account and sign-in, the courses and 作業 重新整理作業 reads, the
+ * files 下載 fetches, and 繳交.
  */
 export function createTronClass({
   credentials,
@@ -373,20 +362,6 @@ export function createTronClass({
     return id;
   }
 
-  /** Tries candidate TronClass endpoints in order, falling back only on 404/405. */
-  async function tryJson(
-    paths: readonly string[],
-    signal?: AbortSignal,
-  ): Promise<unknown> {
-    for (const p of paths) {
-      const r = await requestJson(p, signal);
-      if (r.ok) return r.data;
-      if (r.status !== 404 && r.status !== 405)
-        throw new ActionError(readFailure(r.status));
-    }
-    return null;
-  }
-
   /** Fetches a paginated TronClass list endpoint up to `MAX_PAGES` pages. */
   async function fetchPaginated(
     basePath: string,
@@ -502,31 +477,6 @@ export function createTronClass({
       await transport.clearSession();
     },
 
-    async overview(
-      what: "courses" | "todos",
-      {
-        allSemesters = false,
-        signal,
-      }: { allSemesters?: boolean; signal?: AbortSignal } = {},
-    ): Promise<string> {
-      if (what === "todos")
-        return forAi(
-          pickArray(await tryJson(["/api/todos"], signal), [
-            "todo_list",
-            "todos",
-          ]),
-          "TronClass 目前沒有待辦事項。",
-        );
-      const list = await courseList(signal);
-      if (list === null) return NO_COURSE_LIST;
-      const shown = allSemesters ? list : activeCourses(list);
-      const note =
-        shown.length < list.length
-          ? "只列進行中的課程；allSemesters: true 可看歷年課程。\n"
-          : "";
-      return note + forAi(shown, "TronClass 目前沒有課程。");
-    },
-
     /**
      * Everything 重新整理作業 reads, as TronClass sent it: each current course's homeworks, four
      * courses at a time (one course failing is kept as its error). `onCourse` hears how many
@@ -561,123 +511,13 @@ export function createTronClass({
       await requireCreds();
       const [homeworks, activities] = await Promise.all([
         homeworkList(id, signal),
-        tryJson([`/api/courses/${id}/activities`], signal),
+        requestJson(`/api/courses/${id}/activities`, signal),
       ]);
+      if (!activities.ok) throw new ActionError(readFailure(activities.status));
       return {
         homeworks: homeworks ?? [],
-        activities: pickArray(activities, ["activities"]),
+        activities: pickArray(activities.data, ["activities"]),
       };
-    },
-
-    /** One section of a course for the AI, every endpoint it reads from fetched at once. */
-    async course(
-      courseId: number,
-      section: CourseSection,
-      {
-        activityId,
-        signal,
-      }: { activityId?: number; signal?: AbortSignal } = {},
-    ): Promise<string> {
-      if (!Number.isInteger(courseId) || courseId <= 0)
-        throw new ActionError("課程編號不正確");
-      const at = `/api/courses/${courseId}`;
-      const one = (p: string) => tryJson([p], signal);
-      const optional = (p: string) => one(p).catch(() => null);
-      const list = async (paths: string[], keys: string[]) => {
-        for (const p of paths) {
-          const items = await fetchPaginated(p, keys, signal);
-          if (items !== null) return items;
-        }
-        return null;
-      };
-      const all = async (
-        parts: Record<string, Promise<unknown>>,
-      ): Promise<Record<string, unknown>> =>
-        Object.fromEntries(
-          await Promise.all(
-            Object.entries(parts).map(
-              async ([k, p]): Promise<[string, unknown]> => [k, await p],
-            ),
-          ),
-        );
-
-      switch (section) {
-        case "summary":
-          return forAi(
-            await all({
-              course: one(at),
-              modules: one(`${at}/modules`).then((d) =>
-                pickArray(d, ["modules"]),
-              ),
-            }),
-          );
-        case "homeworks":
-          return forAi(
-            await all({
-              homeworks: list(
-                [`${at}/homework-activities`],
-                ["homework_activities", "activities"],
-              ),
-              scores: optional(`${at}/homework-scores`).then((d) =>
-                pickArray(d, ["homework_scores", "scores"]),
-              ),
-            }),
-            "這門課目前沒有作業。",
-          );
-        case "materials":
-          return forAi(
-            await all({
-              modules: one(`${at}/modules`).then((d) =>
-                pickArray(d, ["modules"]),
-              ),
-              activities: one(`${at}/activities`).then((d) =>
-                pickArray(d, ["activities"]),
-              ),
-              materials: optional(`${at}/materials`).then((d) =>
-                pickArray(d, ["materials", "uploads"]),
-              ),
-            }),
-            "這門課目前沒有教材或活動。",
-          );
-        case "bulletins":
-          return forAi(
-            await list(
-              [`${at}/bulletins`, `${at}/notices`, `${at}/announcements`],
-              ["bulletins", "notices", "announcements"],
-            ),
-            "這門課目前沒有公告。",
-          );
-        case "exams":
-          return forAi(
-            await list(
-              [`${at}/exams`, `${at}/online-exams`],
-              ["exams", "online_exams"],
-            ),
-            "這門課目前沒有測驗或考試。",
-          );
-        case "scores":
-          return forAi(
-            await tryJson(
-              [`${at}/my-score`, `${at}/scores`, `${at}/homework-scores`],
-              signal,
-            ),
-            "這門課目前沒有公開的成績紀錄。",
-          );
-        case "activity":
-          if (!Number.isInteger(activityId) || activityId! <= 0)
-            throw new ActionError("查詢活動詳情需要提供 activityId");
-          return forAi(
-            await tryJson(
-              [
-                `/api/activities/${activityId}`,
-                `${at}/homework-activities/${activityId}`,
-                `/api/exams/${activityId}`,
-              ],
-              signal,
-            ),
-            "找不到這個活動或作業的詳細內容。",
-          );
-      }
     },
 
     /**

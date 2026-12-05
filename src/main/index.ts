@@ -170,6 +170,16 @@ async function start(): Promise<void> {
   });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
+  // One 下載 for the buttons and the AI, so a file asked for by both is fetched once.
+  const downloadTronClass = createTronClassDownload({
+    tronclass,
+    store,
+    disk,
+    onProgress: (progress) => {
+      if (win && !win.isDestroyed())
+        win.webContents.send(EVENT_CHANNELS.download, progress);
+    },
+  });
   const agent = createAgent({
     privateDir: userData,
     agentDir,
@@ -183,7 +193,11 @@ async function start(): Promise<void> {
     keys,
     browser: { printToPdf },
     trashItem: recycle,
-    tronclass: { ...tronclass, check: checkTronClass },
+    tronclass: {
+      ...tronclass,
+      check: checkTronClass,
+      download: downloadTronClass,
+    },
     thumbnail: thumbnailOf,
     openPath: (p) => shell.openPath(p),
     reveal: (p) => shell.showItemInFolder(p),
@@ -210,15 +224,7 @@ async function start(): Promise<void> {
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
-    downloadTronClass: createTronClassDownload({
-      tronclass,
-      store,
-      disk,
-      onProgress: (progress) => {
-        if (win && !win.isDestroyed())
-          win.webContents.send(EVENT_CHANNELS.download, progress);
-      },
-    }),
+    downloadTronClass,
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
     clearAllData: () =>
       resetApp({

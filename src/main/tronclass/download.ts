@@ -63,14 +63,6 @@ async function stateIn(
   return stale ? "stale" : "missing";
 }
 
-/** Whether `destDir` already holds this upload, in any version. */
-export async function alreadyThere(
-  destDir: string,
-  upload: { id: number; name: string; size: number | null },
-): Promise<boolean> {
-  return (await stateIn(destDir, upload)) !== "missing";
-}
-
 /**
  * 下載所有資料 (every course's 教材 and 作業 attachments) and 下載教材 (one course's): the files
  * TronClass has for linked 課程 and 作業 that their folders lack. Several may run at once; one file asked for twice is fetched once.

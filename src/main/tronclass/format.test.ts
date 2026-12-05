@@ -1,6 +1,5 @@
 import {
   activeCourses,
-  forAi,
   formatTime,
   htmlToText,
   parseContentDispositionFilename,
@@ -35,37 +34,6 @@ test("parseContentDispositionFilename decodes RFC 5987 UTF-8 and quoted filename
 test("sanitizeDownloadName removes Windows-illegal characters and path traversal", () => {
   expect(sanitizeDownloadName("../../ch1: intro?.pdf")).toBe("ch1_ intro_.pdf");
   expect(sanitizeDownloadName("CON.txt", "fallback")).toBe("fallback.txt");
-});
-
-test("forAi keeps the useful fields, as plain text in Taiwan time", () => {
-  const out = forAi([
-    {
-      id: 501,
-      title: "作業一",
-      end_time: "2026-12-01T15:59:00Z",
-      layout: { width: 3 },
-      data: { description: "<p>解三題</p>", style: "x" },
-      uploads: [{ id: 888, reference_id: 889, name: "題目.pdf", size: 2048 }],
-    },
-  ]);
-  expect(JSON.parse(out)).toEqual({
-    id: 501,
-    title: "作業一",
-    end_time: "2026-12-01 23:59",
-    data: { description: "解三題" },
-    uploads: [{ id: 888, reference_id: 889, name: "題目.pdf", size: 2048 }],
-  });
-  // One item per line; a list under a key follows its own line.
-  expect(forAi([{ id: 1 }, { id: 2 }])).toBe(
-    '{"id":1}' + String.fromCharCode(10) + '{"id":2}',
-  );
-  expect(
-    forAi({ modules: [{ id: 1 }], course: { id: 9 } }).split(
-      String.fromCharCode(10),
-    ),
-  ).toEqual(["modules:", '{"id":1}', "course:", '{"id":9}']);
-  expect(forAi([], "沒有作業")).toBe("沒有作業");
-  expect(forAi(null)).toBe("（沒有資料）");
 });
 
 test("an entity naming no character is kept as written instead of failing", () => {

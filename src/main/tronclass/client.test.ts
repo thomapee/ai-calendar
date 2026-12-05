@@ -79,7 +79,7 @@ test("unconfigured client tells the student to set up TronClass in settings", as
     configured: false,
     loggedIn: false,
   });
-  await expect(tc.overview("courses")).rejects.toThrow("設定 → TronClass");
+  await expect(tc.snapshot()).rejects.toThrow("設定 → TronClass");
 });
 
 test("saveAccount encrypts credentials, logs in, and auto-relogs when session expires", async () => {
@@ -92,19 +92,6 @@ test("saveAccount encrypts credentials, logs in, and auto-relogs when session ex
             name: "資料結構",
             is_closed: false,
             instructors: [{ name: "陳教授" }],
-          },
-        ],
-      }),
-    "/api/todos": () =>
-      jsonResponse({
-        todo_list: [
-          {
-            id: 501,
-            course_id: 101,
-            course_name: "資料結構",
-            title: "Lab 1",
-            type: "homework",
-            end_time: "2026-12-02T15:59:00Z",
           },
         ],
       }),
@@ -121,34 +108,22 @@ test("saveAccount encrypts credentials, logs in, and auto-relogs when session ex
   });
   expect(getLoginCalls()).toBe(1);
 
-  // Simulate session expiring before the AI queries TronClass.
+  // The session expires before the next 重新整理作業.
   setLoggedIn(false);
-  const courses = await tc.overview("courses");
+  const { courses } = await tc.snapshot();
   expect(getLoginCalls()).toBe(2);
-  expect(courses).toContain("資料結構");
-  expect(courses).toContain('"id":101');
-
-  const todos = await tc.overview("todos");
-  expect(todos).toContain("Lab 1");
-  expect(todos).toContain("2026-12-02 23:59");
+  expect(courses.map((c) => (c.course as { name: string }).name)).toEqual([
+    "資料結構",
+  ]);
 });
 
-test("course sections fetch homeworks (paginated), materials, bulletins, exams, scores, and activity detail", async () => {
+test("courseFiles reads every page of a course's homeworks and its activities", async () => {
   const { tc } = await setup({
-    "/api/courses/101": () =>
-      jsonResponse({
-        id: 101,
-        name: "微積分",
-        course_outline: "<p>極限與微分</p>",
-      }),
-    "/api/courses/101/modules": () =>
-      jsonResponse({ modules: [{ id: 1, name: "第一週" }] }),
     "/api/courses/101/activities": () =>
       jsonResponse({
         activities: [
           {
             id: 300,
-            module_id: 1,
             type: "material",
             title: "講義一",
             uploads: [{ id: 801, name: "week1.pdf", size: 5120 }],
@@ -165,43 +140,11 @@ test("course sections fetch homeworks (paginated), materials, bulletins, exams, 
         pages: 2,
         homework_activities: [{ id: 402, title: "作業二" }],
       }),
-    "/api/courses/101/bulletins?page=1&page_size=50": () =>
-      jsonResponse({
-        bulletins: [{ title: "期中考通知", content: "<p>下週三考試</p>" }],
-      }),
-    "/api/courses/101/exams?page=1&page_size=50": () =>
-      jsonResponse({ exams: [{ id: 601, title: "第一次小考", score: 95 }] }),
-    "/api/courses/101/my-score": () =>
-      jsonResponse({
-        final_score: 92,
-        homework_scores: [{ title: "作業一", score: 90 }],
-      }),
-    "/api/activities/401": () =>
-      jsonResponse({
-        id: 401,
-        type: "homework",
-        title: "作業一",
-        data: { description: "<p>完成習題 1-5</p>" },
-        uploads: [{ id: 901, name: "hw1.pdf", size: 4096 }],
-      }),
   });
-
-  await tc.saveAccount({
-    username: "u",
-    password: "p",
-  });
-
-  expect(await tc.course(101, "summary")).toContain("極限與微分");
-  const hws = await tc.course(101, "homeworks");
-  expect(hws).toContain("作業一");
-  expect(hws).toContain("作業二");
-  expect(await tc.course(101, "materials")).toContain('"id":801');
-  expect(await tc.course(101, "bulletins")).toContain("期中考通知");
-  expect(await tc.course(101, "exams")).toContain("第一次小考");
-  expect(await tc.course(101, "scores")).toContain("92");
-  const detail = await tc.course(101, "activity", { activityId: 401 });
-  expect(detail).toContain("完成習題 1-5");
-  expect(detail).toContain('"id":901');
+  await tc.saveAccount({ username: "u", password: "p" });
+  const files = await tc.courseFiles(101);
+  expect(files.homeworks).toHaveLength(2);
+  expect(files.activities).toMatchObject([{ id: 300 }]);
 });
 
 test("downloadFile saves into destination, deduplicates names, and sets read-only for 教材", async () => {
@@ -291,11 +234,11 @@ test("a web page in place of the file is never saved as it", async () => {
 
 test("a read TronClass refuses with a JSON 403 is told as not open, not as a failed sign-in", async () => {
   const { tc } = await setup({
-    "/api/courses/7/bulletins": () =>
+    "/api/courses/7/activities": () =>
       jsonResponse({ message: "forbidden" }, 403),
   });
   await tc.saveAccount({ username: "u", password: "p" });
-  await expect(tc.course(7, "bulletins")).rejects.toThrow("沒有開放");
+  await expect(tc.courseFiles(7)).rejects.toThrow("沒有開放");
 });
 
 test("downloadFile follows a blob redirected to a storage host without signing in again", async () => {

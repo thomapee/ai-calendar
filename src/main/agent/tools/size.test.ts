@@ -45,9 +45,7 @@ test("the TronClass tools stay under their own budget", async () => {
   const store = await openTempStore();
   const tools = tronclassTools({
     tronclass: {
-      overview: () => Promise.resolve(""),
-      course: () => Promise.resolve(""),
-      downloadFile: () => Promise.resolve({ path: "", name: "", size: 0 }),
+      download: () => Promise.reject(new Error("unused")),
       submitHomework: () => Promise.reject(new Error("unused")),
       check: () => Promise.reject(new Error("unused")),
     },

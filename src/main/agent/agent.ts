@@ -18,7 +18,11 @@ import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
 import { setReadOnly, workspaceRoot, type Disk } from "../courses";
 import type { Store } from "../store";
-import type { TronClass, TronClassCheck } from "../tronclass";
+import type {
+  TronClass,
+  TronClassCheck,
+  TronClassDownload,
+} from "../tronclass";
 import {
   attachedImages,
   readableAttachment,
@@ -91,10 +95,10 @@ export type AgentDeps = {
   /** The hidden-window helper behind export_pdf (`main/browser`). */
   browser: Pick<PdfDeps, "printToPdf">;
   /** Optional university TronClass client (`main/tronclass`). */
-  tronclass?: Pick<
-    TronClass,
-    "configured" | "overview" | "course" | "downloadFile" | "submitHomework"
-  > & { check: TronClassCheck };
+  tronclass?: Pick<TronClass, "configured" | "submitHomework"> & {
+    check: TronClassCheck;
+    download: TronClassDownload;
+  };
   runtime: () => Promise<ModelRuntime>;
   /** A data URL about 96 px high for an attached image's bytes, or null when they are not one. */
   thumbnail: (bytes: Uint8Array) => string | null;
