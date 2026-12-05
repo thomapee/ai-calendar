@@ -38,7 +38,6 @@ export const testTronClassStatus: TronClassStatus = {
 
 export const testTronClassCheck: TronClassCheckResult = {
   newCourses: [],
-  linkedCourses: [],
   newAssignments: [],
   updatedAssignments: [],
   submitted: [],

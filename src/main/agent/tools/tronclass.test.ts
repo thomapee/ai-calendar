@@ -60,7 +60,6 @@ test("tronclass_check runs 重新整理作業 and returns its summary as text", 
   const check = vi.fn(() =>
     Promise.resolve({
       newCourses: ["微積分"],
-      linkedCourses: [],
       newAssignments: [{ course: "微積分", title: "作業一" }],
       updatedAssignments: [],
       submitted: [],

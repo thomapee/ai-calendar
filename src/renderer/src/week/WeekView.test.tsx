@@ -4,7 +4,11 @@ import { WeekView } from "./WeekView";
 
 const data: Data = {
   version: 6,
-  tronclassSync: { homeworks: {}, scheduled: [], ignored: [] },
+  tronclassSync: {
+    deletedCourses: [],
+    deletedHomeworks: [],
+    classTimesPending: [],
+  },
   events: [],
   courses: [],
   assignments: [],

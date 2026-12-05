@@ -1,10 +1,9 @@
-import { defaultSemester } from "../../shared/calendar";
-import type { Repeat } from "../../shared/types";
+import { addDays, dayOfWeek, defaultSemester } from "../../shared/calendar";
 import { htmlToText } from "./format";
 
 /**
  * 國立彰化師範大學 (NCUE): TronClass has no class times, so they come from the school's public
- * course query (no login), and the semester's dates from its 行事曆, kept here by hand.
+ * course query (no login).
  */
 
 export const NCUE_TRONCLASS = "https://tronclass.ncue.edu.tw";
@@ -30,47 +29,16 @@ const PERIODS: Record<number, readonly [string, string]> = {
   13: ["21:05", "21:55"],
 };
 
-type Semester = { start: string; end: string; noClass: readonly string[] };
-
 /**
- * `學年_學期` → class dates and weekdays without class, from the official 行事曆, added each year
- * (a test fails two months before a semester missing here). Other years use the default
- * semester (from the week of 9/14 or 2/22, 18 weeks) with no days off.
+ * An NCUE course and its semester: what the query needs, and when classes run, by the rule
+ * (from the week of 9/14 or 2/22, 18 weeks); holidays are left on the calendar.
  */
-const SEMESTERS: Record<string, Semester> = {
-  "115_1": {
-    start: "2026-09-14",
-    end: "2027-01-15",
-    noClass: [
-      "2026-09-25",
-      "2026-09-28",
-      "2026-10-09",
-      "2026-10-26",
-      "2026-12-03",
-      "2026-12-25",
-      "2027-01-01",
-    ],
-  },
-  "115_2": {
-    start: "2027-02-22",
-    end: "2027-06-25",
-    noClass: [
-      "2027-03-01",
-      "2027-04-05",
-      "2027-04-06",
-      "2027-04-07",
-      "2027-04-08",
-      "2027-04-30",
-      "2027-06-09",
-    ],
-  },
-};
-
-/** An NCUE course in a known semester: what the query needs and when classes run. */
-export type ClassTerm = Semester & {
+export type ClassTerm = {
   year: string;
   semester: string;
   code: string;
+  start: string;
+  end: string;
 };
 
 /** A weekly meeting; `weekday` 0 is Sunday. */
@@ -86,11 +54,8 @@ export function ncueTerm(courseCode: string | null): ClassTerm | null {
   const m = /^(\d+)_([12])_(\w+)$/.exec(courseCode?.trim() ?? "");
   if (!m) return null;
   const [, year, half, code] = m as unknown as [string, string, string, string];
-  const semester = SEMESTERS[`${year}_${half}`] ?? {
-    ...defaultSemester(Number(year) + 1911, half === "1" ? 1 : 2),
-    noClass: [],
-  };
-  return { ...semester, year, semester: half, code };
+  const dates = defaultSemester(Number(year) + 1911, half === "1" ? 1 : 2);
+  return { ...dates, year, semester: half, code };
 }
 
 const WEEKDAYS = "日一二三四五六";
@@ -180,28 +145,7 @@ export async function lookupMeetings(
   return meetingsIn(await res.text(), term.code);
 }
 
-const DAY_MS = 86_400_000;
-const weekdayOf = (date: string): number =>
-  new Date(`${date}T00:00:00Z`).getUTCDay();
-
 /** The first date on or after `from` that falls on `weekday`. */
 export function firstOn(from: string, weekday: number): string {
-  const days = (weekday - weekdayOf(from) + 7) % 7;
-  return new Date(Date.parse(`${from}T00:00:00Z`) + days * DAY_MS)
-    .toISOString()
-    .slice(0, 10);
-}
-
-/** A weekly class first held on `date`, ending with the term and skipping its days off. */
-export function termRepeat(
-  term: ClassTerm,
-  date: string,
-  skip: readonly string[] = [],
-): Repeat {
-  const day = weekdayOf(date);
-  const off = term.noClass.filter(
-    (d) =>
-      d >= date && d <= term.end && weekdayOf(d) === day && !skip.includes(d),
-  );
-  return { until: term.end, skip: [...skip, ...off] };
+  return addDays(from, (weekday - dayOfWeek(from) + 7) % 7);
 }

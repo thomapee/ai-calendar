@@ -1,5 +1,5 @@
 import {
-  activeCourses,
+  currentCourses,
   formatTime,
   htmlToText,
   parseContentDispositionFilename,
@@ -40,14 +40,16 @@ test("an entity naming no character is kept as written instead of failing", () =
   expect(htmlToText("<p>a&#99999999;b&#x41;</p>")).toBe("a&#99999999;bA");
 });
 
-test("between semesters, when every course is closed, no course is current", () => {
-  expect(activeCourses([{ id: 1, is_closed: true }])).toEqual([]);
+test("a course is current until its end_date has passed", () => {
   expect(
-    activeCourses([
-      { id: 1, is_closed: true },
-      { id: 2, is_closed: false },
-    ]),
-  ).toEqual([{ id: 2, is_closed: false }]);
-  // A TronClass that never says is taken whole.
-  expect(activeCourses([{ id: 1 }])).toEqual([{ id: 1 }]);
+    currentCourses(
+      [
+        { id: 1, end_date: "2026-07-31" },
+        { id: 2, end_date: "2027-01-31" },
+        { id: 3, end_date: "2026-12-05" },
+        { id: 4 },
+      ],
+      "2026-12-05",
+    ).map((c) => c.id),
+  ).toEqual([2, 3, 4]);
 });

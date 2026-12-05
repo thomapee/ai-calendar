@@ -27,9 +27,9 @@ const ROUTES: Routes = {
   "/api/my-courses": () =>
     json({
       courses: [
-        { id: 101, name: "資料結構", is_closed: false },
-        { id: 102, name: "線性代數", is_closed: false },
-        { id: 99, name: "去年的課", is_closed: true },
+        { id: 101, name: "資料結構", end_date: "2099-01-31" },
+        { id: 102, name: "線性代數", end_date: "2099-01-31" },
+        { id: 99, name: "去年的課", end_date: "2020-07-31" },
       ],
     }),
   "/api/courses/101/homework-activities": () =>
@@ -66,9 +66,11 @@ async function setup(
   {
     publicFetch,
     onProgress,
+    today,
   }: {
     publicFetch?: Fetch;
     onProgress?: (p: TronClassProgress) => void;
+    today?: () => string;
   } = {},
 ) {
   const dir = await mkdtemp(path.join(os.tmpdir(), "tc-check-"));
@@ -110,6 +112,7 @@ async function setup(
     disk,
     publicFetch,
     onProgress,
+    today,
   });
   return { dir, store, check, download, downloadProgress, requests };
 }
@@ -148,7 +151,7 @@ test("a check brings in courses and 作業 as one undo entry, no files or notice
   expect(store.canUndo()).toBe(false);
 });
 
-test("at NCUE a check puts looked-up class times on the calendar in the same undo entry; a failed lookup is a note and is tried again", async () => {
+test("at NCUE new courses get their looked-up class times as an undo entry of their own; a failed lookup is retried silently until two weeks into the semester, then reported once", async () => {
   const queried: string[] = [];
   const publicFetch: Fetch = (_url, init) => {
     if (!init?.method)
@@ -165,6 +168,7 @@ test("at NCUE a check puts looked-up class times on the calendar in the same und
         : new Response("", { status: 500 }),
     );
   };
+  let today = "2026-09-01";
   const { store, check } = await setup(
     () => ({
       "/api/my-courses": () =>
@@ -175,15 +179,14 @@ test("at NCUE a check puts looked-up class times on the calendar in the same und
           ],
         }),
     }),
-    { publicFetch },
+    { publicFetch, today: () => today },
   );
 
   const first = await check();
   expect(first.scheduledCourses).toEqual(["資料結構"]);
-  expect(first.errors).toContainEqual({
-    course: "線性代數",
-    message: "查不到上課時間",
-  });
+  const lookupNotes = (r: { errors: { message: string }[] }) =>
+    r.errors.filter((e) => e.message.includes("上課時間"));
+  expect(lookupNotes(first)).toEqual([]);
   expect(store.data.events).toMatchObject([
     {
       title: "資料結構",
@@ -191,15 +194,27 @@ test("at NCUE a check puts looked-up class times on the calendar in the same und
       start: "13:10",
       end: "14:55",
       notes: "教室：13102",
+      repeat: { until: "2027-01-17", skip: [] },
       courseId: store.data.courses[0]!.id,
     },
   ]);
+  expect(store.data.tronclassSync.classTimesPending).toEqual([102]);
 
-  expect((await check()).scheduledCourses).toEqual([]);
-  expect(queried).toEqual(["41005", "00309", "00309"]);
+  expect(lookupNotes(await check())).toEqual([]);
+  today = "2026-09-28";
+  expect((await check()).errors).toContainEqual({
+    course: "線性代數",
+    message: "查不到上課時間，請自己加進日曆",
+  });
+  expect(store.data.tronclassSync.classTimesPending).toEqual([]);
+  await check();
+  expect(queried).toEqual(["41005", "00309", "00309", "00309"]);
+
+  expect(await store.undo()).toBe("TronClass 上課時間");
+  expect(await store.undo()).toBe("TronClass 上課時間");
+  expect(store.data.events).toEqual([]);
   expect(await store.undo()).toBe("TronClass 同步");
   expect(store.canUndo()).toBe(false);
-  expect(store.data.events).toEqual([]);
 });
 
 test("下載所有資料 saves 教材 read-only and 作業 attachments, skipping video; a second run fetches nothing", async () => {

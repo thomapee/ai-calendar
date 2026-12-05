@@ -20,8 +20,6 @@ export type TronClassCheckItem = { course: string; title: string };
 /** What one 重新整理作業 brought in. */
 export type TronClassCheckResult = {
   newCourses: string[];
-  /** Existing 課程 now linked to a TronClass course. */
-  linkedCourses: string[];
   newAssignments: TronClassCheckItem[];
   updatedAssignments: TronClassCheckItem[];
   /** 作業 newly set to 已繳交. */

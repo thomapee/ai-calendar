@@ -2,14 +2,7 @@ import type {
   TronClassCheckItem,
   TronClassCheckResult,
 } from "../../shared/tronclass";
-import type {
-  Assignment,
-  CalendarEvent,
-  Data,
-  Repeat,
-  TronClassSync,
-  Written,
-} from "../../shared/types";
+import type { Assignment, CalendarEvent, Data } from "../../shared/types";
 import {
   asDict,
   asList,
@@ -21,13 +14,7 @@ import {
   type Dict,
   type TronClassUpload,
 } from "./format";
-import {
-  firstOn,
-  ncueTerm,
-  termRepeat,
-  type ClassTerm,
-  type Meeting,
-} from "./ncue";
+import { firstOn, ncueTerm, type ClassTerm, type Meeting } from "./ncue";
 
 /** 重新整理作業: TronClass JSON → a typed snapshot → a plan of changes, all without IO. */
 
@@ -53,15 +40,11 @@ export type RemoteCourse = {
   id: number;
   /** The name without TronClass's semester and course number (`國文(一)`). */
   name: string;
-  /** The name as TronClass shows it (`1151-國文(一)-00309`). */
-  rawName: string;
   /** Why the course's homeworks could not be read. */
   error: string | null;
   homeworks: RemoteHomework[];
   /** The school's semester for this course, when its class times can be looked up. */
   term: ClassTerm | null;
-  /** Weekly meetings found by that lookup; null when not looked up. */
-  meetings: Meeting[] | null;
 };
 
 export type RemoteSnapshot = { courses: RemoteCourse[] };
@@ -86,29 +69,15 @@ export type NewAssignment = Pick<
 
 export type SyncPlan = {
   newCourses: { id: string; name: string; tronclassId: number }[];
-  links: { courseId: string; tronclassId: number }[];
-  /** Linked 課程 still named as TronClass shows it, renamed to the clean name (folder kept). */
-  renames: { courseId: string; name: string }[];
   newAssignments: NewAssignment[];
   updates: { id: string; patch: Patch }[];
-  /** Weekly class 行程 to add. */
-  newEvents: CalendarEvent[];
-  /** Hand-entered class 行程 bounded to the semester. */
-  eventUpdates: { id: string; repeat: Repeat }[];
-  /** Courses whose class times must be looked up before they can be scheduled. */
-  lookups: { tronclassId: number; course: string; term: ClassTerm }[];
+  /** New courses whose class times are to be looked up (`classTimesPending`). */
+  pending: number[];
   errors: TronClassCheckResult["errors"];
   summary: Pick<
     TronClassCheckResult,
-    | "newCourses"
-    | "linkedCourses"
-    | "newAssignments"
-    | "updatedAssignments"
-    | "submitted"
-    | "scheduledCourses"
+    "newCourses" | "newAssignments" | "updatedAssignments" | "submitted"
   >;
-  /** `Data.tronclassSync` after this check. */
-  sync: TronClassSync;
 };
 
 const DESCRIPTION_MAX = 2000;
@@ -183,15 +152,11 @@ function parseCourse(raw: RawCourse): RemoteCourse | null {
   const c = asDict(raw.course);
   const id = num(c?.id);
   if (!c || id === null) return null;
-  const rawName = str(c.name) || str(c.display_name) || `TronClass 課程 ${id}`;
-  const name = cleanCourseName(rawName);
   return {
     id,
-    name,
-    rawName,
+    name: cleanCourseName(str(c.name) || `TronClass 課程 ${id}`),
     error: raw.error,
     term: ncueTerm(str(c.course_code) || null),
-    meetings: null,
     homeworks: asList(raw.homeworks).flatMap((hw) => {
       const hid = num(hw.id);
       return hid === null ? [] : [parseHomework(hw, hid)];
@@ -213,183 +178,68 @@ const sameName = (s: string): string =>
   s.normalize("NFKC").trim().replace(/\s+/g, " ").toLowerCase();
 
 /**
- * Plans one check: which courses to link or create and which 作業 to add or update. A 作業
- * TronClass has and this app lacks comes back, even if the student deleted it; a 課程 the student
- * deleted does not. Records of 作業 TronClass no longer lists are dropped. Pure: `newId` names
- * what is created.
+ * A new 課程's name: TronClass's clean name, with the semester added (`體育 115-2`) when a 課程
+ * already has it, numbered if that is taken too.
+ */
+function newCourseName(rc: RemoteCourse, taken: readonly string[]): string {
+  const has = (n: string) => taken.some((t) => sameName(t) === sameName(n));
+  if (!has(rc.name)) return rc.name;
+  const base = rc.term
+    ? `${rc.name} ${rc.term.year}-${rc.term.semester}`
+    : rc.name;
+  if (!has(base)) return base;
+  for (let i = 2; ; i++) if (!has(`${base} (${i})`)) return `${base} (${i})`;
+}
+
+/**
+ * Plans one check. A TronClass course is its linked 課程, else a new one; a course or 作業 the
+ * student deleted is not brought back. A linked 作業 follows TronClass: its title, 截止,
+ * description and 補繳, and 已繳交 once TronClass has it (never undone). Pure: `newId` names what
+ * is created.
  */
 export function planSync(
   remote: RemoteSnapshot,
   data: Readonly<Data>,
   newId: () => string = () => crypto.randomUUID(),
 ): SyncPlan {
-  const record = data.tronclassSync;
+  const { deletedCourses, deletedHomeworks } = data.tronclassSync;
   const plan: SyncPlan = {
     newCourses: [],
-    links: [],
-    renames: [],
     newAssignments: [],
     updates: [],
-    newEvents: [],
-    eventUpdates: [],
-    lookups: [],
+    pending: [],
     errors: [],
     summary: {
       newCourses: [],
-      linkedCourses: [],
       newAssignments: [],
       updatedAssignments: [],
       submitted: [],
-      scheduledCourses: [],
-    },
-    sync: {
-      homeworks: { ...record.homeworks },
-      scheduled: [...record.scheduled],
-      ignored: [...record.ignored],
     },
   };
-  const courses = remote.courses.filter(
-    (rc) => !record.ignored.includes(rc.id),
-  );
-  // 課程: linked, else an unlinked one of the same name, else new.
-  const unlinked = data.courses.filter((c) => c.tronclassId === undefined);
-  const claimed = new Set<string>();
   const names = data.courses.map((c) => c.name);
-  const local = new Map<number, { id: string; name: string }>();
-  /**
-   * A 課程 still named as TronClass shows it (made by an earlier version or the AI) gets the
-   * clean name, once, unless another 課程 has it; its folder stays.
-   */
-  const keep = (c: { id: string; name: string }, rc: RemoteCourse) => {
-    const renamed =
-      rc.name !== rc.rawName &&
-      sameName(c.name) === sameName(rc.rawName) &&
-      !names.includes(rc.name);
-    if (!renamed) return local.set(rc.id, c);
-    plan.renames.push({ courseId: c.id, name: rc.name });
-    names.push(rc.name);
-    local.set(rc.id, { id: c.id, name: rc.name });
-  };
-  for (const rc of courses) {
-    const linked = data.courses.find((c) => c.tronclassId === rc.id);
-    if (linked) {
-      keep(linked, rc);
-      continue;
-    }
-    const match = unlinked.find(
-      (c) =>
-        !claimed.has(c.id) &&
-        (sameName(c.name) === sameName(rc.name) ||
-          sameName(c.name) === sameName(rc.rawName)),
+  for (const rc of remote.courses) {
+    if (deletedCourses.includes(rc.id)) continue;
+    let course: { id: string; name: string } | undefined = data.courses.find(
+      (c) => c.tronclassId === rc.id,
     );
-    if (match) {
-      claimed.add(match.id);
-      plan.links.push({ courseId: match.id, tronclassId: rc.id });
-      plan.summary.linkedCourses.push(match.name);
-      keep(match, rc);
-      continue;
+    if (!course) {
+      const name = newCourseName(rc, names);
+      names.push(name);
+      course = { id: newId(), name };
+      plan.newCourses.push({ ...course, tronclassId: rc.id });
+      plan.summary.newCourses.push(name);
+      if (rc.term) plan.pending.push(rc.id);
     }
-    const name = uniqueCourseName(rc.name, names);
-    names.push(name);
-    const created = { id: newId(), name, tronclassId: rc.id };
-    plan.newCourses.push(created);
-    plan.summary.newCourses.push(name);
-    local.set(rc.id, created);
-    // A 課程 made again gets its class times again.
-    plan.sync.scheduled = plan.sync.scheduled.filter((x) => x !== rc.id);
-  }
-
-  for (const rc of courses) {
-    const course = local.get(rc.id);
-    if (!course) continue;
-    planClassTimes(plan, data, course, rc, newId);
     if (rc.error !== null) {
       plan.errors.push({ course: course.name, message: rc.error });
       continue;
     }
-    for (const hw of rc.homeworks) planHomework(plan, data, course, hw, newId);
-  }
-  // Each record holds a copy of the 作業 description, so ones TronClass no longer lists (a closed
-  // or deleted course's) go; not when a course could not be read, its 作業 being unknown.
-  if (remote.courses.every((rc) => rc.error === null)) {
-    const listed = new Set(
-      courses.flatMap((rc) => rc.homeworks.map((hw) => String(hw.id))),
-    );
-    for (const key of Object.keys(plan.sync.homeworks))
-      if (!listed.has(key)) delete plan.sync.homeworks[key];
+    for (const hw of rc.homeworks)
+      if (!deletedHomeworks.includes(hw.id))
+        planHomework(plan, data, course, hw, newId);
   }
   return plan;
 }
-function uniqueCourseName(name: string, taken: readonly string[]): string {
-  if (!taken.includes(name)) return name;
-  for (let i = 2; ; i++) {
-    const candidate = `${name} (${i})`;
-    if (!taken.includes(candidate)) return candidate;
-  }
-}
-
-/**
- * Weekly class 行程 for a course with a known semester, once: open-ended ones the student entered
- * are bounded to the semester; with none, the looked-up meetings are added (not looked up: next
- * time).
- */
-function planClassTimes(
-  plan: SyncPlan,
-  data: Readonly<Data>,
-  course: { id: string; name: string },
-  rc: RemoteCourse,
-  newId: () => string,
-): void {
-  const { term } = rc;
-  if (!term || plan.sync.scheduled.includes(rc.id)) return;
-  // Class times the student entered: weekly 行程 of the 課程. A 作業 step's 行程 or a one-off
-  // (an exam, say) carries the 課程 too, but is not a class.
-  const own = data.events.filter(
-    (e) =>
-      e.courseId === course.id && e.assignmentId === null && e.repeat !== null,
-  );
-  if (own.length > 0) {
-    let bounded = false;
-    for (const e of own) {
-      if (e.repeat?.until !== null || e.date > term.end) continue;
-      plan.eventUpdates.push({
-        id: e.id,
-        repeat: termRepeat(term, e.date, e.repeat.skip),
-      });
-      bounded = true;
-    }
-    if (bounded) plan.summary.scheduledCourses.push(course.name);
-    plan.sync.scheduled.push(rc.id);
-    return;
-  }
-  if (rc.meetings === null) {
-    plan.lookups.push({ tronclassId: rc.id, course: course.name, term });
-    return;
-  }
-  // No class times (an online course, a practicum): done with, not looked up on every check.
-  if (rc.meetings.length === 0) {
-    plan.sync.scheduled.push(rc.id);
-    return;
-  }
-  for (const m of rc.meetings) {
-    const date = firstOn(term.start, m.weekday);
-    plan.newEvents.push({
-      id: newId(),
-      title: course.name,
-      notes: m.room ? `教室：${m.room}` : "",
-      date,
-      start: m.start,
-      end: m.end,
-      repeat: termRepeat(term, date),
-      courseId: course.id,
-      assignmentId: null,
-    });
-  }
-  plan.summary.scheduledCourses.push(course.name);
-  plan.sync.scheduled.push(rc.id);
-}
-
-const FIELDS = ["title", "due", "description"] as const;
 
 function planHomework(
   plan: SyncPlan,
@@ -398,14 +248,12 @@ function planHomework(
   hw: RemoteHomework,
   newId: () => string,
 ): void {
-  const key = String(hw.id);
   const item = (title: string): TronClassCheckItem => ({
     course: course.name,
     title,
   });
   const existing = data.assignments.find((a) => a.tronclassId === hw.id);
   if (!existing) {
-    // New, or deleted here: imported (again), its record written afresh.
     const added: NewAssignment = {
       id: newId(),
       courseId: course.id,
@@ -418,64 +266,59 @@ function planHomework(
     };
     plan.newAssignments.push(added);
     plan.summary.newAssignments.push(item(added.title));
-    plan.sync.homeworks[key] = {
-      title: added.title,
-      due: added.due,
-      description: added.description,
-      submitted: hw.submitted,
-    };
     return;
   }
-
-  // Without a record (the book was lost), what the 作業 holds now is the baseline.
-  const last: Written = {
-    ...(plan.sync.homeworks[key] ?? {
-      title: existing.title,
-      due: existing.due,
-      description: existing.description,
-      submitted: existing.status === "已繳交",
-    }),
-  };
-  const remote = { ...hw, title: hw.title || last.title };
   const patch: Patch = {};
-  for (const f of FIELDS) {
-    if (remote[f] !== last[f] && existing[f] === last[f]) {
-      Object.assign(patch, { [f]: remote[f] });
-      Object.assign(last, { [f]: remote[f] });
-    }
-  }
+  const title = hw.title || existing.title;
+  if (title !== existing.title) patch.title = title;
+  if (hw.due !== existing.due) patch.due = hw.due;
+  if (hw.description !== existing.description)
+    patch.description = hw.description;
   const changed = Object.keys(patch).length > 0;
-  // 補繳 is TronClass's alone (the student cannot edit it), so it simply follows.
   if ((existing.makeUpUntil ?? null) !== hw.makeUpUntil)
     patch.makeUpUntil = hw.makeUpUntil ?? undefined;
-  if (hw.submitted && !last.submitted) {
-    last.submitted = true;
-    if (existing.status !== "已繳交") patch.status = "已繳交";
-  }
-  plan.sync.homeworks[key] = last;
-  if (Object.keys(patch).length > 0) {
-    plan.updates.push({ id: existing.id, patch });
-    const title = patch.title ?? existing.title;
-    if (changed) plan.summary.updatedAssignments.push(item(title));
-    if (patch.status) plan.summary.submitted.push(item(title));
-  }
+  if (hw.submitted && existing.status !== "已繳交") patch.status = "已繳交";
+  if (Object.keys(patch).length === 0) return;
+  plan.updates.push({ id: existing.id, patch });
+  if (changed) plan.summary.updatedAssignments.push(item(title));
+  if (patch.status) plan.summary.submitted.push(item(title));
 }
 
-/**
- * Whether applying the plan made on `data` changes it (one undo entry) at all, its
- * `tronclassSync` included.
- */
-export function changesData(plan: SyncPlan, data: Readonly<Data>): boolean {
+/** Whether applying the plan changes the data (one undo entry) at all. */
+export function changesData(plan: SyncPlan): boolean {
   return (
-    JSON.stringify(plan.sync) !== JSON.stringify(data.tronclassSync) ||
     plan.newCourses.length > 0 ||
-    plan.links.length > 0 ||
-    plan.renames.length > 0 ||
     plan.newAssignments.length > 0 ||
     plan.updates.length > 0 ||
-    plan.newEvents.length > 0 ||
-    plan.eventUpdates.length > 0
+    plan.pending.length > 0
   );
+}
+
+/** Whether a 課程 has class times: a weekly 行程 of its own, not a 作業 step's. */
+export const hasClasses = (data: Readonly<Data>, courseId: string): boolean =>
+  data.events.some(
+    (e) =>
+      e.courseId === courseId && e.assignmentId === null && e.repeat !== null,
+  );
+
+/** A 課程's weekly class 行程 for the meetings found, within the semester. */
+export function classEvents(
+  course: { id: string; name: string },
+  term: ClassTerm,
+  meetings: readonly Meeting[],
+  newId: () => string = () => crypto.randomUUID(),
+): CalendarEvent[] {
+  return meetings.map((m) => ({
+    id: newId(),
+    title: course.name,
+    notes: m.room ? `教室：${m.room}` : "",
+    date: firstOn(term.start, m.weekday),
+    start: m.start,
+    end: m.end,
+    repeat: { until: term.end, skip: [] },
+    courseId: course.id,
+    assignmentId: null,
+  }));
 }
 
 /** The result as text for the AI. */
@@ -484,9 +327,6 @@ export function formatCheckResult(r: TronClassCheckResult): string {
     list.map((x) => `${x.course}：${x.title}`).join("、");
   const lines = [
     r.newCourses.length ? `新增課程：${r.newCourses.join("、")}` : "",
-    r.linkedCourses.length
-      ? `連結到 TronClass 的課程：${r.linkedCourses.join("、")}`
-      : "",
     r.newAssignments.length ? `新增作業：${items(r.newAssignments)}` : "",
     r.updatedAssignments.length
       ? `更新作業：${items(r.updatedAssignments)}`

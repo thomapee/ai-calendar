@@ -151,9 +151,9 @@ test("deleting a TronClass course remembers it, so 重新整理作業 does not b
     d.courses.find((c) => c.id === id)!.tronclassId = 101;
   });
   await deleteCourse(store, id);
-  expect(store.data.tronclassSync.ignored).toEqual([101]);
+  expect(store.data.tronclassSync.deletedCourses).toEqual([101]);
   await store.undo();
-  expect(store.data.tronclassSync.ignored).toEqual([]);
+  expect(store.data.tronclassSync.deletedCourses).toEqual([]);
 });
 
 test("addCourse with class times adds them as part of the same undo entry", async () => {

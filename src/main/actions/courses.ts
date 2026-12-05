@@ -220,9 +220,9 @@ export async function deleteCourse(store: Changes, id: string): Promise<void> {
       const { tronclassId } = course;
       if (
         tronclassId !== undefined &&
-        !d.tronclassSync.ignored.includes(tronclassId)
+        !d.tronclassSync.deletedCourses.includes(tronclassId)
       )
-        d.tronclassSync.ignored.push(tronclassId);
+        d.tronclassSync.deletedCourses.push(tronclassId);
       d.courses = d.courses.filter((c) => c.id !== id);
       d.assignments = d.assignments.filter((a) => a.courseId !== id);
       d.events = d.events.filter((e) => e.courseId !== id);

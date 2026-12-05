@@ -52,7 +52,6 @@ let tcSaved: { username: string } | null = null;
 const checkTronClass = vi.fn(() =>
   Promise.resolve({
     newCourses: [],
-    linkedCourses: [],
     newAssignments: [],
     updatedAssignments: [],
     submitted: [],

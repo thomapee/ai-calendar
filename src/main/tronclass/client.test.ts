@@ -90,7 +90,7 @@ test("saveAccount encrypts credentials, logs in, and auto-relogs when session ex
           {
             id: 101,
             name: "資料結構",
-            is_closed: false,
+            end_date: "2099-01-31",
             instructors: [{ name: "陳教授" }],
           },
         ],

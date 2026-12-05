@@ -11,6 +11,7 @@ import { createWriteStream } from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { localToday } from "../../shared/calendar";
 import type { TronClassInput, TronClassStatus } from "../../shared/tronclass";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
@@ -19,7 +20,7 @@ import type { CredentialStore } from "./credentials";
 import { NCUE_TRONCLASS } from "./ncue";
 import type { TronClassTransport } from "./electron-session";
 import {
-  activeCourses,
+  currentCourses,
   MAX_DOWNLOAD_BYTES,
   num,
   parseContentDispositionFilename,
@@ -486,7 +487,7 @@ export function createTronClass({
       await requireAccount();
       const list = await courseList(signal);
       if (list === null) throw new ActionError(NO_COURSE_LIST);
-      const current = activeCourses(list).flatMap((course) => {
+      const current = currentCourses(list, localToday()).flatMap((course) => {
         const id = num(course.id);
         return id === null ? [] : [{ course, id }];
       });

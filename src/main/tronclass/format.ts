@@ -155,13 +155,10 @@ export function sanitizeDownloadName(
   return `${stem.slice(0, maxStem)}${ext}`;
 }
 
-/**
- * The open (current-semester) courses. Only when no course says whether it is closed are all of
- * them taken; between semesters, when every course is closed, there are none.
- */
-export function activeCourses(rawCourses: unknown[]): Dict[] {
-  const courses = asList(rawCourses);
-  return courses.some((c) => typeof c.is_closed === "boolean")
-    ? courses.filter((c) => c.is_closed !== true)
-    : courses;
+/** The current semester's courses: TronClass's `end_date` (`YYYY-MM-DD`) is today or later. */
+export function currentCourses(rawCourses: unknown[], today: string): Dict[] {
+  return asList(rawCourses).filter((c) => {
+    const end = str(c.end_date).slice(0, 10);
+    return !end || end >= today;
+  });
 }

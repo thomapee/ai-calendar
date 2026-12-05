@@ -88,25 +88,15 @@ export const settingsSchema = z.object({
   workspaceRoot: z.string().nullable(),
 });
 
-/** What 檢查 TronClass last wrote into a 作業, so the student's own edits can be told apart. */
-export const writtenSchema = z.object({
-  title: z.string(),
-  due: z.string().nullable(),
-  description: z.string(),
-  /** Whether 已繳交 was set (or seen), so it is set only once. */
-  submitted: z.boolean(),
-});
-
 /**
- * What 檢查 TronClass brought in, kept in the data so 復原 undoes it with the 課程, 作業 and 行程
- * it created: homework ids → what was last written (the student's own edits are kept), and course
- * ids whose class times were put on the calendar (deleted class 行程 of a 課程 still here are not
- * re-added), and course ids of 課程 the student deleted, never brought back.
+ * What 重新整理作業 remembers, kept in the data so 復原 undoes it with what it changed: TronClass
+ * courses and 作業 the student deleted (never brought back), and new courses whose class times
+ * are still to be put on the calendar.
  */
 export const tronClassSyncSchema = z.object({
-  homeworks: z.record(z.string(), writtenSchema),
-  scheduled: z.array(z.number()),
-  ignored: z.array(z.number()).default([]),
+  deletedCourses: z.array(z.number()).default([]),
+  deletedHomeworks: z.array(z.number()).default([]),
+  classTimesPending: z.array(z.number()).default([]),
 });
 
 export const dataSchema = z.object({

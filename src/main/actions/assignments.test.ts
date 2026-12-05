@@ -112,3 +112,14 @@ test("deleting a 作業 removes its 讀書時段", async () => {
   expect(store.data.events).toEqual([]);
   expect(store.data.assignments).toEqual([]);
 });
+
+test("deleting a TronClass 作業 remembers it, so 重新整理作業 does not bring it back; 復原 forgets it", async () => {
+  const a = await addAssignment(store, courseId, { title: "Lab 1" });
+  await store.change("link", (d) => {
+    d.assignments.find((x) => x.id === a)!.tronclassId = 401;
+  });
+  await deleteAssignment(store, a);
+  expect(store.data.tronclassSync.deletedHomeworks).toEqual([401]);
+  await store.undo();
+  expect(store.data.tronclassSync.deletedHomeworks).toEqual([]);
+});

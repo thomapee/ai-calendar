@@ -13,7 +13,6 @@ import type {
   modelSchema,
   thinkingSchema,
   tronClassSyncSchema,
-  writtenSchema,
 } from "./schema";
 
 /* The data's shapes, defined once as the zod schemas that check them. */
@@ -26,7 +25,6 @@ export type ThinkingLevel = z.infer<typeof thinkingSchema>;
 export type ModelId = z.infer<typeof modelSchema>;
 export type AiSettings = z.infer<typeof aiSettingsSchema>;
 export type Settings = z.infer<typeof settingsSchema>;
-export type Written = z.infer<typeof writtenSchema>;
 export type TronClassSync = z.infer<typeof tronClassSyncSchema>;
 export type Data = z.infer<typeof dataSchema>;
 /** What the student (or the AI) supplies to create or edit a 行程. */

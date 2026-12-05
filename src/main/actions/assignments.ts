@@ -139,7 +139,10 @@ export async function updateAssignment(
   ).then(() => undefined);
 }
 
-/** Removes a 作業 and the 行程 planned for it; its folder stays on disk. */
+/**
+ * Removes a 作業 and the 行程 planned for it; its folder stays on disk. A TronClass 作業 is
+ * remembered, so 重新整理作業 does not bring it back.
+ */
 export async function deleteAssignment(
   store: Changes,
   id: string,
@@ -149,6 +152,12 @@ export async function deleteAssignment(
     (title: string) => `刪除作業：${title}`,
     (d) => {
       const a = findAssignment(d, id);
+      const { tronclassId } = a;
+      if (
+        tronclassId !== undefined &&
+        !d.tronclassSync.deletedHomeworks.includes(tronclassId)
+      )
+        d.tronclassSync.deletedHomeworks.push(tronclassId);
       d.assignments = d.assignments.filter((x) => x.id !== id);
       d.events = d.events.filter((e) => e.assignmentId !== id);
       return a.title;
