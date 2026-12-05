@@ -170,9 +170,6 @@ async function start(): Promise<void> {
     tronclass,
     store,
     disk,
-    onProgress: (progress) => {
-      send(EVENT_CHANNELS.tronclass, progress);
-    },
   });
   let runtime: Promise<ModelRuntime> | null = null;
   const getRuntime = () => (runtime ??= piRuntime(agentDir));
@@ -224,7 +221,6 @@ async function start(): Promise<void> {
     pickFolder,
     agent,
     keys,
-    runtime: getRuntime,
     canStoreKeys: () => safeStorage.isAsyncEncryptionAvailable(),
     tronclass,
     checkTronClass,
@@ -274,7 +270,7 @@ async function start(): Promise<void> {
 
   win = createWindow();
   // Pi takes a second or more to load and holds up the main process meanwhile; loading it once
-  // the window is up keeps that off the first open of 設定 or the AI.
+  // the window is up keeps that off the first open of the AI.
   win.webContents.once("did-finish-load", () => {
     void getRuntime().catch((err: unknown) =>
       console.error("Loading Pi:", err),

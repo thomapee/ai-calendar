@@ -1,6 +1,4 @@
-import { useEffect, useState } from "react";
-import { THINKING_NAMES } from "../../../shared/agent";
-import type { AiOptions } from "../../../shared/agent";
+import { MODEL_NAMES, THINKING_NAMES } from "../../../shared/agent";
 import type { AiSettings, ThinkingLevel } from "../../../shared/types";
 
 const selectClass =
@@ -19,31 +17,20 @@ export function ModelPicker({
   disabled: boolean;
   onChange: (patch: Partial<AiSettings>) => void;
 }) {
-  const [models, setModels] = useState<AiOptions["models"]>([]);
-  useEffect(() => {
-    let alive = true;
-    void window.api.getAiOptions().then((r) => {
-      if (alive && r.ok) setModels(r.value.models);
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
-
   return (
     <div className="flex gap-1.5 px-3 pb-1.5">
       <select
         aria-label="模型"
         className={selectClass}
-        disabled={disabled || models.length === 0}
+        disabled={disabled}
         value={settings.model}
         onChange={(e) =>
           onChange({ model: e.target.value as AiSettings["model"] })
         }
       >
-        {models.map((m) => (
-          <option key={m.id} value={m.id}>
-            {m.name}
+        {Object.entries(MODEL_NAMES).map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
           </option>
         ))}
       </select>

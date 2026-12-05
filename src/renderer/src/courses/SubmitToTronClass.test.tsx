@@ -40,6 +40,7 @@ test("繳交到 TronClass lists 產出 (all checked), sends the chosen files and
     comment: "請查收",
   });
   expect(
-    await screen.findByText("已繳交到 TronClass：b.py"),
+    await screen.findByRole("button", { name: "繳交到 TronClass" }),
   ).toBeInTheDocument();
+  expect(screen.queryByText(/已繳交到 TronClass/)).toBeNull();
 });

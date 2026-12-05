@@ -436,13 +436,9 @@ export function createTronClass({
 
     /**
      * Everything 重新整理作業 reads, as TronClass sent it: each current course's homeworks, four
-     * courses at a time (one course failing is kept as its error). `onCourse` hears how many
-     * courses are read.
+     * courses at a time (one course failing is kept as its error).
      */
-    async snapshot(
-      signal?: AbortSignal,
-      onCourse?: (done: number, total: number) => void,
-    ): Promise<RawSnapshot> {
+    async snapshot(signal?: AbortSignal): Promise<RawSnapshot> {
       await requireAccount();
       const list = await courseList(signal);
       if (list === null) throw new ActionError(NO_COURSE_LIST);
@@ -450,13 +446,9 @@ export function createTronClass({
         const id = num(course.id);
         return id === null ? [] : [{ course, id }];
       });
-      let done = 0;
-      onCourse?.(0, current.length);
-      const courses = await mapLimit(current, 4, async ({ course, id }) => {
-        const raw = await rawCourse(course, id, signal);
-        onCourse?.(++done, current.length);
-        return raw;
-      });
+      const courses = await mapLimit(current, 4, ({ course, id }) =>
+        rawCourse(course, id, signal),
+      );
       return { courses };
     },
 

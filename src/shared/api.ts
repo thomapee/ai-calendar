@@ -12,7 +12,6 @@ import type {
   TronClassDownloadProgress,
   TronClassDownloadResult,
   TronClassInput,
-  TronClassProgress,
   TronClassStatus,
   TronClassSubmitInput,
 } from "./tronclass";
@@ -108,8 +107,6 @@ export interface Api {
   redo(): Promise<Result<string | null>>;
   onState(cb: (state: AppState) => void): () => void;
   onAgent(cb: (event: AgentEvent) => void): () => void;
-  /** How far a running 重新整理作業 is. */
-  onTronClassProgress(cb: (progress: TronClassProgress) => void): () => void;
   /** How far each running 下載 is. */
   onDownloadProgress(
     cb: (progress: TronClassDownloadProgress) => void,
@@ -120,11 +117,7 @@ export interface Api {
 
 export type InvokeMethod = Exclude<
   keyof Api,
-  | "onState"
-  | "onAgent"
-  | "onTronClassProgress"
-  | "onDownloadProgress"
-  | "pathForFile"
+  "onState" | "onAgent" | "onDownloadProgress" | "pathForFile"
 >;
 
 const methods = [
@@ -177,6 +170,5 @@ export const INVOKE_CHANNELS = Object.fromEntries(
 export const EVENT_CHANNELS = {
   state: "app:state",
   agent: "agent:event",
-  tronclass: "tronclass:progress",
   download: "tronclass:download",
 };

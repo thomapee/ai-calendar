@@ -11,7 +11,7 @@ import {
 import { input, openTempStore } from "../actions/test-helpers";
 import { createFiles } from "../files";
 import type { Store } from "../store";
-import type { Keys, ModelRuntime } from "../agent";
+import type { Keys } from "../agent";
 import type { IpcMain, IpcMainInvokeEvent } from "electron";
 import { createHandlers, registerHandlers, type HandlerDeps } from "./handlers";
 
@@ -36,7 +36,6 @@ function make(notice: string | null) {
     },
     agent,
     keys,
-    runtime: () => Promise.resolve(runtime),
     canStoreKeys: () => Promise.resolve(true),
     tronclass,
     checkTronClass,
@@ -106,13 +105,6 @@ const agent: HandlerDeps["agent"] = {
   answerSubmit: (id, yes) => void sent.push(["answer", id, yes]),
   refresh: () => Promise.resolve(),
 };
-const runtime = {
-  getModel: () => undefined,
-  getModels: (provider: string) =>
-    provider === "google"
-      ? [{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" }]
-      : [],
-} as unknown as ModelRuntime;
 beforeEach(() => {
   stored = null;
   sent.length = 0;
@@ -239,9 +231,6 @@ describe("ai", () => {
     const options = await h.getAiOptions();
     expect(JSON.stringify(options)).not.toContain("AIza-secret");
     expect(options.ok && options.value.hasKey).toBe(true);
-    expect(options.ok && options.value.models).toEqual([
-      { id: "gemini-4-hydrogen", name: "Hydrogen（便宜）" },
-    ]);
   });
 
   test("only Hydrogen and Neon can be picked", async () => {

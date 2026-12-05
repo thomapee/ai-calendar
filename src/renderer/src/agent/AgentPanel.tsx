@@ -66,9 +66,6 @@ export function AgentPanel({
   const assignment = context.assignmentId
     ? data.assignments.find((a) => a.id === context.assignmentId)
     : undefined;
-  const sentContext: AiContext = {
-    ...(assignment && { assignmentId: assignment.id }),
-  };
 
   /** Another conversation is about something else: the 作業 chip goes. */
   const afterSwitch = (switched: boolean) => {
@@ -96,14 +93,12 @@ export function AgentPanel({
       }
       paths.push(saved.value);
     }
-    const context =
-      Object.keys(sentContext).length > 0 ? sentContext : undefined;
     const sent = await run(
-      paths.length > 0
-        ? window.api.agentSend(text, context, paths)
-        : context
-          ? window.api.agentSend(text, context)
-          : window.api.agentSend(text),
+      window.api.agentSend(
+        text,
+        assignment && { assignmentId: assignment.id },
+        paths,
+      ),
     );
     if (sent) attachments.remove(picked.map((p) => p.id));
     return sent;

@@ -250,13 +250,10 @@ async function main() {
       if (!r?.ok) throw new Error(JSON.stringify(r));
       return `hasKey=${r.value.hasKey}`;
     });
-    await check("getAiOptions ok (Pi loaded)", async () => {
-      const r = await cdp.evaluate("window.api.getAiOptions()");
+    await check("agentConversations ok (Pi loaded)", async () => {
+      const r = await cdp.evaluate("window.api.agentConversations()");
       if (!r?.ok) throw new Error(JSON.stringify(r));
-      // Hydrogen and Neon, both known to the Pi inside the package.
-      if (!Array.isArray(r.value.models) || r.value.models.length !== 2)
-        throw new Error(JSON.stringify(r.value));
-      return `${r.value.models.length} models`;
+      return `${r.value.length} conversations`;
     });
     cdp.close();
   } catch (error) {

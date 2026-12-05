@@ -7,11 +7,7 @@ import type {
   Result,
 } from "../../shared/api";
 import { INVOKE_CHANNELS } from "../../shared/api";
-import {
-  MODEL_NAMES,
-  type AiContext,
-  type AiOptions,
-} from "../../shared/agent";
+import { type AiContext, type AiOptions } from "../../shared/agent";
 import type {
   TronClassInput,
   TronClassDownloadInput,
@@ -26,7 +22,6 @@ import {
   attachmentPathsSchema,
   apiKeySchema,
   entryIdSchema,
-  modelSchema,
   pastedInputSchema,
   tronClassInputSchema,
   tronClassDownloadSchema,
@@ -52,13 +47,7 @@ import {
   updateAiSettings,
   parse,
 } from "../actions";
-import {
-  DEFAULT_SYSTEM_PROMPT,
-  AI_PROVIDER,
-  type Agent,
-  type Keys,
-  type ModelRuntime,
-} from "../agent";
+import { DEFAULT_SYSTEM_PROMPT, type Agent, type Keys } from "../agent";
 import type { Files } from "../files";
 import type { Store } from "../store";
 import type {
@@ -101,7 +90,6 @@ export type HandlerDeps = {
     | "refresh"
   >;
   keys: Keys;
-  runtime: () => Promise<ModelRuntime>;
   /** Whether this computer can encrypt keys (Electron safeStorage). */
   canStoreKeys: () => Promise<boolean>;
   /** University TronClass integration. */
@@ -130,7 +118,6 @@ export function createHandlers(
     pickFolder,
     agent,
     keys,
-    runtime,
     canStoreKeys,
     tronclass,
     checkTronClass,
@@ -248,21 +235,11 @@ export function createHandlers(
         ),
       ),
     getAiOptions: () =>
-      run(async (): Promise<AiOptions> => {
-        // The two models, as far as Pi knows them (it may drop one in an update).
-        const known = new Set(
-          (await runtime()).getModels(AI_PROVIDER).map((m) => m.id),
-        );
-        const models = modelSchema.options
-          .filter((id) => known.has(id))
-          .map((id) => ({ id, name: MODEL_NAMES[id] }));
-        return {
-          hasKey: await keys.has(),
-          models,
-          defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
-          canStoreKeys: await canStoreKeys(),
-        };
-      }),
+      run(async (): Promise<AiOptions> => ({
+        hasKey: await keys.has(),
+        defaultSystemPrompt: DEFAULT_SYSTEM_PROMPT,
+        canStoreKeys: await canStoreKeys(),
+      })),
     setApiKey: (key: string) =>
       run(async () => {
         await keys.set(parse(apiKeySchema, key));

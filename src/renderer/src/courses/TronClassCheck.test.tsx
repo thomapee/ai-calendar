@@ -1,6 +1,5 @@
-import { act, render, screen } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import type { TronClassProgress } from "../../../shared/tronclass";
 import { fakeApi, testTronClassCheck } from "../test-api";
 import { testState } from "../test-state";
 import { TronClassCheck } from "./TronClassCheck";
@@ -40,14 +39,9 @@ test("重新整理作業 says nothing when it works, and names what failed", asy
   expect(onMessage).toHaveBeenLastCalledWith("尚未設定 TronClass 帳號");
 });
 
-test("a running check shows how many courses are read", async () => {
-  let report: (p: TronClassProgress) => void = () => {};
+test("a running check says so until it ends", async () => {
   let finish: () => void = () => {};
   window.api = fakeApi(testState(), {
-    onTronClassProgress: (cb) => {
-      report = cb;
-      return () => {};
-    },
     checkTronClass: () =>
       new Promise((resolve) => {
         finish = () => resolve({ ok: true, value: testTronClassCheck });
@@ -57,8 +51,6 @@ test("a running check shows how many courses are read", async () => {
   render(<TronClassCheck onMessage={vi.fn()} />);
   await userEvent.click(screen.getByRole("button", { name: "重新整理作業" }));
   expect(screen.getByRole("button")).toHaveTextContent("重新整理中…");
-  act(() => report({ done: 3, total: 10 }));
-  expect(screen.getByRole("button")).toHaveTextContent("讀取課程 3/10");
   finish();
   expect(
     await screen.findByRole("button", { name: "重新整理作業" }),

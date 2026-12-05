@@ -160,5 +160,3 @@ describe("read tools", () => {
     expect(results[1]!.text).toContain("2026-11-16（一）");
   });
 });
-
-describe("read_courses text", () => {});

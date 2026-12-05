@@ -79,11 +79,11 @@ test("× removes a chip and the next send leaves it out", async () => {
   await userEvent.click(screen.getByRole("button", { name: "問 AI" }));
   await screen.findByText("作業：期中報告");
   await userEvent.type(screen.getByLabelText("給 AI 的訊息"), "嗨{Enter}");
-  expect(agentSend).toHaveBeenLastCalledWith("嗨", { assignmentId: "a1" });
+  expect(agentSend).toHaveBeenLastCalledWith("嗨", { assignmentId: "a1" }, []);
   await userEvent.click(screen.getByRole("button", { name: "移除作業" }));
   expect(screen.queryByText("作業：期中報告")).toBeNull();
   await userEvent.type(screen.getByLabelText("給 AI 的訊息"), "再來{Enter}");
-  expect(agentSend).toHaveBeenLastCalledWith("再來");
+  expect(agentSend).toHaveBeenLastCalledWith("再來", undefined, []);
 });
 
 test("while the AI runs, 問 AI only opens the panel and adds the chip", async () => {

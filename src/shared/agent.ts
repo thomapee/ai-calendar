@@ -141,8 +141,6 @@ export type AgentEvent =
 
 export type AiOptions = {
   hasKey: boolean;
-  /** Google's models to choose from. */
-  models: { id: string; name: string }[];
   defaultSystemPrompt: string;
   canStoreKeys: boolean;
 };

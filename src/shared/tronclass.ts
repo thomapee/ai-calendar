@@ -39,7 +39,6 @@ export function checkProblem(r: TronClassCheckResult): string | null {
 }
 
 /** How far a running 重新整理作業 is: courses read. */
-export type TronClassProgress = { done: number; total: number };
 
 /** What 下載 fetches: every course's 教材 and 作業 attachments, or one course's 教材. */
 export type TronClassDownloadInput = "all" | { courseId: string };

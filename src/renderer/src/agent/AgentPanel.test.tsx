@@ -97,7 +97,7 @@ test("sending calls agentSend and shows a refusal under the composer", async () 
     await screen.findByLabelText("給 AI 的訊息"),
     "嗨{Enter}",
   );
-  expect(agentSend).toHaveBeenCalledWith("嗨");
+  expect(agentSend).toHaveBeenCalledWith("嗨", undefined, []);
   expect(await screen.findByRole("alert")).toHaveTextContent("請先到 設定");
 });
 

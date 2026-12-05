@@ -32,7 +32,8 @@ test("saves TronClass credentials, shows connected status, and clears password i
     username: "B11100001",
     password: "my-pw",
   });
-  expect(await screen.findByText("已連線（B11100001）")).toBeInTheDocument();
+  expect(await screen.findByText("已連線")).toBeInTheDocument();
+  expect(screen.getByText("帳號：B11100001")).toBeInTheDocument();
   expect(screen.queryByText("my-pw")).toBeNull();
 });
 
@@ -59,7 +60,7 @@ test("allows removing a saved TronClass account", async () => {
   });
 
   render(<TronClassSettings />);
-  expect(await screen.findByText("已連線（B11100001）")).toBeInTheDocument();
+  expect(await screen.findByText("已連線")).toBeInTheDocument();
   await userEvent.click(screen.getByRole("button", { name: "移除" }));
   expect(remove).toHaveBeenCalled();
   expect(await screen.findByLabelText("TronClass 帳號")).toBeInTheDocument();

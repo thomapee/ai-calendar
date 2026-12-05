@@ -3,19 +3,17 @@ import { Button, Field, inputClass, useInlineError } from "../ui";
 
 /**
  * 「繳交到 TronClass」 for a linked 作業: pick files from its 產出 (all checked), add an optional
- * 留言, then 送出. Main uploads and submits, and marks the 作業 已繳交. Self-contained so it can
- * move anywhere.
+ * 留言, then 送出. Main uploads and submits, and marks the 作業 已繳交, which the page shows; like
+ * the other TronClass buttons it says nothing more when it works.
  */
 export function SubmitToTronClass({ assignmentId }: { assignmentId: string }) {
   const [files, setFiles] = useState<string[] | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [comment, setComment] = useState("");
   const [busy, setBusy] = useState(false);
-  const [done, setDone] = useState<string | null>(null);
   const { error, setError } = useInlineError();
 
   async function open() {
-    setDone(null);
     const r = await window.api.listFiles("產出", assignmentId);
     if (!r.ok) return setError(r.error);
     setError(null);
@@ -35,7 +33,6 @@ export function SubmitToTronClass({ assignmentId }: { assignmentId: string }) {
       });
       if (!r.ok) return setError(r.error);
       setError(null);
-      setDone(r.value);
       setFiles(null);
     } finally {
       setBusy(false);
@@ -100,7 +97,6 @@ export function SubmitToTronClass({ assignmentId }: { assignmentId: string }) {
           {error}
         </p>
       )}
-      {done && <p className="text-ink-soft">{done}</p>}
     </section>
   );
 }

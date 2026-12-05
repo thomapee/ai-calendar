@@ -8,10 +8,7 @@ import { createTronClassCheck } from "./check";
 import { createTronClass } from "./client";
 import { createTronClassDownload } from "./download";
 import { createCredentialStore } from "./credentials";
-import type {
-  TronClassDownloadProgress,
-  TronClassProgress,
-} from "../../shared/tronclass";
+import type { TronClassDownloadProgress } from "../../shared/tronclass";
 import type { TronClassTransport } from "./electron-session";
 import type { Fetch } from "./ncue";
 
@@ -65,11 +62,9 @@ async function setup(
   extra: () => Routes = () => ({}),
   {
     publicFetch,
-    onProgress,
     today,
   }: {
     publicFetch?: Fetch;
-    onProgress?: (p: TronClassProgress) => void;
     today?: () => string;
   } = {},
 ) {
@@ -111,7 +106,6 @@ async function setup(
     store,
     disk,
     publicFetch,
-    onProgress,
     today,
   });
   return { dir, store, check, download, downloadProgress, requests };
@@ -339,7 +333,7 @@ test("uploads saved under another name (a second of the same name, characters Wi
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(4);
 });
 
-test("courses are read four at a time and files fetched three at a time; a check reports its progress", async () => {
+test("courses are read four at a time and files fetched three at a time", async () => {
   const ids = [201, 202, 203, 204, 205, 206];
   type Kind = "activities" | "blob";
   const limit = { activities: 4, blob: 3 };
@@ -362,42 +356,36 @@ test("courses are read four at a time and files fetched three at a time; a check
     flight[kind]--;
     return res();
   };
-  const progress: TronClassProgress[] = [];
-  const { check, download } = await setup(
-    () => ({
-      "/api/my-courses": () =>
-        json({ courses: ids.map((id) => ({ id, name: `課 ${id}` })) }),
-      ...(Object.fromEntries(
-        ids.flatMap((id) => [
-          [
-            `/api/courses/${id}/activities`,
-            slow("activities", () =>
-              json({
-                activities: [
-                  {
-                    type: "material",
-                    uploads: [
-                      { id: id * 10, name: `${id}a.pdf` },
-                      { id: id * 10 + 1, name: `${id}b.pdf` },
-                    ],
-                  },
-                ],
-              }),
-            ),
-          ],
-          ...[0, 1].map((k) => [
-            `/api/uploads/${id * 10 + k}/blob`,
-            slow("blob", () => new Response("x")),
-          ]),
+  const { check, download } = await setup(() => ({
+    "/api/my-courses": () =>
+      json({ courses: ids.map((id) => ({ id, name: `課 ${id}` })) }),
+    ...(Object.fromEntries(
+      ids.flatMap((id) => [
+        [
+          `/api/courses/${id}/activities`,
+          slow("activities", () =>
+            json({
+              activities: [
+                {
+                  type: "material",
+                  uploads: [
+                    { id: id * 10, name: `${id}a.pdf` },
+                    { id: id * 10 + 1, name: `${id}b.pdf` },
+                  ],
+                },
+              ],
+            }),
+          ),
+        ],
+        ...[0, 1].map((k) => [
+          `/api/uploads/${id * 10 + k}/blob`,
+          slow("blob", () => new Response("x")),
         ]),
-      ) as Routes),
-    }),
-    { onProgress: (p) => progress.push(p) },
-  );
+      ]),
+    ) as Routes),
+  }));
 
   await check();
-  expect(progress[0]).toEqual({ done: 0, total: 6 });
-  expect(progress.at(-1)).toEqual({ done: 6, total: 6 });
   expect((await download("all")).files).toHaveLength(12);
   expect(most).toEqual({ activities: 4, blob: 3 });
 });

@@ -21,10 +21,6 @@ export const emptyAgentView: AgentView = {
 
 export const testAiOptions: AiOptions = {
   hasKey: true,
-  models: [
-    { id: "gemini-4-hydrogen", name: "Hydrogen（便宜）" },
-    { id: "gemini-4-neon", name: "Neon（聰明）" },
-  ],
   defaultSystemPrompt: "預設提示詞",
   canStoreKeys: true,
 };
@@ -51,7 +47,6 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     getState: () => Promise.resolve(state),
     onState: () => () => {},
     onAgent: () => () => {},
-    onTronClassProgress: () => () => {},
     onDownloadProgress: () => () => {},
     pathForFile: (file) => `C:\\dropped\\${file.name}`,
     addEvent: () => ok("id"),

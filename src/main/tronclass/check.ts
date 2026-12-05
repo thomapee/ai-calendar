@@ -1,7 +1,4 @@
-import type {
-  TronClassCheckResult,
-  TronClassProgress,
-} from "../../shared/tronclass";
+import type { TronClassCheckResult } from "../../shared/tronclass";
 import { localToday } from "../../shared/calendar";
 import { ActionError, STOPPED } from "../actions";
 import type { Disk } from "../courses";
@@ -37,7 +34,6 @@ export function createTronClassCheck({
   disk,
   publicFetch = (url, init) => fetch(url, init),
   today = () => localToday(),
-  onProgress,
 }: {
   tronclass: Pick<TronClass, "snapshot">;
   store: Changes;
@@ -45,8 +41,6 @@ export function createTronClassCheck({
   /** For the school's public class-time query: a plain request, never with the TronClass session. */
   publicFetch?: Fetch;
   today?: () => string;
-  /** How many courses a running check has read, whoever started it (the student or the AI). */
-  onProgress?: (progress: TronClassProgress) => void;
 }): TronClassCheck {
   /**
    * Looks up the class times of new 課程 still pending, a few at a time; once the school's query
@@ -83,11 +77,7 @@ export function createTronClassCheck({
   }
 
   async function run(signal?: AbortSignal): Promise<TronClassCheckResult> {
-    const remote = parseSnapshot(
-      await tronclass.snapshot(signal, (done, total) =>
-        onProgress?.({ done, total }),
-      ),
-    );
+    const remote = parseSnapshot(await tronclass.snapshot(signal));
     const plan = await syncTronClass(store, disk, remote);
     const classes = await scheduleClasses(remote, signal);
     return {

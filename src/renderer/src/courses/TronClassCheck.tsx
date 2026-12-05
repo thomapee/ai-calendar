@@ -1,8 +1,5 @@
-import { useEffect, useState } from "react";
-import {
-  checkProblem,
-  type TronClassProgress,
-} from "../../../shared/tronclass";
+import { useState } from "react";
+import { checkProblem } from "../../../shared/tronclass";
 import { Button } from "../ui";
 
 /**
@@ -15,13 +12,8 @@ export function TronClassCheck({
   onMessage: (message: string) => void;
 }) {
   const [busy, setBusy] = useState(false);
-  const [progress, setProgress] = useState<TronClassProgress | null>(null);
-
-  useEffect(() => window.api.onTronClassProgress(setProgress), []);
-
   async function check() {
     setBusy(true);
-    setProgress(null);
     try {
       const r = await window.api.checkTronClass();
       const problem = r.ok ? checkProblem(r.value) : r.error;
@@ -33,11 +25,7 @@ export function TronClassCheck({
 
   return (
     <Button onClick={() => void check()} disabled={busy}>
-      {!busy
-        ? "重新整理作業"
-        : progress
-          ? `讀取課程 ${progress.done}/${progress.total}`
-          : "重新整理中…"}
+      {busy ? "重新整理中…" : "重新整理作業"}
     </Button>
   );
 }
