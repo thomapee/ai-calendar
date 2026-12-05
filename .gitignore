@@ -15,7 +15,6 @@
 CLAUDE.local.md
 
 # scratch: spikes, plan ledgers
-/.superpowers/
 
 # Claude Code stop-hook marker
 .claude/.checks-pending

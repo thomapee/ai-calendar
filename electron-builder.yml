@@ -4,9 +4,6 @@ productName: AI日曆
 executableName: ai-calendar
 # Use the Electron already in node_modules instead of downloading a second copy.
 electronDist: node_modules/electron/dist
-asar: true
-directories:
-  output: dist
 files:
   - package.json
   - out/**
@@ -56,17 +53,12 @@ electronFuses:
   # Cookies on disk (the TronClass sign-in) are encrypted with the OS key, like safeStorage.
   enableCookieEncryption: true
 win:
-  icon: build/icon.ico
   target:
     - target: nsis
       arch: x64
   artifactName: ai-calendar-setup-${version}.exe
 nsis:
-  oneClick: true
-  perMachine: false
   language: "1028"
-  installerIcon: build/icon.ico
-  uninstallerIcon: build/icon.ico
   shortcutName: AI日曆
   # The uninstaller removes the student's data itself (installer.nsh). Must stay false:
   # electron-builder would delete %APPDATA%\<executableName> (ai-calendar, the dev data),

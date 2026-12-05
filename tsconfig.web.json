@@ -17,5 +17,5 @@
     "resolveJsonModule": true,
     "skipLibCheck": true
   },
-  "include": ["src/renderer/**/*", "src/shared/**/*", "vitest.setup.ts"]
+  "include": ["src/renderer/**/*", "src/shared/**/*"]
 }

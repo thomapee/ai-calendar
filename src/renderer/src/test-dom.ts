@@ -1,3 +1,5 @@
+import "@testing-library/jest-dom/vitest";
+
 /**
  * jsdom has no modal dialogs or popovers yet; this gives the tests just enough of them. A
  * button with `popovertarget` toggles its popover; a shown popover is made visible inline.

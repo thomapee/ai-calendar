@@ -154,86 +154,59 @@ async function main() {
     report(true, "window opened", page.url);
     const cdp = await connect(page);
 
-    await check("bundled python imports", () => {
-      const python = path.join(
-        appDir ?? path.dirname(exe),
-        "resources",
-        "python",
-        "python.exe",
-      );
-      if (!existsSync(python)) throw new Error(`${python} does not exist`);
-      // The app only uses the Python when the build's stamp shipped too.
-      if (!existsSync(path.join(path.dirname(python), ".stamp")))
-        throw new Error("resources\\python\\.stamp is missing");
-      const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
-      const result = spawnSync(
-        python,
-        [
-          "-c",
-          "import docx, pptx, openpyxl, pymupdf, matplotlib, PIL; import sys; print(sys.version.split()[0])",
-        ],
-        {
-          encoding: "utf8",
-          // A minimal env, and no bytecode written into the folder being checked.
-          env: {
-            SystemRoot: systemRoot,
-            PATH: path.join(systemRoot, "System32"),
-            PYTHONNOUSERSITE: "1",
-            PYTHONDONTWRITEBYTECODE: "1",
-            MPLCONFIGDIR: path.join(dataDir, "matplotlib"),
-          },
+    const resources = path.join(appDir ?? path.dirname(exe), "resources");
+    const pythonExe = path.join(resources, "python", "python.exe");
+    const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
+    // A minimal env, and no bytecode written into the folder being checked.
+    const python = (args) => {
+      const result = spawnSync(pythonExe, args, {
+        encoding: "utf8",
+        env: {
+          SystemRoot: systemRoot,
+          PATH: path.join(systemRoot, "System32"),
+          PYTHONNOUSERSITE: "1",
+          PYTHONDONTWRITEBYTECODE: "1",
+          PYTHONUTF8: "1",
+          MPLCONFIGDIR: path.join(dataDir, "matplotlib"),
         },
-      );
-      if (result.status !== 0) {
+      });
+      if (result.status !== 0)
         throw new Error(`${result.stderr || result.stdout}`.trim());
-      }
-      return `python ${result.stdout.trim()}`;
+      return result.stdout.trim();
+    };
+    const mustExist = (...parts) => {
+      const file = path.join(resources, ...parts);
+      if (!existsSync(file)) throw new Error(`${file} does not exist`);
+      return file;
+    };
+
+    await check("bundled python imports", () => {
+      mustExist("python", "python.exe");
+      // The app only uses the Python when the build's stamp shipped too.
+      mustExist("python", ".stamp");
+      const version = python([
+        "-c",
+        "import docx, pptx, openpyxl, pymupdf, matplotlib, PIL; import sys; print(sys.version.split()[0])",
+      ]);
+      return `python ${version}`;
     });
     await check("MXC binaries present", () => {
-      const resources = path.join(appDir ?? path.dirname(exe), "resources");
-      for (const name of ["wxc-exec.exe", "mxc_ffi.dll"]) {
-        const file = path.join(resources, "mxc", "x64", name);
-        if (!existsSync(file)) throw new Error(`${file} does not exist`);
-      }
+      mustExist("mxc", "x64", "wxc-exec.exe");
+      mustExist("mxc", "x64", "mxc_ffi.dll");
       return "wxc-exec.exe, mxc_ffi.dll";
     });
     await check("bundled skill and read_document run", () => {
-      const resources = path.join(appDir ?? path.dirname(exe), "resources");
-      const skill = path.join(
-        resources,
-        "skills",
-        "make-documents",
-        "SKILL.md",
-      );
-      if (!existsSync(skill)) throw new Error(`${skill} does not exist`);
-      const script = path.join(resources, "scripts", "read_document.py");
-      if (!existsSync(script)) throw new Error(`${script} does not exist`);
-      const temp = mkdtempSync(path.join(tmpdir(), "read-document-"));
-      const sample = path.join(temp, "sample.docx");
-      const systemRoot = process.env.SystemRoot ?? "C:\\Windows";
-      const python = (args) =>
-        spawnSync(path.join(resources, "python", "python.exe"), args, {
-          encoding: "utf8",
-          env: {
-            SystemRoot: systemRoot,
-            PATH: path.join(systemRoot, "System32"),
-            PYTHONNOUSERSITE: "1",
-            PYTHONDONTWRITEBYTECODE: "1",
-            PYTHONUTF8: "1",
-          },
-        });
-      const made = python([
+      mustExist("skills", "make-documents", "SKILL.md");
+      const script = mustExist("scripts", "read_document.py");
+      const sample = path.join(dataDir, "sample.docx");
+      python([
         "-c",
         "import sys; from docx import Document; d = Document(); d.add_paragraph('封裝檢查'); d.save(sys.argv[1])",
         sample,
       ]);
-      const result =
-        made.status === 0 ? python([script, sample, "1", "20", temp]) : made;
-      rmSync(temp, { recursive: true, force: true });
-      if (result.status !== 0)
-        throw new Error(`${result.stderr || result.stdout}`.trim());
-      if (!result.stdout.includes("封裝檢查"))
-        throw new Error(`unexpected output: ${result.stdout}`);
+      const text = python([script, sample, "1", "20", dataDir]);
+      if (!text.includes("封裝檢查"))
+        throw new Error(`unexpected output: ${text}`);
       return "make-documents skill, read_document.py read a .docx";
     });
     await check("week page rendered", async () => {

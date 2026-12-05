@@ -22,7 +22,7 @@ export default defineConfig({
           environment: "jsdom",
           globals: true,
           include: ["src/renderer/**/*.test.{ts,tsx}"],
-          setupFiles: ["./vitest.setup.ts"],
+          setupFiles: ["./src/renderer/src/test-dom.ts"],
         },
       },
     ],
