@@ -1,0 +1,110 @@
+<style>
+  /* 1. 取消捲軸容器限制 */
+  .double-scroll-wrapper {
+    display: none; /* 隱藏原本的雙捲軸工具 */
+  }
+
+  .table-responsive-custom {
+    width: 100%;
+    overflow: visible !important; /* 取消內部垂直與橫向捲軸 */
+  }
+
+  /* 2. 字型與垂直置中維持不變 */
+  #table1.table > tbody > tr > td,
+  #table1.table > thead > tr > th {
+    font-size: 14px !important;
+    vertical-align: middle !important;
+    text-align: center;
+    padding: 8px 5px !important;
+  }
+
+  /* 3. 固定表頭修正：改為相對於視窗固定 */
+  .table-sticky thead th {
+    position: sticky;
+    top: 50px; /* 重要：若有頂部導覽列，需設定偏移量（如 50px），否則改回 0 */
+    background-color: #337ab7 !important;
+    color: white;
+    z-index: 10;
+    white-space: nowrap;
+    box-shadow: inset 0 -1px 0 #2e6da4;
+  }
+
+  .index-cell {
+    display: table-cell !important;
+    width: 50px;
+    font-weight: bold;
+    background-color: #f9f9f9;
+  }
+
+  .course-name,
+  .remark-cell {
+    text-align: left !important;
+    min-width: 220px;
+  }
+</style>
+
+<div class="table-responsive-custom">
+  <table
+    id="table1"
+    class="table-bordered table-hover table-condensed rwd-table table-sticky table"
+  >
+    <thead>
+      <tr>
+        <th>序號</th>
+        <th>課程代碼</th>
+        <th>開課班別(代表)</th>
+        <th class="course-name">課程名稱</th>
+        <th>教學大綱<br />Syllabus</th>
+        <th>課程性質</th>
+        <th>課程性質2</th>
+        <th>全英語</th>
+        <th>學分</th>
+        <th>教師姓名</th>
+        <th>上課大樓</th>
+        <th>上課節次+地點</th>
+        <th>上限<br />人數</th>
+        <th>登記<br />人數</th>
+        <th>選上<br />人數</th>
+        <th>可跨班</th>
+        <th>備註</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="index-cell" data-th="序號">1</td>
+        <td data-th="課程代碼">55011</td>
+        <td data-th="開課班別">工學位碩二</td>
+        <td class="course-name" data-th="課程名稱">
+          <strong>校外實習(一)</strong>
+          <br /><small>Cooperative Internship I (Co-Op I)</small>
+        </td>
+        <td class="mytd_01" data-th="教學大綱：">
+          &nbsp;無檔案 <br />
+          <a
+            href="/DEANV2/UploadDEAN/SUBJECT/1151/55011_1EIMP2106990_EN.pdf"
+            target="_blank"
+            >Download</a
+          >
+        </td>
+        <td data-th="性質">系選修</td>
+        <td data-th="性質2"></td>
+        <td data-th="全英語">是</td>
+        <td data-th="學分">9</td>
+        <td data-th="教師姓名"></td>
+        <td data-th="大樓">教學一館</td>
+        <td data-th="時間地點">(一) 01-02 33201 (四) 01-02、05-09 33201</td>
+        <td data-th="上限">20</td>
+        <td data-th="登記">0</td>
+        <td data-th="選上">4</td>
+        <td data-th="跨班">限本班</td>
+        <td class="remark-cell" data-th="備註"></td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<script type="text/javascript">
+  $(function () {
+    // 移除原本的同步捲軸腳本，因為不再需要內層捲動
+  });
+</script>

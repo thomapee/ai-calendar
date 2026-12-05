@@ -60,21 +60,35 @@ export function ncueTerm(courseCode: string | null): ClassTerm | null {
 
 const WEEKDAYS = "日一二三四五六";
 
-/** A 時間地點 cell, e.g. `(一) 05-06 13102`; groups that can't be read are left out. */
+const RUN = String.raw`\d{1,2}(?:\s*-\s*\d{1,2})?`;
+/** One weekday's group: its period runs joined by 、, then its room, which may hold spaces. */
+const GROUP = new RegExp(
+  String.raw`^\(([日一二三四五六])\)\s*(${RUN}(?:\s*[、,，]\s*${RUN})*)(.*)$`,
+  "s",
+);
+
+/**
+ * A 時間地點 cell, e.g. `(一) 05-06 13102` or `(四) 01-02、05-09 15104 水墨教室`: each period run
+ * is a meeting. A run with a period not in `PERIODS` (the school lists a 14) is left out.
+ */
 export function parseTimePlace(text: string): Meeting[] {
   const meetings: Meeting[] = [];
-  const group =
-    /\(([日一二三四五六])\)\s*(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?:[ \t]+([^\s(]+))?/g;
-  for (const m of text.matchAll(group)) {
-    const first = PERIODS[Number(m[2])];
-    const last = PERIODS[Number(m[3] ?? m[2])];
-    if (!first || !last || last[1] <= first[0]) continue;
-    meetings.push({
-      weekday: WEEKDAYS.indexOf(m[1]!),
-      start: first[0],
-      end: last[1],
-      room: m[4] ?? "",
-    });
+  for (const group of text.split(/(?=\([日一二三四五六]\))/)) {
+    const m = GROUP.exec(group.trim());
+    if (!m) continue;
+    const room = m[3]!.trim().replace(/\s+/g, " ");
+    for (const run of m[2]!.split(/[、,，]/)) {
+      const [from, to = from] = run.split("-").map((p) => Number(p.trim()));
+      const first = PERIODS[from!];
+      const last = PERIODS[to!];
+      if (!first || !last || last[1] <= first[0]) continue;
+      meetings.push({
+        weekday: WEEKDAYS.indexOf(m[1]!),
+        start: first[0],
+        end: last[1],
+        room,
+      });
+    }
   }
   return meetings;
 }
