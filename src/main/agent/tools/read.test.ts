@@ -161,5 +161,4 @@ describe("read tools", () => {
   });
 });
 
-describe("read_courses text", () => {
-});
+describe("read_courses text", () => {});
