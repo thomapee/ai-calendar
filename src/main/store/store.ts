@@ -1,5 +1,6 @@
 import { readFile, rename } from "node:fs/promises";
 import path from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { fileStamp } from "../../shared/calendar";
 import { DEFAULT_MODEL } from "../../shared/agent";
 import { dataSchema, modelSchema } from "../../shared/schema";
@@ -144,6 +145,7 @@ export class Store {
    * validate and compute there; whatever it throws rejects the change and saves nothing. The
    * promise resolves to what `fn` returns (a new id, say). `label` may be a function of that
    * result, for a name only `fn` knows (the title of what it deleted).
+   * A change that leaves the data as it was saves nothing and records no undo entry.
    */
   change<T = void>(
     label: string | ((result: T) => string),
@@ -152,7 +154,9 @@ export class Store {
     return this.#serial(async () => {
       const draft = structuredClone(this.#data);
       const result = fn(draft);
-      const previous = await this.#guarded(dataSchema.parse(draft));
+      const next = dataSchema.parse(draft);
+      if (isDeepStrictEqual(next, this.#data)) return result;
+      const previous = await this.#guarded(next);
       this.#past.push({
         label: typeof label === "function" ? label(result) : label,
         data: previous,

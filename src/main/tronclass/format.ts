@@ -111,29 +111,6 @@ export function extractUploads(raw: unknown): TronClassUpload[] {
   return out;
 }
 
-/** Parses `filename*=UTF-8''...` or `filename="..."` from a Content-Disposition header. */
-export function parseContentDispositionFilename(
-  header: string | null,
-): string | null {
-  if (!header) return null;
-  const star = /filename\*\s*=\s*(?:UTF-8''|utf-8'')([^;\r\n]+)/i.exec(header);
-  if (star?.[1]) {
-    try {
-      const decoded = decodeURIComponent(
-        star[1].trim().replace(/^["']|["']$/g, ""),
-      );
-      if (decoded) return decoded;
-    } catch {
-      // Fall through to plain filename.
-    }
-  }
-  const plain = /filename\s*=\s*"([^"]+)"|filename\s*=\s*([^;\r\n]+)/i.exec(
-    header,
-  );
-  const raw = (plain?.[1] ?? plain?.[2] ?? "").trim();
-  return raw || null;
-}
-
 const RESERVED_WIN = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])$/i;
 
 /** Makes a filename safe on Windows while preserving its extension. */

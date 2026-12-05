@@ -177,3 +177,11 @@ export async function lookupMeetings(
 export function firstOn(from: string, weekday: number): string {
   return addDays(from, (weekday - dayOfWeek(from) + 7) % 7);
 }
+
+/**
+ * A TronClass course name without its semester code and course number: `1151-國文(一)-00309` →
+ * `國文(一)`. Any other shape is kept as it is.
+ */
+export function cleanCourseName(name: string): string {
+  return /^\d{3,5}-(.+)-[0-9A-Za-z]+$/.exec(name)?.[1]?.trim() || name;
+}

@@ -152,11 +152,7 @@ test("downloadFile saves into destination, deduplicates names, and sets read-onl
     "/api/uploads/801/blob": () =>
       new Response(Buffer.from("PDF-BYTES"), {
         status: 200,
-        headers: {
-          "content-type": "application/pdf",
-          "content-disposition":
-            "attachment; filename*=UTF-8''%E8%AC%9B%E7%BE%A9.pdf",
-        },
+        headers: { "content-type": "application/pdf" },
       }),
   });
   await tc.saveAccount({
@@ -168,16 +164,19 @@ test("downloadFile saves into destination, deduplicates names, and sets read-onl
   const first = await tc.downloadFile({
     uploadId: 801,
     destDir: dest,
+    fileName: "講義.pdf",
     readOnly: true,
   });
   expect(first.name).toBe("講義.pdf");
-  expect(await readFile(first.path, "utf8")).toBe("PDF-BYTES");
+  const saved = path.join(dest, first.name);
+  expect(await readFile(saved, "utf8")).toBe("PDF-BYTES");
   // Read-only bit set (no write permission on owner bit).
-  expect((await stat(first.path)).mode & 0o200).toBe(0);
+  expect((await stat(saved)).mode & 0o200).toBe(0);
 
   const second = await tc.downloadFile({
     uploadId: 801,
     destDir: dest,
+    fileName: "講義.pdf",
     readOnly: false,
   });
   expect(second.name).toBe("講義 (2).pdf");
@@ -211,8 +210,8 @@ test("a newer version replaces a read-only 教材 of the same name", async () =>
   });
   expect(got.name).toBe("講義.pdf");
   expect(await readdir(dest)).toEqual(["講義.pdf"]);
-  expect(await readFile(got.path, "utf8")).toBe("version 2");
-  expect((await stat(got.path)).mode & 0o200).toBe(0);
+  expect(await readFile(path.join(dest, got.name), "utf8")).toBe("version 2");
+  expect((await stat(path.join(dest, got.name))).mode & 0o200).toBe(0);
 });
 
 test("a web page in place of the file is never saved as it", async () => {
@@ -247,7 +246,7 @@ test("a file TronClass still refuses once signed in is one the teacher has not o
   });
   await tc.saveAccount({ username: "u", password: "p" });
   await expect(
-    tc.downloadFile({ uploadId: 801, destDir: dir }),
+    tc.downloadFile({ uploadId: 801, destDir: dir, fileName: "講義.pdf" }),
   ).rejects.toThrow("老師沒有開放下載");
 });
 
@@ -268,7 +267,11 @@ test("downloadFile follows a blob redirected to a storage host without signing i
     username: "u",
     password: "p",
   });
-  const got = await tc.downloadFile({ uploadId: 801, destDir: dir });
+  const got = await tc.downloadFile({
+    uploadId: 801,
+    destDir: dir,
+    fileName: "Week1.pdf",
+  });
   expect(got.name).toBe("Week1.pdf");
   expect(getLoginCalls()).toBe(1);
 });
@@ -288,9 +291,7 @@ test("two parallel downloads of the same name both keep their file", async () =>
           c.close();
         },
       });
-      return new Response(body, {
-        headers: { "content-disposition": 'attachment; filename="Week1.pdf"' },
-      });
+      return new Response(body);
     },
   });
   await tc.saveAccount({
@@ -298,7 +299,9 @@ test("two parallel downloads of the same name both keep their file", async () =>
     password: "p",
   });
   const got = await Promise.all(
-    [1, 2].map(() => tc.downloadFile({ uploadId: 801, destDir: dir })),
+    [1, 2].map(() =>
+      tc.downloadFile({ uploadId: 801, destDir: dir, fileName: "Week1.pdf" }),
+    ),
   );
   expect(got.map((g) => g.name).sort()).toEqual(["Week1 (2).pdf", "Week1.pdf"]);
   expect((await readdir(dir)).filter((n) => n.endsWith(".pdf")).sort()).toEqual(
@@ -341,5 +344,5 @@ test("a download never replaces a file it reaches through a Windows short name",
   expect(await readFile(path.join(dir, "homework answer.pdf"), "utf8")).toBe(
     "OLD",
   );
-  expect(await readFile(got.path, "utf8")).toBe("NEW");
+  expect(await readFile(path.join(dir, got.name), "utf8")).toBe("NEW");
 });

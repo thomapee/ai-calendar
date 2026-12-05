@@ -14,7 +14,13 @@ import {
   type Dict,
   type TronClassUpload,
 } from "./format";
-import { firstOn, ncueTerm, type ClassTerm, type Meeting } from "./ncue";
+import {
+  cleanCourseName,
+  firstOn,
+  ncueTerm,
+  type ClassTerm,
+  type Meeting,
+} from "./ncue";
 
 /** 重新整理作業: TronClass JSON → a typed snapshot → a plan of changes, all without IO. */
 
@@ -138,14 +144,6 @@ function parseHomework(hw: Dict, id: number): RemoteHomework {
     makeUpUntil:
       hw.can_make_up_homework === true ? dueOf(hw.make_up_closed_time) : null,
   };
-}
-
-/**
- * A TronClass course name without its semester code and course number: `1151-國文(一)-00309` →
- * `國文(一)`. Any other shape is kept as it is.
- */
-export function cleanCourseName(name: string): string {
-  return /^\d{3,5}-(.+)-[0-9A-Za-z]+$/.exec(name)?.[1]?.trim() || name;
 }
 
 function parseCourse(raw: RawCourse): RemoteCourse | null {
@@ -282,16 +280,6 @@ function planHomework(
   plan.updates.push({ id: existing.id, patch });
   if (changed) plan.summary.updatedAssignments.push(item(title));
   if (patch.status) plan.summary.submitted.push(item(title));
-}
-
-/** Whether applying the plan changes the data (one undo entry) at all. */
-export function changesData(plan: SyncPlan): boolean {
-  return (
-    plan.newCourses.length > 0 ||
-    plan.newAssignments.length > 0 ||
-    plan.updates.length > 0 ||
-    plan.pending.length > 0
-  );
 }
 
 /** Whether a 課程 has class times: a weekly 行程 of its own, not a 作業 step's. */

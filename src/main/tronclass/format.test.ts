@@ -2,7 +2,6 @@ import {
   currentCourses,
   formatTime,
   htmlToText,
-  parseContentDispositionFilename,
   sanitizeDownloadName,
 } from "./format";
 
@@ -18,17 +17,6 @@ test("formatTime converts ISO UTC timestamps to Taiwan local time (UTC+8)", () =
   expect(formatTime("2026-11-28T15:59:00Z")).toBe("2026-11-28 23:59");
   expect(formatTime("2026-11-28")).toBe("2026-11-28");
   expect(formatTime(null)).toBe("");
-});
-
-test("parseContentDispositionFilename decodes RFC 5987 UTF-8 and quoted filenames", () => {
-  expect(
-    parseContentDispositionFilename(
-      "attachment; filename*=UTF-8''%E5%BE%AE%E7%A9%8D%E5%88%86%E8%AC%9B%E7%BE%A9.pdf",
-    ),
-  ).toBe("微積分講義.pdf");
-  expect(
-    parseContentDispositionFilename('attachment; filename="hw1.docx"'),
-  ).toBe("hw1.docx");
 });
 
 test("sanitizeDownloadName removes Windows-illegal characters and path traversal", () => {

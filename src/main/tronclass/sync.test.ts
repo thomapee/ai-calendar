@@ -5,10 +5,9 @@ import type {
   TronClassSync,
 } from "../../shared/types";
 import { defaultData } from "../store";
-import { ncueTerm } from "./ncue";
+import { cleanCourseName, ncueTerm } from "./ncue";
 import {
   classEvents,
-  cleanCourseName,
   parseCourseFiles,
   parseSnapshot,
   planSync,

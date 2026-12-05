@@ -6,7 +6,6 @@ import type { Changes } from "../store";
 import { assignmentFolder, newFolder } from "../actions";
 import type { ClassTerm, Meeting } from "./ncue";
 import {
-  changesData,
   classEvents,
   hasClasses,
   planSync,
@@ -16,35 +15,6 @@ import {
 
 /** How long into the semester class times are still looked up before the student is told. */
 const LOOKUP_DAYS = 14;
-
-/** Ends a store change that would change nothing, carrying its result out. */
-class Unchanged<T> extends Error {
-  constructor(readonly result: T) {
-    super("unchanged");
-  }
-}
-
-/**
- * A store change run only when `changed` says its result changes something: otherwise nothing is
- * saved and no undo entry is recorded.
- */
-function changeIf<T>(
-  store: Changes,
-  label: string,
-  fn: (d: Data) => T,
-  changed: (result: T) => boolean,
-): Promise<T> {
-  return store
-    .change(label, (d) => {
-      const result = fn(d);
-      if (!changed(result)) throw new Unchanged(result);
-      return result;
-    })
-    .catch((err: unknown) => {
-      if (err instanceof Unchanged) return err.result as T;
-      throw err;
-    });
-}
 
 /**
  * Applies a plan made on `d` itself. New 課程 and 作業 get a folder: one on disk named as theirs and
@@ -90,16 +60,11 @@ export function syncTronClass(
   disk: Disk,
   remote: RemoteSnapshot,
 ): Promise<SyncPlan> {
-  return changeIf(
-    store,
-    "TronClass 同步",
-    (d) => {
-      const plan = planSync(remote, d);
-      if (changesData(plan)) applyPlan(d, plan, disk);
-      return plan;
-    },
-    changesData,
-  );
+  return store.change("TronClass 同步", (d) => {
+    const plan = planSync(remote, d);
+    applyPlan(d, plan, disk);
+    return plan;
+  });
 }
 
 type ClassTimesResult = Pick<
@@ -119,39 +84,32 @@ export function addTronClassClassTimes(
   found: ReadonlyMap<number, Meeting[] | null>,
   today: string,
 ): Promise<ClassTimesResult> {
-  let changed = false;
-  return changeIf(
-    store,
-    "TronClass 上課時間",
-    (d) => {
-      const result: ClassTimesResult = { scheduledCourses: [], errors: [] };
-      const pending = d.tronclassSync.classTimesPending;
-      const keep: number[] = [];
-      for (const id of pending) {
-        const course = d.courses.find((c) => c.tronclassId === id);
-        const term = terms.get(id);
-        if (!course || !term || hasClasses(d, course.id)) continue;
-        if (!found.has(id)) {
-          keep.push(id);
-          continue;
-        }
-        const meetings = found.get(id);
-        if (!meetings) {
-          if (today < addDays(term.start, LOOKUP_DAYS)) keep.push(id);
-          else
-            result.errors.push({
-              course: course.name,
-              message: "查不到上課時間，請自己加進日曆",
-            });
-          continue;
-        }
-        d.events.push(...classEvents(course, term, meetings));
-        if (meetings.length > 0) result.scheduledCourses.push(course.name);
+  return store.change("TronClass 上課時間", (d) => {
+    const result: ClassTimesResult = { scheduledCourses: [], errors: [] };
+    const pending = d.tronclassSync.classTimesPending;
+    const keep: number[] = [];
+    for (const id of pending) {
+      const course = d.courses.find((c) => c.tronclassId === id);
+      const term = terms.get(id);
+      if (!course || !term || hasClasses(d, course.id)) continue;
+      if (!found.has(id)) {
+        keep.push(id);
+        continue;
       }
-      changed = keep.length !== pending.length;
-      d.tronclassSync.classTimesPending = keep;
-      return result;
-    },
-    () => changed,
-  );
+      const meetings = found.get(id);
+      if (!meetings) {
+        if (today < addDays(term.start, LOOKUP_DAYS)) keep.push(id);
+        else
+          result.errors.push({
+            course: course.name,
+            message: "查不到上課時間，請自己加進日曆",
+          });
+        continue;
+      }
+      d.events.push(...classEvents(course, term, meetings));
+      if (meetings.length > 0) result.scheduledCourses.push(course.name);
+    }
+    d.tronclassSync.classTimesPending = keep;
+    return result;
+  });
 }

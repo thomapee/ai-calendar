@@ -1,5 +1,4 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
+import { openAsBlob } from "node:fs";
 import type { Readable } from "node:stream";
 import { localToday } from "../../shared/calendar";
 import type { TronClassInput, TronClassStatus } from "../../shared/tronclass";
@@ -12,7 +11,6 @@ import {
   currentCourses,
   MAX_DOWNLOAD_BYTES,
   num,
-  parseContentDispositionFilename,
   sanitizeDownloadName,
 } from "./format";
 import { mapLimit } from "./limit";
@@ -298,9 +296,7 @@ export function createTronClass({
     const form = new FormData();
     form.append(
       "file",
-      new Blob([await readFile(file.path)], {
-        type: "application/octet-stream",
-      }),
+      await openAsBlob(file.path, { type: "application/octet-stream" }),
       file.name,
     );
     let sent: Response;
@@ -308,7 +304,6 @@ export function createTronClass({
       sent = await upload(target.href, {
         method: "PUT",
         body: form,
-        credentials: "omit",
         redirect: "error",
         signal,
       });
@@ -498,13 +493,6 @@ export function createTronClass({
       comment: string;
       signal?: AbortSignal;
     }): Promise<void> {
-      if (!Number.isInteger(activityId) || activityId <= 0)
-        throw new ActionError("作業編號不正確");
-      for (const f of files)
-        if (f.size > MAX_DOWNLOAD_BYTES)
-          throw new ActionError(
-            `${f.name} 超過 200 MB，請直接在 TronClass 網站繳交`,
-          );
       const ids: number[] = [];
       for (const f of files) ids.push(await uploadFile(f, signal));
       const r = await requestJson(
@@ -540,14 +528,12 @@ export function createTronClass({
     }: {
       uploadId: number;
       destDir: string;
-      fileName?: string;
+      fileName: string;
       readOnly?: boolean;
       /** Writes over a file of the same name (a newer version of it) instead of numbering. */
       replace?: boolean;
       signal?: AbortSignal;
-    }): Promise<{ path: string; name: string; size: number }> {
-      if (!Number.isInteger(uploadId) || uploadId <= 0)
-        throw new ActionError("檔案編號不正確");
+    }): Promise<{ name: string }> {
       checkAbort(signal);
       await requireAccount();
 
@@ -567,7 +553,7 @@ export function createTronClass({
       const page = (r: Response) =>
         r.ok &&
         /html/i.test(r.headers.get("content-type") ?? "") &&
-        !/\.html?$/i.test(fileName ?? "");
+        !/\.html?$/i.test(fileName);
       let res = await call();
       if (looksSignedOut(res) || page(res)) {
         await ensureLoggedIn(signal);
@@ -589,20 +575,7 @@ export function createTronClass({
       if (Number.isFinite(contentLen) && contentLen > MAX_DOWNLOAD_BYTES)
         throw new ActionError("檔案超過 200 MB，請直接在瀏覽器下載");
 
-      const headerName = parseContentDispositionFilename(
-        res.headers.get("content-disposition"),
-      );
-      const urlName = (() => {
-        try {
-          const seg = path.basename(new URL(res.url).pathname);
-          return seg && seg !== "blob" ? decodeURIComponent(seg) : null;
-        } catch {
-          return null;
-        }
-      })();
-      const rawName =
-        fileName?.trim() || headerName || urlName || `tronclass-${uploadId}`;
-      const safe = sanitizeDownloadName(rawName, `tronclass-${uploadId}`);
+      const safe = sanitizeDownloadName(fileName, `tronclass-${uploadId}`);
 
       let written = 0;
       let idle: NodeJS.Timeout | undefined;
@@ -625,7 +598,7 @@ export function createTronClass({
           signal,
           watch,
         });
-        return { ...saved, size: written };
+        return { name: saved.name };
       } catch (err) {
         if (signal?.aborted) throw new ActionError(STOPPED);
         if (err instanceof ActionError) throw err;
