@@ -9,4 +9,5 @@ export {
 } from "./paths";
 export { defaultRootName } from "./root";
 export { setReadOnly } from "./read-only";
+export { saveStream } from "./save";
 export { followStore, moveFoldersFirst, syncFolders } from "./sync";

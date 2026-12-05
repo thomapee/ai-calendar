@@ -2,7 +2,7 @@ import electron from "electron";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
 import type { TronClassCredentials } from "./credentials";
-import { NCUE_TRONCLASS } from "./ncue";
+import { NCUE_DOMAIN, NCUE_LOGIN, NCUE_TRONCLASS } from "./ncue";
 
 const PARTITION = "persist:tronclass";
 // NetIQ → Keycloak → TronClass can take a while; too short a wait marks a good password refused.
@@ -68,7 +68,7 @@ function isAllowedNav(rawUrl: string): boolean {
     const u = new URL(rawUrl);
     return (
       u.protocol === "https:" &&
-      (u.hostname === "ncue.edu.tw" || u.hostname.endsWith(".ncue.edu.tw"))
+      (u.hostname === NCUE_DOMAIN || u.hostname.endsWith(`.${NCUE_DOMAIN}`))
     );
   } catch {
     return false;
@@ -190,17 +190,6 @@ function formScript(login: typeof NCUE_LOGIN): string {
     return pass instanceof HTMLInputElement && pass.type === "password" ? "form" : "";
   })()`;
 }
-
-/**
- * NCUE's sign-in. Keycloak's own form asks for a CAPTCHA; its 統一身份認證登入 link leads to the
- * school's NetIQ sign-in, which does not.
- */
-const NCUE_LOGIN = {
-  entry: { host: "identity.ncue.edu.tw", link: "a.sso-login-link" },
-  host: "nam.ncue.edu.tw",
-  username: "#Ecom_User_ID",
-  password: "#Ecom_Password",
-} as const;
 
 /** The fields of an Electron cookie that `persistentCopies` reads. */
 export type StoredCookie = {

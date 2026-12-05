@@ -1,21 +1,11 @@
-import {
-  constants,
-  copyFile,
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-} from "node:fs/promises";
-import { randomUUID } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { Readable } from "node:stream";
-import { pipeline } from "node:stream/promises";
+import type { Readable } from "node:stream";
 import { localToday } from "../../shared/calendar";
 import type { TronClassInput, TronClassStatus } from "../../shared/tronclass";
 import { ActionError } from "../actions";
 import { STOPPED } from "../browser";
-import { setReadOnly, uniqueName } from "../courses";
+import { saveStream } from "../courses";
 import type { CredentialStore } from "./credentials";
 import { NCUE_TRONCLASS } from "./ncue";
 import type { TronClassTransport } from "./electron-session";
@@ -142,31 +132,6 @@ function pageCount(data: unknown): number {
     return Math.ceil(obj.total / obj.page_size);
   }
   return 1;
-}
-
-function freeFileName(name: string, taken: string[]): string {
-  const { name: base, ext } = path.parse(name);
-  const stems = taken
-    .filter((t) => path.extname(t).toLowerCase() === ext.toLowerCase())
-    .map((t) => t.slice(0, t.length - ext.length));
-  return uniqueName(base, stems) + ext;
-}
-
-const folderTurns = new Map<string, Promise<unknown>>();
-
-/**
- * Runs `fn` after every earlier call for the same folder has finished, so picking a free name
- * and renaming into it is never interleaved between two downloads.
- */
-function inFolderTurn<T>(dir: string, fn: () => Promise<T>): Promise<T> {
-  const key = path.resolve(dir).toLowerCase();
-  const next = (folderTurns.get(key) ?? Promise.resolve()).then(fn, fn);
-  const settled = next.catch(() => undefined);
-  folderTurns.set(key, settled);
-  void settled.then(() => {
-    if (folderTurns.get(key) === settled) folderTurns.delete(key);
-  });
-  return next;
 }
 
 function checkAbort(signal?: AbortSignal): void {
@@ -640,62 +605,35 @@ export function createTronClass({
         fileName?.trim() || headerName || urlName || `tronclass-${uploadId}`;
       const safe = sanitizeDownloadName(rawName, `tronclass-${uploadId}`);
 
-      await mkdir(destDir, { recursive: true });
-      const tempPath = path.join(destDir, `.tronclass-${randomUUID()}.tmp`);
-      let finalName = safe;
-      let destPath = path.join(destDir, safe);
-
       let written = 0;
-      try {
-        const nodeStream = Readable.fromWeb(res.body);
-        const stalled = () => nodeStream.destroy(new ActionError(NO_ANSWER));
-        let idle = setTimeout(stalled, IDLE_MS);
-        nodeStream.on("data", (chunk: Buffer) => {
+      let idle: NodeJS.Timeout | undefined;
+      // Stopped when it goes quiet for too long or grows past the limit.
+      const watch = (stream: Readable) => {
+        const stalled = () => stream.destroy(new ActionError(NO_ANSWER));
+        idle = setTimeout(stalled, IDLE_MS);
+        stream.on("data", (chunk: Buffer) => {
           clearTimeout(idle);
           idle = setTimeout(stalled, IDLE_MS);
           written += chunk.length;
-          if (written > MAX_DOWNLOAD_BYTES) {
-            nodeStream.destroy(new ActionError("檔案超過 200 MB，已中止下載"));
-          }
+          if (written > MAX_DOWNLOAD_BYTES)
+            stream.destroy(new ActionError("檔案超過 200 MB，已中止下載"));
         });
-        try {
-          await pipeline(nodeStream, createWriteStream(tempPath), { signal });
-        } finally {
-          clearTimeout(idle);
-        }
-        await inFolderTurn(destDir, async () => {
-          if (replace) {
-            // The older version may be a read-only 教材.
-            await setReadOnly(destPath, false).catch(() => undefined);
-            await copyFile(tempPath, destPath);
-            await rm(tempPath, { force: true });
-            return;
-          }
-          // Copy without overwriting: a free-looking name can still reach an existing file
-          // through its Windows 8.3 short name (HOMEWO~1.PDF), which readdir does not list.
-          const taken = await readdir(destDir);
-          for (;;) {
-            finalName = freeFileName(safe, taken);
-            destPath = path.join(destDir, finalName);
-            try {
-              await copyFile(tempPath, destPath, constants.COPYFILE_EXCL);
-              break;
-            } catch (err) {
-              if ((err as NodeJS.ErrnoException).code !== "EEXIST") throw err;
-              taken.push(finalName);
-            }
-          }
-          await rm(tempPath, { force: true });
+      };
+      try {
+        const saved = await saveStream(res.body, destDir, safe, {
+          readOnly,
+          replace,
+          signal,
+          watch,
         });
-        if (readOnly) await setReadOnly(destPath, true);
+        return { ...saved, size: written };
       } catch (err) {
-        await rm(tempPath, { force: true }).catch(() => undefined);
         if (signal?.aborted) throw new ActionError(STOPPED);
         if (err instanceof ActionError) throw err;
         throw new ActionError("寫入下載檔案失敗");
+      } finally {
+        clearTimeout(idle);
       }
-
-      return { path: destPath, name: finalName, size: written };
     },
   };
 }

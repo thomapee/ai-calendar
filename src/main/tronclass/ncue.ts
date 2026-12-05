@@ -2,11 +2,25 @@ import { addDays, dayOfWeek, defaultSemester } from "../../shared/calendar";
 import { htmlToText } from "./format";
 
 /**
- * 國立彰化師範大學 (NCUE): TronClass has no class times, so they come from the school's public
- * course query (no login).
+ * 國立彰化師範大學 (NCUE): everything that is the school's own, its TronClass, its sign-in, and
+ * class times, which TronClass lacks, from its public course query (no login).
  */
 
 export const NCUE_TRONCLASS = "https://tronclass.ncue.edu.tw";
+/** The school's own sites: the login window stays on them. */
+export const NCUE_DOMAIN = "ncue.edu.tw";
+
+/**
+ * NCUE's sign-in. Keycloak's own form asks for a CAPTCHA; its 統一身份認證登入 link leads to the
+ * school's NetIQ sign-in, which does not.
+ */
+export const NCUE_LOGIN = {
+  entry: { host: "identity.ncue.edu.tw", link: "a.sso-login-link" },
+  host: "nam.ncue.edu.tw",
+  username: "#Ecom_User_ID",
+  password: "#Ecom_Password",
+} as const;
+
 const QUERY_URL = "https://webap0.ncue.edu.tw/DEANV2/Other/OB010";
 const TIMEOUT_MS = 20_000;
 
