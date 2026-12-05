@@ -223,15 +223,17 @@ group = sl.shapes.add_group_shape()
 group.shapes.add_textbox(Inches(5), Inches(1), Inches(3), Inches(1)).text_frame.text = "群組裡的說明文字，長度足夠算是一段文字內容"
 sl.shapes.add_picture("${f("noise.png")}", Inches(1), Inches(4), Inches(5), Inches(3))
 p.save("${f("a.pptx")}")
-d = docx.Document(); d.add_paragraph("實驗結果如下"); d.add_picture("${f("noise.png")}"); d.save("${f("a.docx")}")
+d = docx.Document(); d.add_paragraph("實驗結果如下，見〔圖片 5〕與〔圖片 1〕"); d.add_picture("${f("noise.png")}"); d.save("${f("a.docx")}")
 `);
     const slide = await s.run({ path: "a.pptx" });
     expect(slide.content[0]!.text).toContain("二月 | 20");
     expect(slide.content[0]!.text).toContain("群組裡的說明文字");
     expect(slide.content.some((c) => c.type === "image")).toBe(true);
     const word = await s.run({ path: "a.docx" });
-    expect(word.content[0]!.text).toContain("〔圖片 1〕");
-    expect(word.content.some((c) => c.type === "image")).toBe(true);
+    // The document's own 〔圖片 k〕 is text, not a picture of it.
+    expect(word.content[0]!.text).toContain("見〔圖片 5〕與〔圖片 1〕");
+    expect(word.content[0]!.text).toMatch(/〔圖片 1〕[\s\S]*〔圖片 1〕/);
+    expect(word.content.filter((c) => c.type === "image")).toHaveLength(1);
   });
 
   it("says a file is missing or of a kind it cannot read", async () => {

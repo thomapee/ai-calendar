@@ -187,7 +187,9 @@ def pptx(path, first, last, pictures, mode):
     return {"total": total, "unit": "張投影片", "pages": pages}
 
 
-MARK = re.compile(r"〔圖片 (\d+)〕")
+# Marks a picture in the running text with private-use characters no document text uses, so
+# the student's own 〔圖片 k〕 is never taken for one; each becomes 〔圖片 k〕 once paged.
+MARK = re.compile(r"\ue000(\d+)\ue001")
 
 
 def docx(path, first, last, pictures):
@@ -205,7 +207,7 @@ def docx(path, first, last, pictures):
                 part = doc.part.related_parts.get(blip.get(qn("r:embed")))
                 if part is not None and len(part.blob) >= MIN_PICTURE_BYTES:
                     figures.append(part)
-                    text = f"{text} 〔圖片 {len(figures)}〕".strip()
+                    text = f"{text} \ue000{len(figures)}\ue001".strip()
             if text.strip():
                 prefix = "#" * int(p.style.name[-1]) + " " if p.style.name.startswith("Heading ") and p.style.name[-1].isdigit() else ""
                 lines.append(prefix + text)
@@ -220,6 +222,7 @@ def docx(path, first, last, pictures):
             file = pictures.save_bytes(part.blob, ext, f"picture-{k}")
             if file:
                 page["images"].append({"path": file, "why": "figure"})
+        page["text"] = MARK.sub(r"〔圖片 \1〕", page["text"])
     return result
 
 

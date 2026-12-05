@@ -47,8 +47,7 @@ export function App() {
   const { toast, show: showMessage } = useToast();
   // The page 設定 returns to.
   const [backTo, setBackTo] = useState<Page>("week");
-  // What the panel sends along with each message. Kept here so it outlives the panel, which 設定
-  // unmounts.
+  // What the panel sends along with each message.
   const [aiContext, setAiContext] = useState<AiContext>({});
   const [aiFocusKey, setAiFocusKey] = useState(0);
   const aiRunning = useAiRunning();
@@ -105,10 +104,9 @@ export function App() {
     if (a) setScreen({ page: "courses", courseId: a.courseId, assignmentId });
   };
 
-  if (screen.page === "settings")
-    return <SettingsScreen state={state} onBack={() => go({ page: backTo })} />;
-
-  const page = screen.page;
+  // 設定 covers the pages and leaves them mounted, so the AI panel keeps its draft and attachments.
+  const inSettings = screen.page === "settings";
+  const page = screen.page === "settings" ? backTo : screen.page;
   const openSettings = () => {
     setBackTo(page);
     go({ page: "settings" });
@@ -152,32 +150,37 @@ export function App() {
 
   // One layout for every page, so the AI panel is not remounted when the page changes.
   return (
-    <div className="flex h-full">
-      <div className="flex min-w-0 flex-1 flex-col">
-        {page === "courses" ? (
-          <CoursesPage
-            state={state}
-            header={header}
-            courseId={screen.courseId}
-            assignmentId={screen.assignmentId}
-            onAskAi={(assignmentId) => void askAi({ assignmentId })}
-            onSelect={(courseId, assignmentId = null) =>
-              go({ courseId, assignmentId })
-            }
-            toast={toast}
-            onMessage={showMessage}
-          />
-        ) : (
-          <WeekPage
-            state={state}
-            header={header}
-            onOpenAssignment={openAssignment}
-            toast={toast}
-            onMessage={showMessage}
-          />
-        )}
+    <>
+      {inSettings && (
+        <SettingsScreen state={state} onBack={() => go({ page: backTo })} />
+      )}
+      <div className={`h-full ${inSettings ? "hidden" : "flex"}`}>
+        <div className="flex min-w-0 flex-1 flex-col">
+          {page === "courses" ? (
+            <CoursesPage
+              state={state}
+              header={header}
+              courseId={screen.courseId}
+              assignmentId={screen.assignmentId}
+              onAskAi={(assignmentId) => void askAi({ assignmentId })}
+              onSelect={(courseId, assignmentId = null) =>
+                go({ courseId, assignmentId })
+              }
+              toast={toast}
+              onMessage={showMessage}
+            />
+          ) : (
+            <WeekPage
+              state={state}
+              header={header}
+              onOpenAssignment={openAssignment}
+              toast={toast}
+              onMessage={showMessage}
+            />
+          )}
+        </div>
+        {aiPanel}
       </div>
-      {aiPanel}
-    </div>
+    </>
   );
 }

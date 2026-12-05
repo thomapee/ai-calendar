@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent,
+} from "react";
 import {
   dayOfWeek,
   fromMinutes,
@@ -127,49 +134,49 @@ export function WeekView({
     return { day, range: moveRange(d.occ.start, d.occ.end, d.dy, metrics) };
   };
 
+  // The window's pointer events during a drag. Events can come faster than renders, so the drag
+  // itself is read from dragRef; the props are always the latest.
+  const dragMove = useEffectEvent((e: globalThis.PointerEvent) => {
+    const d = dragRef.current;
+    if (!d) return;
+    const { rect } = geometry();
+    if (d.kind === "create") setDrag({ ...d, y1: e.clientY - rect.top });
+    else if (d.kind === "move")
+      setDrag({ ...d, dx: e.clientX - d.x0, dy: e.clientY - d.y0 });
+    else setDrag({ ...d, dy: e.clientY - d.y0 });
+  });
+  /** A pointerup finishes the drag; a pointercancel or a blur drops it. */
+  const dragEnd = useEffectEvent((e: Event) => {
+    const d = dragRef.current;
+    setDrag(null);
+    if (!d || e.type !== "pointerup") return;
+    if (d.kind === "create") {
+      onCreate(dates[d.day]!, rangeFromDrag(d.y0, d.y1, metrics));
+    } else if (d.kind === "move") {
+      if (Math.abs(d.dx) < CLICK_PX && Math.abs(d.dy) < CLICK_PX)
+        return onOpen(d.occ);
+      const { day, range } = moveTarget(d);
+      const date = dates[day]!;
+      if (date !== d.occ.occurrenceDate || range.start !== d.occ.start)
+        onMove(d.occ, date, range);
+    } else {
+      const end = resizeEnd(d.occ.start, d.occ.end, d.dy, metrics);
+      if (end !== d.occ.end) onResize(d.occ, end);
+    }
+  });
+  const isDragging = drag !== null;
   useEffect(() => {
-    if (!drag) return;
-    const move = (e: globalThis.PointerEvent) => {
-      const d = dragRef.current;
-      if (!d) return;
-      const { rect } = geometry();
-      if (d.kind === "create") setDrag({ ...d, y1: e.clientY - rect.top });
-      else if (d.kind === "move")
-        setDrag({ ...d, dx: e.clientX - d.x0, dy: e.clientY - d.y0 });
-      else setDrag({ ...d, dy: e.clientY - d.y0 });
-    };
-    const up = () => {
-      const d = dragRef.current;
-      setDrag(null);
-      if (!d) return;
-      if (d.kind === "create") {
-        onCreate(dates[d.day]!, rangeFromDrag(d.y0, d.y1, metrics));
-      } else if (d.kind === "move") {
-        if (Math.abs(d.dx) < CLICK_PX && Math.abs(d.dy) < CLICK_PX)
-          return onOpen(d.occ);
-        const { day, range } = moveTarget(d);
-        const date = dates[day]!;
-        if (date !== d.occ.occurrenceDate || range.start !== d.occ.start)
-          onMove(d.occ, date, range);
-      } else {
-        const end = resizeEnd(d.occ.start, d.occ.end, d.dy, metrics);
-        if (end !== d.occ.end) onResize(d.occ, end);
-      }
-    };
-    const cancel = () => setDrag(null);
+    if (!isDragging) return;
+    const move = (e: globalThis.PointerEvent) => dragMove(e);
+    const end = (e: Event) => dragEnd(e);
+    const ends = ["pointerup", "pointercancel", "blur"] as const;
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-    window.addEventListener("pointercancel", cancel);
-    window.addEventListener("blur", cancel);
+    for (const type of ends) window.addEventListener(type, end);
     return () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-      window.removeEventListener("pointercancel", cancel);
-      window.removeEventListener("blur", cancel);
+      for (const type of ends) window.removeEventListener(type, end);
     };
-    // Listeners are bound once per drag; they read the latest drag from dragRef.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [drag !== null]);
+  }, [isDragging]);
 
   function startCreate(e: PointerEvent<HTMLDivElement>, day: number) {
     if (e.button !== 0 || e.target !== e.currentTarget) return;

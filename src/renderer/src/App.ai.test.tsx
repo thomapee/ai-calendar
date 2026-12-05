@@ -117,12 +117,15 @@ test("two quick 問 AI clicks start one conversation", async () => {
   expect(agentSend).not.toHaveBeenCalled();
 });
 
-test("switching 課程 and 週曆 keeps the draft in the AI box", async () => {
+test("switching 課程, 週曆 and 設定 keeps the draft in the AI box", async () => {
   setup();
   render(<App />);
   await userEvent.type(await screen.findByLabelText("給 AI 的訊息"), "寫一半");
   await userEvent.click(screen.getByRole("button", { name: "課程" }));
   expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
   await userEvent.click(screen.getByRole("button", { name: "週曆" }));
+  expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
+  await userEvent.click(screen.getByRole("button", { name: "設定" }));
+  await userEvent.click(await screen.findByRole("button", { name: "← 返回" }));
   expect(screen.getByLabelText("給 AI 的訊息")).toHaveValue("寫一半");
 });
