@@ -66,14 +66,6 @@ describe("read_document without Python", () => {
 });
 
 describe.skipIf(!hasPython)("read_document", () => {
-  it("reads txt and md, relative to the 工作資料夾, whatever the encoding", async () => {
-    const s = await setup();
-    await writeFile(path.join(s.root, "a.md"), "# 標題\n內容");
-    expect(await s.text({ path: "a.md" })).toContain("# 標題\n內容");
-    await writeFile(path.join(s.root, "b.txt"), Buffer.from("a741a66e", "hex"));
-    expect(await s.text({ path: "b.txt" })).toContain("你好");
-  });
-
   it("reads docx, pptx and xlsx", async () => {
     const s = await setup();
     const f = (n: string) => path.join(s.root, n).replace(/\\/g, "/");
@@ -148,10 +140,16 @@ d.save("${pdf}")
     expect(next).toContain(`Page ${last + 1} `);
   });
 
-  it("reads a long txt, md or docx in chunks until all of it is read", async () => {
+  it("reads a long docx in chunks until all of it is read", async () => {
     const s = await setup();
-    await writeFile(path.join(s.root, "長.txt"), "壹".repeat(40_000));
-    const first = await s.text({ path: "長.txt" });
+    const docx = path.join(s.root, "長.docx").replace(/\\/g, "/");
+    s.make(`
+from docx import Document
+d = Document()
+for _ in range(40): d.add_paragraph("壹" * 1000)
+d.save("${docx}")
+`);
+    const first = await s.text({ path: "長.docx" });
     expect(Buffer.byteLength(first)).toBeLessThanOrEqual(50 * 1024);
     expect(first).toMatch(/共 \d+ 段/);
     const total = Number(/共 (\d+) 段/.exec(first)![1]);
@@ -159,11 +157,11 @@ d.save("${pdf}")
     let all = first.split("壹").length - 1;
     for (let n = 2; n <= total; n++)
       all +=
-        (await s.text({ path: "長.txt", pages: String(n) })).split("壹")
+        (await s.text({ path: "長.docx", pages: String(n) })).split("壹")
           .length - 1;
     expect(all).toBe(40_000);
     expect(
-      await s.text({ path: "長.txt", pages: String(total) }),
+      await s.text({ path: "長.docx", pages: String(total) }),
     ).not.toContain("要看其他的");
   });
 

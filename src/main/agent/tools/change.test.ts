@@ -391,11 +391,6 @@ test("update_course with a name and class times is one undo entry", async () => 
   expect(store.data.events).toEqual([]);
 });
 
-test("the update_event text says how to stop a repeat", () => {
-  const text = tools.find((t) => t.name === "update_event")!.description;
-  expect(text).toContain("repeat: null stops a weekly repeat");
-});
-
 test("update_course adding several class times is one entry named 「AI 新增上課時間：<課名>」", async () => {
   const id = await addCourse(store, { name: "國文" });
   await call("save_course", {

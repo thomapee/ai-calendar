@@ -1,7 +1,7 @@
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -13,6 +13,8 @@ import {
   quoteArg,
   sandboxedOperations,
   sandboxEnv,
+  UTF8_OUTPUT_PREFIX,
+  WINDOWS_POWERSHELL_EXIT_SUFFIX,
 } from "./sandbox";
 import { runTools } from "./tools/test-run";
 
@@ -47,6 +49,20 @@ describe("quoteArg", () => {
     expect(quoteArg('x"y')).toBe('"x\\"y"');
     expect(quoteArg("C:\\a b\\")).toBe('"C:\\a b\\\\"');
     expect(quoteArg("")).toBe('""');
+  });
+
+  it("puts around a command what Pi's own PowerShell does, as Pi writes it", async () => {
+    // Copied from Pi, which does not export them: an upgrade that changes them fails here.
+    const pi = await readFile(
+      path.resolve(
+        "node_modules/@earendil-works/pi-coding-agent/dist/core/tools/powershell.js",
+      ),
+      "utf8",
+    );
+    expect(pi).toContain(JSON.stringify(UTF8_OUTPUT_PREFIX));
+    expect(pi).toContain(
+      `'${WINDOWS_POWERSHELL_EXIT_SUFFIX.replaceAll("\n", "\\n")}'`,
+    );
   });
 
   it("runs the command as Pi would, with 5.1's exit code fix", () => {

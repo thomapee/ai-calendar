@@ -74,17 +74,12 @@ describe("withContext and splitContext", () => {
 });
 
 describe("refreshBlock", () => {
-  it("brings the time up to date, drops old 類別 and 課程 lines and keeps the rest", () => {
+  it("brings the time up to date and keeps the rest", () => {
     const old = contextBlock(data(), "C:\\x", { assignmentId: "a1" }, now, [
       "C:\\a.pdf",
-    ]).replace(
-      "\n作業：",
-      "\n類別：社團（id: k1）\n課程：統計學（id: c）\n作業：",
-    );
+    ]);
     const fresh = refreshBlock(old, new Date(2026, 10, 23, 9, 5));
     expect(fresh.split("\n")[1]).toBe("現在：2026-11-23（一）09:05");
-    expect(fresh).not.toContain("類別：");
-    expect(fresh).not.toContain("課程：");
     expect(fresh).toContain("作業：期中報告");
     expect(fresh).toContain("附件：C:\\a.pdf");
     expect(splitContext(withContext(fresh, "嗨")).attachments).toEqual([

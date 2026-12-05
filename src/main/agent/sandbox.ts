@@ -69,9 +69,9 @@ export function quoteArg(arg: string): string {
 
 // What Pi's own PowerShell operations put around a command (createLocalPowerShellOperations):
 // UTF-8 output, and for Windows PowerShell 5.1 an exit code that ignores native stderr records.
-const UTF8_OUTPUT_PREFIX =
+export const UTF8_OUTPUT_PREFIX =
   "try { [Console]::OutputEncoding=[System.Text.Encoding]::UTF8 } catch {}\n";
-const WINDOWS_POWERSHELL_EXIT_SUFFIX =
+export const WINDOWS_POWERSHELL_EXIT_SUFFIX =
   '\n;\nif ($?) { exit 0 }\nif (($LASTEXITCODE -eq 0) -and ("$($Error[0].FullyQualifiedErrorId)" -like "NativeCommandError*")) { exit 0 }\nexit 1';
 
 /** The command line that runs `command` in `config`'s shell, as Pi would run it on the host. */
@@ -137,7 +137,7 @@ function ended(stream: Readable | null, ms: number): Promise<void> {
  * Pi's PowerShell operations, run in an MXC process container: the shell reads and writes only
  * `policy.root` and `policy.temp`, reads `policy.readonly`, sees nothing else of the student's
  * (their profile, other folders, the app's own) and changes no system settings; the network is
- * open. Timeouts and 停止 kill the container's processes, and errors read as Pi's own.
+ * open. MXC ends a command at its timeout, 停止 kills it, and errors read as Pi's own.
  */
 export function sandboxedOperations(
   mxc: Mxc,
@@ -172,31 +172,23 @@ export function sandboxedOperations(
         ui: { disable: false },
         inheritDefaultEnvironment: true,
         environment: sandboxEnv(env ?? process.env, policy.temp, roots),
+        ...(timeout !== undefined && { timeoutMs: timeout * 1000 }),
       });
       const stdout = proc.standardOutput;
       const stderr = proc.standardError;
       stdout?.on("data", onData);
       stderr?.on("data", onData);
-      let timedOut = false;
       const kill = () => proc.kill();
-      const timer =
-        timeout !== undefined
-          ? setTimeout(() => {
-              timedOut = true;
-              kill();
-            }, timeout * 1000)
-          : undefined;
       signal?.addEventListener("abort", kill, { once: true });
       // 停止 pressed while the container started: the listener came too late to hear it.
       if (signal?.aborted) kill();
       try {
-        const { exitCode } = await proc.wait();
+        const { exitCode, timedOut } = await proc.wait();
         await Promise.all([ended(stdout, 1000), ended(stderr, 1000)]);
         if (signal?.aborted) throw new Error("aborted");
         if (timedOut) throw new Error(`timeout:${timeout}`);
         return { exitCode };
       } finally {
-        clearTimeout(timer);
         signal?.removeEventListener("abort", kill);
       }
     },

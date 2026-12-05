@@ -92,7 +92,6 @@ export function refreshBlock(block: string, now: Date): string {
   const rest = block
     .split(NL)
     .slice(1, -1)
-    // 類別 and 課程 lines come from conversations saved before they were dropped.
-    .filter((line) => !/^(現在|類別|課程)：/.test(line));
+    .filter((line) => !line.startsWith("現在："));
   return `${OPEN}${[nowLine(now), ...rest].join(NL)}${CLOSE}`;
 }

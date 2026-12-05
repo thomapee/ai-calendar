@@ -33,8 +33,6 @@ type Result = {
   error?: string;
   total: number;
   unit: string;
-  first: number;
-  last: number;
   /** Some page had a picture left out: a call sends at most 8. */
   capped?: boolean;
   pages: Page[];
@@ -99,7 +97,7 @@ async function runPython(
 }
 
 /**
- * The text of a PDF, Word, PowerPoint, Excel or text file, extracted by code (the bundled
+ * The text of a PDF, Word, PowerPoint or Excel file, extracted by code (the bundled
  * Python), with page images for pages that hold little text. Read-only, so it works on 教材 too.
  * The model reaches it through `read` (`withDocuments`).
  */

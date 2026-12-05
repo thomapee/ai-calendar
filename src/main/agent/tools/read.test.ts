@@ -162,12 +162,4 @@ describe("read tools", () => {
 });
 
 describe("read_courses text", () => {
-  it("says what it returns: unfinished assignment counts, not assignments", async () => {
-    const { store } = await sample();
-    const tool = readTools({
-      store,
-      disk: { ...NO_DISK, defaultRoot: ROOT },
-    }).find((t) => t.name === "read_courses")!;
-    expect(tool.description).toContain("unfinished count");
-  });
 });

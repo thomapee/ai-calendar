@@ -1,8 +1,8 @@
 """Text (and pictures) of a document, for the read_document tool.
 
-python read_document.py <file> <first> <last> <image-dir or - for text only> [auto|all]
+python read_document.py <file.pdf|docx|pptx|xlsx> <first> <last> <image-dir> [auto|all]
 
-Prints one JSON object: {"total", "unit", "first", "last", "capped",
+Prints one JSON object: {"total", "unit", "capped",
 "pages": [{"n", "text", "images": [{"path", "why"}]}]}.
 Pictures are saved in <image-dir>, at most MAX_IMAGES per call ("capped" says some were left
 out): a PDF page with little text or a figure on it (with "all", every page), a slide's biggest
@@ -30,8 +30,6 @@ SLIDE_PICTURE_SHARE = 0.15
 MIN_PICTURE_BYTES = 2048
 SHOWN = {"png", "jpg", "jpeg", "webp"}
 
-TEXT_TYPES = {".txt", ".md", ".markdown", ".csv", ".tsv", ".json", ".html", ".htm", ".xml", ".py", ".js", ".ts", ".log"}
-
 
 class Pictures:
     """Saves pictures into the image folder, up to MAX_IMAGES; notes when one was left out."""
@@ -42,8 +40,6 @@ class Pictures:
         self.capped = False
 
     def room(self):
-        if self.out == "-":
-            return False
         if self.count >= MAX_IMAGES:
             self.capped = True
             return False
@@ -77,16 +73,6 @@ class Pictures:
         return file
 
 
-def read_text_file(path):
-    data = open(path, "rb").read()
-    for enc in ("utf-8-sig", "cp950", "latin-1"):
-        try:
-            return data.decode(enc)
-        except UnicodeDecodeError:
-            continue
-    return ""
-
-
 def segments(text, first, last):
     """Long running text as segments of about SEGMENT characters (cut at line ends)."""
     chunks, current = [], ""
@@ -113,16 +99,10 @@ def segments(text, first, last):
 def has_figure(fitz, page):
     """Whether a PDF page shows a picture or a drawing (a chart, a diagram) worth seeing."""
     area = page.rect.get_area()
-    try:
-        covered = sum(fitz.Rect(i["bbox"]).get_area() for i in page.get_image_info())
-    except Exception:
-        covered = 0
+    covered = sum(fitz.Rect(i["bbox"]).get_area() for i in page.get_image_info())
     if area and covered / area >= FIGURE_SHARE:
         return True
-    try:
-        return len(page.get_drawings()) >= FIGURE_DRAWINGS
-    except Exception:
-        return False
+    return len(page.get_drawings()) >= FIGURE_DRAWINGS
 
 
 def pdf(path, first, last, pictures, mode):
@@ -159,8 +139,10 @@ def chart_text(chart):
 
 def slide_shapes(shapes):
     """Every shape on a slide, those inside groups too."""
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
+
     for shape in shapes:
-        if shape.shape_type == 6:  # group
+        if shape.shape_type == MSO_SHAPE_TYPE.GROUP:
             yield from slide_shapes(shape.shapes)
         else:
             yield shape
@@ -168,6 +150,7 @@ def slide_shapes(shapes):
 
 def pptx(path, first, last, pictures, mode):
     from pptx import Presentation
+    from pptx.enum.shapes import MSO_SHAPE_TYPE
 
     prs = Presentation(path)
     slide_area = (prs.slide_width or 1) * (prs.slide_height or 1)
@@ -179,15 +162,15 @@ def pptx(path, first, last, pictures, mode):
         for shape in slide_shapes(slide.shapes):
             if shape.has_text_frame and shape.text_frame.text.strip():
                 parts.append(shape.text_frame.text.strip())
-            if getattr(shape, "has_table", False) and shape.has_table:
+            if shape.has_table:
                 for row in shape.table.rows:
                     parts.append(" | ".join(c.text.strip() for c in row.cells))
-            if getattr(shape, "has_chart", False) and shape.has_chart:
+            if shape.has_chart:
                 try:
                     parts.append(chart_text(shape.chart))
                 except Exception:
                     parts.append("圖表：讀不了資料")
-            if shape.shape_type == 13:  # picture
+            if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
                 share = (shape.width or 0) * (shape.height or 0) / slide_area
                 found.append((share, shape.image))
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
@@ -210,17 +193,15 @@ MARK = re.compile(r"〔圖片 (\d+)〕")
 def docx(path, first, last, pictures):
     from docx import Document
     from docx.oxml.ns import qn
-    from docx.table import Table
     from docx.text.paragraph import Paragraph
 
     doc = Document(path)
     lines, figures = [], []
-    for child in doc.element.body.iterchildren():
-        tag = child.tag.rsplit("}", 1)[-1]
-        if tag == "p":
-            p = Paragraph(child, doc)
+    for block in doc.iter_inner_content():
+        if isinstance(block, Paragraph):
+            p = block
             text = p.text
-            for blip in child.iter(qn("a:blip")):
+            for blip in p._p.iter(qn("a:blip")):
                 part = doc.part.related_parts.get(blip.get(qn("r:embed")))
                 if part is not None and len(part.blob) >= MIN_PICTURE_BYTES:
                     figures.append(part)
@@ -228,8 +209,8 @@ def docx(path, first, last, pictures):
             if text.strip():
                 prefix = "#" * int(p.style.name[-1]) + " " if p.style.name.startswith("Heading ") and p.style.name[-1].isdigit() else ""
                 lines.append(prefix + text)
-        elif tag == "tbl":
-            for row in Table(child, doc).rows:
+        else:
+            for row in block.rows:
                 lines.append(" | ".join(c.text.strip().replace("\n", " ") for c in row.cells))
     result = segments("\n".join(lines), first, last)
     for page in result["pages"]:
@@ -273,15 +254,13 @@ def main():
             result = pptx(path, first, last, pictures, mode)
         elif ext == ".docx":
             result = docx(path, first, last, pictures)
-        elif ext in (".xlsx", ".xlsm"):
+        elif ext == ".xlsx":
             result = xlsx(path, first, last)
-        elif ext in TEXT_TYPES or ext == "":
-            result = segments(read_text_file(path), first, last)
         else:
-            result = {"error": f"不支援 {ext} 檔；可以讀 PDF、docx、pptx、xlsx、txt、md"}
+            result = {"error": f"不支援 {ext} 檔；可以讀 PDF、docx、pptx、xlsx"}
     except Exception as err:  # a damaged or protected file
         result = {"error": f"讀不了這個檔案：{err}"}
-    result["first"], result["last"], result["capped"] = first, last, pictures.capped
+    result["capped"] = pictures.capped
     sys.stdout.buffer.write(json.dumps(result, ensure_ascii=False).encode("utf-8"))
 
 

@@ -342,9 +342,9 @@ export function buildItems(
 }
 
 /**
- * Money spent on the conversation, all branches: every assistant reply, the usage entries for
- * calls made beside the replies (older conversations' model sorting and file summaries), and the
- * summaries Pi writes when it compacts a long conversation.
+ * Money spent on the conversation, all branches: every assistant reply, the usage entries Pi
+ * records for calls beside the replies, and the summaries Pi writes when it compacts a long
+ * conversation.
  */
 export function costOf(manager: Manager): number {
   let total = 0;

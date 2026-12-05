@@ -38,17 +38,14 @@ export function readCalendar(
   const last = addDays(range.from, range.days - 1);
   const rows: { date: string; time: string; line: string }[] = [];
 
-  const seen = new Set<string>();
   for (let day = 0; day < range.days; day += 7) {
     const occurrences: Occurrence[] = occurrencesInWeek(
       data.events,
       addDays(range.from, day),
     );
     for (const o of occurrences) {
-      if (o.occurrenceDate < range.from || o.occurrenceDate > last) continue;
-      const key = `${o.id}/${o.occurrenceDate}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      // Seven-day windows from `from` never overlap; the last may run past the range.
+      if (o.occurrenceDate > last) continue;
       const extra = [
         o.repeat ? "每週重複" : "",
         o.notes ? `備註：${o.notes}` : "",

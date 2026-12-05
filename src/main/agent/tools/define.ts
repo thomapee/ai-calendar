@@ -66,15 +66,6 @@ export type AppToolSpec<S extends z.ZodType> = {
   run: (args: z.infer<S>, ctx?: ToolContext) => Promise<ToolOutput>;
 };
 
-/** Removes `additionalProperties` everywhere: zod already ignores extra keys, and it is noise. */
-function dropAdditional(node: unknown): void {
-  if (Array.isArray(node)) node.forEach(dropAdditional);
-  else if (node && typeof node === "object") {
-    delete (node as Record<string, unknown>).additionalProperties;
-    Object.values(node).forEach(dropAdditional);
-  }
-}
-
 /**
  * A Pi tool whose parameters are a zod schema, sent to the model as plain JSON Schema (Pi
  * validates arguments with its own JSON Schema compiler). An `ActionError` reaches the model as
@@ -87,7 +78,6 @@ export function appTool<S extends z.ZodType>(
     io: "input",
   });
   delete schema.$schema;
-  dropAdditional(schema);
   return {
     name: spec.name,
     label: spec.label,
