@@ -6,7 +6,7 @@ import {
   ActionError,
   addAssignment,
   addCourse,
-  deleteCourse,
+  deleteCourses,
 } from "../actions";
 import { input, openTempStore } from "../actions/test-helpers";
 import { createFiles } from "../files";
@@ -179,7 +179,7 @@ test("the 課程 page can only mark a 作業 handed in", async () => {
 test("file errors come back as the student's message", async () => {
   const h = make(null);
   const c = await addCourse(store, { name: "微積分" });
-  await deleteCourse(store, c);
+  await deleteCourses(store, [c]);
   expect(await h.listFiles("教材", c)).toEqual({
     ok: false,
     error: "找不到這個課程",

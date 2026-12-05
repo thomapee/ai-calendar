@@ -1,6 +1,5 @@
 import electron from "electron";
-import { ActionError } from "../actions";
-import { STOPPED } from "../browser";
+import { ActionError, STOPPED } from "../actions";
 import type { TronClassCredentials } from "./credentials";
 import { NCUE_DOMAIN, NCUE_LOGIN, NCUE_TRONCLASS } from "./ncue";
 

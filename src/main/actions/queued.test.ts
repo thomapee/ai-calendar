@@ -3,18 +3,17 @@ import type { Disk } from "../courses";
 import type { Changes, Store } from "../store";
 import {
   addAssignment,
-  deleteAssignment,
-  scheduleAssignment,
+  deleteAssignments,
   updateAssignment,
 } from "./assignments";
 import {
   addClassTimes,
   addCourse,
-  deleteCourse,
+  deleteCourses,
   updateCourse,
 } from "./courses";
 import { addEvent, deleteEvent, updateEvent } from "./events";
-import { input, openTempStore } from "./test-helpers";
+import { input, openTempStore, schedule } from "./test-helpers";
 
 let store: Store;
 beforeEach(async () => {
@@ -53,11 +52,11 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
   const sched = { date: "2026-11-25", start: "10:00" };
   const class1 = { date: "2026-11-23", start: "10:00", end: "11:00" };
 
-  const d2 = deleteAssignment(store, a);
+  const d2 = deleteAssignments(store, [a]);
   const r2 = [
     gone(updateAssignment(store, a, { title: "新" }), "找不到這個作業"),
-    gone(scheduleAssignment(store, a, sched), "找不到這個作業"),
-    gone(deleteAssignment(store, a), "找不到這個作業"),
+    gone(schedule(store, a, sched), "找不到這個作業"),
+    gone(deleteAssignments(store, [a]), "找不到這個作業"),
   ];
   await d2;
   await Promise.all(r2);
@@ -73,12 +72,12 @@ test("acting on something a queued change deleted is a 找不到, not a TypeErro
   await d3;
   await Promise.all(r3);
 
-  const d5 = deleteCourse(store, c);
+  const d5 = deleteCourses(store, [c]);
   const r5 = [
     gone(updateCourse(store, c, { name: "x" }), "找不到這個課程"),
     gone(addAssignment(store, c, { title: "x" }), "找不到這個課程"),
     gone(addClassTimes(store, c, [class1]), "找不到這個課程"),
-    gone(deleteCourse(store, c), "找不到這個課程"),
+    gone(deleteCourses(store, [c]), "找不到這個課程"),
   ];
   await d5;
   await Promise.all(r5);
@@ -145,7 +144,7 @@ describe("a failed save after a folder rename", () => {
     const id = await addCourse(store, { name: "線代" });
     const d = disk();
     const rename = updateCourse(store, id, { name: "微積分" }, d);
-    const del = deleteCourse(store, id);
+    const del = deleteCourses(store, [id]);
     await expect(rename).rejects.toThrow("找不到這個課程");
     await del;
     expect(d.moves).toHaveLength(2);
@@ -190,7 +189,7 @@ async function ticks(): Promise<void> {
 test("a status-only update queued behind a rename keeps the new title and 行程 names", async () => {
   const c = await addCourse(store, { name: "微積分" });
   const a = await addAssignment(store, c, { title: "報告" });
-  await scheduleAssignment(store, a, { date: "2026-11-25", start: "14:00" });
+  await schedule(store, a, { date: "2026-11-25", start: "14:00" });
   const rename = updateAssignment(store, a, { title: "期中報告" });
   await ticks(); // the rename's change is queued, its save not finished
   await Promise.all([rename, updateAssignment(store, a, { status: "已繳交" })]);

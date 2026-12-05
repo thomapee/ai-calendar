@@ -3,13 +3,12 @@ import type {
   TronClassProgress,
 } from "../../shared/tronclass";
 import { localToday } from "../../shared/calendar";
-import { ActionError } from "../actions";
-import { STOPPED } from "../browser";
+import { ActionError, STOPPED } from "../actions";
 import type { Disk } from "../courses";
 import type { Changes } from "../store";
 import { addTronClassClassTimes, syncTronClass } from "./apply";
 import type { TronClass } from "./client";
-import { mapLimit } from "./limit";
+import { mapLimit, sharedRuns } from "./limit";
 import {
   lookupMeetings,
   type ClassTerm,
@@ -98,51 +97,17 @@ export function createTronClassCheck({
     };
   }
 
-  /** Stops the shared run once every caller that could stop has; null when none is running. */
-  let shared: {
-    result: Promise<TronClassCheckResult>;
-    leave: () => void;
-    join: () => void;
-  } | null = null;
-
-  function start() {
-    const stop = new AbortController();
-    const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
-    let waiting = 0;
-    const result = run(AbortSignal.any([stop.signal, timeout]))
-      .catch((err: unknown) => {
-        throw timeout.aborted ? new ActionError(TIMED_OUT) : err;
-      })
-      .finally(() => {
-        shared = null;
-      });
-    return {
-      result,
-      join: () => void waiting++,
-      leave: () => {
-        if (--waiting === 0) stop.abort();
+  // One run at a time; a caller that cannot stop (the check on launch) keeps it going for all.
+  const shared = sharedRuns<TronClassCheckResult>();
+  return (signal) =>
+    shared(
+      "check",
+      (stop) => {
+        const timeout = AbortSignal.timeout(CHECK_TIMEOUT_MS);
+        return run(AbortSignal.any([stop, timeout])).catch((err: unknown) => {
+          throw timeout.aborted ? new ActionError(TIMED_OUT) : err;
+        });
       },
-    };
-  }
-
-  return (signal) => {
-    if (signal?.aborted) return Promise.reject(new ActionError(STOPPED));
-    const s = (shared ??= start());
-    // A caller that cannot stop (the check on launch) keeps the run going for everyone.
-    if (!signal) {
-      s.join();
-      return s.result;
-    }
-    s.join();
-    return new Promise((resolve, reject) => {
-      const leave = () => {
-        reject(new ActionError(STOPPED));
-        s.leave();
-      };
-      signal.addEventListener("abort", leave, { once: true });
-      s.result
-        .then(resolve, reject)
-        .finally(() => signal.removeEventListener("abort", leave));
-    });
-  };
+      signal,
+    );
 }

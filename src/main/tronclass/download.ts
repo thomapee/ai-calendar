@@ -11,7 +11,7 @@ import { folderOf, type Disk } from "../courses";
 import type { Changes } from "../store";
 import type { TronClass } from "./client";
 import { MAX_DOWNLOAD_BYTES, sanitizeDownloadName } from "./format";
-import { mapLimit } from "./limit";
+import { mapLimit, sharedRuns } from "./limit";
 import { parseCourseFiles, type RemoteUpload } from "./sync";
 
 export type TronClassDownload = (
@@ -80,7 +80,7 @@ export function createTronClassDownload({
   onProgress?: (progress: TronClassDownloadProgress) => void;
 }): TronClassDownload {
   // Downloads under way, by upload and folder, so a second run waits for the first.
-  const running = new Map<string, Promise<Outcome>>();
+  const shared = sharedRuns<Outcome>();
 
   function fetchOne(
     w: Wanted,
@@ -88,10 +88,9 @@ export function createTronClassDownload({
     replace: boolean,
     signal?: AbortSignal,
   ) {
-    const key = `${w.upload.id}\n${destDir}`;
-    let job = running.get(key);
-    if (!job) {
-      job = (async (): Promise<Outcome> => {
+    return shared(
+      `${w.upload.id}\n${destDir}`,
+      async (stop) => {
         const state = await stateIn(destDir, w.upload);
         if (state === "there" || (state === "stale" && !replace))
           return { name: "" };
@@ -102,18 +101,17 @@ export function createTronClassDownload({
             fileName: w.upload.name,
             readOnly: w.kind === "教材",
             replace: state === "stale",
-            signal,
+            signal: stop,
           });
           return { name: saved.name };
         } catch (err) {
-          if (signal?.aborted) throw err;
+          if (stop.aborted) throw err;
           const why = err instanceof ActionError ? err.message : "下載失敗";
           return { error: `${w.upload.name}：${why}` };
         }
-      })().finally(() => running.delete(key));
-      running.set(key, job);
-    }
-    return job;
+      },
+      signal,
+    );
   }
 
   return async (input, signal) => {

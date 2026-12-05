@@ -5,7 +5,7 @@ import path from "node:path";
 import {
   addAssignment,
   addCourse,
-  deleteCourse,
+  deleteCourses,
   undoStep,
   updateCourse,
 } from "../actions";
@@ -78,7 +78,7 @@ test("deleting a course leaves its folder, and undo finds it again", async () =>
   await idle();
   const file = path.join(root, "微積分", "教材", "a.txt");
   await writeFile(file, "x");
-  await deleteCourse(store, c);
+  await deleteCourses(store, [c]);
   await idle();
   expect(existsSync(file)).toBe(true);
   await store.undo();

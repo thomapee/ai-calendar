@@ -402,7 +402,7 @@ export function createAgent(deps: AgentDeps) {
         ),
         brief(
           powershellTool(pi, cwd, sandbox),
-          "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB (the rest is saved to a temp file). timeout in seconds, default 120, at most 600.",
+          "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB. timeout in seconds, default 120, at most 600.",
         ),
         ...appTools({ store, disk: deps.disk }),
         ...pdfTools({

@@ -1,7 +1,7 @@
 import { chmod, mkdtemp, readFile, rm, stat } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { deleteCourse } from "../actions";
+import { deleteCourses } from "../actions";
 import { openTempStore } from "../actions/test-helpers";
 import { realDisk } from "../courses";
 import { createTronClassCheck } from "./check";
@@ -517,7 +517,7 @@ test("a 課程 the student deletes with 刪除課程 stays deleted", async () =>
   const { store, check } = await setup();
   await check();
   const gone = store.data.courses.find((c) => c.tronclassId === 101)!;
-  await deleteCourse(store, gone.id);
+  await deleteCourses(store, [gone.id]);
   expect((await check()).newCourses).toEqual([]);
   expect(store.data.courses.map((c) => c.tronclassId)).toEqual([102]);
 });

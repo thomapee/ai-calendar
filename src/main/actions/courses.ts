@@ -17,7 +17,7 @@ import {
   type Disk,
 } from "../courses";
 import type { Changes, Store } from "../store";
-import { ActionError, BAD_INPUT, parse } from "./errors";
+import { ActionError, BAD_INPUT, parse, parseIds } from "./errors";
 
 const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
 const CHANGED = "資料剛剛有變動，請再試一次";
@@ -211,23 +211,31 @@ export async function updateCourse(
  * Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. A TronClass
  * course is remembered, so 重新整理作業 does not bring it back.
  */
-export async function deleteCourse(store: Changes, id: string): Promise<void> {
-  parse(idSchema, id);
-  await store.change(
-    (name: string) => `刪除課程：${name}`,
-    (d) => {
-      const course = findCourse(d, id);
-      const { tronclassId } = course;
-      if (
-        tronclassId !== undefined &&
-        !d.tronclassSync.deletedCourses.includes(tronclassId)
-      )
-        d.tronclassSync.deletedCourses.push(tronclassId);
-      d.courses = d.courses.filter((c) => c.id !== id);
-      d.assignments = d.assignments.filter((a) => a.courseId !== id);
-      d.events = d.events.filter((e) => e.courseId !== id);
-      return course.name;
-    },
+/** Deletes 課程 with their 作業 and 行程, all or none, as one undo entry; resolves to their names. */
+export async function deleteCourses(
+  store: Changes,
+  ids: readonly string[],
+): Promise<string[]> {
+  const parsed = parseIds(ids);
+  return store.change(
+    (names: string[]) =>
+      names.length === 1
+        ? `刪除課程：${names[0]}`
+        : `刪除 ${names.length} 門課程`,
+    (d) =>
+      parsed.map((id) => {
+        const course = findCourse(d, id);
+        const { tronclassId } = course;
+        if (
+          tronclassId !== undefined &&
+          !d.tronclassSync.deletedCourses.includes(tronclassId)
+        )
+          d.tronclassSync.deletedCourses.push(tronclassId);
+        d.courses = d.courses.filter((c) => c.id !== id);
+        d.assignments = d.assignments.filter((a) => a.courseId !== id);
+        d.events = d.events.filter((e) => e.courseId !== id);
+        return course.name;
+      }),
   );
 }
 

@@ -34,7 +34,10 @@ const TRIMMED =
 /** `text` cut with Pi's `truncateHead` (whole lines only) and a note on how to ask for less. */
 async function capOutput(text: string): Promise<string> {
   const { truncateHead } = await loadPi();
-  const cut = truncateHead(text, { maxBytes: MAX_OUTPUT_BYTES });
+  const cut = truncateHead(text, {
+    maxBytes: MAX_OUTPUT_BYTES,
+    maxLines: Number.POSITIVE_INFINITY,
+  });
   if (!cut.truncated) return text;
   // A first line over the cap: Pi keeps nothing of it, so keep its start.
   const head = cut.firstLineExceedsLimit

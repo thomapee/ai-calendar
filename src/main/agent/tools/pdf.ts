@@ -3,8 +3,7 @@ import { access, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
-import { ActionError } from "../../actions";
-import { STOPPED } from "../../browser";
+import { ActionError, STOPPED } from "../../actions";
 import {
   insideAny,
   MATERIALS_REFUSAL,

@@ -1,4 +1,4 @@
-export { ActionError, BAD_INPUT, parse } from "./errors";
+export { ActionError, BAD_INPUT, MAX_BATCH, parse, STOPPED } from "./errors";
 export {
   addEvent,
   addEvents,
@@ -10,7 +10,7 @@ export { updateSettings } from "./settings";
 export {
   addClassTimes,
   addCourse,
-  deleteCourse,
+  deleteCourses,
   newFolder,
   undoStep,
   updateCourse,
@@ -18,8 +18,8 @@ export {
 export {
   addAssignment,
   assignmentFolder,
-  deleteAssignment,
-  scheduleAssignment,
+  deleteAssignments,
+  scheduleAssignments,
   updateAssignment,
 } from "./assignments";
 export { setWorkspaceRoot } from "./workspace";

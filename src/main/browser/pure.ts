@@ -1,6 +1,5 @@
 import { fileURLToPath } from "node:url";
-
-export const STOPPED = "已停止";
+import { STOPPED } from "../actions";
 
 /**
  * `promise`, or a rejection as soon as `signal` aborts (已停止, the student pressed 停止) or `ms`

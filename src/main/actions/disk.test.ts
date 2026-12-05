@@ -1,13 +1,9 @@
 import path from "node:path";
 import type { Disk } from "../courses";
 import type { Store } from "../store";
-import {
-  addAssignment,
-  scheduleAssignment,
-  updateAssignment,
-} from "./assignments";
+import { addAssignment, updateAssignment } from "./assignments";
 import { addClassTimes, addCourse, updateCourse } from "./courses";
-import { openTempStore } from "./test-helpers";
+import { openTempStore, schedule } from "./test-helpers";
 
 const ROOT = path.resolve("/ws");
 
@@ -91,7 +87,7 @@ test("renaming a course or 作業 renames the week blocks made from it", async (
     },
   ]);
   const a = await addAssignment(store, c, { title: "報告" });
-  await scheduleAssignment(store, a, { date: "2026-11-25", start: "14:00" });
+  await schedule(store, a, { date: "2026-11-25", start: "14:00" });
 
   await updateCourse(store, c, { name: "微積分一" });
   await updateAssignment(store, a, { title: "期中報告" });

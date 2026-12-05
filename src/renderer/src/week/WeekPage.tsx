@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import type { AppState, Result } from "../../../shared/api";
 import {
+  patchForScope,
   weekStart as startOfWeek,
   type Occurrence,
 } from "../../../shared/calendar";
@@ -8,7 +9,7 @@ import type { EventInput, Scope } from "../../../shared/types";
 import { Button, report as reportTo, Toast, type ToastMessage } from "../ui";
 import { useClock } from "./clock";
 import { EventEditor } from "./EventEditor";
-import { changedFields, patchForScope } from "./scope";
+import { changedFields } from "./scope";
 import { WeekHeader } from "./WeekHeader";
 import { WeekView } from "./WeekView";
 

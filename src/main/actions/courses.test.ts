@@ -3,7 +3,7 @@ import type { Store } from "../store";
 import {
   addClassTimes,
   addCourse,
-  deleteCourse,
+  deleteCourses,
   updateCourse,
 } from "./courses";
 import { input, openTempStore } from "./test-helpers";
@@ -134,7 +134,7 @@ test("deleting a course removes its 作業 and 行程 in one undoable step", asy
     );
   });
 
-  await deleteCourse(store, id);
+  await deleteCourses(store, [id]);
   expect(store.data.courses).toEqual([]);
   expect(store.data.assignments).toEqual([]);
   expect(store.data.events.map((e) => e.id)).toEqual(["other"]);
@@ -150,7 +150,7 @@ test("deleting a TronClass course remembers it, so 重新整理作業 does not b
   await store.change("link", (d) => {
     d.courses.find((c) => c.id === id)!.tronclassId = 101;
   });
-  await deleteCourse(store, id);
+  await deleteCourses(store, [id]);
   expect(store.data.tronclassSync.deletedCourses).toEqual([101]);
   await store.undo();
   expect(store.data.tronclassSync.deletedCourses).toEqual([]);

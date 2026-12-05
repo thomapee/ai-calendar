@@ -17,7 +17,7 @@ import {
 } from "../courses";
 import type { Changes } from "../store";
 import { findCourse, moveThen, newFolder } from "./courses";
-import { ActionError, parse } from "./errors";
+import { ActionError, parse, parseIds } from "./errors";
 
 /** How long a 讀書時段 is when no end is given. */
 const STUDY_MINUTES = 60;
@@ -143,64 +143,85 @@ export async function updateAssignment(
  * Removes a 作業 and the 行程 planned for it; its folder stays on disk. A TronClass 作業 is
  * remembered, so 重新整理作業 does not bring it back.
  */
-export async function deleteAssignment(
+/** Deletes 作業 with their 讀書時段, all or none, as one undo entry; resolves to their titles. */
+export async function deleteAssignments(
   store: Changes,
-  id: string,
-): Promise<void> {
-  parse(idSchema, id);
-  await store.change(
-    (title: string) => `刪除作業：${title}`,
-    (d) => {
-      const a = findAssignment(d, id);
-      const { tronclassId } = a;
-      if (
-        tronclassId !== undefined &&
-        !d.tronclassSync.deletedHomeworks.includes(tronclassId)
-      )
-        d.tronclassSync.deletedHomeworks.push(tronclassId);
-      d.assignments = d.assignments.filter((x) => x.id !== id);
-      d.events = d.events.filter((e) => e.assignmentId !== id);
-      return a.title;
-    },
+  ids: readonly string[],
+): Promise<string[]> {
+  const parsed = parseIds(ids);
+  return store.change(
+    (titles: string[]) =>
+      titles.length === 1
+        ? `刪除作業：${titles[0]}`
+        : `刪除 ${titles.length} 份作業`,
+    (d) =>
+      parsed.map((id) => {
+        const a = findAssignment(d, id);
+        const { tronclassId } = a;
+        if (
+          tronclassId !== undefined &&
+          !d.tronclassSync.deletedHomeworks.includes(tronclassId)
+        )
+          d.tronclassSync.deletedHomeworks.push(tronclassId);
+        d.assignments = d.assignments.filter((x) => x.id !== id);
+        d.events = d.events.filter((e) => e.assignmentId !== id);
+        return a.title;
+      }),
   );
 }
 
+type StudySession = {
+  assignmentId: string;
+  date: string;
+  start: string;
+  end?: string;
+};
+
 /**
- * Plans a 讀書時段 for a 作業 on the week: a one-off 行程 named after it, linked to it, an hour
- * long unless an end is given, cut at 23:59.
+ * Plans 讀書時段, all or none, as one undo entry: each a one-off 行程 named after its 作業,
+ * linked to it, an hour long unless an end is given, cut at 23:59. Resolves to their ids.
  */
-export async function scheduleAssignment(
+export async function scheduleAssignments(
   store: Changes,
-  id: string,
-  input: { date: string; start: string; end?: string },
-): Promise<string> {
-  parse(idSchema, id);
-  const value = parse(scheduleInputSchema, input);
-  const startMin = toMinutes(value.start);
-  const endMin = Math.min(
-    value.end ? toMinutes(value.end) : startMin + STUDY_MINUTES,
-    LAST_MINUTE,
-  );
-  if (endMin <= startMin) throw new ActionError("結束時間要晚於開始時間");
-  return store
-    .change(
-      (r: { title: string }) => `安排讀書時段：${r.title}`,
-      (d) => {
-        const assignment = findAssignment(d, id);
+  sessions: readonly StudySession[],
+): Promise<string[]> {
+  parseIds(sessions.map((s) => s.assignmentId));
+  const planned = sessions.map((s) => {
+    const value = parse(scheduleInputSchema, {
+      date: s.date,
+      start: s.start,
+      ...(s.end !== undefined && { end: s.end }),
+    });
+    const startMin = toMinutes(value.start);
+    const endMin = Math.min(
+      value.end ? toMinutes(value.end) : startMin + STUDY_MINUTES,
+      LAST_MINUTE,
+    );
+    if (endMin <= startMin) throw new ActionError("結束時間要晚於開始時間");
+    return { ...value, id: s.assignmentId, end: fromMinutes(endMin) };
+  });
+  const added = await store.change(
+    (r: { title: string }[]) =>
+      r.length === 1
+        ? `安排讀書時段：${r[0]!.title}`
+        : `安排 ${r.length} 個讀書時段`,
+    (d) =>
+      planned.map((p) => {
+        const assignment = findAssignment(d, p.id);
         const event: CalendarEvent = {
           id: crypto.randomUUID(),
           title: assignment.title,
           notes: "",
-          date: value.date,
-          start: value.start,
-          end: fromMinutes(endMin),
+          date: p.date,
+          start: p.start,
+          end: p.end,
           repeat: null,
           courseId: assignment.courseId,
           assignmentId: assignment.id,
         };
         d.events.push(event);
         return { id: event.id, title: assignment.title };
-      },
-    )
-    .then((r) => r.id);
+      }),
+  );
+  return added.map((r) => r.id);
 }

@@ -7,10 +7,10 @@ import {
   addCourse,
   addEvents,
   BAD_INPUT,
-  deleteAssignment,
-  deleteCourse,
+  deleteAssignments,
+  deleteCourses,
   deleteEvents,
-  scheduleAssignment,
+  scheduleAssignments,
   updateAssignment,
   updateCourse,
   updateEvent,
@@ -18,7 +18,7 @@ import {
 import {
   dayOfWeek,
   occursOn,
-  shiftSeriesDate,
+  patchForScope,
   WEEKDAYS,
 } from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
@@ -111,23 +111,28 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   return [
     tool(
       "add_event",
-      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. assignmentId: a study session for that assignment (title from it, 1 hour if no end).`,
+      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. assignmentId: a study session for that assignment (title from it, 1 hour if no end), in a call without other events.`,
       z.object({ events: z.array(newEvent).min(1).max(100) }),
       async ({ events }) => {
-        const plain = events.filter((e) => !e.assignmentId);
-        if (plain.some((e) => !e.title || !e.end))
-          throw new ActionError("行程要有標題和結束時間");
-        const ids = plain.length
-          ? await addEvents(ai, plain.map(eventInput))
-          : [];
-        for (const e of events.filter((e) => e.assignmentId))
-          ids.push(
-            await scheduleAssignment(ai, e.assignmentId!, {
+        const sessions = events.filter((e) => e.assignmentId);
+        let ids: string[];
+        if (sessions.length === 0) {
+          if (events.some((e) => !e.title || !e.end))
+            throw new ActionError("行程要有標題和結束時間");
+          ids = await addEvents(ai, events.map(eventInput));
+        } else if (sessions.length === events.length) {
+          ids = await scheduleAssignments(
+            ai,
+            sessions.map((e) => ({
+              assignmentId: e.assignmentId!,
               date: e.date,
               start: e.start,
               ...(e.end && { end: e.end }),
-            }),
+            })),
           );
+        } else {
+          throw new ActionError("讀書時段和一般行程請分兩次新增");
+        }
         const lines = ids.map((id) => {
           const e = eventById(id)!;
           return `「${e.title}」${when(e)}${e.repeat ? "，每週重複" : ""}（id: ${id}）`;
@@ -142,7 +147,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_event",
-      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes). repeat: null stops a weekly repeat.`,
+      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes). repeat: null stops a weekly repeat (with occurrenceDate it stays on that week).`,
       z.object({
         id: z.string(),
         scope: z.enum(["single", "all"]),
@@ -164,26 +169,24 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           repeat: repeat && { until: repeat.until ?? null },
         });
         const current = eventById(id);
+        let sent = patch;
         // As the UI's 全部: moving one week's date moves the whole series by as many days.
-        if (
-          where.mode === "all" &&
-          current?.repeat &&
-          patch.date !== undefined &&
-          patch.repeat !== null
-        ) {
-          if (!occurrenceDate)
+        if (where.mode === "all" && current?.repeat) {
+          if (
+            patch.date !== undefined &&
+            patch.repeat !== null &&
+            !occurrenceDate
+          )
             throw new ActionError(
               "改整個重複行程的日期時，要用 occurrenceDate 說明是從哪一次移過去",
             );
-          if (!occursOn(current, occurrenceDate))
-            throw new ActionError("這天沒有這個行程");
-          patch.date = shiftSeriesDate(
-            current.date,
-            occurrenceDate,
-            patch.date,
-          );
+          if (occurrenceDate) {
+            if (!occursOn(current, occurrenceDate))
+              throw new ActionError("這天沒有這個行程");
+            sent = patchForScope({ ...current, occurrenceDate }, patch, where);
+          }
         }
-        const e = eventById(await updateEvent(ai, id, patch, where))!;
+        const e = eventById(await updateEvent(ai, id, sent, where))!;
         return `已修改行程「${e.title}」${when(e)}（id: ${e.id}）`;
       },
     ),
@@ -272,16 +275,11 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           );
           return `已刪除 ${items.length} 個行程：${titles.map((t) => `「${t}」`).join("、")}`;
         }
-        const names: string[] = [];
-        for (const { id } of items) {
-          if (kind === "course") {
-            names.push(course(id)?.name ?? "");
-            await deleteCourse(ai, id);
-          } else {
-            names.push(assignment(id)?.title ?? "");
-            await deleteAssignment(ai, id);
-          }
-        }
+        const ids = items.map((i) => i.id);
+        const names =
+          kind === "course"
+            ? await deleteCourses(ai, ids)
+            : await deleteAssignments(ai, ids);
         return `已刪除${kind === "course" ? "課程" : "作業"}：${names.map((t) => `「${t}」`).join("、")}`;
       },
     ),

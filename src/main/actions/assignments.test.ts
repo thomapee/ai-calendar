@@ -2,12 +2,11 @@ import path from "node:path";
 import type { Store } from "../store";
 import {
   addAssignment,
-  deleteAssignment,
-  scheduleAssignment,
+  deleteAssignments,
   updateAssignment,
 } from "./assignments";
 import { addCourse } from "./courses";
-import { openTempStore } from "./test-helpers";
+import { openTempStore, schedule } from "./test-helpers";
 
 let store: Store;
 let courseId: string;
@@ -67,7 +66,7 @@ test("updateAssignment renames its folder and changes status", async () => {
 
 test("scheduleAssignment makes a 讀書時段 linked to the 作業, an hour long without an end", async () => {
   const a = await addAssignment(store, courseId, { title: "報告" });
-  const id = await scheduleAssignment(store, a, {
+  const id = await schedule(store, a, {
     date: "2026-11-25",
     start: "19:00",
   });
@@ -85,12 +84,12 @@ test("scheduleAssignment makes a 讀書時段 linked to the 作業, an hour long
 
 test("scheduleAssignment takes an end, stops at 23:59 and refuses an empty time", async () => {
   const a = await addAssignment(store, courseId, { title: "報告" });
-  const e1 = await scheduleAssignment(store, a, {
+  const e1 = await schedule(store, a, {
     date: "2026-11-25",
     start: "14:00",
     end: "16:30",
   });
-  const e2 = await scheduleAssignment(store, a, {
+  const e2 = await schedule(store, a, {
     date: "2026-11-25",
     start: "23:30",
   });
@@ -98,17 +97,17 @@ test("scheduleAssignment takes an end, stops at 23:59 and refuses an empty time"
   expect(end(e1)).toBe("16:30");
   expect(end(e2)).toBe("23:59");
   await expect(
-    scheduleAssignment(store, a, { date: "2026-11-25", start: "23:59" }),
+    schedule(store, a, { date: "2026-11-25", start: "23:59" }),
   ).rejects.toThrow("結束時間要晚於開始時間");
   await expect(
-    scheduleAssignment(store, "nope", { date: "2026-11-25", start: "10:00" }),
+    schedule(store, "nope", { date: "2026-11-25", start: "10:00" }),
   ).rejects.toThrow("找不到這個作業");
 });
 
 test("deleting a 作業 removes its 讀書時段", async () => {
   const a = await addAssignment(store, courseId, { title: "報告" });
-  await scheduleAssignment(store, a, { date: "2026-11-25", start: "14:00" });
-  await deleteAssignment(store, a);
+  await schedule(store, a, { date: "2026-11-25", start: "14:00" });
+  await deleteAssignments(store, [a]);
   expect(store.data.events).toEqual([]);
   expect(store.data.assignments).toEqual([]);
 });
@@ -118,7 +117,7 @@ test("deleting a TronClass 作業 remembers it, so 重新整理作業 does not b
   await store.change("link", (d) => {
     d.assignments.find((x) => x.id === a)!.tronclassId = 401;
   });
-  await deleteAssignment(store, a);
+  await deleteAssignments(store, [a]);
   expect(store.data.tronclassSync.deletedHomeworks).toEqual([401]);
   await store.undo();
   expect(store.data.tronclassSync.deletedHomeworks).toEqual([]);

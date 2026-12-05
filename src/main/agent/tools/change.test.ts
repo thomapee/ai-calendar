@@ -7,6 +7,7 @@ import { addAssignment, addCourse, addEvent } from "../../actions";
 import { input, openTempStore } from "../../actions/test-helpers";
 import { realDisk } from "../../courses";
 import type { Store } from "../../store";
+import { addDays } from "../../../shared/calendar";
 import { appTools } from ".";
 import { runTools } from "./test-run";
 
@@ -244,19 +245,39 @@ test("add_event with an assignmentId plans a 讀書時段 linked to the 作業 a
   expect(await store.undo()).toBe("AI 安排讀書時段：期中報告");
 });
 
-test("a 讀書時段 without an end lasts an hour, beside an ordinary 行程", async () => {
+test("讀書時段 are added together, an hour long without an end, and never beside an ordinary 行程", async () => {
   const courseId = await addCourse(store, { name: "統計學" });
   const a = await addAssignment(store, courseId, { title: "期中報告" });
+  await expect(
+    call("add_event", {
+      events: [
+        { title: "社團", date: "2026-11-25", start: "18:00", end: "19:00" },
+        { assignmentId: a, date: "2026-11-25", start: "19:00" },
+      ],
+    }),
+  ).rejects.toThrow("分兩次");
+  expect(store.data.events).toEqual([]);
   await call("add_event", {
     events: [
-      { title: "社團", date: "2026-11-25", start: "18:00", end: "19:00" },
       { assignmentId: a, date: "2026-11-25", start: "19:00" },
+      { assignmentId: a, date: "2026-11-26", start: "19:00", end: "19:30" },
     ],
   });
   expect(store.data.events.map((e) => [e.title, e.end])).toEqual([
-    ["社團", "19:00"],
     ["期中報告", "20:00"],
+    ["期中報告", "19:30"],
   ]);
+  expect(await store.undo()).toBe("AI 安排 2 個讀書時段");
+  expect(store.data.events).toEqual([]);
+});
+
+test("delete of several 作業 is all or none", async () => {
+  const courseId = await addCourse(store, { name: "統計學" });
+  const a = await addAssignment(store, courseId, { title: "期中報告" });
+  await expect(
+    call("delete", { kind: "assignment", items: [{ id: a }, { id: "nope" }] }),
+  ).rejects.toThrow("找不到這個作業");
+  expect(store.data.assignments).toHaveLength(1);
 });
 
 test("a faux run adds a 行程 and a 課程 end to end", async () => {
@@ -342,10 +363,17 @@ test("a single change on a day the 行程 does not happen is refused", async () 
   expect(store.data.events[0]!.repeat!.skip).toEqual([]);
 });
 
-test("update_event with repeat: null stops a weekly repeat", async () => {
+test("update_event with repeat: null stops a weekly repeat on the week given", async () => {
   const id = await repeating();
-  await call("update_event", { id, scope: "all", repeat: null });
+  const week = addDays(input.date, 14);
+  await call("update_event", {
+    id,
+    scope: "all",
+    occurrenceDate: week,
+    repeat: null,
+  });
   expect(store.data.events[0]!.repeat).toBeNull();
+  expect(store.data.events[0]!.date).toBe(week);
 });
 
 test("update_course with a name and class times is one undo entry", async () => {

@@ -21,3 +21,4 @@ export {
   splitOccurrence,
   type Occurrence,
 } from "./repeat";
+export { patchForScope } from "./scope";

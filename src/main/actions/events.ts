@@ -17,11 +17,9 @@ import type {
   Scope,
 } from "../../shared/types";
 import type { Changes } from "../store";
-import { ActionError, parse } from "./errors";
+import { ActionError, MAX_BATCH, parse } from "./errors";
 
 /** The most 行程 one batch takes. */
-const MAX_BATCH = 100;
-
 function badBatch(): ActionError {
   return new ActionError(`一次要新增或刪除 1 到 ${MAX_BATCH} 個行程`);
 }
