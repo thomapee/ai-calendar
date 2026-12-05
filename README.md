@@ -10,6 +10,6 @@
 pnpm install   # 安裝套件
 pnpm dev       # 執行 app
 pnpm check     # 型別、lint、格式檢查和測試
-pnpm python    # 建立 AI 執行程式用的內建 Python
+pnpm python    # 建立讀寫 Office 檔和 PDF 用的內建 Python
 pnpm package   # 在 dist/ 產生 Windows 安裝檔
 ```
