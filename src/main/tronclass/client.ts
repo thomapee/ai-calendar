@@ -609,6 +609,9 @@ export function createTronClass({
         await ensureLoggedIn(signal);
         checkAbort(signal);
         res = await call();
+        // Signed in again (or still), TronClass refusing the file is the course's setting.
+        if (res.status === 403)
+          throw new ActionError("老師沒有開放下載這個檔案");
         if (looksSignedOut(res)) throw new ActionError(AUTH_FAILED);
         if (page(res))
           throw new ActionError("TronClass 回傳的是網頁而不是檔案，請稍後再試");

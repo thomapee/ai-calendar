@@ -241,6 +241,16 @@ test("a read TronClass refuses with a JSON 403 is told as not open, not as a fai
   await expect(tc.courseFiles(7)).rejects.toThrow("沒有開放");
 });
 
+test("a file TronClass still refuses once signed in is one the teacher has not opened for download", async () => {
+  const { dir, tc } = await setup({
+    "/api/uploads/801/blob": () => jsonResponse({ message: "forbidden" }, 403),
+  });
+  await tc.saveAccount({ username: "u", password: "p" });
+  await expect(
+    tc.downloadFile({ uploadId: 801, destDir: dir }),
+  ).rejects.toThrow("老師沒有開放下載");
+});
+
 test("downloadFile follows a blob redirected to a storage host without signing in again", async () => {
   const { dir, tc, getLoginCalls } = await setup({
     "/api/uploads/801/blob": () => {

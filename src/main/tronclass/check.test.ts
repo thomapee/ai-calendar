@@ -217,7 +217,7 @@ test("at NCUE new courses get their looked-up class times as an undo entry of th
   expect(store.canUndo()).toBe(false);
 });
 
-test("下載所有資料 saves 教材 read-only and 作業 attachments, skipping video; a second run fetches nothing", async () => {
+test("下載所有資料 saves 教材 read-only and 作業 attachments, leaving video on TronClass and saying so; a second run fetches nothing", async () => {
   const { dir, check, download, requests } = await setup();
   await check();
 
@@ -226,6 +226,7 @@ test("下載所有資料 saves 教材 read-only and 作業 attachments, skipping
       { course: "資料結構", name: "ch1.pdf" },
       { course: "資料結構", name: "lab1.pdf" },
     ],
+    skipped: [{ course: "資料結構", name: "lecture.mp4" }],
     errors: [{ course: "線性代數", message: "TronClass 請求失敗（HTTP 500）" }],
   });
   const material = path.join(dir, "AI日曆", "資料結構", "教材", "ch1.pdf");

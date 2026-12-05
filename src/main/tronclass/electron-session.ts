@@ -76,6 +76,7 @@ function isAllowedNav(rawUrl: string): boolean {
 }
 
 const SERVER_DOWN = "學校 TronClass 伺服器暫時有問題，請稍後再試";
+const MAINTENANCE = "學校 TronClass 正在維護，請稍後再試";
 const OFFLINE = "連不上學校 TronClass 伺服器，請檢查網路";
 
 /**
@@ -106,10 +107,23 @@ export async function probeWithFetch(
     if (strict) throw new ActionError(OFFLINE);
     return false;
   }
+  const ct = (res.headers.get("content-type") ?? "").toLowerCase();
+  // A page of TronClass's own, not the school's login, saying so is maintenance.
+  if (strict && !ct.includes("json") && isTronClassPage(res)) {
+    const text = await res.text().catch(() => "");
+    if (/維護|maintenance/i.test(text)) throw new ActionError(MAINTENANCE);
+  }
   if (strict && (res.status >= 500 || res.status === 429))
     throw new ActionError(SERVER_DOWN);
-  const ct = (res.headers.get("content-type") ?? "").toLowerCase();
   return res.ok && ct.includes("json");
+}
+
+function isTronClassPage(res: Response): boolean {
+  try {
+    return new URL(res.url || NCUE_TRONCLASS).origin === NCUE_TRONCLASS;
+  } catch {
+    return false;
+  }
 }
 
 function delay(ms: number, signal?: AbortSignal): Promise<void> {

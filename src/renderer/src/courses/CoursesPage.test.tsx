@@ -77,7 +77,11 @@ test("a TronClass course has 下載教材 (and no 下載作業); a 下載 that w
   const state = testState({ courses: [{ ...course, tronclassId: 5 }] });
   const download = vi.fn().mockResolvedValue({
     ok: true,
-    value: { files: [{ course: "微積分", name: "ch1.pdf" }], errors: [] },
+    value: {
+      files: [{ course: "微積分", name: "ch1.pdf" }],
+      skipped: [],
+      errors: [],
+    },
   });
   window.api = fakeApi(state, { downloadTronClass: download });
   const onMessage = vi.fn();
@@ -149,7 +153,8 @@ test("a running 下載教材 shows how far it is", async () => {
     },
     downloadTronClass: () =>
       new Promise((resolve) => {
-        finish = () => resolve({ ok: true, value: { files: [], errors: [] } });
+        finish = () =>
+          resolve({ ok: true, value: { files: [], skipped: [], errors: [] } });
       }),
   });
   render(

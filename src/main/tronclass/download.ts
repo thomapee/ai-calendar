@@ -164,6 +164,7 @@ export function createTronClassDownload({
     ).flat();
 
     const seen = new Set<string>();
+    const skippedFiles: TronClassDownloadResult["skipped"] = [];
     const wantedHere = wanted.flatMap((w) => {
       const destDir = folderOf(
         store.data,
@@ -172,8 +173,12 @@ export function createTronClassDownload({
         w.targetId,
       );
       const key = `${w.upload.id}\n${destDir}`;
-      if (!destDir || skipped(w.upload) || seen.has(key)) return [];
+      if (!destDir || seen.has(key)) return [];
       seen.add(key);
+      if (skipped(w.upload)) {
+        skippedFiles.push({ course: w.course, name: w.upload.name });
+        return [];
+      }
       return [{ w, destDir }];
     });
 
@@ -218,6 +223,6 @@ export function createTronClassDownload({
     for (const [i, o] of outcomes.entries())
       if ("error" in o)
         errors.push({ course: todo[i]!.w.course, message: o.error });
-    return { files, errors };
+    return { files, skipped: skippedFiles, errors };
   };
 }

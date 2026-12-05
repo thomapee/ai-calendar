@@ -32,9 +32,12 @@ function formatDownload(r: TronClassDownloadResult): string {
     r.files.length
       ? `已下載：${r.files.map((f) => `${f.course}／${f.name}`).join("、")}`
       : "沒有新的檔案，資料夾裡已經都有了。",
+    r.skipped.length
+      ? `留在 TronClass 沒下載（影音或超過 200 MB）：${r.skipped.map((f) => `${f.course}／${f.name}`).join("、")}`
+      : "",
     ...r.errors.map((e) => `${e.course}：${e.message}`),
   ];
-  return lines.join("\n");
+  return lines.filter(Boolean).join("\n");
 }
 
 /**

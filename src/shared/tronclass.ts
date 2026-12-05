@@ -58,6 +58,8 @@ export type TronClassDownloadProgress = {
 /** What one 下載 brought in, and what failed. */
 export type TronClassDownloadResult = {
   files: { course: string; name: string }[];
+  /** Video, audio and files over 200 MB: they stay on TronClass. */
+  skipped: { course: string; name: string }[];
   errors: { course: string; message: string }[];
 };
 

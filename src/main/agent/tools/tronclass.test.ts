@@ -28,9 +28,10 @@ test("tronclass_download runs the same 下載 as the buttons: one course's 教�
   const download = vi.fn((input: "all" | { courseId: string }) =>
     Promise.resolve(
       input === "all"
-        ? { files: [], errors: [] }
+        ? { files: [], skipped: [], errors: [] }
         : {
             files: [{ course: "微積分", name: "ch1.pdf" }],
+            skipped: [{ course: "微積分", name: "第一週.mp4" }],
             errors: [{ course: "微積分", message: "老師沒有開放下載" }],
           },
     ),
@@ -49,6 +50,9 @@ test("tronclass_download runs the same 下載 as the buttons: one course's 教�
   expect(download).toHaveBeenLastCalledWith({ courseId: "c1" }, undefined);
   expect(one).toContain("已下載：微積分／ch1.pdf");
   expect(one).toContain("微積分：老師沒有開放下載");
+  expect(one).toContain(
+    "留在 TronClass 沒下載（影音或超過 200 MB）：微積分／第一週.mp4",
+  );
   expect(await runTool(tools, "tronclass_download", {})).toContain(
     "沒有新的檔案",
   );

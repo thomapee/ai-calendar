@@ -257,6 +257,15 @@ test("before a login window opens, a server that is down or out of reach is told
   await expect(probeWithFetch(offline, undefined, true)).rejects.toThrow(
     "連不上",
   );
+  const maintenance = () =>
+    Promise.resolve(
+      new Response("<h1>系統維護中</h1>", {
+        headers: { "content-type": "text/html" },
+      }),
+    );
+  await expect(probeWithFetch(maintenance, undefined, true)).rejects.toThrow(
+    "正在維護",
+  );
 });
 
 test("cookies sent to TronClass or its sign-in host get a 30-day expiry; others are left alone", () => {
