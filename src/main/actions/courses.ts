@@ -8,7 +8,6 @@ import {
 } from "../../shared/schema";
 import type { CalendarEvent, Course, Data } from "../../shared/types";
 import {
-  courseDir,
   folderName,
   moveFoldersFirst,
   NO_DISK,
@@ -16,11 +15,10 @@ import {
   workspaceRoot,
   type Disk,
 } from "../courses";
-import type { Changes, Store } from "../store";
+import type { BeforeSave, Changes } from "../store";
 import { ActionError, BAD_INPUT, parse, parseIds } from "./errors";
 
-const BUSY = "資料夾裡有檔案正在使用，請先關閉再改名";
-const CHANGED = "資料剛剛有變動，請再試一次";
+const BUSY = "資料夾裡有檔案正在使用，請先關閉再試";
 
 /**
  * The folder for a new or renamed 課程 or 作業: its cleaned name, numbered when a sibling or a
@@ -40,64 +38,18 @@ export function newFolder(
   ]);
 }
 
-/** Renames a folder on disk before the data changes, so a refusal changes nothing. */
-async function moveOrRefuse(
-  disk: Disk,
-  from: string,
-  to: string,
-): Promise<void> {
-  try {
-    await disk.move(from, to);
-  } catch {
-    throw new ActionError(BUSY);
-  }
-}
-
 /**
- * Renames a folder, then runs `commit` (the data change). When the commit fails the folder is
- * renamed back, best effort, so the disk keeps agreeing with the data.
+ * Before each save, renames the folders it renames: a folder in use refuses the save, so the
+ * data and the disk keep agreeing.
  */
-export async function moveThen<T>(
-  disk: Disk,
-  from: string,
-  to: string,
-  commit: () => Promise<T>,
-): Promise<T> {
-  await moveOrRefuse(disk, from, to);
-  try {
-    return await commit();
-  } catch (err) {
+export function folderGuard(defaultRoot: string): BeforeSave {
+  return async (current, next) => {
     try {
-      await disk.move(to, from);
-    } catch (undoErr) {
-      console.error(
-        "Could not rename the folder back:",
-        to,
-        "->",
-        from,
-        undoErr,
-      );
-    }
-    throw err;
-  }
-}
-
-/**
- * 復原 or 重做: the folders the step renames are renamed first, so a folder in use refuses the
- * step and the data and the disk keep agreeing.
- */
-export function undoStep(
-  store: Pick<Store, "undo" | "redo">,
-  which: "undo" | "redo",
-  defaultRoot: string,
-): Promise<string | null> {
-  return store[which](async (current, target) => {
-    try {
-      return await moveFoldersFirst(current, target, defaultRoot);
+      return await moveFoldersFirst(current, next, defaultRoot);
     } catch {
-      throw new ActionError("資料夾裡有檔案正在使用，請先關閉再試");
+      throw new ActionError(BUSY);
     }
-  });
+  };
 }
 
 export function findCourse(data: Readonly<Data>, id: string): Course {
@@ -141,7 +93,7 @@ export async function addCourse(
       ),
     };
     d.courses.push(course);
-    for (const time of times) d.events.push(classEvent(d, course, time));
+    for (const time of times) d.events.push(classEvent(course, time));
     return course.id;
   });
 }
@@ -156,55 +108,29 @@ export async function updateCourse(
   const { classTimes, ...rest } = patch;
   const value = parse(coursePatchSchema, rest);
   const times = parseTimes(classTimes ?? [], true);
-  // The folder move is planned from the data as it is now, and checked again on the data the
-  // change gets; the name and everything else are computed there.
-  const current = findCourse(store.data, id);
-  const newName = (c: Course) =>
-    value.name === undefined ? c.name : value.name.trim();
-  const planned = newName(current);
-  checkName(store.data, planned, id);
-  const root = workspaceRoot(store.data, disk.defaultRoot);
-  const renamed = planned !== current.name && !path.isAbsolute(current.folder);
-  const folder = renamed
-    ? newFolder(
-        planned,
-        store.data.courses.filter((c) => c.id !== id).map((c) => c.folder),
-        disk.entries(root),
-        current.folder,
-      )
-    : current.folder;
-
-  const commit = () =>
-    store.change(
-      (name: string) => `修改課程：${name}`,
-      (d) => {
-        const course = findCourse(d, id);
-        const name = newName(course);
-        checkName(d, name, id);
-        if (folder !== current.folder && course.folder !== current.folder)
-          throw new ActionError(CHANGED);
-        const before = course.name;
-        course.name = name;
-        if (folder !== current.folder) course.folder = folder;
-        // Class 行程 still named after the course follow the new name.
-        for (const e of d.events)
-          if (
-            e.courseId === id &&
-            e.assignmentId === null &&
-            e.title === before
-          )
-            e.title = name;
-        for (const time of times) d.events.push(classEvent(d, course, time));
-        return name;
-      },
-    );
-  if (folder === current.folder) return commit().then(() => undefined);
-  return moveThen(
-    disk,
-    courseDir(root, current),
-    courseDir(root, { ...current, folder }),
-    commit,
-  ).then(() => undefined);
+  await store.change(
+    (name: string) => `修改課程：${name}`,
+    (d) => {
+      const course = findCourse(d, id);
+      const before = course.name;
+      const name = value.name === undefined ? before : value.name.trim();
+      checkName(d, name, id);
+      if (name !== before && !path.isAbsolute(course.folder))
+        course.folder = newFolder(
+          name,
+          d.courses.filter((c) => c.id !== id).map((c) => c.folder),
+          disk.entries(workspaceRoot(d, disk.defaultRoot)),
+          course.folder,
+        );
+      course.name = name;
+      // Class 行程 still named after the course follow the new name.
+      for (const e of d.events)
+        if (e.courseId === id && e.assignmentId === null && e.title === before)
+          e.title = name;
+      for (const time of times) d.events.push(classEvent(course, time));
+      return name;
+    },
+  );
 }
 
 /**
@@ -254,11 +180,7 @@ function parseTimes(inputs: readonly ClassTime[], none = false): ClassTime[] {
 }
 
 /** A weekly class 行程 for a 課程, from `time.date` to the end of its semester. */
-function classEvent(
-  d: Readonly<Data>,
-  course: Course,
-  time: ClassTime,
-): CalendarEvent {
+function classEvent(course: Course, time: ClassTime): CalendarEvent {
   return {
     id: crypto.randomUUID(),
     title: course.name,
@@ -283,7 +205,7 @@ export async function addClassTimes(
       (r: { name: string; ids: string[] }) => `新增上課時間：${r.name}`,
       (d) => {
         const course = findCourse(d, courseId);
-        const events = times.map((t) => classEvent(d, course, t));
+        const events = times.map((t) => classEvent(course, t));
         d.events.push(...events);
         return { name: course.name, ids: events.map((e) => e.id) };
       },

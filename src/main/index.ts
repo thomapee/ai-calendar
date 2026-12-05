@@ -28,6 +28,7 @@ import {
   realDisk,
   workspaceRoot,
 } from "./courses";
+import { folderGuard } from "./actions";
 import { printToPdf } from "./browser";
 import { createFiles, recycleOnly } from "./files";
 import { createHandlers, registerHandlers } from "./ipc";
@@ -87,6 +88,11 @@ function createWindow(): BrowserWindow {
 
 /** The main window, once `start` has made it. */
 let win: BrowserWindow | null = null;
+
+/** Sends the app's window an event, when there is a window. */
+function send(channel: string, payload: unknown): void {
+  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+}
 /** The `before-quit` listener, once `start` has made it. */
 let guard: ReturnType<typeof quitGuard> | null = null;
 
@@ -95,14 +101,15 @@ const recycle = recycleOnly((p) => shell.trashItem(p));
 
 async function start(): Promise<void> {
   const file = path.join(app.getPath("userData"), "data.json");
-  const { store, recovered, older } = await Store.open(file);
+  const { store, recovered } = await Store.open(file);
   const notice = recovered
-    ? `${older ? "資料檔是舊版 AI日曆 的格式" : "資料檔損毀"}，已另存為 ${path.basename(recovered)} 並重新開始`
+    ? `資料檔無法讀取，已另存為 ${path.basename(recovered)} 並重新開始`
     : null;
   const defaultRoot = path.join(
     app.getPath("documents"),
     defaultRootName(app.isPackaged),
   );
+  store.beforeSave(folderGuard(defaultRoot));
   const { idle } = followStore(store, defaultRoot);
   cleanTrash(workspaceRoot(store.data, defaultRoot), new Date()).catch(
     (err: unknown) => console.error("Cleaning 垃圾桶 failed:", err),
@@ -164,8 +171,7 @@ async function start(): Promise<void> {
     store,
     disk,
     onProgress: (progress) => {
-      if (win && !win.isDestroyed())
-        win.webContents.send(EVENT_CHANNELS.tronclass, progress);
+      send(EVENT_CHANNELS.tronclass, progress);
     },
   });
   let runtime: Promise<ModelRuntime> | null = null;
@@ -176,8 +182,7 @@ async function start(): Promise<void> {
     store,
     disk,
     onProgress: (progress) => {
-      if (win && !win.isDestroyed())
-        win.webContents.send(EVENT_CHANNELS.download, progress);
+      send(EVENT_CHANNELS.download, progress);
     },
   });
   const agent = createAgent({
@@ -203,8 +208,7 @@ async function start(): Promise<void> {
     reveal: (p) => shell.showItemInFolder(p),
     runtime: getRuntime,
     emit: (event) => {
-      if (win && !win.isDestroyed())
-        win.webContents.send(EVENT_CHANNELS.agent, event);
+      send(EVENT_CHANNELS.agent, event);
     },
   });
   guard = quitGuard({
@@ -253,10 +257,8 @@ async function start(): Promise<void> {
           app.exit(0);
         },
       }),
-    defaultRoot,
     push: (state) => {
-      if (win && !win.isDestroyed())
-        win.webContents.send(EVENT_CHANNELS.state, state);
+      send(EVENT_CHANNELS.state, state);
     },
   });
   // Only the main frame of the app's own window may call in.
@@ -279,8 +281,7 @@ async function start(): Promise<void> {
     );
   });
   store.onChange(() => {
-    if (win && !win.isDestroyed())
-      win.webContents.send(EVENT_CHANNELS.state, handlers.state());
+    send(EVENT_CHANNELS.state, handlers.state());
   });
   // With a saved account, TronClass is checked on every launch, in the background; a click on
   // 重新整理作業 meanwhile gets this run's result.

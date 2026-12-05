@@ -1,13 +1,6 @@
 import type { Store } from "../store";
-import {
-  ActionError,
-  addEvent,
-  addEvents,
-  deleteEvent,
-  deleteEvents,
-  updateEvent,
-} from "./index";
-import { input, openTempStore } from "./test-helpers";
+import { ActionError, addEvents, deleteEvents, updateEvent } from "./index";
+import { addEvent, deleteEvent, input, openTempStore } from "./test-helpers";
 
 let store: Store;
 beforeEach(async () => {

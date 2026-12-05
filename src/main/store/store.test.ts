@@ -48,15 +48,6 @@ test("a corrupt or invalid file is set aside, never overwritten", async () => {
   expect(store.data.events).toEqual([]);
 });
 
-test("a file in an earlier app's format is set aside as older, not broken", async () => {
-  await writeFile(file, JSON.stringify({ version: 4, events: [] }));
-  const { recovered, older } = await Store.open(file);
-  expect(recovered).toMatch(/data\.broken-.*\.json$/);
-  expect(older).toBe(true);
-  await writeFile(file, "{oops");
-  expect((await Store.open(file)).older).toBe(false);
-});
-
 test("a file from a newer app is refused and left as it is", async () => {
   await writeFile(file, JSON.stringify({ version: 7 }));
   await expect(Store.open(file)).rejects.toThrow("請安裝最新版");
@@ -255,4 +246,28 @@ test("after close, a change queued before it is saved and none after", async () 
   ).rejects.toThrow("closed");
   const { store: again } = await Store.open(file);
   expect(again.data.events.map((e) => e.title)).toEqual(["打工"]);
+});
+
+test("beforeSave runs before each change and undo, and a refusal or a failed save puts it back", async () => {
+  const { store } = await Store.open(file);
+  const log: string[] = [];
+  let refuse = false;
+  store.beforeSave(() => {
+    if (refuse) return Promise.reject(new Error("busy"));
+    log.push("prepare");
+    return Promise.resolve(() => {
+      log.push("put back");
+      return Promise.resolve();
+    });
+  });
+  await store.change("新增行程：a", (d) => void d.events.push(ev("a")));
+  refuse = true;
+  await expect(store.undo()).rejects.toThrow("busy");
+  expect(store.data.events).toHaveLength(1);
+  refuse = false;
+  await store.close();
+  await expect(
+    store.change("新增行程：b", (d) => void d.events.push(ev("b"))),
+  ).rejects.toThrow("closed");
+  expect(log).toEqual(["prepare", "prepare", "put back"]);
 });

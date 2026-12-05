@@ -1,6 +1,7 @@
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { z } from "zod";
-import { ActionError, addEvent } from "../../actions";
+import { ActionError } from "../../actions";
+import { addEvent } from "../../actions/test-helpers";
 import { input, openTempStore } from "../../actions/test-helpers";
 import { aiChanges, appTool, brief, MAX_OUTPUT_BYTES } from "./define";
 import { runTools } from "./test-run";

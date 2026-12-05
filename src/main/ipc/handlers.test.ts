@@ -44,7 +44,6 @@ function make(notice: string | null) {
     submitToTronClass: () => Promise.reject(new Error("unused")),
     clearAllData: () => Promise.resolve(),
     push: (s) => void pushed.push(s.notice),
-    defaultRoot: path.join(os.tmpdir(), "handlers-root"),
   });
 }
 

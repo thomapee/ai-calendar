@@ -7,24 +7,8 @@ import { openTempStore, schedule } from "./test-helpers";
 
 const ROOT = path.resolve("/ws");
 
-function disk(
-  entries: Record<string, string[]>,
-  move?: Disk["move"],
-): Disk & {
-  moves: [string, string][];
-} {
-  const moves: [string, string][] = [];
-  return {
-    defaultRoot: ROOT,
-    entries: (dir) => entries[dir] ?? [],
-    move:
-      move ??
-      ((from, to) => {
-        moves.push([from, to]);
-        return Promise.resolve();
-      }),
-    moves,
-  };
+function disk(entries: Record<string, string[]>): Disk {
+  return { defaultRoot: ROOT, entries: (dir) => entries[dir] ?? [] };
 }
 
 let store: Store;
@@ -43,29 +27,16 @@ test("a new course whose folder name is already on disk gets a number", async ()
   );
 });
 
-test("renaming onto a folder already on disk picks a free name and moves the folder first", async () => {
+test("renaming onto a folder already on disk picks a free name", async () => {
   const id = await addCourse(store, { name: "線代" });
   // On disk: the 線代 folder, and a 微積分 folder left by a deleted course.
-  const d = disk({ [ROOT]: ["微積分", "線代"] });
-  await updateCourse(store, id, { name: "微積分" }, d);
+  await updateCourse(
+    store,
+    id,
+    { name: "微積分" },
+    disk({ [ROOT]: ["微積分", "線代"] }),
+  );
   expect(store.data.courses[0]!.folder).toBe("微積分 (2)");
-  expect(d.moves).toEqual([
-    [path.join(ROOT, "線代"), path.join(ROOT, "微積分 (2)")],
-  ]);
-});
-
-test("a rename Windows refuses leaves the course as it was", async () => {
-  const busy = disk({}, () =>
-    Promise.reject(Object.assign(new Error("busy"), { code: "EBUSY" })),
-  );
-  const id = await addCourse(store, { name: "微積分" });
-  await expect(updateCourse(store, id, { name: "數學" }, busy)).rejects.toThrow(
-    "資料夾裡有檔案正在使用，請先關閉再改名",
-  );
-  expect(store.data.courses[0]).toMatchObject({
-    name: "微積分",
-    folder: "微積分",
-  });
 });
 
 test("a new 作業 whose folder is already on disk gets a number", async () => {

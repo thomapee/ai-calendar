@@ -1,18 +1,12 @@
 export { ActionError, BAD_INPUT, MAX_BATCH, parse, STOPPED } from "./errors";
-export {
-  addEvent,
-  addEvents,
-  deleteEvent,
-  deleteEvents,
-  updateEvent,
-} from "./events";
+export { addEvents, deleteEvents, updateEvent } from "./events";
 export { updateSettings } from "./settings";
 export {
   addClassTimes,
   addCourse,
   deleteCourses,
   newFolder,
-  undoStep,
+  folderGuard,
   updateCourse,
 } from "./courses";
 export {

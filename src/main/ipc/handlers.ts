@@ -43,9 +43,8 @@ import type {
 import {
   ActionError,
   BAD_INPUT,
-  undoStep,
-  addEvent,
-  deleteEvent,
+  addEvents,
+  deleteEvents,
   setWorkspaceRoot,
   updateAssignment,
   updateEvent,
@@ -120,8 +119,6 @@ export type HandlerDeps = {
   clearAllData: () => Promise<void>;
   /** Sends the window a new state, when there is a window. */
   push: (state: AppState) => void;
-  /** The default 工作資料夾, for the folders 復原 and 重做 rename. */
-  defaultRoot: string;
 };
 
 /** One function per `Api` invoke method, working on `store` and the course folders. */
@@ -141,7 +138,6 @@ export function createHandlers(
     submitToTronClass,
     clearAllData,
     push,
-    defaultRoot,
   }: HandlerDeps,
 ) {
   let pending = notice;
@@ -178,13 +174,14 @@ export function createHandlers(
       pending = null;
       return Promise.resolve(s);
     },
-    addEvent: (input: EventInput) => run(() => addEvent(store, input)),
+    addEvent: (input: EventInput) =>
+      run(async () => (await addEvents(store, [input]))[0]!),
     updateEvent: (id: string, patch: Partial<EventInput>, scope: Scope) =>
       run(async () => {
         await updateEvent(store, id, patch, scope);
       }),
     deleteEvent: (id: string, scope: Scope) =>
-      run(() => deleteEvent(store, id, scope)),
+      run(() => deleteEvents(store, [{ id, scope }])),
     updateSettings: (patch: WeekSettingsPatch) =>
       run(() => updateSettings(store, patch)),
 
@@ -298,8 +295,8 @@ export function createHandlers(
 
     clearAllData: () => run(() => clearAllData()),
 
-    undo: () => run(() => undoStep(store, "undo", defaultRoot)),
-    redo: () => run(() => undoStep(store, "redo", defaultRoot)),
+    undo: () => run(() => store.undo()),
+    redo: () => run(() => store.redo()),
   } satisfies Record<InvokeMethod, (...args: never[]) => Promise<unknown>> & {
     state: () => AppState;
     checkInBackground: () => void;

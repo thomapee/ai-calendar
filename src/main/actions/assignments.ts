@@ -8,7 +8,6 @@ import {
 } from "../../shared/schema";
 import type { Assignment, CalendarEvent, Data } from "../../shared/types";
 import {
-  assignmentDir,
   courseDir,
   folderName,
   NO_DISK,
@@ -16,13 +15,11 @@ import {
   type Disk,
 } from "../courses";
 import type { Changes } from "../store";
-import { findCourse, moveThen, newFolder } from "./courses";
+import { findCourse, newFolder } from "./courses";
 import { ActionError, parse, parseIds } from "./errors";
 
 /** How long a 讀書時段 is when no end is given. */
 const STUDY_MINUTES = 60;
-
-const CHANGED = "資料剛剛有變動，請再試一次";
 
 const ASSIGNMENTS = "作業";
 
@@ -98,45 +95,22 @@ export async function updateAssignment(
 ): Promise<void> {
   parse(idSchema, id);
   const value = parse(assignmentPatchSchema, patch);
-  // The folder move is planned from the data as it is now, and checked again on the data the
-  // change gets; the title and everything else are computed there.
-  const current = findAssignment(store.data, id);
-  const newTitle = (a: Assignment) =>
-    value.title === undefined ? a.title : value.title.trim();
-  const planned = newTitle(current);
-  checkTitle(planned);
-  const renamed = planned !== current.title && !path.isAbsolute(current.folder);
-  const folder = renamed
-    ? assignmentFolder(store.data, disk, current.courseId, planned, current)
-    : current.folder;
-
-  const commit = () =>
-    store.change(
-      (title: string) => `修改作業：${title}`,
-      (d) => {
-        const a = findAssignment(d, id);
-        if (folder !== current.folder && a.folder !== current.folder)
-          throw new ActionError(CHANGED);
-        const title = newTitle(a);
-        checkTitle(title);
-        const before = a.title;
-        Object.assign(a, value, { title });
-        if (folder !== current.folder) a.folder = folder;
-        // 讀書時段 still named after the 作業 follow the new title.
-        for (const e of d.events)
-          if (e.assignmentId === id && e.title === before) e.title = title;
-        return title;
-      },
-    );
-  if (folder === current.folder) return commit().then(() => undefined);
-  const root = workspaceRoot(store.data, disk.defaultRoot);
-  const course = findCourse(store.data, current.courseId);
-  return moveThen(
-    disk,
-    assignmentDir(root, course, current),
-    assignmentDir(root, course, { ...current, folder }),
-    commit,
-  ).then(() => undefined);
+  await store.change(
+    (title: string) => `修改作業：${title}`,
+    (d) => {
+      const a = findAssignment(d, id);
+      const before = a.title;
+      const title = value.title === undefined ? before : value.title.trim();
+      checkTitle(title);
+      if (title !== before && !path.isAbsolute(a.folder))
+        a.folder = assignmentFolder(d, disk, a.courseId, title, a);
+      Object.assign(a, value, { title });
+      // 讀書時段 still named after the 作業 follow the new title.
+      for (const e of d.events)
+        if (e.assignmentId === id && e.title === before) e.title = title;
+      return title;
+    },
+  );
 }
 
 /**

@@ -83,18 +83,6 @@ function newEvent(input: EventInput): CalendarEvent {
   );
 }
 
-export async function addEvent(
-  store: Changes,
-  input: EventInput,
-): Promise<string> {
-  const event = newEvent(input);
-  return store.change(`新增行程：${event.title}`, (d) => {
-    check(event);
-    d.events.push(event);
-    return event.id;
-  });
-}
-
 /** Adds 1 to 100 行程 as one undo entry; returns their ids in order. Any refusal adds none. */
 export async function addEvents(
   store: Changes,
@@ -170,19 +158,6 @@ function removeFrom(d: Data, id: string, where: Scope): string {
     d.events = d.events.filter((e) => e.id !== id);
   }
   return current.title;
-}
-
-export async function deleteEvent(
-  store: Changes,
-  id: string,
-  scope: Scope,
-): Promise<void> {
-  parse(idSchema, id);
-  const where = parse(scopeSchema, scope);
-  await store.change(
-    (title: string) => `刪除行程：${title}`,
-    (d) => removeFrom(d, id, where),
-  );
 }
 
 /** Deletes 1 to 100 行程 (or single occurrences) as one undo entry; any refusal deletes none. */

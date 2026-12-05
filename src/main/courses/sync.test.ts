@@ -6,7 +6,7 @@ import {
   addAssignment,
   addCourse,
   deleteCourses,
-  undoStep,
+  folderGuard,
   updateCourse,
 } from "../actions";
 import { Store } from "../store";
@@ -20,6 +20,7 @@ beforeEach(async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "sync-"));
   root = path.join(dir, "AI日曆");
   store = (await Store.open(path.join(dir, "data.json"))).store;
+  store.beforeSave(folderGuard(root));
   idle = followStore(store, root).idle;
 });
 
@@ -63,14 +64,29 @@ test("an undo whose folder is in use is refused, and the data and the disk still
   await updateCourse(store, c, { name: "微積分二" });
   await idle();
   const held = await open(path.join(root, "微積分二", "教材", "開著.txt"), "w");
-  await expect(undoStep(store, "undo", root)).rejects.toThrow("請先關閉再試");
+  await expect(store.undo()).rejects.toThrow("請先關閉再試");
   expect(store.data.courses[0]!.name).toBe("微積分二");
   expect(existsSync(path.join(root, "微積分二"))).toBe(true);
   await held.close();
-  await undoStep(store, "undo", root);
+  await store.undo();
   await idle();
   expect(store.data.courses[0]!.name).toBe("微積分");
   expect(existsSync(path.join(root, "微積分", "教材", "開著.txt"))).toBe(true);
+});
+
+test("a rename whose folder is in use is refused, and the course stays as it was", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  await idle();
+  const held = await open(path.join(root, "微積分", "教材", "開著.txt"), "w");
+  await expect(updateCourse(store, c, { name: "數學" })).rejects.toThrow(
+    "請先關閉再試",
+  );
+  await held.close();
+  expect(store.data.courses[0]).toMatchObject({
+    name: "微積分",
+    folder: "微積分",
+  });
+  expect(existsSync(path.join(root, "微積分"))).toBe(true);
 });
 
 test("deleting a course leaves its folder, and undo finds it again", async () => {

@@ -1,9 +1,10 @@
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { EventInput } from "../../shared/types";
+import type { EventInput, Scope } from "../../shared/types";
 import { Store, type Changes } from "../store";
 import { scheduleAssignments } from "./assignments";
+import { addEvents, deleteEvents } from "./events";
 
 export async function openTempStore(): Promise<Store> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "actions-"));
@@ -28,3 +29,10 @@ export const schedule = (
   scheduleAssignments(store, [{ assignmentId, ...input }]).then(
     (ids) => ids[0]!,
   );
+
+/** One 行程; resolves to its id. */
+export const addEvent = (store: Changes, event: EventInput) =>
+  addEvents(store, [event]).then((ids) => ids[0]!);
+
+export const deleteEvent = (store: Changes, id: string, scope: Scope) =>
+  deleteEvents(store, [{ id, scope }]);

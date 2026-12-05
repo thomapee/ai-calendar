@@ -65,7 +65,7 @@ export async function saveStream(
     await pipeline(stream, createWriteStream(tempPath), { signal });
     await inFolderTurn(dir, async () => {
       if (replace) {
-        await setReadOnly(destPath, false).catch(() => undefined);
+        await setReadOnly(destPath, false);
         await copyFile(tempPath, destPath);
         return;
       }

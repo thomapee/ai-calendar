@@ -46,24 +46,3 @@ export function folderOf(
   const dir = assignmentDir(root, course, a);
   return kind === "作業" ? dir : path.join(dir, kind);
 }
-
-/** Every folder the app keeps: each 課程 and its 教材, each 作業 and its 附件 and 產出. */
-export function courseFolders(
-  data: Readonly<Data>,
-  defaultRoot: string,
-): string[] {
-  const root = workspaceRoot(data, defaultRoot);
-  const courses = new Map(data.courses.map((c) => [c.id, c]));
-  return [
-    ...data.courses.flatMap((c) => {
-      const dir = courseDir(root, c);
-      return [dir, path.join(dir, "教材")];
-    }),
-    ...data.assignments.flatMap((a) => {
-      const course = courses.get(a.courseId);
-      if (!course) return [];
-      const dir = assignmentDir(root, course, a);
-      return [dir, path.join(dir, "附件"), path.join(dir, "產出")];
-    }),
-  ];
-}

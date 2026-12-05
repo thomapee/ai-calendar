@@ -1,6 +1,4 @@
-import path from "node:path";
-import type { Disk } from "../courses";
-import type { Changes, Store } from "../store";
+import type { Store } from "../store";
 import {
   addAssignment,
   deleteAssignments,
@@ -12,8 +10,14 @@ import {
   deleteCourses,
   updateCourse,
 } from "./courses";
-import { addEvent, deleteEvent, updateEvent } from "./events";
-import { input, openTempStore, schedule } from "./test-helpers";
+import { updateEvent } from "./events";
+import {
+  addEvent,
+  deleteEvent,
+  input,
+  openTempStore,
+  schedule,
+} from "./test-helpers";
 
 let store: Store;
 beforeEach(async () => {
@@ -90,82 +94,6 @@ test("two courses with one name added back to back: the second is refused", asyn
   ]);
   expect(results.map((r) => r.status)).toEqual(["fulfilled", "rejected"]);
   expect(store.data.courses).toHaveLength(1);
-});
-
-describe("a failed save after a folder rename", () => {
-  const ROOT = path.resolve("/ws");
-
-  function failing(real: Store): Changes {
-    return {
-      get data() {
-        return real.data;
-      },
-      change: () => Promise.reject(new Error("disk full")),
-    } as Changes;
-  }
-
-  function disk(): Disk & { moves: [string, string][] } {
-    const moves: [string, string][] = [];
-    return {
-      defaultRoot: ROOT,
-      entries: () => [],
-      move: (from, to) => {
-        moves.push([from, to]);
-        return Promise.resolve();
-      },
-      moves,
-    };
-  }
-
-  test("a 課程 folder is renamed back", async () => {
-    const id = await addCourse(store, { name: "線代" });
-    const d = disk();
-    await expect(
-      updateCourse(failing(store), id, { name: "微積分" }, d),
-    ).rejects.toThrow("disk full");
-    expect(d.moves).toEqual([
-      [path.join(ROOT, "線代"), path.join(ROOT, "微積分")],
-      [path.join(ROOT, "微積分"), path.join(ROOT, "線代")],
-    ]);
-  });
-
-  test("a 作業 folder is renamed back", async () => {
-    const c = await addCourse(store, { name: "微積分" });
-    const id = await addAssignment(store, c, { title: "報告" });
-    const d = disk();
-    await expect(
-      updateAssignment(failing(store), id, { title: "期中報告" }, d),
-    ).rejects.toThrow("disk full");
-    expect(d.moves).toHaveLength(2);
-    expect(d.moves[1]).toEqual([d.moves[0]![1], d.moves[0]![0]]);
-  });
-
-  test("renaming a 課程 deleted meanwhile moves the folder back too", async () => {
-    const id = await addCourse(store, { name: "線代" });
-    const d = disk();
-    const rename = updateCourse(store, id, { name: "微積分" }, d);
-    const del = deleteCourses(store, [id]);
-    await expect(rename).rejects.toThrow("找不到這個課程");
-    await del;
-    expect(d.moves).toHaveLength(2);
-  });
-
-  test("a failed move back is logged, and the original error stands", async () => {
-    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
-    const id = await addCourse(store, { name: "線代" });
-    let n = 0;
-    const d: Disk = {
-      defaultRoot: ROOT,
-      entries: () => [],
-      move: () =>
-        ++n === 1 ? Promise.resolve() : Promise.reject(new Error("busy")),
-    };
-    await expect(
-      updateCourse(failing(store), id, { name: "微積分" }, d),
-    ).rejects.toThrow("disk full");
-    expect(log).toHaveBeenCalled();
-    log.mockRestore();
-  });
 });
 
 test("updateEvent returns the new id for a split occurrence, else the edited id", async () => {

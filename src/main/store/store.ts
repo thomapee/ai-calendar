@@ -49,12 +49,12 @@ function fromVersion5(raw: unknown): unknown {
 type Entry = { label: string; data: Data };
 
 /**
- * Runs before an undo or redo is saved, with the data now and the data it brings back; what it
- * throws refuses the step. It returns what puts its own work back, should the save then fail.
+ * Runs before a change, undo or redo is saved, with the data now and the data about to be saved;
+ * what it throws refuses the save. It returns what puts its own work back, should the save fail.
  */
-export type StepPrepare = (
+export type BeforeSave = (
   current: Readonly<Data>,
-  target: Readonly<Data>,
+  next: Readonly<Data>,
 ) => Promise<() => Promise<void>>;
 
 /** The app's data file: kept in memory, saved whole on every change, with undo and redo. */
@@ -67,6 +67,7 @@ export class Store {
   /** Mutations run one at a time, in the order they were asked for. */
   #queue: Promise<unknown> = Promise.resolve();
   #closed = false;
+  #beforeSave: BeforeSave | null = null;
 
   private constructor(file: string, data: Data) {
     this.#file = file;
@@ -77,22 +78,18 @@ export class Store {
    * Opens the data file. A missing file starts from defaults. A file written by a newer app is
    * refused and left as it is. A file that cannot be read as current data is moved aside as
    * `data.broken-<timestamp>.json` before starting fresh, so the only copy is never overwritten;
-   * `recovered` is that copy's path, and `older` whether it was an earlier app's format.
+   * `recovered` is that copy's path.
    */
   static async open(
     file: string,
     now: () => Date = () => new Date(),
-  ): Promise<{ store: Store; recovered: string | null; older: boolean }> {
+  ): Promise<{ store: Store; recovered: string | null }> {
     let text: string;
     try {
       text = await readFile(file, "utf8");
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
-      return {
-        store: new Store(file, defaultData()),
-        recovered: null,
-        older: false,
-      };
+      return { store: new Store(file, defaultData()), recovered: null };
     }
     let raw: unknown = undefined;
     try {
@@ -102,11 +99,7 @@ export class Store {
     }
     const parsed = dataSchema.safeParse(fromVersion5(raw));
     if (parsed.success)
-      return {
-        store: new Store(file, parsed.data),
-        recovered: null,
-        older: false,
-      };
+      return { store: new Store(file, parsed.data), recovered: null };
     const version = versionOf(raw);
     if (version !== null && version > 6)
       throw new Error("資料檔是較新版本的 AI日曆 寫的，請安裝最新版再開啟。");
@@ -114,11 +107,7 @@ export class Store {
     const { dir, name } = path.parse(file);
     const aside = path.join(dir, `${name}.broken-${fileStamp(now())}.json`);
     await rename(file, aside);
-    return {
-      store: new Store(file, defaultData()),
-      recovered: aside,
-      older: version !== null && version < 5,
-    };
+    return { store: new Store(file, defaultData()), recovered: aside };
   }
 
   get data(): Readonly<Data> {
@@ -131,6 +120,11 @@ export class Store {
 
   canRedo(): boolean {
     return this.#future.length > 0;
+  }
+
+  /** Sets what runs before every save that records history (folder renames, say). */
+  beforeSave(hook: BeforeSave): void {
+    this.#beforeSave = hook;
   }
 
   onChange(cb: (data: Readonly<Data>) => void): () => void {
@@ -158,8 +152,7 @@ export class Store {
     return this.#serial(async () => {
       const draft = structuredClone(this.#data);
       const result = fn(draft);
-      const next = dataSchema.parse(draft);
-      const previous = await this.#commit(next);
+      const previous = await this.#guarded(dataSchema.parse(draft));
       this.#past.push({
         label: typeof label === "function" ? label(result) : label,
         data: previous,
@@ -181,31 +174,22 @@ export class Store {
     });
   }
 
-  undo(prepare?: StepPrepare): Promise<string | null> {
-    return this.#serial(() => this.#step(this.#past, this.#future, prepare));
+  undo(): Promise<string | null> {
+    return this.#serial(() => this.#step(this.#past, this.#future));
   }
 
-  redo(prepare?: StepPrepare): Promise<string | null> {
-    return this.#serial(() => this.#step(this.#future, this.#past, prepare));
+  redo(): Promise<string | null> {
+    return this.#serial(() => this.#step(this.#future, this.#past));
   }
 
   /** Restores the newest entry of `from`; the entry leaves `from` only once saved. */
-  async #step(
-    from: Entry[],
-    to: Entry[],
-    prepare?: StepPrepare,
-  ): Promise<string | null> {
+  async #step(from: Entry[], to: Entry[]): Promise<string | null> {
     const entry = from.at(-1);
     if (!entry) return null;
-    const target = { ...entry.data, settings: this.#data.settings };
-    const putBack = await prepare?.(this.#data, target);
-    let previous: Data;
-    try {
-      previous = await this.#commit(target);
-    } catch (err) {
-      await putBack?.();
-      throw err;
-    }
+    const previous = await this.#guarded({
+      ...entry.data,
+      settings: this.#data.settings,
+    });
     from.pop();
     to.push({ label: entry.label, data: previous });
     this.#notify();
@@ -221,6 +205,17 @@ export class Store {
       this.#closed = true;
       return Promise.resolve();
     });
+  }
+
+  /** Runs the before-save hook, then saves `next`; a failed save puts the hook's work back. */
+  async #guarded(next: Data): Promise<Data> {
+    const putBack = await this.#beforeSave?.(this.#data, next);
+    try {
+      return await this.#commit(next);
+    } catch (err) {
+      await putBack?.();
+      throw err;
+    }
   }
 
   /** Saves `next` and makes it current; returns the state it replaced. */

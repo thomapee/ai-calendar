@@ -1,6 +1,5 @@
 import { updateAiSettings } from "./ai-settings";
-import { addEvent } from "./events";
-import { openTempStore } from "./test-helpers";
+import { addEvent, openTempStore } from "./test-helpers";
 
 describe("updateAiSettings", () => {
   it("changes only the given fields, and undo leaves them", async () => {

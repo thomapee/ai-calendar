@@ -44,7 +44,6 @@ export type AssignmentPatch = Partial<Pick<Assignment, "status">>;
 /** Everything the renderer can ask of the main process (`window.api`). */
 export interface Api {
   getState(): Promise<AppState>;
-  /** The installed app version, such as "0.1.0". */
   addEvent(input: EventInput): Promise<Result<string>>;
   updateEvent(
     id: string,
