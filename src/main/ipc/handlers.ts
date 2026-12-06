@@ -186,6 +186,8 @@ export function createHandlers(
 
     listFiles: (kind: FileKind, id: string) =>
       run(() => files.listFiles(kind, id)),
+    openMaterial: (courseId: string, name: string) =>
+      run(() => files.openMaterial(courseId, name)),
     openFolder: (kind: FolderKind, id: string) =>
       run(() => files.openFolder(kind, id)),
 

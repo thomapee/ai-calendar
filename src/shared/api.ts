@@ -57,6 +57,8 @@ export interface Api {
   chooseWorkspaceRoot(): Promise<Result<boolean>>;
 
   listFiles(kind: FileKind, id: string): Promise<Result<FileListing>>;
+  /** Opens a file of a course's 教材 folder in its default app. */
+  openMaterial(courseId: string, name: string): Promise<Result>;
   openFolder(kind: FolderKind, id: string): Promise<Result>;
 
   agentView(): Promise<Result<AgentView>>;
@@ -129,6 +131,7 @@ const methods = [
   "updateAssignment",
   "chooseWorkspaceRoot",
   "listFiles",
+  "openMaterial",
   "openFolder",
   "agentView",
   "agentConversations",

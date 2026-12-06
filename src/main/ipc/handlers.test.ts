@@ -28,6 +28,7 @@ function make(notice: string | null) {
     store,
     defaultRoot: path.join(os.tmpdir(), "handlers-root"),
     openPath: () => Promise.resolve(""),
+    reveal: () => {},
     settled: () => Promise.resolve(),
   });
   return createHandlers(store, notice, files, {

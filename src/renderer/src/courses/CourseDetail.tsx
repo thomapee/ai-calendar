@@ -4,6 +4,7 @@ import { Button, report } from "../ui";
 import { useClock } from "../week";
 import { DownloadButton } from "./download";
 import { canMakeUp, groupAssignments } from "./groups";
+import { Materials } from "./Materials";
 
 type Props = {
   data: Readonly<Data>;
@@ -12,7 +13,7 @@ type Props = {
   onMessage: (message: string) => void;
 };
 
-/** One course: its 作業, split by where they stand. */
+/** One course: its 教材 and its 作業, split by where they stand. */
 export function CourseDetail({
   data,
   courseId,
@@ -55,6 +56,8 @@ export function CourseDetail({
             </div>
           )}
         </div>
+
+        <Materials courseId={courseId} onMessage={onMessage} />
 
         <section className="flex flex-col gap-4">
           <h2 className="text-[15px] font-semibold">作業</h2>

@@ -119,6 +119,7 @@ async function start(): Promise<void> {
     store,
     defaultRoot,
     openPath: (p) => shell.openPath(p),
+    reveal: (p) => shell.showItemInFolder(p),
     settled: idle,
   });
   const pickFolder = async () => {

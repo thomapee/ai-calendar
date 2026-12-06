@@ -13,6 +13,7 @@ let store: Store;
 let courseId: string;
 let assignmentId: string;
 let opened: string[];
+let revealed: string[];
 let files: ReturnType<typeof createFiles>;
 
 beforeEach(async () => {
@@ -24,12 +25,16 @@ beforeEach(async () => {
   assignmentId = await addAssignment(store, courseId, { title: "期中報告" });
   await idle();
   opened = [];
+  revealed = [];
   files = createFiles({
     store,
     defaultRoot: root,
     openPath: (p) => {
       opened.push(p);
       return Promise.resolve("");
+    },
+    reveal: (p) => {
+      revealed.push(p);
     },
     settled: idle,
   });
@@ -82,4 +87,28 @@ test("a kind or id that is not one is refused", async () => {
 test("openFolder opens the 作業 folder", async () => {
   await files.openFolder("作業", assignmentId);
   expect(opened).toEqual([path.join(root, "微積分", "作業", "期中報告")]);
+});
+
+test("openMaterial opens a 教材 file, and shows a program in File Explorer instead of running it", async () => {
+  await writeFile(path.join(教材(), "ch1.pdf"), "pdf");
+  await writeFile(path.join(教材(), "setup.exe"), "exe");
+  await files.openMaterial(courseId, "ch1.pdf");
+  await files.openMaterial(courseId, "setup.exe");
+  expect(opened).toEqual([path.join(教材(), "ch1.pdf")]);
+  expect(revealed).toEqual([path.join(教材(), "setup.exe")]);
+});
+
+test("openMaterial refuses names outside the 教材 folder and files that are not there", async () => {
+  await writeFile(path.join(root, "微積分", "secret.txt"), "x");
+  for (const name of [
+    String.raw`..\secret.txt`,
+    "../secret.txt",
+    "..",
+    "",
+    "沒有.pdf",
+  ])
+    await expect(files.openMaterial(courseId, name)).rejects.toThrow(
+      "找不到這個檔案",
+    );
+  expect(opened).toEqual([]);
 });

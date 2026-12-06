@@ -56,6 +56,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     updateAssignment: () => ok(undefined),
     chooseWorkspaceRoot: () => ok(false),
     listFiles: () => ok({ folder: "C:\\f", files: [] }),
+    openMaterial: () => ok(undefined),
     openFolder: () => ok(undefined),
     agentView: () => ok(emptyAgentView),
     agentConversations: () => ok([]),

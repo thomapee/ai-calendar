@@ -176,3 +176,50 @@ test("a running 下載教材 shows how far it is", async () => {
   act(() => finish());
   expect(await screen.findByRole("button", { name: "下載教材" })).toBeEnabled();
 });
+
+test("a course lists its 教材, opens one when clicked, and reads the folder again after a 下載", async () => {
+  const state = testState({ courses: [{ ...course, tronclassId: 5 }] });
+  const entry = (name: string) => ({
+    name,
+    isFolder: false,
+    size: 1,
+    modified: "2026-12-01T00:00:00.000Z",
+  });
+  let names = ["ch1.pdf"];
+  const listFiles = vi.fn(() =>
+    Promise.resolve({
+      ok: true as const,
+      value: { folder: "C:\\f", files: names.map(entry) },
+    }),
+  );
+  const openMaterial = vi
+    .fn()
+    .mockResolvedValue({ ok: true, value: undefined });
+  window.api = fakeApi(state, { listFiles, openMaterial });
+  render(
+    <CoursesPage
+      state={state}
+      header={() => null}
+      toast={null}
+      onMessage={vi.fn()}
+      courseId="c1"
+      assignmentId={null}
+      onSelect={vi.fn()}
+      onAskAi={vi.fn()}
+    />,
+  );
+  expect(listFiles).toHaveBeenCalledWith("教材", "c1");
+  await userEvent.click(await screen.findByRole("button", { name: "ch1.pdf" }));
+  expect(openMaterial).toHaveBeenCalledWith("c1", "ch1.pdf");
+
+  names = ["ch1.pdf", "ch2.pdf"];
+  await userEvent.click(screen.getByRole("button", { name: "下載教材" }));
+  expect(
+    await screen.findByRole("button", { name: "ch2.pdf" }),
+  ).toBeInTheDocument();
+});
+
+test("a course with no 教材 says so", async () => {
+  setup([course], "c1");
+  expect(await screen.findByText("沒有教材。")).toBeInTheDocument();
+});

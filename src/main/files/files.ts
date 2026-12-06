@@ -1,6 +1,8 @@
+import { existsSync } from "node:fs";
 import { lstat, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import { runsWhenOpened } from "../../shared/attachments";
 import { idSchema } from "../../shared/schema";
 import type {
   FileEntry,
@@ -20,6 +22,8 @@ export type FileDeps = {
   defaultRoot: string;
   /** Electron's shell.openPath: resolves to "" on success, else an error message. */
   openPath: (fullPath: string) => Promise<string>;
+  /** Shows a file in File Explorer (shell.showItemInFolder). */
+  reveal: (fullPath: string) => void;
   /** Resolves once folders have caught up with the latest data change. */
   settled: () => Promise<void>;
 };
@@ -79,6 +83,24 @@ export function createFiles(deps: FileDeps) {
           a.name.localeCompare(b.name, "zh-Hant-TW"),
       );
       return { folder: dir, files };
+    },
+
+    /** Opens one file directly inside a course's 教材 folder; any other name is refused. */
+    async openMaterial(courseId: string, name: string): Promise<void> {
+      check(z.string(), name);
+      const dir = await folder("教材", courseId);
+      const file = path.join(dir, name);
+      const plain =
+        name !== "" &&
+        name !== "." &&
+        name !== ".." &&
+        !/[\\/]/.test(name) &&
+        path.dirname(file) === dir;
+      if (!plain || !existsSync(file)) throw new ActionError("找不到這個檔案");
+      // A program is shown in File Explorer, never run from here.
+      if (runsWhenOpened(file)) return deps.reveal(file);
+      const error = await deps.openPath(file);
+      if (error) throw new ActionError("無法開啟這個檔案");
     },
 
     async openFolder(kind: FolderKind, id: string): Promise<void> {
