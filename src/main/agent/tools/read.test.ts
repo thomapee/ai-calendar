@@ -88,17 +88,23 @@ describe("readCalendar", () => {
 });
 
 describe("readCourses", () => {
-  it("gives one line per course with its id and unfinished 作業", async () => {
+  it("lists each course with its unfinished 作業 by title, id and due", async () => {
     const { store, courseId } = await sample();
-    await addAssignment(store, courseId, { title: "期中報告" });
+    const open = await addAssignment(store, courseId, {
+      title: "期中報告",
+      due: "2026-11-28T23:59",
+      description: "寫三頁",
+    });
     const done = await addAssignment(store, courseId, { title: "小考" });
     await updateAssignment(store, done, { status: "已繳交" });
     const other = await addCourse(store, { name: "國文" });
     const text = readCourses(store.data);
-    const lines = text.split("\n");
-    expect(lines[0]).toBe(`統計學（id: ${courseId}，未完成作業 1）`);
-    expect(lines[1]).toBe(`國文（id: ${other}，未完成作業 0）`);
-    expect(text).not.toContain("期中報告");
+    expect(text.split("\n")).toEqual([
+      `統計學（id: ${courseId}）`,
+      `  作業：期中報告（id: ${open}，截止 2026-11-28（六）23:59）`,
+      `國文（id: ${other}，沒有未完成作業）`,
+    ]);
+    expect(text).not.toContain("寫三頁");
     expect(text).not.toContain(ROOT);
   });
 

@@ -88,14 +88,24 @@ export function readCalendar(
   return [`${header}：`, ...rows.map((r) => r.line)].join("\n");
 }
 
-/** One line per 課程 (name, id, unfinished 作業); the details are `readCourse`. */
+/**
+ * Every 課程 (name, id) with its unfinished 作業 (title, id, due) under it, so the model finds a
+ * 作業 by name in one call; folders and descriptions are `readCourse`.
+ */
 export function readCourses(data: Readonly<Data>): string {
-  const lines = data.courses.map((c) => {
+  const lines: string[] = [];
+  for (const c of data.courses) {
     const open = data.assignments.filter(
       (a) => a.courseId === c.id && a.status === "未完成",
-    ).length;
-    return `${c.name}（id: ${c.id}，未完成作業 ${open}）`;
-  });
+    );
+    lines.push(
+      `${c.name}（id: ${c.id}${open.length === 0 ? "，沒有未完成作業" : ""}）`,
+    );
+    for (const a of open)
+      lines.push(
+        `  作業：${a.title}（id: ${a.id}，${a.due ? `截止 ${dueText(a.due)}` : "無截止日"}）`,
+      );
+  }
   if (lines.length === 0) lines.push("還沒有課程。");
   return lines.join("\n");
 }
@@ -155,7 +165,7 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_courses",
       label: APP_TOOL_LABELS.read_courses!,
       description:
-        "No id: every course, one line each (name, id, unfinished count). id: that course's folders, unfinished assignments (due, folder) and finished ones as titles.",
+        "No id: every course with its unfinished assignments (title, id, due). id: that course's folders, unfinished assignments (due, description, folder) and finished ones as titles.",
       params: z.object({ id: z.string().optional() }),
       run: ({ id }) =>
         Promise.resolve(
