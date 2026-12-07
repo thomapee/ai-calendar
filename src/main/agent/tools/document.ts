@@ -20,8 +20,8 @@ export type DocumentDeps = {
   python: { exe: string; script: string } | null;
 };
 
-/** Pages (or slides, or sheets) a call reads when `pages` is not given. */
-const DEFAULT_PAGES = 20;
+/** The last page when `pages` gives none: a call reads on to the end, or until the cap. */
+const TO_END = 1_000_000;
 const TIMEOUT_MS = 120_000;
 export const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
 const FAILED = "讀取文件失敗，請再試一次";
@@ -36,6 +36,8 @@ type Result = {
   /** Some page had a picture left out: a call sends at most 8. */
   capped?: boolean;
   pages: Page[];
+  /** Long running text: its headings (lines starting with #), each with the 段 it is in. */
+  outline?: [number, string][];
 };
 
 const NOTES: Record<Why, string> = {
@@ -44,15 +46,19 @@ const NOTES: Record<Why, string> = {
   asked: "（見附圖）",
 };
 
-/** "3" or "5-12" as [first, last]; the range is cut to `DEFAULT_PAGES` pages. */
+/**
+ * "3" or "5-12" as [first, last]; none is the whole file. A call reads as many of them as fit
+ * under the output cap: a page cap would leave room unused, and the model would read the rest
+ * with code of its own, without the pictures.
+ */
 function parsePages(pages: string | undefined): [number, number] {
-  if (pages === undefined || pages.trim() === "") return [1, DEFAULT_PAGES];
+  if (pages === undefined || pages.trim() === "") return [1, TO_END];
   const m = /^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*$/.exec(pages);
   const first = Number(m?.[1]);
   const last = m?.[2] === undefined ? first : Number(m[2]);
   if (!m || first < 1 || last < first)
     throw new ActionError('頁碼的寫法要像 "3" 或 "5-12"');
-  return [first, Math.min(last, first + DEFAULT_PAGES - 1)];
+  return [first, last];
 }
 
 /** One run of the script, which prints the pages as JSON. */
@@ -97,7 +103,7 @@ async function runPython(
 }
 
 /**
- * The text of a PDF, Word, PowerPoint or Excel file, extracted by code (the bundled
+ * The text of a PDF, Word, PowerPoint, Excel or HTML file, extracted by code (the bundled
  * Python), with page images for pages that hold little text. Read-only, so it works on 教材 too.
  * The model reaches it through `read` (`withDocuments`).
  */
@@ -133,6 +139,7 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
               String(last),
               temp,
               args.pageImages ? "all" : "auto",
+              String(TEXT_BUDGET),
             ],
             ctx?.signal,
           );
@@ -146,8 +153,10 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
   ];
 }
 
-/** The pages' text is kept under this many UTF-8 bytes, leaving room for the closing note. */
-const TEXT_BUDGET = MAX_OUTPUT_BYTES - 2048;
+/** The headings of the 段 not read yet are kept under this many UTF-8 bytes. */
+const OUTLINE_BUDGET = 6144;
+/** The pages' text is kept under this many UTF-8 bytes, leaving room for the notes. */
+const TEXT_BUDGET = MAX_OUTPUT_BYTES - 2048 - OUTLINE_BUDGET;
 
 const bytes = (text: string) => Buffer.byteLength(text, "utf-8");
 
@@ -210,11 +219,13 @@ ${text}`
       const first = r.pages[0]!.n;
       const more =
         last < r.total
-          ? `。要看後面的，用 pages 指定，例如 "${last + 1}-${Math.min(r.total, last + DEFAULT_PAGES)}"`
+          ? `。要看後面的，用 pages 指定，例如 "${last + 1}-${r.total}"`
           : "";
       parts.push(
         `（共 ${r.total} ${r.unit}，這次讀了第 ${first}–${last} ${r.unit}${cutShort ? "，最後一個太長只列出前面" : ""}${more}）`,
       );
+      const rest = outlineAfter(r.outline ?? [], last, r.unit);
+      if (rest) parts.push(rest);
     }
   }
   if (r.capped)
@@ -224,15 +235,40 @@ ${text}`
   return { text: parts.join("\n\n"), images };
 }
 
+/**
+ * The headings in the 段 after `last`, so the model picks the ones it needs instead of reading
+ * everything or mapping the file with code of its own; cut to `OUTLINE_BUDGET`.
+ */
+function outlineAfter(
+  outline: [number, string][],
+  last: number,
+  unit: string,
+): string {
+  const by = new Map<number, string[]>();
+  for (const [n, heading] of outline)
+    if (n > last) by.set(n, [...(by.get(n) ?? []), heading]);
+  if (by.size === 0) return "";
+  let text = "後面各段的標題：";
+  for (const [n, headings] of by) {
+    const line = `\n第 ${n} ${unit}：${headings.join("／")}`;
+    if (bytes(text) + bytes(line) > OUTLINE_BUDGET - 64) {
+      text += "\n（標題太多，後面省略）";
+      break;
+    }
+    text += line;
+  }
+  return text;
+}
+
 /** Files `read` hands to the document reader; everything else goes to Pi's own read. */
-const DOCUMENT = /\.(?:pdf|docx|pptx|xlsx)$/i;
+const DOCUMENT = /\.(?:pdf|docx|pptx|xlsx|html?)$/i;
 
 type Props = Record<string, unknown>;
 const propsOf = (t: ToolDefinition): Props =>
   (t.parameters as unknown as { properties: Props }).properties;
 
 /**
- * Pi's `read` that also reads documents: a PDF, docx, pptx or xlsx goes to `document` (the tool
+ * Pi's `read` that also reads documents: a PDF, docx, pptx, xlsx or html goes to `document` (the tool
  * `documentTools` makes) with `pages` and `pageImages`, anything else to `read` with `offset` and
  * `limit`. One tool for every file, as the model expects.
  */

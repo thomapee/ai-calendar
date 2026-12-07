@@ -83,7 +83,23 @@ w = openpyxl.Workbook(); w.active.title = "成績"; w.active.append(["姓名", "
     expect(sheet).toContain("小明\t90");
   });
 
-  it("gives the first 20 pages of a PDF with the total, and the others by pages", async () => {
+  it("reads an html page's text and the prose its scripts hold, not their code", async () => {
+    const s = await setup();
+    await writeFile(
+      path.join(s.root, "a.html"),
+      `<html><head><title>標題</title><style>p{color:red}</style></head>
+<body><h1>互動教材</h1><p>第一段&amp;說明</p>
+<script>const CONTENT = {"ch1": "# 第一章\\n\\n生成式 AI 是工具，不是魔法。"};
+function go(){ if (a) { b = "x"; } }</script></body></html>`,
+    );
+    const text = await s.text({ path: "a.html" });
+    expect(text).toMatch(/互動教材\s+第一段&說明/);
+    expect(text).toContain("# 第一章\n\n生成式 AI 是工具，不是魔法。");
+    expect(text).not.toContain("color");
+    expect(text).not.toContain("function");
+  });
+
+  it("gives every page of a PDF that fits in one call, and some by pages", async () => {
     const s = await setup();
     const pdf = path.join(s.materials, "課本.pdf").replace(/\\/g, "/");
     s.make(`
@@ -95,10 +111,8 @@ d.save("${pdf}")
 `);
     const first = await s.text({ path: s.materials + "\\課本.pdf" });
     expect(first).toContain("page 1 ");
-    expect(first).toContain("page 20 ");
-    expect(first).not.toContain("page 21 ");
-    expect(first).toContain("共 25 頁");
-    expect(first).toContain('"21-25"');
+    expect(first).toContain("page 25 ");
+    expect(first).toContain("共 25 頁，這次讀了第 1–25 頁）");
     const rest = await s.text({
       path: path.join(s.materials, "課本.pdf"),
       pages: "21-25",
@@ -128,10 +142,10 @@ d.save("${pdf}")
     expect(read).not.toBeNull();
     const last = Number(read![1]);
     expect(last).toBeGreaterThan(1);
-    expect(last).toBeLessThan(20);
+    expect(last).toBeLessThan(30);
     expect(text).toContain(`Page ${last} `);
     expect(text).not.toContain(`Page ${last + 1} `);
-    expect(text).toContain(`"${last + 1}-`);
+    expect(text).toContain(`"${last + 1}-30"`);
     expect(text).not.toContain("內容太長");
     const next = await s.text({
       path: "厚.pdf",
@@ -163,6 +177,26 @@ d.save("${docx}")
     expect(
       await s.text({ path: "長.docx", pages: String(total) }),
     ).not.toContain("要看其他的");
+  });
+
+  it("lists the headings of the 段 not read yet, not those in code blocks", async () => {
+    const s = await setup();
+    const docx = path.join(s.root, "書.docx").replace(/\\/g, "/");
+    s.make(`
+from docx import Document
+d = Document()
+for ch in range(1, 4):
+    d.add_heading("第 %d 章 標題" % ch, 1)
+    for _ in range(15): d.add_paragraph("壹" * 1000)
+d.add_paragraph("\`\`\`"); d.add_paragraph("# 程式裡的註解"); d.add_paragraph("\`\`\`")
+d.save("${docx}")
+`);
+    const first = await s.text({ path: "書.docx" });
+    expect(first).toContain("# 第 1 章 標題");
+    expect(first).toMatch(/後面各段的標題：\n第 \d+ 段：第 2 章 標題/);
+    expect(first).toMatch(/第 \d+ 段：第 3 章 標題/);
+    expect(first).not.toContain("程式裡的註解");
+    expect(Buffer.byteLength(first)).toBeLessThanOrEqual(50 * 1024);
   });
 
   it("returns an image for a page with little text, and leaves 教材 untouched", async () => {
