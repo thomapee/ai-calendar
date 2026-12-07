@@ -221,13 +221,53 @@ export function powershellTool(
       env: { ...context.env, AI_CALENDAR_ROOT: cwd },
     }),
   });
-  const execute: typeof base.execute = (id, params, signal, onUpdate, ctx) =>
-    base.execute(
-      id,
-      { ...params, timeout: timeoutOf(params.timeout) },
-      signal,
-      onUpdate,
-      ctx,
-    );
+  const execute: typeof base.execute = async (
+    id,
+    params,
+    signal,
+    onUpdate,
+    ctx,
+  ) => {
+    try {
+      const result = await base.execute(
+        id,
+        { ...params, timeout: timeoutOf(params.timeout) },
+        signal,
+        onUpdate,
+        ctx,
+      );
+      return {
+        ...result,
+        content: result.content.map((part) =>
+          part.type === "text"
+            ? { ...part, text: shortLines(part.text) }
+            : part,
+        ),
+      };
+    } catch (err) {
+      // A failed command's output comes as the error's message.
+      if (err instanceof Error) err.message = shortLines(err.message);
+      throw err;
+    }
+  };
   return { ...base, execute, executionMode: "sequential" } as ToolDefinition;
+}
+
+/** Characters of one output line the model sees. */
+export const MAX_LINE = 2000;
+
+/**
+ * `text` with every line cut to `MAX_LINE` characters: a minified script, a base64 picture or a
+ * one-line JSON file that Select-String or Get-Content prints would fill the output with tokens
+ * that tell the model nothing.
+ */
+export function shortLines(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line.length > MAX_LINE
+        ? `${line.slice(0, MAX_LINE)}…（這行共 ${line.length} 字，後面省略）`
+        : line,
+    )
+    .join("\n");
 }

@@ -8,9 +8,11 @@ import { promisify } from "node:util";
 import { loadPi } from "./pi";
 import {
   DEFAULT_TIMEOUT,
+  MAX_LINE,
   powershellTool,
   MAX_TIMEOUT,
   PRELUDE,
+  shortLines,
   timeoutOf,
 } from "./powershell";
 import { runTools } from "./tools/test-run";
@@ -21,6 +23,15 @@ describe("helpers", () => {
     expect(timeoutOf(0)).toBe(DEFAULT_TIMEOUT);
     expect(timeoutOf(30)).toBe(30);
     expect(timeoutOf(99999)).toBe(MAX_TIMEOUT);
+  });
+
+  it("cuts a long line and leaves the others as they are", () => {
+    const long = "A".repeat(MAX_LINE + 500);
+    expect(shortLines(`短\n${long}\n尾`).split("\n")).toEqual([
+      "短",
+      `${"A".repeat(MAX_LINE)}…（這行共 ${MAX_LINE + 500} 字，後面省略）`,
+      "尾",
+    ]);
   });
 });
 
