@@ -100,12 +100,11 @@ describe("sandboxEnv", () => {
       PYTHONUTF8: "1",
       PYTHONNOUSERSITE: "1",
       MATPLOTLIBRC: "C:\\python\\matplotlibrc",
-      TEMP: "T",
-      TMP: "T",
       PYTHONPYCACHEPREFIX: path.join("T", "pycache"),
       MPLCONFIGDIR: path.join("T", "matplotlib"),
       AI_CALENDAR_ROOT: "R",
       AI_CALENDAR_ROOTS: "R;T",
+      AI_CALENDAR_TEMP: "T",
     });
   });
 });
@@ -176,6 +175,19 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
       expect(secret?.text).toMatch(/denied|拒絕/i);
       expect(write?.isError).toBe(true);
       expect(existsSync(path.join(s.outside, "x.txt"))).toBe(false);
+    }, 120_000);
+
+    it("keeps what one command leaves in TEMP for the next", async () => {
+      const s = await setup();
+      const [, read] = await runTools(
+        [s.tool],
+        [
+          s.shell("Set-Content \"$env:TEMP\\notes.txt\" 'kept'; $env:TEMP"),
+          s.shell('Get-Content "$env:TEMP\\notes.txt"'),
+        ],
+      );
+      expect(read?.isError).toBe(false);
+      expect(read?.text).toContain("kept");
     }, 120_000);
 
     it("moves what Remove-Item removes into 垃圾桶, and moves and renames", async () => {

@@ -96,8 +96,10 @@ const KEPT =
 
 /**
  * The container's variables over its own defaults (which point the profile folders inside it):
- * the kept ones from `env`, caches and TEMP in `temp`, and for the prelude which folders it may
- * write (`AI_CALENDAR_ROOTS`).
+ * the kept ones from `env`, caches in `temp`, and for the prelude which folders it may write
+ * (`AI_CALENDAR_ROOTS`) and the scratch folder (`AI_CALENDAR_TEMP`). Windows gives every
+ * container a TEMP of its own whatever we pass, and MXC makes a new container for every command,
+ * so the prelude points TEMP at `temp`: what one command leaves there, the next one finds.
  */
 export function sandboxEnv(
   env: NodeJS.ProcessEnv,
@@ -110,11 +112,10 @@ export function sandboxEnv(
   );
   return {
     ...Object.fromEntries(kept),
-    TEMP: temp,
-    TMP: temp,
     PYTHONPYCACHEPREFIX: path.join(temp, "pycache"),
     MPLCONFIGDIR: path.join(temp, "matplotlib"),
     AI_CALENDAR_ROOTS: roots.join(";"),
+    AI_CALENDAR_TEMP: temp,
   };
 }
 
