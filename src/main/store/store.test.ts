@@ -82,6 +82,7 @@ test("a version 5 file keeps its data, loses its 類別 and colours, and gets a 
     model: "gemini-4-hydrogen",
     systemPrompt: null,
     thinking: "low",
+    agy: {},
   });
 });
 

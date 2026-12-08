@@ -26,6 +26,7 @@ export function testState(data: Partial<Data> = {}): AppState {
           model: "gemini-4-hydrogen",
           systemPrompt: null,
           thinking: "low",
+          agy: {},
         },
         workspaceRoot: null,
       },

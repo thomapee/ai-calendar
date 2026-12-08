@@ -137,7 +137,7 @@ export function AgentPanel({
               void run(window.api.updateAiSettings({ model: "antigravity" }))
             }
           >
-            改用 Antigravity（免費 Google 帳號）
+            改用 Antigravity
           </Button>
         </div>
       ) : (
@@ -197,8 +197,7 @@ export function AgentPanel({
             settings={data.settings.ai}
             disabled={view.running}
             onChange={(patch) => void run(window.api.updateAiSettings(patch))}
-            agyModes={view.agyModes}
-            onAgyMode={(value) => void run(window.api.agentSetAgyMode(value))}
+            agyOptions={view.agyOptions}
           />
           <Composer
             running={view.running}

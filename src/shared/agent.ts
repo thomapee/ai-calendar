@@ -22,7 +22,7 @@ export type AiContext = {
 export const MODEL_NAMES: Record<ModelId, string> = {
   "gemini-4-hydrogen": "Hydrogen（便宜）",
   "gemini-4-neon": "Neon（聰明）",
-  antigravity: "Antigravity（免費 Google 帳號）",
+  antigravity: "Antigravity",
 };
 
 /** The model new data starts on. */
@@ -122,8 +122,12 @@ export type AgyPermission = {
   options: { id: string; name: string }[];
 };
 
-/** Antigravity's own modes, as it names them: how much it does before asking. */
-export type AgyModes = {
+/**
+ * One of Antigravity's own options, as it lists it: its mode (how much it does before asking) or
+ * its thinking level. `value` is the student's pick, else agy's own.
+ */
+export type AgyOption = {
+  category: "mode" | "thought_level";
   value: string;
   options: { value: string; name: string; description?: string }[];
 };
@@ -143,8 +147,8 @@ export type AgentView = {
   submitRequest: SubmitRequest | null;
   /** Antigravity's question waiting for the student, if any. */
   agyPermission: AgyPermission | null;
-  /** Antigravity's modes, while it is the model and has listed them. */
-  agyModes: AgyModes | null;
+  /** Antigravity's own options, while it is the model and has listed them. */
+  agyOptions: AgyOption[];
 };
 
 export type ConversationSummary = {

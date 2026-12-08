@@ -35,8 +35,12 @@ export type PermissionRequest = {
   options: { id: string; name: string }[];
 };
 
-/** agy's own modes: how much it does before asking. */
-export type Modes = {
+/** The categories of agy's own options the student picks from: its thinking level and mode. */
+export const AGY_CHOICES = ["thought_level", "mode"] as const;
+
+/** One of agy's own options as it lists it; `value` is the student's pick, else agy's own. */
+export type Choice = {
+  category: (typeof AGY_CHOICES)[number];
   value: string;
   options: { value: string; name: string; description?: string }[];
 };
@@ -56,8 +60,10 @@ export type AntigravityDeps = {
     request: PermissionRequest,
     signal?: AbortSignal,
   ) => Promise<string | null>;
-  /** agy's modes became known or changed. */
-  onModes?: () => void;
+  /** What the student picked among agy's options, by category; agy's own where none. */
+  choices?: () => Record<string, string>;
+  /** agy's options became known or changed. */
+  onOptions?: () => void;
 };
 
 /** Where the installer puts agy, else whatever `agy` the PATH finds. */
@@ -134,13 +140,14 @@ function transcript(messages: readonly Message[]): string {
 }
 
 /**
- * The Pi provider; `close` ends the agy process. `modes` are agy's own, known once it has
- * started a session; `setMode` applies one from the next prompt on.
+ * The Pi provider; `close` ends the agy process. agy lists its options only with a session, so
+ * `prepare` starts one ahead of the first message, which then goes to it; `choices` are those
+ * options, empty until then.
  */
 export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   config: ProviderConfigInput;
-  modes: () => Modes | null;
-  setMode: (value: string) => void;
+  prepare: () => Promise<void>;
+  choices: () => Choice[];
   close: () => void;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
@@ -151,15 +158,29 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   const threads = new Map<string, Thread>();
   /** The stop signal of the prompt running in each agy session. */
   const signals = new Map<string, AbortSignal | undefined>();
-  /** agy's mode option as it last listed it, and the mode the student picked. */
-  let modeOption: ConfigOption | null = null;
-  let mode: string | null = null;
+  /** agy's options as it last listed them. */
+  let listed: ConfigOption[] = [];
+  /** A session started ahead of the first message (`prepare`), for it to go to. */
+  let spare: Promise<Thread | null> | null = null;
 
   function sawConfig(config: ConfigOption[]): void {
-    const found = config.find((o) => o.category === "mode");
-    if (!found) return;
-    modeOption = found;
-    deps.onModes?.();
+    if (config.length === 0) return;
+    listed = config;
+    deps.onOptions?.();
+  }
+
+  /** The student's pick for a category, when agy still offers it. */
+  function picked(option: ConfigOption): string | undefined {
+    const want = deps.choices?.()[option.category ?? ""];
+    return option.options?.some((o) => o.value === want) ? want : undefined;
+  }
+
+  /** The spare session, when it was made for this 工作資料夾 and these MCP servers. */
+  async function takeSpare(setup: string): Promise<Thread | null> {
+    const taken = spare;
+    spare = null;
+    const thread = taken && (await taken);
+    return thread?.setup === setup ? thread : null;
   }
 
   function start(): Agent {
@@ -202,6 +223,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     void acp.closed.then(() => {
       if (agent === current) agent = null;
       threads.clear();
+      spare = null;
     });
     // An unhandled rejection here would crash the app; callers see the error themselves.
     ready.catch(() => undefined);
@@ -268,22 +290,14 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     };
   }
 
-  /**
-   * Sets one of agy's options (its thinking level, its mode) to `wanted`, when agy offers a
-   * value under that name; otherwise it stays agy's own.
-   */
-  async function applyOption(
+  /** Sets one of agy's options to the student's pick; without one it stays agy's own. */
+  async function applyChoice(
     a: Agent,
     thread: Thread,
     category: string,
-    wanted: string | null | undefined,
   ): Promise<void> {
-    if (!wanted) return;
-    const want = wanted.toLowerCase();
     const option = thread.config.find((o) => o.category === category);
-    const value = option?.options?.find(
-      (v) => v.value.toLowerCase() === want || v.name?.toLowerCase() === want,
-    )?.value;
+    const value = option && picked(option);
     if (!option || !value || option.currentValue === value) return;
     try {
       const result = await a.acp.request<{ configOptions?: ConfigOption[] }>(
@@ -359,7 +373,9 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       const prompt: unknown[] = [];
       try {
         if (!thread || !continues) {
-          thread = await newSession(a, cwd, mcpServers);
+          const setup = JSON.stringify([cwd, mcpServers]);
+          thread =
+            (await takeSpare(setup)) ?? (await newSession(a, cwd, mcpServers));
           threads.set(key, thread);
           const system = getCurrentSystemPrompt(messages);
           const history = transcript(messages.slice(0, lastAssistant + 1));
@@ -370,8 +386,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
             intro += `<conversation_so_far>\n${history}\n</conversation_so_far>\n\n`;
           if (intro) prompt.push({ type: "text", text: intro });
         }
-        await applyOption(a, thread, "thought_level", options?.reasoning);
-        await applyOption(a, thread, "mode", mode);
+        for (const category of AGY_CHOICES)
+          await applyChoice(a, thread, category);
       } catch (err) {
         fail("error", errorText(err));
         return;
@@ -510,29 +526,39 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         },
       ],
     },
-    modes: () =>
-      modeOption?.options
-        ? {
-            value:
-              mode ??
-              (typeof modeOption.currentValue === "string"
-                ? modeOption.currentValue
-                : ""),
-            options: modeOption.options.map((o) => ({
+    prepare: async () => {
+      if (listed.length > 0 || spare) return;
+      const a = start();
+      const made = a.ready.then(() =>
+        newSession(a, deps.cwd(), deps.mcpServers?.() ?? []),
+      );
+      // A failure shows when the student sends a message, which starts afresh.
+      spare = made.catch(() => null);
+      await spare;
+    },
+    choices: () =>
+      AGY_CHOICES.flatMap((category) => {
+        const option = listed.find((o) => o.category === category);
+        if (!option?.options) return [];
+        const current =
+          typeof option.currentValue === "string" ? option.currentValue : "";
+        return [
+          {
+            category,
+            value: picked(option) ?? current,
+            options: option.options.map((o) => ({
               value: o.value,
               name: o.name ?? o.value,
               ...(o.description && { description: o.description }),
             })),
-          }
-        : null,
-    setMode: (value) => {
-      mode = value;
-      deps.onModes?.();
-    },
+          },
+        ];
+      }),
     close: () => {
       agent?.acp.close();
       agent = null;
       threads.clear();
+      spare = null;
     },
   };
 }

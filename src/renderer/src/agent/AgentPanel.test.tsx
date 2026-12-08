@@ -65,11 +65,7 @@ test("the model and 思考程度 beside the chat save the choice and lock while 
   await waitFor(() => expect(model).toBeEnabled());
   expect(
     [...model.querySelectorAll("option")].map((o) => o.textContent),
-  ).toEqual([
-    "Hydrogen（便宜）",
-    "Neon（聰明）",
-    "Antigravity（免費 Google 帳號）",
-  ]);
+  ).toEqual(["Hydrogen（便宜）", "Neon（聰明）", "Antigravity"]);
   await userEvent.selectOptions(model, "Neon（聰明）");
   expect(updateAiSettings).toHaveBeenLastCalledWith({ model: "gemini-4-neon" });
   const thinking = screen.getByLabelText("思考程度");
@@ -172,29 +168,52 @@ test("Antigravity's question shows as a card answered with its own options", asy
   expect(agentAnswerAgy).toHaveBeenLastCalledWith("q1", "deny");
 });
 
-test("Antigravity's own modes show beside the model once it lists them", async () => {
-  const agentSetAgyMode = vi.fn(() => Promise.resolve(ok));
-  const { emit } = setup({ agentSetAgyMode });
-  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+test("on Antigravity its own 思考程度 and 模式 replace the app's, and the pick is saved", async () => {
+  const updateAiSettings = vi.fn(() => Promise.resolve(ok));
+  const { emit } = setup({ updateAiSettings });
+  const data = testState().data;
+  data.settings.ai = { ...data.settings.ai, model: "antigravity", agy: {} };
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} data={data} />);
   await screen.findByLabelText("模型");
-  expect(screen.queryByLabelText("Antigravity 模式")).toBeNull();
+  // Until agy lists them, neither shows.
+  expect(screen.queryByLabelText("思考程度")).toBeNull();
+  expect(screen.queryByLabelText("模式")).toBeNull();
   emit({
     type: "view",
     view: view({
-      agyModes: {
-        value: "default",
-        options: [
-          { value: "default", name: "Default", description: "Ask first." },
-          { value: "auto", name: "Auto" },
-        ],
-      },
+      agyOptions: [
+        {
+          category: "thought_level",
+          value: "high",
+          options: [
+            { value: "high", name: "High" },
+            { value: "xhigh", name: "Extra" },
+          ],
+        },
+        {
+          category: "mode",
+          value: "default",
+          options: [
+            { value: "default", name: "Default", description: "Ask first." },
+            { value: "auto", name: "Auto" },
+          ],
+        },
+      ],
     }),
   });
-  const modes = screen.getByLabelText("Antigravity 模式");
+  const thinking = screen.getByLabelText("思考程度");
+  expect(
+    [...thinking.querySelectorAll("option")].map((o) => o.textContent),
+  ).toEqual(["High", "Extra"]);
+  await userEvent.selectOptions(thinking, "Extra");
+  expect(updateAiSettings).toHaveBeenLastCalledWith({
+    agy: { thought_level: "xhigh" },
+  });
+  const modes = screen.getByLabelText("模式");
   expect(modes).toHaveValue("default");
   expect(modes).toHaveAttribute("title", "Ask first.");
   await userEvent.selectOptions(modes, "Auto");
-  expect(agentSetAgyMode).toHaveBeenLastCalledWith("auto");
+  expect(updateAiSettings).toHaveBeenLastCalledWith({ agy: { mode: "auto" } });
 });
 
 test("a view event re-renders the panel", async () => {

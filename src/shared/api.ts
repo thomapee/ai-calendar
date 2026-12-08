@@ -87,8 +87,6 @@ export interface Api {
   agentAnswerSubmit(id: string, yes: boolean): Promise<Result>;
   /** The option picked on Antigravity's question; null turns it down. */
   agentAnswerAgy(id: string, optionId: string | null): Promise<Result>;
-  /** Antigravity's mode, from the next message on. */
-  agentSetAgyMode(value: string): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
   setApiKey(key: string): Promise<Result>;
   removeApiKey(): Promise<Result>;
@@ -149,7 +147,6 @@ const methods = [
   "agentStop",
   "agentAnswerSubmit",
   "agentAnswerAgy",
-  "agentSetAgyMode",
   "getAiOptions",
   "setApiKey",
   "removeApiKey",

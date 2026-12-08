@@ -215,35 +215,59 @@ describe("antigravity", () => {
     expect(seen).toBe(controller.signal);
   });
 
-  it("lists agy's own modes once it has a session, and applies the one picked", async () => {
-    const onModes = vi.fn();
-    await setup({}, undefined, [], { onModes });
-    expect(provider.modes()).toBeNull();
-    const reply = await ask([user("hi")]);
-    expect(onModes).toHaveBeenCalled();
-    expect(provider.modes()).toEqual({
-      value: "default",
-      options: [
-        { value: "default", name: "Default", description: "Ask first." },
-        { value: "auto", name: "Auto", description: "Ask less." },
-      ],
-    });
-    provider.setMode("auto");
-    expect(provider.modes()?.value).toBe("auto");
-    await ask([user("hi"), reply, user("more")]);
-    expect(
-      requests()
-        .filter((r) => r.method === "session/set_config_option")
-        .map((r) => r.params),
-    ).toContainEqual({ sessionId: "s1", configId: "mode", value: "auto" });
+  it("lists agy's own options from a session started before the first message, which then goes to it", async () => {
+    const onOptions = vi.fn();
+    await setup({}, undefined, [], { onOptions });
+    expect(provider.choices()).toEqual([]);
+    await provider.prepare();
+    expect(onOptions).toHaveBeenCalled();
+    expect(provider.choices()).toEqual([
+      {
+        category: "thought_level",
+        value: "Medium",
+        options: [
+          { value: "Low", name: "Low" },
+          { value: "Medium", name: "Medium" },
+          { value: "High", name: "High" },
+        ],
+      },
+      {
+        category: "mode",
+        value: "default",
+        options: [
+          { value: "default", name: "Default", description: "Ask first." },
+          { value: "auto", name: "Auto", description: "Ask less." },
+        ],
+      },
+    ]);
+    // Once known, no second spare session.
+    await provider.prepare();
+    await ask([user("hi")]);
+    expect(requests().filter((r) => r.method === "session/new")).toHaveLength(
+      1,
+    );
+    expect(prompts()[0]!.sessionId).toBe("s1");
+    expect(prompts()[0]!.prompt[0]!.text).toContain("Be kind.");
   });
 
-  it("sets agy's thinking level to the one picked", async () => {
-    await setup();
-    await ask([user("hi")], { reasoning: "high" });
-    expect(
-      requests().find((r) => r.method === "session/set_config_option")?.params,
-    ).toEqual({ sessionId: "s1", configId: "thought", value: "High" });
+  it("applies the student's picks among agy's options, and leaves agy's own for one it no longer offers", async () => {
+    const choices: Record<string, string> = {
+      thought_level: "High",
+      mode: "auto",
+    };
+    await setup({}, undefined, [], { choices: () => choices });
+    await ask([user("hi")]);
+    const set = () =>
+      requests()
+        .filter((r) => r.method === "session/set_config_option")
+        .map((r) => r.params);
+    expect(set()).toEqual([
+      { sessionId: "s1", configId: "thought", value: "High" },
+      { sessionId: "s1", configId: "mode", value: "auto" },
+    ]);
+    expect(provider.choices().map((c) => c.value)).toEqual(["High", "auto"]);
+    choices.mode = "turbo";
+    expect(provider.choices()[1]!.value).toBe("auto");
   });
 
   it("cancels agy's turn on 停止", async () => {

@@ -149,8 +149,10 @@ export function createAgent(deps: AgentDeps) {
   const onAgy = () => chosen().provider === ANTIGRAVITY_PROVIDER;
   /** The agy provider, registered with the runtime the first time it is picked. */
   let agy: ReturnType<typeof antigravityProvider> | null = null;
-  /** The same, once started: its modes go in the view. */
+  /** The same, once started: its options go in the view. */
   let agyReady: Awaited<ReturnType<typeof antigravityProvider>> | null = null;
+  /** agy started with its first session ready, once Antigravity is picked (see `view`). */
+  let agyWarm: Promise<void> | null = null;
   /** agy's questions waiting for the student, oldest first; the card shows the first. */
   const agyQuestions: {
     request: AgyPermission;
@@ -218,6 +220,11 @@ export function createAgent(deps: AgentDeps) {
   }
 
   async function view(): Promise<AgentView> {
+    // agy lists its options only with a session: one is started as soon as it is picked.
+    if (onAgy())
+      agyWarm ??= startAgy()
+        .then((p) => p.prepare())
+        .catch((err: unknown) => console.error("Starting agy:", err));
     const first = manager
       ?.getBranch()
       .find((e) => e.type === "message" && e.message.role === "user");
@@ -241,8 +248,36 @@ export function createAgent(deps: AgentDeps) {
       hasKey: onAgy() || (await keys.has()),
       submitRequest: submitRequest?.request ?? null,
       agyPermission: agyQuestions[0]?.request ?? null,
-      agyModes: onAgy() ? (agyReady?.modes() ?? null) : null,
+      agyOptions: onAgy() ? (agyReady?.choices() ?? []) : [],
     };
+  }
+
+  /**
+   * Starts agy and its tool server, registering it with Pi; agy signs in with Google here if it
+   * has no account.
+   */
+  async function startAgy(): Promise<
+    Awaited<ReturnType<typeof antigravityProvider>>
+  > {
+    const runtime = await deps.runtime();
+    const server = await (toolServer ??= startToolServer(() => agyTools));
+    const tools = {
+      type: "http",
+      name: "ai-calendar",
+      url: server.url,
+      headers: [],
+    };
+    return (agy ??= antigravityProvider({
+      cwd: root,
+      mcpServers: () => [tools],
+      askPermission: askAgy,
+      choices: () => ai().agy,
+      onOptions: () => void emitView(),
+    }).then((p) => {
+      runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
+      agyReady = p;
+      return p;
+    }));
   }
 
   /** Puts agy's question on a card and waits for the student; 停止 counts as no answer. */
@@ -371,25 +406,7 @@ export function createAgent(deps: AgentDeps) {
     const settings = ai();
     const { provider, id } = chosen();
     const runtime = await deps.runtime();
-    if (onAgy()) {
-      const server = await (toolServer ??= startToolServer(() => agyTools));
-      const tools = {
-        type: "http",
-        name: "ai-calendar",
-        url: server.url,
-        headers: [],
-      };
-      await (agy ??= antigravityProvider({
-        cwd: root,
-        mcpServers: () => [tools],
-        askPermission: askAgy,
-        onModes: () => void emitView(),
-      }).then((p) => {
-        runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
-        agyReady = p;
-        return p;
-      }));
-    }
+    if (onAgy()) await startAgy();
     const key = onAgy() ? ANTIGRAVITY_PROVIDER : await keys.get();
     if (!key)
       throw new ActionError("請先到 設定 → AI 貼上 Google Gemini 的 API 金鑰");
@@ -735,11 +752,6 @@ export function createAgent(deps: AgentDeps) {
       question.answer(optionId);
     },
 
-    /** agy's mode, from the next message on. */
-    async setAgyMode(value: string): Promise<void> {
-      (await agy)?.setMode(value);
-    },
-
     async stop(): Promise<void> {
       if (!running) return;
       if (!started) {
@@ -768,6 +780,7 @@ export function createAgent(deps: AgentDeps) {
       (await toolServer)?.close();
       agy = toolServer = null;
       agyReady = null;
+      agyWarm = null;
     },
 
     /** For tests: the conversation file, once written. */

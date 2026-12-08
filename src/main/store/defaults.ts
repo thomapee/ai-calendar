@@ -16,6 +16,7 @@ export function defaultData(): Data {
         model: DEFAULT_MODEL,
         systemPrompt: null,
         thinking: "low",
+        agy: {},
       },
       workspaceRoot: null,
     },

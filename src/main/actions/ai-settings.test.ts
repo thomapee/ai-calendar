@@ -27,6 +27,16 @@ describe("updateAiSettings", () => {
     expect(store.data.settings.ai.systemPrompt).toBeNull();
   });
 
+  it("adds Antigravity's choices to those saved", async () => {
+    const store = await openTempStore();
+    await updateAiSettings(store, { agy: { thought_level: "xhigh" } });
+    await updateAiSettings(store, { agy: { mode: "auto" } });
+    expect(store.data.settings.ai.agy).toEqual({
+      thought_level: "xhigh",
+      mode: "auto",
+    });
+  });
+
   it("refuses an unknown thinking level", async () => {
     const store = await openTempStore();
     await expect(

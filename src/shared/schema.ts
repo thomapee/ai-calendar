@@ -25,6 +25,14 @@ export const modelSchema = z.enum([
  * the most. Neither model can turn thinking off.
  */
 export const thinkingSchema = z.enum(["low", "medium", "high", "xhigh"]);
+/**
+ * What the student picked among Antigravity's own options, by the option's category (its mode,
+ * its thinking level), as agy names the values; agy's own default where none is picked.
+ */
+export const agyChoicesSchema = z.record(
+  z.string().max(100),
+  z.string().max(100),
+);
 const id = z.string().min(1);
 const tronclassId = z.number().int().positive().optional();
 
@@ -84,6 +92,7 @@ export const aiSettingsSchema = z.object({
   model: modelSchema,
   systemPrompt: z.string().nullable(),
   thinking: thinkingSchema,
+  agy: agyChoicesSchema.default({}),
 });
 
 export const settingsSchema = z.object({
@@ -146,6 +155,7 @@ export const aiSettingsPatchSchema = z
     model: modelSchema,
     systemPrompt: z.string().max(20000).nullable(),
     thinking: thinkingSchema,
+    agy: agyChoicesSchema,
   })
   .partial();
 
