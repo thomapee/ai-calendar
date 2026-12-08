@@ -316,7 +316,7 @@ d.save("${pdf}")
     expect(images(all)).toBe(2);
   });
 
-  it("reads a slide's chart data, grouped text and large picture, and a Word file's pictures", async () => {
+  it("reads a slide's chart data, grouped text and large pictures, and a Word file's pictures", async () => {
     const s = await setup();
     const f = (n: string) => path.join(s.root, n).replace(/\\/g, "/");
     s.make(`
@@ -332,13 +332,19 @@ sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_CLUSTERED, Inches(1), Inches(1), Inches
 group = sl.shapes.add_group_shape()
 group.shapes.add_textbox(Inches(5), Inches(1), Inches(3), Inches(1)).text_frame.text = "群組裡的說明文字，長度足夠算是一段文字內容"
 sl.shapes.add_picture("${f("noise.png")}", Inches(1), Inches(4), Inches(5), Inches(3))
+two = p.slides.add_slide(p.slide_layouts[6])
+two.shapes.add_textbox(Inches(1), Inches(0), Inches(8), Inches(1)).text_frame.text = "左圖是實驗組的結果，右圖是對照組的結果，請比較兩者的差異"
+two.shapes.add_picture("${f("noise.png")}", Inches(0.5), Inches(1.5), Inches(4.5), Inches(3))
+two.shapes.add_picture("${f("noise.png")}", Inches(5), Inches(1.5), Inches(4.5), Inches(3))
+two.shapes.add_picture("${f("noise.png")}", Inches(9), Inches(7), Inches(0.5), Inches(0.5))
 p.save("${f("a.pptx")}")
 d = docx.Document(); d.add_paragraph("實驗結果如下，見〔圖片 5〕與〔圖片 1〕"); d.add_picture("${f("noise.png")}"); d.save("${f("a.docx")}")
 `);
     const slide = await s.run({ path: "a.pptx" });
     expect(slide.content[0]!.text).toContain("二月 | 20");
     expect(slide.content[0]!.text).toContain("群組裡的說明文字");
-    expect(slide.content.some((c) => c.type === "image")).toBe(true);
+    // Both large pictures of the second slide, not its small one.
+    expect(slide.content.filter((c) => c.type === "image")).toHaveLength(3);
     const word = await s.run({ path: "a.docx" });
     // The document's own 〔圖片 k〕 is text, not a picture of it.
     expect(word.content[0]!.text).toContain("見〔圖片 5〕與〔圖片 1〕");

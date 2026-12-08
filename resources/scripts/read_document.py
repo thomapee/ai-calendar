@@ -13,10 +13,10 @@ pages stop once their text passes "budget" UTF-8 bytes, as the caller shows no m
 Long running text (Word, HTML) comes in segments, with its headings (lines starting with #) in
 "outline" (the first two levels, for choosing what to read next).
 Pictures are saved in <image-dir>, at most MAX_IMAGES per call ("capped" says some were left
-out): a PDF page with little text or a figure on it (with "all", every page), a slide's biggest
-picture when the slide has little text or a large picture, and the pictures in a Word file, marked
-in its text as 〔圖片 k〕. "why" is "sparse", "figure" or "asked". On a failure it prints
-{"error": "..."}.
+out): a PDF page with little text or a figure on it (with "all", every page), a slide's large
+pictures (else its biggest, when it has little text or with "all"), and the pictures in a Word
+file, marked in its text as 〔圖片 k〕. "why" is "sparse", "figure" or "asked". On a failure it
+prints {"error": "..."}.
 """
 
 import io
@@ -243,11 +243,13 @@ def pptx(path, first, last, pictures, mode, budget, only=None):
         budget.spend(text)
         images = []
         if found:
-            share, picture = max(found, key=lambda f: f[0])
-            why = "sparse" if len(text) < MIN_TEXT else "asked" if mode == "all" else "figure" if share >= SLIDE_PICTURE_SHARE else None
-            file = why and pictures.save_bytes(picture.blob, picture.ext, f"slide-{n}")
-            if file:
-                images.append({"path": file, "why": why})
+            large = [f for f in found if f[0] >= SLIDE_PICTURE_SHARE]
+            why = "sparse" if len(text) < MIN_TEXT else "asked" if mode == "all" else "figure" if large else None
+            # Every large picture, as slides often set two side by side; else only the biggest.
+            for k, (_, picture) in enumerate((large or [max(found, key=lambda f: f[0])]) if why else []):
+                file = pictures.save_bytes(picture.blob, picture.ext, f"slide-{n}-{k + 1}")
+                if file:
+                    images.append({"path": file, "why": why})
         pages.append({"n": n, "text": text, "images": images})
     return {"total": total, "unit": "張投影片", "pages": pages}
 
