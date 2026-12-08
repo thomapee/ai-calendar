@@ -8,10 +8,12 @@ import { promisify } from "node:util";
 import { loadPi } from "./pi";
 import {
   DEFAULT_TIMEOUT,
+  documentRefusal,
   MAX_LINE,
   powershellTool,
   MAX_TIMEOUT,
   PRELUDE,
+  READ_INSTEAD,
   shortLines,
   timeoutOf,
 } from "./powershell";
@@ -23,6 +25,26 @@ describe("helpers", () => {
     expect(timeoutOf(0)).toBe(DEFAULT_TIMEOUT);
     expect(timeoutOf(30)).toBe(30);
     expect(timeoutOf(99999)).toBe(MAX_TIMEOUT);
+  });
+
+  it("sends reading a document as text to read, and lets other commands run", () => {
+    for (const command of [
+      'Select-String -Path "教材\\書.html" -Pattern "期末"',
+      "Get-Content 報告.docx",
+      "gc a.pdf | Select-Object -First 5",
+      "Get-ChildItem *.pdf; cat 講義.pptx",
+      "python -c \"t = open(r'教材\\書.html', encoding='utf-8').read()\"",
+      "python -c \"import fitz; d = fitz.open('04.pdf')\"",
+    ])
+      expect(documentRefusal(command), command).toBe(READ_INSTEAD);
+    for (const command of [
+      "Get-Content notes.txt",
+      "Get-ChildItem 教材 -Filter *.pdf",
+      'Copy-Item a.docx "產出\\a.docx"',
+      "python make_poster.py",
+      "python -c \"import fitz; d = fitz.open(); d.new_page(); d.save('out.pdf')\"",
+    ])
+      expect(documentRefusal(command), command).toBeNull();
   });
 
   it("cuts a long line and leaves the others as they are", () => {

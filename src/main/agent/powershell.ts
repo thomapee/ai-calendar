@@ -234,6 +234,8 @@ export function powershellTool(
     onUpdate,
     ctx,
   ) => {
+    const refusal = documentRefusal(params.command);
+    if (refusal) throw new Error(refusal);
     try {
       const result = await base.execute(
         id,
@@ -257,6 +259,29 @@ export function powershellTool(
     }
   };
   return { ...base, execute, executionMode: "sequential" } as ToolDefinition;
+}
+
+export const READ_INSTEAD =
+  "PDF、Office 和 HTML 檔請用 read 讀：長文件會先給標題，section 讀指定章節，find 搜尋關鍵字，pages 指定頁。";
+
+const DOCUMENT_FILE = /\.(?:pdf|docx|pptx|xlsx|html?)\b/i;
+/** Reading a file as plain text: Get-Content, Select-String and their aliases. */
+const AS_TEXT =
+  /\b(?:Get-Content|Select-String)\b|(?:^|[|;(&{]\s*)(?:gc|cat|type|sls)\s/im;
+/** Opening an existing HTML or PDF from Python, to pick its text out with code. */
+const PYTHON_OPEN =
+  /\b(?:open|fitz\.open|pymupdf\.open)\(\s*r?["'][^"']*\.(?:html?|pdf)["']/i;
+
+/**
+ * Why `command` is not run: it reads a PDF, Office or HTML file as text or picks it apart with
+ * Python. Raw, such a file is markup, base64 pictures and scripts; the model pays for all of it
+ * and goes on guessing, where `read` gives the text, an outline, a part or a search in one call.
+ */
+export function documentRefusal(command: string): string | null {
+  if (!DOCUMENT_FILE.test(command)) return null;
+  return AS_TEXT.test(command) || PYTHON_OPEN.test(command)
+    ? READ_INSTEAD
+    : null;
 }
 
 /** Characters of one output line the model sees. */
