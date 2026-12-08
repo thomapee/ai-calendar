@@ -9,7 +9,8 @@ import { realDisk } from "../../courses";
 import type { Store } from "../../store";
 import { addDays } from "../../../shared/calendar";
 import { appTools } from ".";
-import { runTools } from "./test-run";
+import { runTools, runTurn } from "./test-run";
+import { shortId } from "./codes";
 
 let store: Store;
 let tools: ToolDefinition[];
@@ -58,7 +59,7 @@ test("add_event adds a 行程, names it and its id, and undoes as the AI's", asy
   const event = store.data.events[0]!;
   expect(event).toMatchObject({ title: "打工", repeat: null, notes: "" });
   expect(text).toBe(
-    `已新增行程「打工」2026-11-25（三）14:00–16:00（id: ${event.id}）`,
+    `已新增行程「打工」2026-11-25（三）14:00–16:00（id: ${shortId(store.data, event.id)}）`,
   );
   expect(await store.undo()).toBe("AI 新增行程：打工");
   expect(store.data.events).toEqual([]);
@@ -88,7 +89,8 @@ test("add_event adds a batch as one AI undo entry, with ids for each", async () 
     skip: [],
   });
   expect(text.split("\n")[0]).toBe("已新增 3 個行程：");
-  for (const e of store.data.events) expect(text).toContain(e.id);
+  for (const e of store.data.events)
+    expect(text).toContain(`id: ${shortId(store.data, e.id)}`);
   expect(await store.undo()).toBe("AI 新增 3 個行程");
   expect(store.data.events).toEqual([]);
 });
@@ -133,7 +135,7 @@ test("update_event single with a date skips it in the series and adds a one-off 
     end: "17:00",
     repeat: null,
   });
-  expect(text).toContain(copy.id);
+  expect(text).toContain(`id: ${shortId(store.data, copy.id)}`);
   expect(await store.undo()).toBe("AI 修改行程：社團");
 });
 
@@ -196,7 +198,7 @@ test("add_course takes its class times, and update_course adds more", async () =
 test("course tools add, change and delete a 課程", async () => {
   const text = await call("save_course", { name: "統計學" });
   const course = store.data.courses[0]!;
-  expect(text).toContain(course.id);
+  expect(text).toContain(`id: ${shortId(store.data, course.id)}`);
   expect(course.folder).toBe("統計學");
   await call("save_course", { id: course.id, name: "機率" });
   expect(store.data.courses[0]!.name).toBe("機率");
@@ -215,7 +217,7 @@ test("add_assignment uses the disk for the folder name and returns the id", asyn
   const a = store.data.assignments[0]!;
   expect(a.folder).toBe(path.join("作業", "期中報告"));
   expect(a.due).toBe("2026-11-28T23:59");
-  expect(text).toContain(a.id);
+  expect(text).toContain(`id: ${shortId(store.data, a.id)}`);
   await call("save_assignment", { id: a.id, status: "已繳交", due: null });
   expect(store.data.assignments[0]).toMatchObject({
     status: "已繳交",
@@ -240,7 +242,7 @@ test("add_event with an assignmentId plans a 讀書時段 linked to the 作業 a
     courseId,
     end: "20:30",
   });
-  expect(text).toContain(event.id);
+  expect(text).toContain(`id: ${shortId(store.data, event.id)}`);
   expect(text).toContain("2026-11-25（三）19:00–20:30");
   expect(await store.undo()).toBe("AI 安排讀書時段：期中報告");
 });
@@ -415,4 +417,20 @@ test("the merged tools refuse what they cannot mean", async () => {
     "輸入有誤",
   );
   expect(store.data.events).toEqual([]);
+});
+
+test("a change with final ends the turn without a reply; without it the model answers", async () => {
+  const add = (final?: boolean) =>
+    fauxToolCall("add_event", {
+      events: [
+        { title: "打工", date: "2026-11-25", start: "14:00", end: "16:00" },
+      ],
+      ...(final !== undefined && { final }),
+    });
+  const ended = await runTurn(tools, [add(true)]);
+  expect(ended.results[0]).toMatchObject({ isError: false });
+  expect(ended.replied).toBe(false);
+  expect((await runTurn(tools, [add()])).replied).toBe(true);
+  // Only when every call of the step says so.
+  expect((await runTurn(tools, [add(true), add(false)])).replied).toBe(true);
 });

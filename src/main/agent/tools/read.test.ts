@@ -9,6 +9,7 @@ import {
 import { openTempStore } from "../../actions/test-helpers";
 import { NO_DISK } from "../../courses";
 import type { Data } from "../../../shared/types";
+import { shortId } from "./codes";
 import { readCalendar, readCourse, readCourses, readTools } from "./read";
 import { runTools } from "./test-run";
 
@@ -34,7 +35,9 @@ describe("readCalendar", () => {
       from: "2026-11-16",
       days: 14,
     });
-    const lines = text.split("\n").filter((l) => l.includes(eventId));
+    const lines = text
+      .split("\n")
+      .filter((l) => l.includes(`id: ${shortId(store.data, eventId)}`));
     expect(lines).toHaveLength(2);
     expect(lines[0]).toContain("2026-11-16（一）");
     expect(lines[0]).toContain("10:00–12:00");
@@ -73,7 +76,7 @@ describe("readCalendar", () => {
     expect(text).toContain("截止");
     expect(text).toContain("2026-11-20（五）23:59");
     expect(text).toContain("期中報告");
-    expect(text).toContain(id);
+    expect(text).toContain(`id: ${shortId(store.data, id)}`);
     expect(
       readCalendar(store.data, ROOT, { from: "2026-12-01", days: 7 }),
     ).not.toContain("期中報告");
@@ -100,9 +103,9 @@ describe("readCourses", () => {
     const other = await addCourse(store, { name: "國文" });
     const text = readCourses(store.data);
     expect(text.split("\n")).toEqual([
-      `統計學（id: ${courseId}）`,
-      `  作業：期中報告（id: ${open}，截止 2026-11-28（六）23:59）`,
-      `國文（id: ${other}，沒有未完成作業）`,
+      `統計學（id: ${shortId(store.data, courseId)}）`,
+      `  作業：期中報告（id: ${shortId(store.data, open)}，截止 2026-11-28（六）23:59）`,
+      `國文（id: ${shortId(store.data, other)}，沒有未完成作業）`,
     ]);
     expect(text).not.toContain("寫三頁");
     expect(text).not.toContain(ROOT);
@@ -115,7 +118,7 @@ describe("readCourses", () => {
 });
 
 describe("readCourse", () => {
-  it("gives the folders once, unfinished 作業 in full and finished ones as titles", async () => {
+  it("gives the folders once, their files, unfinished 作業 in full and finished ones as titles", async () => {
     const { store, courseId } = await sample();
     const aId = await addAssignment(store, courseId, {
       title: "期中報告",
@@ -125,17 +128,29 @@ describe("readCourse", () => {
     const doneId = await addAssignment(store, courseId, { title: "小考" });
     await updateAssignment(store, doneId, { status: "已繳交" });
     const data: Data = structuredClone(store.data);
-    const text = readCourse(data, ROOT, courseId);
-    expect(text).toContain(courseId);
+    const files = (dir: string) =>
+      dir.endsWith("教材")
+        ? ["講義.pdf", path.join("第一週", "例題.docx")]
+        : dir.endsWith("附件")
+          ? ["說明.docx"]
+          : [];
+    const text = readCourse(data, ROOT, courseId, files);
+    const short = (id: string) => `id: ${shortId(data, id)}`;
+    expect(text).toContain(short(courseId));
+    expect(text).toContain(
+      `教材（${path.join(ROOT, "統計學", "教材")}）：講義.pdf、${path.join("第一週", "例題.docx")}`,
+    );
+    expect(text).toContain("  附件：說明.docx");
+    expect(text).toContain("  產出：沒有檔案");
     expect(text).toContain(path.join(ROOT, "統計學"));
     expect(text).toContain(path.join(ROOT, "統計學", "教材"));
     expect(text.split(ROOT).length - 1).toBe(2);
-    expect(text).toContain(aId);
+    expect(text).toContain(short(aId));
     expect(text).toContain("2026-11-28（六）23:59");
     expect(text).toContain("寫三頁");
     expect(text).toContain(path.join("作業", "期中報告"));
     expect(text).toContain("小考");
-    expect(text).toContain(doneId);
+    expect(text).toContain(short(doneId));
     expect(text).not.toMatch(/小考.*(截止|資料夾)/);
   });
 

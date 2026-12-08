@@ -9,6 +9,8 @@ import path from "node:path";
 import { loadPi, piEnvironment } from "../pi";
 import { fakeModel } from "../test-faux";
 
+type Results = { text: string; isError: boolean }[];
+
 /**
  * Runs one faux turn whose model makes `calls` with `tools` active, then says 完成; returns the
  * tool results as Pi stored them.
@@ -16,7 +18,15 @@ import { fakeModel } from "../test-faux";
 export async function runTools(
   tools: ToolDefinition[],
   calls: FauxContentBlock[],
-): Promise<{ text: string; isError: boolean }[]> {
+): Promise<Results> {
+  return (await runTurn(tools, calls)).results;
+}
+
+/** `runTools`, also telling whether the model was asked again after the calls (and said 完成). */
+export async function runTurn(
+  tools: ToolDefinition[],
+  calls: FauxContentBlock[],
+): Promise<{ results: Results; replied: boolean }> {
   const root = await mkdtemp(path.join(os.tmpdir(), "tools-"));
   piEnvironment(path.join(root, "pi"));
   const pi = await loadPi();
@@ -62,6 +72,11 @@ export async function runTools(
         ]
       : [],
   );
+  const replied = session.messages.some(
+    (m) =>
+      m.role === "assistant" &&
+      m.content.some((c) => c.type === "text" && c.text === "完成"),
+  );
   session.dispose();
-  return results;
+  return { results, replied };
 }

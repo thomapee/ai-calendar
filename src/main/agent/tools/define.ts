@@ -64,7 +64,18 @@ export type AppToolSpec<S extends z.ZodType> = {
   params: S;
   /** Returns the text for the model: one line for a change, the data for a lookup. */
   run: (args: z.infer<S>, ctx?: ToolContext) => Promise<ToolOutput>;
+  /**
+   * `params` has `final` (`END`): a call that sets it and succeeds ends the run, with no reply after
+   * it, when every other call of the same step does too.
+   */
+  ends?: boolean;
 };
+
+/** The parameter of a tool with `ends`. */
+export const END = { final: z.boolean().optional() };
+/** What the model is told of `final`, once in each such tool's description. */
+export const END_NOTE =
+  "final: true if this finishes the request (no reply after).";
 
 /**
  * A Pi tool whose parameters are a zod schema, sent to the model as plain JSON Schema (Pi
@@ -97,9 +108,12 @@ export function appTool<S extends z.ZodType>(
       }
       const { text, images } =
         typeof out === "string" ? { text: out, images: [] } : out;
+      const end =
+        spec.ends === true && (params as { final?: unknown }).final === true;
       return {
         content: [{ type: "text", text: await capOutput(text) }, ...images],
         details: undefined,
+        ...(end && { terminate: true }),
       };
     },
   };

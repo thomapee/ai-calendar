@@ -23,7 +23,8 @@ import {
 } from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import type { CalendarEvent, EventInput, Scope } from "../../../shared/types";
-import { aiChanges, appTool } from "./define";
+import { fullId, shortId } from "./codes";
+import { aiChanges, appTool, END, END_NOTE } from "./define";
 import type { AppToolDeps } from "./index";
 
 /*
@@ -100,18 +101,34 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     data().assignments.find((a) => a.id === id);
   const course = (id: string) => data().courses.find((c) => c.id === id);
 
-  const tool = <S extends z.ZodType>(
+  const short = (id: string) => shortId(data(), id);
+  const full = (id: string) => fullId(data(), id);
+
+  // Every change can be the last step of a request: `final` then spares a reply about it.
+  const tool = <S extends z.ZodObject>(
     name: string,
     description: string,
     params: S,
     run: (args: z.infer<S>) => Promise<string>,
   ) =>
-    appTool({ name, label: APP_TOOL_LABELS[name]!, description, params, run });
+    appTool({
+      name,
+      label: APP_TOOL_LABELS[name]!,
+      description: `${description} ${END_NOTE}`,
+      params: params.extend(END),
+      run: (args) => {
+        // An action's patch must not get it.
+        const rest: Record<string, unknown> = { ...args };
+        delete rest.final;
+        return run(rest as z.infer<S>);
+      },
+      ends: true,
+    });
 
   return [
     tool(
       "add_event",
-      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, no until = forever. assignmentId: a study session for that assignment (title from it, 1 hour if no end), in a call without other events.`,
+      `Add 1-100 events. ${FORMATS} repeat {until?}: weekly from date, forever without until. assignmentId: a study session for it (its title; 1 hour without end), not mixed with other events.`,
       z.object({ events: z.array(newEvent).min(1).max(100) }),
       async ({ events }) => {
         const sessions = events.filter((e) => e.assignmentId);
@@ -124,7 +141,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           ids = await scheduleAssignments(
             ai,
             sessions.map((e) => ({
-              assignmentId: e.assignmentId!,
+              assignmentId: full(e.assignmentId!),
               date: e.date,
               start: e.start,
               ...(e.end && { end: e.end }),
@@ -135,7 +152,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
         }
         const lines = ids.map((id) => {
           const e = eventById(id)!;
-          return `「${e.title}」${when(e)}${e.repeat ? "，每週重複" : ""}（id: ${id}）`;
+          return `「${e.title}」${when(e)}${e.repeat ? "，每週重複" : ""}（id: ${short(id)}）`;
         });
         return ids.length === 1
           ? `已新增行程${lines[0]}`
@@ -147,7 +164,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     ),
     tool(
       "update_event",
-      `Change one event, only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate changes that week only; "all" changes the series (to move it to another day give occurrenceDate, the week moved from, and date, where it goes). repeat: null stops a weekly repeat (with occurrenceDate it stays on that week).`,
+      `Change one event: only changed fields. ${FORMATS} Repeating: "single" + occurrenceDate for that week; "all" for the series (to move it to another day: occurrenceDate, the week it leaves, and date, where it goes). repeat null stops the repeat (with occurrenceDate, kept on that week).`,
       z.object({
         id: z.string(),
         scope: z.enum(["single", "all"]),
@@ -162,7 +179,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           .nullable()
           .optional(),
       }),
-      async ({ id, scope, occurrenceDate, repeat, ...fields }) => {
+      async ({ id: given, scope, occurrenceDate, repeat, ...fields }) => {
+        const id = full(given);
         const where = scopeOf(data().events, id, scope, occurrenceDate);
         const patch: Partial<EventInput> = patchOf({
           ...fields,
@@ -187,35 +205,36 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           }
         }
         const e = eventById(await updateEvent(ai, id, sent, where))!;
-        return `已修改行程「${e.title}」${when(e)}（id: ${e.id}）`;
+        return `已修改行程「${e.title}」${when(e)}（id: ${short(e.id)}）`;
       },
     ),
     tool(
       "save_course",
-      `No id: add a course. id: rename it and/or add class times (kept with existing). classTimes: weekly (repeat from date to the end of its semester), so a 課表 is one call. ${FORMATS}`,
+      `No id: add a course. id: rename it and/or add classTimes, weekly from date to its semester's end (a 課表 in one call). ${FORMATS}`,
       z.object({
         id: z.string().optional(),
         name: z.string().optional(),
         classTimes: z.array(classTime).optional(),
       }),
-      async ({ id, name, classTimes }) => {
-        if (!id) {
+      async ({ id: given, name, classTimes }) => {
+        if (!given) {
           if (name === undefined) throw new ActionError(BAD_INPUT);
           const added = await addCourse(ai, { name, classTimes }, disk);
           const n = classTimes?.length ?? 0;
-          return `已新增課程「${course(added)!.name}」${n ? `和 ${n} 個上課時間` : ""}（id: ${added}）`;
+          return `已新增課程「${course(added)!.name}」${n ? `和 ${n} 個上課時間` : ""}（id: ${short(added)}）`;
         }
+        const id = full(given);
         if (name === undefined && !classTimes?.length)
           throw new ActionError(BAD_INPUT);
         if (name !== undefined)
           await updateCourse(ai, id, { name, classTimes }, disk);
         else await addClassTimes(ai, id, classTimes!);
-        return `已修改課程「${course(id)!.name}」（id: ${id}）`;
+        return `已修改課程「${course(id)!.name}」（id: ${short(id)}）`;
       },
     ),
     tool(
       "save_assignment",
-      "No id: add an assignment (courseId, title). id: change only the fields given. due YYYY-MM-DDTHH:MM, null for none.",
+      "No id: add one (courseId, title). id: change the fields given. due YYYY-MM-DDTHH:MM or null.",
       z.object({
         id: z.string().optional(),
         courseId: z.string().optional(),
@@ -224,13 +243,13 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
         description: z.string().optional(),
         status: z.enum(["未完成", "已繳交"]).optional(),
       }),
-      async ({ id, courseId, ...fields }) => {
-        if (!id) {
+      async ({ id: given, courseId, ...fields }) => {
+        if (!given) {
           if (!courseId || fields.title === undefined)
             throw new ActionError(BAD_INPUT);
           const added = await addAssignment(
             ai,
-            courseId,
+            full(courseId),
             {
               title: fields.title,
               due: fields.due,
@@ -239,16 +258,17 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
             disk,
           );
           const a = assignment(added)!;
-          return `已新增作業「${a.title}」${a.due ? `，截止 ${a.due.replace("T", " ")}` : ""}（id: ${added}）`;
+          return `已新增作業「${a.title}」${a.due ? `，截止 ${a.due.replace("T", " ")}` : ""}（id: ${short(added)}）`;
         }
+        const id = full(given);
         await updateAssignment(ai, id, patchOf(fields), disk);
         const a = assignment(id)!;
-        return `已修改作業「${a.title}」（${a.status}，id: ${id}）`;
+        return `已修改作業「${a.title}」（${a.status}，id: ${short(id)}）`;
       },
     ),
     tool(
       "delete",
-      "Delete 1-100 events, courses (with their assignments and events) or assignments (with their study sessions); folders stay. occurrenceDate on a repeating event removes only that week.",
+      "Delete 1-100 events, courses (with their assignments, events) or assignments (with their study sessions); folders stay. occurrenceDate: only that week of a repeating event.",
       z.object({
         kind: z.enum(["event", "course", "assignment"]),
         items: z
@@ -258,7 +278,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           .min(1)
           .max(100),
       }),
-      async ({ kind, items }) => {
+      async ({ kind, items: given }) => {
+        const items = given.map((i) => ({ ...i, id: full(i.id) }));
         if (kind === "event") {
           const titles = items.map((i) => eventById(i.id)?.title ?? "");
           await deleteEvents(

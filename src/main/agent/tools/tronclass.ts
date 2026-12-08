@@ -11,6 +11,7 @@ import {
   type TronClassCheck,
   type TronClassDownload,
 } from "../../tronclass";
+import { fullId, fullIdOf } from "./codes";
 import { aiChanges, appTool } from "./define";
 
 export type TronClassToolDeps = {
@@ -59,12 +60,14 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
       name: "tronclass_download",
       label: APP_TOOL_LABELS.tronclass_download!,
       description:
-        "Download TronClass files the folders lack: courseId (local id) gets that course's 教材; none gets every course's 教材 and 作業 附件.",
+        "Download TronClass files the folders lack: courseId gets that course's 教材; none, every course's 教材 and 作業 附件.",
       params: z.object({ courseId: z.string().optional() }),
       run: async ({ courseId }, ctx) =>
         formatDownload(
           await deps.tronclass.download(
-            courseId ? { courseId } : "all",
+            courseId
+              ? { courseId: fullIdOf(deps.store.data, courseId)! }
+              : "all",
             ctx?.signal,
           ),
         ),
@@ -85,7 +88,14 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
           store: aiChanges(deps.store),
           defaultRoot: deps.defaultRoot(),
           confirm: deps.confirmSubmit,
-        })({ assignmentId, files, comment: comment ?? "" }, ctx?.signal),
+        })(
+          {
+            assignmentId: fullId(deps.store.data, assignmentId),
+            files,
+            comment: comment ?? "",
+          },
+          ctx?.signal,
+        ),
     }),
   ];
 }

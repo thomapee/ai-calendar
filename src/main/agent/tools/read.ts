@@ -1,4 +1,6 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { readdirSync } from "node:fs";
+import path from "node:path";
 import { z } from "zod";
 import {
   addDays,
@@ -12,8 +14,12 @@ import { dateSchema } from "../../../shared/schema";
 import type { Data } from "../../../shared/types";
 import { ActionError, parse } from "../../actions";
 import { folderOf } from "../../courses";
+import { fullId, shortId } from "./codes";
 import { appTool } from "./define";
 import type { AppToolDeps } from "./index";
+
+/** A name on one line: it goes in a list, and in the block of a message (`contextBlock`). */
+const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
 /** "2026-11-25" as "2026-11-25（三）". */
 function withWeekday(date: string): string {
@@ -49,7 +55,7 @@ export function readCalendar(
       const extra = [
         o.repeat ? "每週重複" : "",
         o.notes ? `備註：${o.notes}` : "",
-        `id: ${o.id}`,
+        `id: ${shortId(data, o.id)}`,
       ].filter(Boolean);
       rows.push({
         date: o.occurrenceDate,
@@ -68,7 +74,7 @@ export function readCalendar(
     const info = [
       course?.name ?? "",
       a.status === "已繳交" ? "已繳交" : "",
-      `id: ${a.id}`,
+      `id: ${shortId(data, a.id)}`,
       folder ? `資料夾：${folder}` : "",
     ].filter(Boolean);
     rows.push({
@@ -99,30 +105,59 @@ export function readCourses(data: Readonly<Data>): string {
       (a) => a.courseId === c.id && a.status === "未完成",
     );
     lines.push(
-      `${c.name}（id: ${c.id}${open.length === 0 ? "，沒有未完成作業" : ""}）`,
+      `${oneLine(c.name)}（id: ${shortId(data, c.id)}${open.length === 0 ? "，沒有未完成作業" : ""}）`,
     );
     for (const a of open)
       lines.push(
-        `  作業：${a.title}（id: ${a.id}，${a.due ? `截止 ${dueText(a.due)}` : "無截止日"}）`,
+        `  作業：${oneLine(a.title)}（id: ${shortId(data, a.id)}，${a.due ? `截止 ${dueText(a.due)}` : "無截止日"}）`,
       );
   }
   if (lines.length === 0) lines.push("還沒有課程。");
   return lines.join("\n");
 }
 
+/** Files under a folder, as paths inside it; none when it is missing. */
+export type ListFiles = (dir: string) => string[];
+
+export const listFiles: ListFiles = (dir) => {
+  try {
+    return readdirSync(dir, { recursive: true, withFileTypes: true })
+      .filter((e) => e.isFile())
+      .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
+      .sort();
+  } catch {
+    return [];
+  }
+};
+
+/** Files listed in one line before the rest are only counted. */
+const MAX_FILES = 30;
+
+/** "a.pdf、b.docx", or 沒有檔案, so the model needs no command to look. */
+function filesText(dir: string | null, list: ListFiles): string {
+  const files = dir ? list(dir) : [];
+  if (files.length === 0) return "沒有檔案";
+  const shown = files.slice(0, MAX_FILES).join("、");
+  return files.length > MAX_FILES ? `${shown}…等 ${files.length} 個` : shown;
+}
+
 /**
- * One 課程: its folder and 教材 folder once, the unfinished 作業 with due, description and
- * their folder (relative to the course), and the finished ones as titles and ids.
+ * One 課程: its folder and the files in its 教材 once, the unfinished 作業 with due, description,
+ * folder (relative to the course) and the files in their 附件 and 產出, and the finished ones as
+ * titles and ids.
  */
 export function readCourse(
   data: Readonly<Data>,
   defaultRoot: string,
   id: string,
+  list: ListFiles = listFiles,
 ): string {
   const c = data.courses.find((x) => x.id === id);
   if (!c) throw new ActionError("找不到這個課程");
+  const materials = folderOf(data, defaultRoot, "教材", c.id);
   const lines = [
-    `${c.name}（id: ${c.id}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}，教材：${folderOf(data, defaultRoot, "教材", c.id)}）`,
+    `${c.name}（id: ${shortId(data, c.id)}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}）`,
+    `教材（${materials}）：${filesText(materials, list)}`,
   ];
   const mine = data.assignments.filter((a) => a.courseId === c.id);
   const open = mine.filter((a) => a.status === "未完成");
@@ -133,13 +168,17 @@ export function readCourse(
     const makeUp = a.makeUpUntil ? `，補繳到 ${dueText(a.makeUpUntil)}` : "";
     const linked = a.tronclassId !== undefined ? "，已連 TronClass" : "";
     lines.push(
-      `作業：${a.title}（id: ${a.id}，${due}${makeUp}${linked}，資料夾：${a.folder}）`,
+      `作業：${a.title}（id: ${shortId(data, a.id)}，${due}${makeUp}${linked}，資料夾：${a.folder}）`,
     );
     if (a.description) lines.push(`  說明：${a.description}`);
+    for (const kind of ["附件", "產出"] as const)
+      lines.push(
+        `  ${kind}：${filesText(folderOf(data, defaultRoot, kind, a.id), list)}`,
+      );
   }
   if (done.length > 0)
     lines.push(
-      `已完成：${done.map((a) => `${a.title}（id: ${a.id}）`).join("、")}`,
+      `已完成：${done.map((a) => `${a.title}（id: ${shortId(data, a.id)}）`).join("、")}`,
     );
   return lines.join("\n");
 }
@@ -151,7 +190,7 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_calendar",
       label: APP_TOOL_LABELS.read_calendar!,
       description:
-        "Events and assignment due dates in a range, with ids. from YYYY-MM-DD, days 1-31 (default 7).",
+        "Events and assignment due dates in a range. from YYYY-MM-DD, days 1-31 (default 7).",
       params: z.object({
         from: z.string(),
         days: z.number().int().min(1).max(31).default(7),
@@ -165,12 +204,12 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       name: "read_courses",
       label: APP_TOOL_LABELS.read_courses!,
       description:
-        "No id: every course with its unfinished assignments (title, id, due). id: that course's folders, unfinished assignments (due, description, folder) and finished ones as titles.",
+        "No id: every course and its unfinished assignments. id: that course's files in 教材, its unfinished assignments (due, description, files in 附件 and 產出) and finished ones.",
       params: z.object({ id: z.string().optional() }),
       run: ({ id }) =>
         Promise.resolve(
           id
-            ? readCourse(deps.store.data, root(), id)
+            ? readCourse(deps.store.data, root(), fullId(deps.store.data, id))
             : readCourses(deps.store.data),
         ),
     }),
