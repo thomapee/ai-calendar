@@ -5,6 +5,7 @@ import { Button, Toast, useFileDrop, useInlineError, useToast } from "../ui";
 import { Composer } from "./Composer";
 import { ModelPicker } from "./ModelPicker";
 import { SubmitCard } from "./SubmitCard";
+import { AgyPermissionCard } from "./AgyPermissionCard";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
@@ -169,6 +170,15 @@ export function AgentPanel({
               onAnswer={(id, yes) => run(window.api.agentAnswerSubmit(id, yes))}
             />
           )}
+          {view.agyPermission && (
+            <AgyPermissionCard
+              key={view.agyPermission.id}
+              request={view.agyPermission}
+              onAnswer={(id, optionId) =>
+                run(window.api.agentAnswerAgy(id, optionId))
+              }
+            />
+          )}
           {shownError && (
             <p role="alert" className="px-4 pb-2 text-[13px] text-danger">
               {shownError}
@@ -187,6 +197,8 @@ export function AgentPanel({
             settings={data.settings.ai}
             disabled={view.running}
             onChange={(patch) => void run(window.api.updateAiSettings(patch))}
+            agyModes={view.agyModes}
+            onAgyMode={(value) => void run(window.api.agentSetAgyMode(value))}
           />
           <Composer
             running={view.running}

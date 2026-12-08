@@ -10,6 +10,8 @@ import {
   ANTIGRAVITY_PROVIDER,
   agyCommand,
   antigravityProvider,
+  type AntigravityDeps,
+  type PermissionRequest,
 } from "./antigravity";
 import { startToolServer } from "./mcp";
 import { piEnvironment, piRuntime, type ModelRuntime } from "./pi";
@@ -22,25 +24,28 @@ describe("antigravity", () => {
   let log: string;
   let runtime: ModelRuntime;
   let close: () => void;
+  let provider: Awaited<ReturnType<typeof antigravityProvider>>;
 
   /** A runtime whose agy is the fake one, with the given environment. */
   async function setup(
     env: Record<string, string> = {},
     exe?: string,
     mcpServers: unknown[] = [],
+    more: Partial<AntigravityDeps> = {},
   ) {
     dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
     log = path.join(dir, "log.jsonl");
     piEnvironment(path.join(dir, "pi"));
     runtime = await piRuntime(path.join(dir, "pi"));
     Object.assign(process.env, { FAKE_AGY_LOG: log, ...env });
-    const provider = await antigravityProvider({
+    provider = await antigravityProvider({
       cwd: () => dir,
       command: () => ({
         command: exe ?? process.execPath,
         args: [script],
       }),
       mcpServers: () => mcpServers,
+      ...more,
     });
     runtime.registerProvider(ANTIGRAVITY_PROVIDER, provider.config);
     close = provider.close;
@@ -92,16 +97,36 @@ describe("antigravity", () => {
         (r) => r.params as { sessionId: string; prompt: { text?: string }[] },
       );
 
-  it("answers with agy's words, its thinking and tool steps, allowing what it asks", async () => {
-    await setup();
+  /** What agy asked, the next being answered with `answer`. */
+  const asked: PermissionRequest[] = [];
+  const askWith =
+    (answer: string | null) =>
+    (request: PermissionRequest): Promise<string | null> => {
+      asked.push(request);
+      return Promise.resolve(answer);
+    };
+  beforeEach(() => void (asked.length = 0));
+
+  const outcome = () => requests().find((r) => r.result?.outcome)?.result;
+
+  it("answers with agy's words, its thinking and tool steps, asking the student what agy asks", async () => {
+    await setup({}, undefined, [], { askPermission: askWith("yes") });
     const reply = await ask([user("hi")]);
     expect(reply.stopReason).toBe("stop");
     expect(reply.content).toEqual([
       { type: "thinking", thinking: "thinking\n▸ Read notes.txt\n" },
       { type: "text", text: "Hello there" },
     ]);
-    const answer = requests().find((r) => r.result?.outcome);
-    expect(answer?.result).toEqual({
+    expect(asked).toEqual([
+      {
+        title: "Read notes.txt",
+        options: [
+          { id: "no", name: "Reject" },
+          { id: "yes", name: "Allow" },
+        ],
+      },
+    ]);
+    expect(outcome()).toEqual({
       outcome: { outcome: "selected", optionId: "yes" },
     });
     const [first] = prompts();
@@ -164,6 +189,53 @@ describe("antigravity", () => {
         methodId: "oauth-personal",
       },
     );
+  });
+
+  it("turns agy's question down when no one answers it", async () => {
+    await setup({}, undefined, [], { askPermission: askWith(null) });
+    await ask([user("hi")]);
+    expect(asked).toHaveLength(1);
+    expect(outcome()).toEqual({ outcome: { outcome: "cancelled" } });
+    // Nor is an option agy did not offer taken.
+    await setup({}, undefined, [], { askPermission: askWith("maybe") });
+    await ask([user("hi")]);
+    expect(outcome()).toEqual({ outcome: { outcome: "cancelled" } });
+  });
+
+  it("gives the question the turn's stop signal", async () => {
+    let seen: AbortSignal | undefined;
+    await setup({}, undefined, [], {
+      askPermission: (_request, signal) => {
+        seen = signal;
+        return Promise.resolve("yes");
+      },
+    });
+    const controller = new AbortController();
+    await ask([user("hi")], { signal: controller.signal });
+    expect(seen).toBe(controller.signal);
+  });
+
+  it("lists agy's own modes once it has a session, and applies the one picked", async () => {
+    const onModes = vi.fn();
+    await setup({}, undefined, [], { onModes });
+    expect(provider.modes()).toBeNull();
+    const reply = await ask([user("hi")]);
+    expect(onModes).toHaveBeenCalled();
+    expect(provider.modes()).toEqual({
+      value: "default",
+      options: [
+        { value: "default", name: "Default", description: "Ask first." },
+        { value: "auto", name: "Auto", description: "Ask less." },
+      ],
+    });
+    provider.setMode("auto");
+    expect(provider.modes()?.value).toBe("auto");
+    await ask([user("hi"), reply, user("more")]);
+    expect(
+      requests()
+        .filter((r) => r.method === "session/set_config_option")
+        .map((r) => r.params),
+    ).toContainEqual({ sessionId: "s1", configId: "mode", value: "auto" });
   });
 
   it("sets agy's thinking level to the one picked", async () => {

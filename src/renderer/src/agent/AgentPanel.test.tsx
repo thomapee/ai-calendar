@@ -145,6 +145,58 @@ test("a hand-in the AI asks for shows a card; 確認繳交 and 取消 answer it"
   expect(agentAnswerSubmit).toHaveBeenLastCalledWith("r1", false);
 });
 
+test("Antigravity's question shows as a card answered with its own options", async () => {
+  const agentAnswerAgy = vi.fn(() => Promise.resolve(ok));
+  const agyPermission = {
+    id: "q1",
+    title: "Get-ChildItem",
+    options: [
+      { id: "allow", name: "Allow" },
+      { id: "deny", name: "Deny" },
+    ],
+  };
+  setup({
+    agentAnswerAgy,
+    agentView: () =>
+      Promise.resolve({
+        ok: true,
+        value: view({ running: true, agyPermission }),
+      }),
+  });
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+  const card = await screen.findByRole("region", {
+    name: "Antigravity 的詢問",
+  });
+  expect(card).toHaveTextContent("Get-ChildItem");
+  await userEvent.click(screen.getByRole("button", { name: "Deny" }));
+  expect(agentAnswerAgy).toHaveBeenLastCalledWith("q1", "deny");
+});
+
+test("Antigravity's own modes show beside the model once it lists them", async () => {
+  const agentSetAgyMode = vi.fn(() => Promise.resolve(ok));
+  const { emit } = setup({ agentSetAgyMode });
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+  await screen.findByLabelText("模型");
+  expect(screen.queryByLabelText("Antigravity 模式")).toBeNull();
+  emit({
+    type: "view",
+    view: view({
+      agyModes: {
+        value: "default",
+        options: [
+          { value: "default", name: "Default", description: "Ask first." },
+          { value: "auto", name: "Auto" },
+        ],
+      },
+    }),
+  });
+  const modes = screen.getByLabelText("Antigravity 模式");
+  expect(modes).toHaveValue("default");
+  expect(modes).toHaveAttribute("title", "Ask first.");
+  await userEvent.selectOptions(modes, "Auto");
+  expect(agentSetAgyMode).toHaveBeenLastCalledWith("auto");
+});
+
 test("a view event re-renders the panel", async () => {
   const { emit } = setup();
   render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);

@@ -45,6 +45,17 @@ const config = () => [
     currentValue: "Medium",
     options: [{ value: "Low" }, { value: "Medium" }, { value: "High" }],
   },
+  {
+    id: "mode",
+    name: "Mode",
+    category: "mode",
+    type: "select",
+    currentValue: "default",
+    options: [
+      { value: "default", name: "Default", description: "Ask first." },
+      { value: "auto", name: "Auto", description: "Ask less." },
+    ],
+  },
 ];
 
 const send = (msg) => process.stdout.write(`${JSON.stringify(msg)}\n`);
@@ -86,7 +97,9 @@ async function handle(msg) {
       return reply({ sessionId: `s${sessions}`, configOptions: config() });
     case "session/set_config_option":
       return reply({
-        configOptions: config().map((o) => ({ ...o, currentValue: p.value })),
+        configOptions: config().map((o) =>
+          o.id === p.configId ? { ...o, currentValue: p.value } : o,
+        ),
       });
     case "session/cancel":
       cancelPrompt?.();
@@ -122,7 +135,7 @@ async function handle(msg) {
       });
       await ask("session/request_permission", {
         sessionId: p.sessionId,
-        toolCall: { toolCallId: "t1" },
+        toolCall: { toolCallId: "t1", title: "Read notes.txt" },
         options: [
           { optionId: "no", name: "Reject", kind: "reject_once" },
           { optionId: "yes", name: "Allow", kind: "allow_once" },

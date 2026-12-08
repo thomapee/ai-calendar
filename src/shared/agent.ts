@@ -115,6 +115,19 @@ export type SubmitRequest = {
   comment: string;
 };
 
+/** A question Antigravity asks before it acts, answered with one of its own options. */
+export type AgyPermission = {
+  id: string;
+  title: string;
+  options: { id: string; name: string }[];
+};
+
+/** Antigravity's own modes, as it names them: how much it does before asking. */
+export type AgyModes = {
+  value: string;
+  options: { value: string; name: string; description?: string }[];
+};
+
 export type AgentView = {
   conversationId: string | null;
   title: string;
@@ -128,6 +141,10 @@ export type AgentView = {
   hasKey: boolean;
   /** The hand-in waiting for 確認繳交, if any. */
   submitRequest: SubmitRequest | null;
+  /** Antigravity's question waiting for the student, if any. */
+  agyPermission: AgyPermission | null;
+  /** Antigravity's modes, while it is the model and has listed them. */
+  agyModes: AgyModes | null;
 };
 
 export type ConversationSummary = {

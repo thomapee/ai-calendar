@@ -87,6 +87,8 @@ export type HandlerDeps = {
     | "restoreFiles"
     | "stop"
     | "answerSubmit"
+    | "answerAgy"
+    | "setAgyMode"
     | "refresh"
   >;
   keys: Keys;
@@ -236,6 +238,17 @@ export function createHandlers(
           agent.answerSubmit(parse(entryIdSchema, id), parse(z.boolean(), yes)),
         ),
       ),
+    agentAnswerAgy: (id: string, optionId: string | null) =>
+      run(() =>
+        Promise.resolve(
+          agent.answerAgy(
+            parse(entryIdSchema, id),
+            parse(entryIdSchema.nullable(), optionId),
+          ),
+        ),
+      ),
+    agentSetAgyMode: (value: string) =>
+      run(() => agent.setAgyMode(parse(entryIdSchema, value))),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => ({
         hasKey: await keys.has(),

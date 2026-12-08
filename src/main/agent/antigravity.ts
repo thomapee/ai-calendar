@@ -29,6 +29,18 @@ export const AGY_MISSING =
 
 type Command = { command: string; args: string[] };
 
+/** A question agy asks before it acts, with agy's own answers. */
+export type PermissionRequest = {
+  title: string;
+  options: { id: string; name: string }[];
+};
+
+/** agy's own modes: how much it does before asking. */
+export type Modes = {
+  value: string;
+  options: { value: string; name: string; description?: string }[];
+};
+
 export type AntigravityDeps = {
   /** The 工作資料夾 the agent works in. */
   cwd: () => string;
@@ -36,6 +48,16 @@ export type AntigravityDeps = {
   command?: () => Command;
   /** MCP servers each agy session gets, in ACP's form: the app's own tools. */
   mcpServers?: () => unknown[];
+  /**
+   * Puts agy's question to the student; resolves to the option picked, or null when the turn
+   * stops first. Without it every question is turned down.
+   */
+  askPermission?: (
+    request: PermissionRequest,
+    signal?: AbortSignal,
+  ) => Promise<string | null>;
+  /** agy's modes became known or changed. */
+  onModes?: () => void;
 };
 
 /** Where the installer puts agy, else whatever `agy` the PATH finds. */
@@ -52,7 +74,7 @@ type ConfigOption = {
   id: string;
   category?: string;
   currentValue?: unknown;
-  options?: { value: string; name?: string }[];
+  options?: { value: string; name?: string; description?: string }[];
 };
 
 type Thread = {
@@ -111,9 +133,14 @@ function transcript(messages: readonly Message[]): string {
     .join("\n\n");
 }
 
-/** The Pi provider; `close` ends the agy process. */
+/**
+ * The Pi provider; `close` ends the agy process. `modes` are agy's own, known once it has
+ * started a session; `setMode` applies one from the next prompt on.
+ */
 export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   config: ProviderConfigInput;
+  modes: () => Modes | null;
+  setMode: (value: string) => void;
   close: () => void;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
@@ -122,6 +149,18 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   const command = deps.command ?? (() => agyCommand());
   let agent: Agent | null = null;
   const threads = new Map<string, Thread>();
+  /** The stop signal of the prompt running in each agy session. */
+  const signals = new Map<string, AbortSignal | undefined>();
+  /** agy's mode option as it last listed it, and the mode the student picked. */
+  let modeOption: ConfigOption | null = null;
+  let mode: string | null = null;
+
+  function sawConfig(config: ConfigOption[]): void {
+    const found = config.find((o) => o.category === "mode");
+    if (!found) return;
+    modeOption = found;
+    deps.onModes?.();
+  }
 
   function start(): Agent {
     if (agent) return agent;
@@ -134,19 +173,11 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       if (typeof id === "string" && isObj(params.update))
         listeners.get(id)?.(params.update);
     });
-    // Security comes later: every tool agy asks about is allowed.
+    // agy decides what to ask; the student answers with agy's own options.
     acp.onRequest((method, params) => {
-      if (method !== "session/request_permission") return undefined;
-      const options: unknown[] =
-        isObj(params) && Array.isArray(params.options) ? params.options : [];
-      const allow =
-        options.find((o) => isObj(o) && o.kind === "allow_always") ??
-        options.find((o) => isObj(o) && o.kind === "allow_once");
-      return Promise.resolve(
-        isObj(allow) && typeof allow.optionId === "string"
-          ? { outcome: { outcome: "selected", optionId: allow.optionId } }
-          : { outcome: { outcome: "cancelled" } },
-      );
+      if (method !== "session/request_permission" || !isObj(params))
+        return undefined;
+      return askStudent(params);
     });
     const ready = acp
       .request<Record<string, unknown>>("initialize", {
@@ -177,6 +208,37 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     return current;
   }
 
+  async function askStudent(params: Record<string, unknown>): Promise<unknown> {
+    const options = (Array.isArray(params.options) ? params.options : [])
+      .filter(isObj)
+      .flatMap((o) =>
+        typeof o.optionId === "string"
+          ? [
+              {
+                id: o.optionId,
+                name: typeof o.name === "string" ? o.name : o.optionId,
+              },
+            ]
+          : [],
+      );
+    const call = isObj(params.toolCall) ? params.toolCall : {};
+    const session =
+      typeof params.sessionId === "string" ? params.sessionId : "";
+    const picked =
+      deps.askPermission && options.length > 0
+        ? await deps.askPermission(
+            {
+              title: typeof call.title === "string" ? call.title : "",
+              options,
+            },
+            signals.get(session),
+          )
+        : null;
+    return picked !== null && options.some((o) => o.id === picked)
+      ? { outcome: { outcome: "selected", optionId: picked } }
+      : { outcome: { outcome: "cancelled" } };
+  }
+
   /** A new agy session in `cwd`, signing in with Google first when agy has no account. */
   async function newSession(
     a: Agent,
@@ -194,24 +256,33 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       await a.acp.request("authenticate", { methodId: "oauth-personal" });
       created = await create();
     }
+    const config = Array.isArray(created.configOptions)
+      ? created.configOptions
+      : [];
+    sawConfig(config);
     return {
       acpSession: created.sessionId,
       setup: JSON.stringify([cwd, mcpServers]),
       sent: [],
-      config: Array.isArray(created.configOptions) ? created.configOptions : [],
+      config,
     };
   }
 
-  /** Sets agy's thinking level to Pi's, when agy offers one under that name. */
-  async function applyThinking(
+  /**
+   * Sets one of agy's options (its thinking level, its mode) to `wanted`, when agy offers a
+   * value under that name; otherwise it stays agy's own.
+   */
+  async function applyOption(
     a: Agent,
     thread: Thread,
-    level: string | undefined,
+    category: string,
+    wanted: string | null | undefined,
   ): Promise<void> {
-    if (!level) return;
-    const option = thread.config.find((o) => o.category === "thought_level");
+    if (!wanted) return;
+    const want = wanted.toLowerCase();
+    const option = thread.config.find((o) => o.category === category);
     const value = option?.options?.find(
-      (v) => v.value.toLowerCase() === level || v.name?.toLowerCase() === level,
+      (v) => v.value.toLowerCase() === want || v.name?.toLowerCase() === want,
     )?.value;
     if (!option || !value || option.currentValue === value) return;
     try {
@@ -219,10 +290,12 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         "session/set_config_option",
         { sessionId: thread.acpSession, configId: option.id, value },
       );
-      if (Array.isArray(result?.configOptions))
+      if (Array.isArray(result?.configOptions)) {
         thread.config = result.configOptions;
+        sawConfig(thread.config);
+      }
     } catch {
-      // The level stays agy's own.
+      // The value stays agy's own.
     }
   }
 
@@ -297,7 +370,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
             intro += `<conversation_so_far>\n${history}\n</conversation_so_far>\n\n`;
           if (intro) prompt.push({ type: "text", text: intro });
         }
-        await applyThinking(a, thread, options?.reasoning);
+        await applyOption(a, thread, "thought_level", options?.reasoning);
+        await applyOption(a, thread, "mode", mode);
       } catch (err) {
         fail("error", errorText(err));
         return;
@@ -378,6 +452,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       const cancel = () =>
         a.acp.notify("session/cancel", { sessionId: session });
       signal?.addEventListener("abort", cancel, { once: true });
+      signals.set(session, signal);
 
       stream.push({ type: "start", partial: message });
       try {
@@ -407,6 +482,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         else fail("error", errorText(err));
       } finally {
         signal?.removeEventListener("abort", cancel);
+        signals.delete(session);
         if (a.listeners.get(session)) a.listeners.delete(session);
       }
     })();
@@ -433,6 +509,25 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
           maxTokens: 65_536,
         },
       ],
+    },
+    modes: () =>
+      modeOption?.options
+        ? {
+            value:
+              mode ??
+              (typeof modeOption.currentValue === "string"
+                ? modeOption.currentValue
+                : ""),
+            options: modeOption.options.map((o) => ({
+              value: o.value,
+              name: o.name ?? o.value,
+              ...(o.description && { description: o.description }),
+            })),
+          }
+        : null,
+    setMode: (value) => {
+      mode = value;
+      deps.onModes?.();
     },
     close: () => {
       agent?.acp.close();

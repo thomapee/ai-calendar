@@ -104,6 +104,8 @@ const agent: HandlerDeps["agent"] = {
   restoreFiles: () => Promise.resolve({ restored: [], skipped: [] }),
   stop: () => Promise.resolve(),
   answerSubmit: (id, yes) => void sent.push(["answer", id, yes]),
+  answerAgy: (id, optionId) => void sent.push(["agy", id, optionId]),
+  setAgyMode: (value) => Promise.resolve(void sent.push(["mode", value])),
   refresh: () => Promise.resolve(),
 };
 beforeEach(() => {
@@ -189,6 +191,23 @@ test("the answer on the 確認繳交 card reaches the AI only as a yes or a no",
     ok: false,
   });
   expect(sent).toEqual([["answer", "r1", true]]);
+});
+
+test("Antigravity's question is answered with an option or turned down, and its mode is a name", async () => {
+  const h = make(null);
+  sent.length = 0;
+  await h.agentAnswerAgy("q1", "allow");
+  await h.agentAnswerAgy("q1", null);
+  expect(await h.agentAnswerAgy("q1", 3 as never)).toMatchObject({
+    ok: false,
+  });
+  await h.agentSetAgyMode("auto");
+  expect(await h.agentSetAgyMode("")).toMatchObject({ ok: false });
+  expect(sent).toEqual([
+    ["agy", "q1", "allow"],
+    ["agy", "q1", null],
+    ["mode", "auto"],
+  ]);
 });
 
 test("every channel has a handler", () => {

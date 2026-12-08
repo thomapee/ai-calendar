@@ -14,6 +14,7 @@ import type {
   ConversationSummary,
   FileRestoreSummary,
   SubmitRequest,
+  AgyPermission,
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
@@ -148,6 +149,13 @@ export function createAgent(deps: AgentDeps) {
   const onAgy = () => chosen().provider === ANTIGRAVITY_PROVIDER;
   /** The agy provider, registered with the runtime the first time it is picked. */
   let agy: ReturnType<typeof antigravityProvider> | null = null;
+  /** The same, once started: its modes go in the view. */
+  let agyReady: Awaited<ReturnType<typeof antigravityProvider>> | null = null;
+  /** agy's questions waiting for the student, oldest first; the card shows the first. */
+  const agyQuestions: {
+    request: AgyPermission;
+    answer: (optionId: string | null) => void;
+  }[] = [];
   /** The app's tools agy gets over MCP: all but those it has its own of. */
   let agyTools: ToolDefinition[] = [];
   let toolServer: Promise<ToolServer> | null = null;
@@ -232,7 +240,31 @@ export function createAgent(deps: AgentDeps) {
       error,
       hasKey: onAgy() || (await keys.has()),
       submitRequest: submitRequest?.request ?? null,
+      agyPermission: agyQuestions[0]?.request ?? null,
+      agyModes: onAgy() ? (agyReady?.modes() ?? null) : null,
     };
+  }
+
+  /** Puts agy's question on a card and waits for the student; 停止 counts as no answer. */
+  function askAgy(
+    request: Omit<AgyPermission, "id">,
+    signal?: AbortSignal,
+  ): Promise<string | null> {
+    return new Promise((resolve) => {
+      const id = crypto.randomUUID();
+      const answer = (optionId: string | null) => {
+        signal?.removeEventListener("abort", onAbort);
+        const at = agyQuestions.findIndex((q) => q.request.id === id);
+        if (at >= 0) agyQuestions.splice(at, 1);
+        resolve(optionId);
+        void emitView();
+      };
+      const onAbort = () => answer(null);
+      if (signal?.aborted) return answer(null);
+      signal?.addEventListener("abort", onAbort);
+      agyQuestions.push({ request: { id, ...request }, answer });
+      void emitView();
+    });
   }
 
   /**
@@ -350,8 +382,11 @@ export function createAgent(deps: AgentDeps) {
       await (agy ??= antigravityProvider({
         cwd: root,
         mcpServers: () => [tools],
+        askPermission: askAgy,
+        onModes: () => void emitView(),
       }).then((p) => {
         runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
+        agyReady = p;
         return p;
       }));
     }
@@ -693,6 +728,18 @@ export function createAgent(deps: AgentDeps) {
       submitRequest.answer(yes);
     },
 
+    /** The option the student picked on agy's question, or null to turn it down. */
+    answerAgy(id: string, optionId: string | null): void {
+      const question = agyQuestions.find((q) => q.request.id === id);
+      if (!question) throw new ActionError("這個問題已經結束");
+      question.answer(optionId);
+    },
+
+    /** agy's mode, from the next message on. */
+    async setAgyMode(value: string): Promise<void> {
+      (await agy)?.setMode(value);
+    },
+
     async stop(): Promise<void> {
       if (!running) return;
       if (!started) {
@@ -720,6 +767,7 @@ export function createAgent(deps: AgentDeps) {
       (await agy)?.close();
       (await toolServer)?.close();
       agy = toolServer = null;
+      agyReady = null;
     },
 
     /** For tests: the conversation file, once written. */
