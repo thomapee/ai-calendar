@@ -31,6 +31,7 @@ import {
 } from "./attachments";
 import {
   contextBlock,
+  indexIn,
   refreshBlock,
   splitContext,
   withContext,
@@ -58,6 +59,7 @@ import {
   brief,
   type PdfDeps,
 } from "./tools";
+import { readCourses } from "./tools/read";
 import {
   assistantView,
   buildItems,
@@ -182,6 +184,21 @@ export function createAgent(deps: AgentDeps) {
     (manager?.getBranch() ?? []).filter(
       (e) => e.type === "message" && e.message.role === "user",
     );
+
+  /**
+   * The 課程 and 作業 for the next message's block: in a conversation's first message, and again
+   * only once they differ from the last list the conversation was given. Kept out of the system
+   * prompt, which stays the same for every request and so can be cached.
+   */
+  function index(): string | undefined {
+    const current = readCourses(store.data);
+    for (const e of userEntries().reverse()) {
+      if (e.type !== "message" || e.message.role !== "user") continue;
+      const given = indexIn(splitContext(textOf(e.message.content)).block);
+      if (given !== null) return given === current ? undefined : current;
+    }
+    return current;
+  }
 
   /**
    * Runs one of the AI's file writes, keeping the file's earlier state for 還原檔案, under the
@@ -546,7 +563,7 @@ export function createAgent(deps: AgentDeps) {
     ): Promise<void> {
       const prompt = (files: string[], c: AiContext) =>
         withContext(
-          contextBlock(store.data, deps.defaultRoot, c, now(), files),
+          contextBlock(store.data, deps.defaultRoot, c, now(), files, index()),
           text,
         );
       if (!running) {
