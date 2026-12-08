@@ -9,6 +9,7 @@ import { loadPi } from "./pi";
 import { powershellTool } from "./powershell";
 import {
   commandLine,
+  emptyOnce,
   loadMxc,
   quoteArg,
   sandboxedOperations,
@@ -226,3 +227,18 @@ describe.skipIf(!mxc).each(["Pi's PowerShell", "Windows PowerShell 5.1"])(
     }, 60_000);
   },
 );
+
+test("the scratch folder is emptied before the first command of a run, and only then", async () => {
+  const temp = path.join(
+    await mkdtemp(path.join(os.tmpdir(), "scratch-")),
+    "shell",
+  );
+  await mkdir(temp);
+  await writeFile(path.join(temp, "old.txt"), "");
+  await Promise.all([emptyOnce(temp), emptyOnce(temp)]);
+  expect(existsSync(path.join(temp, "old.txt"))).toBe(false);
+  await mkdir(temp);
+  await writeFile(path.join(temp, "new.txt"), "");
+  await emptyOnce(temp);
+  expect(existsSync(path.join(temp, "new.txt"))).toBe(true);
+});

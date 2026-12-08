@@ -1,7 +1,7 @@
 import type { PowerShellOperations } from "@earendil-works/pi-coding-agent";
 import type * as MxcModule from "@microsoft/mxc-sdk/v1";
 import { existsSync } from "node:fs";
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { insideAny } from "./guard";
@@ -42,9 +42,29 @@ export type SandboxPolicy = {
   readonly: readonly string[];
   /** Folders it never sees, should the 工作資料夾 hold them: the app's own. */
   denied: readonly string[];
-  /** Its own scratch folder: TEMP, Python's and matplotlib's caches. */
+  /** Its own scratch folder: TEMP, Python's and matplotlib's caches; emptied once a run. */
   temp: string;
 };
+
+/** Scratch folders being or already emptied in this run of the app. */
+const emptied = new Map<string, Promise<void>>();
+
+/**
+ * Empties `temp` before the first command of this run of the app. Commands share it (`sandboxEnv`),
+ * so what one leaves the next finds; nothing else removes what they leave, and it would grow
+ * with every run. Every command waits for it, so none writes there while it is being emptied.
+ */
+export function emptyOnce(temp: string): Promise<void> {
+  let done = emptied.get(temp);
+  if (!done) {
+    done = rm(temp, { recursive: true, force: true }).catch((err: unknown) => {
+      // A file some program still holds stays; the commands run all the same.
+      console.error("Could not empty the shell's scratch folder:", err);
+    });
+    emptied.set(temp, done);
+  }
+  return done;
+}
 
 /** The shell and its arguments before the command (Pi's `getPowerShellConfig`). */
 export type ShellConfig = { shell: string; args: string[] };
@@ -148,6 +168,7 @@ export function sandboxedOperations(
   return {
     exec: async (command, cwd, { onData, signal, timeout, env }) => {
       if (signal?.aborted) throw new Error("aborted");
+      await emptyOnce(policy.temp);
       for (const dir of ["pycache", "matplotlib"])
         await mkdir(path.join(policy.temp, dir), { recursive: true });
       const roots = [policy.root, policy.temp];
