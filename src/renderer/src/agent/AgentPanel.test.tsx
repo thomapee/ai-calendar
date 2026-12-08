@@ -71,7 +71,7 @@ test("the model and 思考程度 beside the chat save the choice and lock while 
   const thinking = screen.getByLabelText("思考程度");
   expect(
     [...thinking.querySelectorAll("option")].map((o) => o.textContent),
-  ).toEqual(["思考：低", "思考：中", "思考：高"]);
+  ).toEqual(["思考：低", "思考：中", "思考：高", "思考：極高"]);
   await userEvent.selectOptions(thinking, "思考：高");
   expect(updateAiSettings).toHaveBeenLastCalledWith({ thinking: "high" });
   emit({ type: "view", view: view({ running: true }) });

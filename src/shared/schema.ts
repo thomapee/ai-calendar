@@ -14,10 +14,10 @@ const savedDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
 /** The Gemini models the student picks between: Hydrogen is cheaper, Neon smarter. */
 export const modelSchema = z.enum(["gemini-4-hydrogen", "gemini-4-neon"]);
 /**
- * 思考程度: the levels Gemini takes for both models. Pi lists xhigh for them too, but its Google
- * request refuses it, and neither model can turn thinking off.
+ * 思考程度: the levels Gemini takes for both models; xhigh is for hard, many-step work and costs
+ * the most. Neither model can turn thinking off.
  */
-export const thinkingSchema = z.enum(["low", "medium", "high"]);
+export const thinkingSchema = z.enum(["low", "medium", "high", "xhigh"]);
 const id = z.string().min(1);
 const tronclassId = z.number().int().positive().optional();
 

@@ -32,6 +32,7 @@ export const THINKING_NAMES: Record<ThinkingLevel, string> = {
   low: "思考：低",
   medium: "思考：中",
   high: "思考：高",
+  xhigh: "思考：極高",
 };
 
 /** What the chat calls each of the AI's app tools. */
