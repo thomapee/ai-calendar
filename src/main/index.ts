@@ -16,6 +16,7 @@ import {
   createAgent,
   createKeys,
   hasBundledPython,
+  loadMxc,
   piEnvironment,
   piRuntime,
   pythonEnv,
@@ -276,6 +277,8 @@ async function start(): Promise<void> {
     void getRuntime().catch((err: unknown) =>
       console.error("Loading Pi:", err),
     );
+    // Loaded now, not at the first message, so a broken sandbox shows in the log at once.
+    void loadMxc();
   });
   store.onChange(() => {
     send(EVENT_CHANNELS.state, handlers.state());

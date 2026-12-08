@@ -128,8 +128,10 @@ async function main() {
   const child = spawn(
     appDir ? path.join(appDir, path.basename(exe)) : exe,
     [`--user-data-dir=${dataDir}`, `--remote-debugging-port=${port}`],
-    { stdio: "ignore" },
+    { stdio: ["ignore", "ignore", "pipe"] },
   );
+  let stderr = "";
+  child.stderr.on("data", (chunk) => (stderr += chunk));
   let exited = null;
   child.on("exit", (code) => (exited = code));
   child.on("error", (error) => {
@@ -227,6 +229,15 @@ async function main() {
       const r = await cdp.evaluate("window.api.agentConversations()");
       if (!r?.ok) throw new Error(JSON.stringify(r));
       return `${r.value.length} conversations`;
+    });
+    await check("MXC sandbox loads", async () => {
+      // The app loads MXC once its window is up, and logs "MXC off:" (see sandbox.ts) if it can't.
+      await sleep(1000);
+      const off = stderr
+        .split(/\r?\n/)
+        .find((line) => line.includes("MXC off:"));
+      if (off) throw new Error(off);
+      return "no MXC off: in the log";
     });
     cdp.close();
   } catch (error) {

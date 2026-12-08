@@ -10,14 +10,24 @@ export type Mxc = Pick<typeof MxcModule, "spawn" | "getPlatformSupport">;
 
 let loaded: Promise<Mxc | null> | null = null;
 
+/** Begins the log line saying the AI's PowerShell runs uncontained; package:check looks for it. */
+export const MXC_OFF = "MXC off:";
+
 /**
  * Microsoft's MXC when this Windows runs its process containers (AppContainer), else null: the
- * AI's PowerShell then runs as the student.
+ * AI's PowerShell then runs as the student, so why is logged.
  */
 export function loadMxc(): Promise<Mxc | null> {
   loaded ??= import("@microsoft/mxc-sdk/v1").then(
-    (mxc) => (supportsContainers(mxc) ? mxc : null),
-    () => null,
+    (mxc) => {
+      if (supportsContainers(mxc)) return mxc;
+      console.error(MXC_OFF, "this Windows runs no process containers");
+      return null;
+    },
+    (err: unknown) => {
+      console.error(MXC_OFF, "could not load @microsoft/mxc-sdk:", err);
+      return null;
+    },
   );
   return loaded;
 }
