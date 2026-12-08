@@ -65,7 +65,11 @@ test("the model and 思考程度 beside the chat save the choice and lock while 
   await waitFor(() => expect(model).toBeEnabled());
   expect(
     [...model.querySelectorAll("option")].map((o) => o.textContent),
-  ).toEqual(["Hydrogen（便宜）", "Neon（聰明）"]);
+  ).toEqual([
+    "Hydrogen（便宜）",
+    "Neon（聰明）",
+    "Antigravity（免費 Google 帳號）",
+  ]);
   await userEvent.selectOptions(model, "Neon（聰明）");
   expect(updateAiSettings).toHaveBeenLastCalledWith({ model: "gemini-4-neon" });
   const thinking = screen.getByLabelText("思考程度");

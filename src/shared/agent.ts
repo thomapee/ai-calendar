@@ -22,6 +22,7 @@ export type AiContext = {
 export const MODEL_NAMES: Record<ModelId, string> = {
   "gemini-4-hydrogen": "Hydrogen（便宜）",
   "gemini-4-neon": "Neon（聰明）",
+  antigravity: "Antigravity（免費 Google 帳號）",
 };
 
 /** The model new data starts on. */

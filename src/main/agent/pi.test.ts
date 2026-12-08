@@ -71,7 +71,7 @@ describe("pi", () => {
     expect(existsSync(path.join(home, ".pi"))).toBe(false);
   });
 
-  it.each(modelSchema.options)(
+  it.each(modelSchema.options.filter((id) => id !== "antigravity"))(
     "knows %s, and Google takes each 思考程度 offered for it",
     async (id) => {
       const [{ clampThinkingLevel }, { resolveGoogleThinkingLevel }] =

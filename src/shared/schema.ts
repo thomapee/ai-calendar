@@ -11,8 +11,15 @@ export const dateSchema = z.iso.date();
 const savedDateSchema = z.string().regex(DATE);
 export const timeSchema = z.string().regex(TIME);
 const savedDueSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-/** The Gemini models the student picks between: Hydrogen is cheaper, Neon smarter. */
-export const modelSchema = z.enum(["gemini-4-hydrogen", "gemini-4-neon"]);
+/**
+ * The models the student picks between: Gemini's Hydrogen is cheaper, Neon smarter; Antigravity
+ * runs Google's agy CLI on the student's own Google account.
+ */
+export const modelSchema = z.enum([
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+  "antigravity",
+]);
 /**
  * 思考程度: the levels Gemini takes for both models; xhigh is for hard, many-step work and costs
  * the most. Neither model can turn thinking off.

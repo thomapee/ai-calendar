@@ -35,6 +35,11 @@ import {
   splitContext,
   withContext,
 } from "./context";
+import {
+  ANTIGRAVITY_MODEL,
+  ANTIGRAVITY_PROVIDER,
+  antigravityProvider,
+} from "./antigravity";
 import { createCheckpoints } from "./checkpoints";
 import {
   guardedFileTools,
@@ -130,11 +135,17 @@ export function createAgent(deps: AgentDeps) {
   const { store, keys, emit } = deps;
   const liveInterval = deps.liveInterval ?? 50;
   const now = deps.now ?? (() => new Date());
-  /** The provider and model in use: Google and the model picked beside the chat. */
+  /** The provider and model in use: the model picked beside the chat, on Google or agy. */
   const chosen = () => ({
-    provider: deps.provider ?? AI_PROVIDER,
+    provider:
+      deps.provider ??
+      (ai().model === ANTIGRAVITY_MODEL ? ANTIGRAVITY_PROVIDER : AI_PROVIDER),
     id: ai().model,
   });
+  /** Whether the model runs on the student's Google account through agy, needing no key. */
+  const onAgy = () => chosen().provider === ANTIGRAVITY_PROVIDER;
+  /** The agy provider, registered with the runtime the first time it is picked. */
+  let agy: ReturnType<typeof antigravityProvider> | null = null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   const checkpoints = createCheckpoints({
@@ -214,7 +225,7 @@ export function createAgent(deps: AgentDeps) {
       running,
       costUsd: manager ? costOf(manager) : 0,
       error,
-      hasKey: await keys.has(),
+      hasKey: onAgy() || (await keys.has()),
       submitRequest: submitRequest?.request ?? null,
     };
   }
@@ -322,10 +333,15 @@ export function createAgent(deps: AgentDeps) {
   async function ready(): Promise<AgentSession> {
     const settings = ai();
     const { provider, id } = chosen();
-    const key = await keys.get();
+    const runtime = await deps.runtime();
+    if (onAgy())
+      await (agy ??= antigravityProvider({ cwd: root }).then((p) => {
+        runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
+        return p;
+      }));
+    const key = onAgy() ? ANTIGRAVITY_PROVIDER : await keys.get();
     if (!key)
       throw new ActionError("請先到 設定 → AI 貼上 Google Gemini 的 API 金鑰");
-    const runtime = await deps.runtime();
     const model = runtime.getModel(provider, id);
     if (!model) throw new ActionError("找不到這個模型，請重新選擇");
     const cwd = root();
@@ -681,6 +697,7 @@ export function createAgent(deps: AgentDeps) {
       stopRequested = true;
       if (running) await session?.abort();
       dropSession();
+      (await agy)?.close();
     },
 
     /** For tests: the conversation file, once written. */

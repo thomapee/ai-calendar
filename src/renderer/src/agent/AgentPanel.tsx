@@ -131,6 +131,13 @@ export function AgentPanel({
           <Button variant="primary" onClick={onOpenSettings}>
             前往設定
           </Button>
+          <Button
+            onClick={() =>
+              void run(window.api.updateAiSettings({ model: "antigravity" }))
+            }
+          >
+            改用 Antigravity（免費 Google 帳號）
+          </Button>
         </div>
       ) : (
         <>

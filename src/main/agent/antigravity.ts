@@ -1,0 +1,441 @@
+import type {
+  AssistantMessage,
+  AssistantMessageEventStream,
+  ImageContent,
+  Message,
+  Model,
+  SimpleStreamOptions,
+  TextContent,
+  TranscriptContext,
+} from "@earendil-works/pi-ai";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { AcpError, startAcp, type AcpConnection } from "./acp";
+import type { ModelRuntime } from "./pi";
+
+type ProviderConfigInput = Parameters<ModelRuntime["registerProvider"]>[1];
+
+/**
+ * Google's Antigravity CLI as a Pi model: each model call is one prompt to `agy acp`, which runs
+ * its own tools and answers on the student's own Google account. Pi keeps the conversation; agy
+ * keeps a session per conversation and only gets the new messages.
+ */
+export const ANTIGRAVITY_PROVIDER = "antigravity";
+export const ANTIGRAVITY_API = "antigravity-acp";
+export const ANTIGRAVITY_MODEL = "antigravity";
+
+export const AGY_MISSING =
+  "找不到 Antigravity CLI（agy），請先安裝：在 PowerShell 執行 irm https://antigravity.google/cli/install.ps1 | iex";
+
+type Command = { command: string; args: string[] };
+
+export type AntigravityDeps = {
+  /** The 工作資料夾 the agent works in. */
+  cwd: () => string;
+  /** The agent process; `agy acp` by default. */
+  command?: () => Command;
+};
+
+/** Where the installer puts agy, else whatever `agy` the PATH finds. */
+export function agyCommand(env: NodeJS.ProcessEnv = process.env): Command {
+  const local = env.LOCALAPPDATA;
+  const installed = local ? path.join(local, "agy", "bin", "agy.exe") : null;
+  return {
+    command: installed && existsSync(installed) ? installed : "agy",
+    args: ["acp"],
+  };
+}
+
+type ConfigOption = {
+  id: string;
+  category?: string;
+  currentValue?: unknown;
+  options?: { value: string; name?: string }[];
+};
+
+type Thread = {
+  acpSession: string;
+  cwd: string;
+  /** The student messages agy has, by key, oldest first. */
+  sent: string[];
+  config: ConfigOption[];
+};
+
+type Update = { sessionUpdate?: string; [key: string]: unknown };
+
+type Agent = {
+  acp: AcpConnection;
+  ready: Promise<{ image: boolean }>;
+  listeners: Map<string, (update: Update) => void>;
+};
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+const zeroUsage = (): AssistantMessage["usage"] => ({
+  input: 0,
+  output: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  totalTokens: 0,
+  cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+});
+
+const textOf = (content: Message["content"]): string =>
+  typeof content === "string"
+    ? content
+    : content
+        .filter((c): c is TextContent => c.type === "text")
+        .map((c) => c.text)
+        .join("\n");
+
+const imagesOf = (content: Message["content"]): ImageContent[] =>
+  typeof content === "string"
+    ? []
+    : content.filter((c): c is ImageContent => c.type === "image");
+
+/** What identifies a student message across calls: its text and how many images it has. */
+const keyOf = (m: Message): string =>
+  `${textOf(m.content)}\u0000${imagesOf(m.content).length}`;
+
+function transcript(messages: readonly Message[]): string {
+  return messages
+    .filter((m) => m.role === "user" || m.role === "assistant")
+    .map(
+      (m) =>
+        `${m.role === "user" ? "Student" : "Assistant"}:\n${textOf(m.content)}`,
+    )
+    .join("\n\n");
+}
+
+/** The Pi provider; `close` ends the agy process. */
+export async function antigravityProvider(deps: AntigravityDeps): Promise<{
+  config: ProviderConfigInput;
+  close: () => void;
+}> {
+  // ESM-only, and the main bundle is CommonJS (see loadPi).
+  const { createAssistantMessageEventStream, getCurrentSystemPrompt } =
+    await import("@earendil-works/pi-ai");
+  const command = deps.command ?? (() => agyCommand());
+  let agent: Agent | null = null;
+  const threads = new Map<string, Thread>();
+
+  function start(): Agent {
+    if (agent) return agent;
+    const { command: exe, args } = command();
+    const acp = startAcp(exe, args, { cwd: deps.cwd() });
+    const listeners = new Map<string, (update: Update) => void>();
+    acp.onNotification((method, params) => {
+      if (method !== "session/update" || !isObj(params)) return;
+      const id = params.sessionId;
+      if (typeof id === "string" && isObj(params.update))
+        listeners.get(id)?.(params.update);
+    });
+    // Security comes later: every tool agy asks about is allowed.
+    acp.onRequest((method, params) => {
+      if (method !== "session/request_permission") return undefined;
+      const options: unknown[] =
+        isObj(params) && Array.isArray(params.options) ? params.options : [];
+      const allow =
+        options.find((o) => isObj(o) && o.kind === "allow_always") ??
+        options.find((o) => isObj(o) && o.kind === "allow_once");
+      return Promise.resolve(
+        isObj(allow) && typeof allow.optionId === "string"
+          ? { outcome: { outcome: "selected", optionId: allow.optionId } }
+          : { outcome: { outcome: "cancelled" } },
+      );
+    });
+    const ready = acp
+      .request<Record<string, unknown>>("initialize", {
+        protocolVersion: 1,
+        clientCapabilities: {
+          fs: { readTextFile: false, writeTextFile: false },
+          terminal: false,
+        },
+        clientInfo: { name: "ai-calendar", title: "AI日曆", version: "0.1.0" },
+      })
+      .then((result) => {
+        const caps = isObj(result.agentCapabilities)
+          ? result.agentCapabilities
+          : {};
+        const prompt = isObj(caps.promptCapabilities)
+          ? caps.promptCapabilities
+          : {};
+        return { image: prompt.image === true };
+      });
+    const current: Agent = { acp, ready, listeners };
+    agent = current;
+    void acp.closed.then(() => {
+      if (agent === current) agent = null;
+      threads.clear();
+    });
+    // An unhandled rejection here would crash the app; callers see the error themselves.
+    ready.catch(() => undefined);
+    return current;
+  }
+
+  /** A new agy session in `cwd`, signing in with Google first when agy has no account. */
+  async function newSession(a: Agent, cwd: string): Promise<Thread> {
+    type Created = { sessionId: string; configOptions?: ConfigOption[] };
+    const create = () =>
+      a.acp.request<Created>("session/new", { cwd, mcpServers: [] });
+    let created: Created;
+    try {
+      created = await create();
+    } catch (err) {
+      if (!(err instanceof AcpError) || err.code !== -32000) throw err;
+      await a.acp.request("authenticate", { methodId: "oauth-personal" });
+      created = await create();
+    }
+    return {
+      acpSession: created.sessionId,
+      cwd,
+      sent: [],
+      config: Array.isArray(created.configOptions) ? created.configOptions : [],
+    };
+  }
+
+  /** Sets agy's thinking level to Pi's, when agy offers one under that name. */
+  async function applyThinking(
+    a: Agent,
+    thread: Thread,
+    level: string | undefined,
+  ): Promise<void> {
+    if (!level) return;
+    const option = thread.config.find((o) => o.category === "thought_level");
+    const value = option?.options?.find(
+      (v) => v.value.toLowerCase() === level || v.name?.toLowerCase() === level,
+    )?.value;
+    if (!option || !value || option.currentValue === value) return;
+    try {
+      const result = await a.acp.request<{ configOptions?: ConfigOption[] }>(
+        "session/set_config_option",
+        { sessionId: thread.acpSession, configId: option.id, value },
+      );
+      if (Array.isArray(result?.configOptions))
+        thread.config = result.configOptions;
+    } catch {
+      // The level stays agy's own.
+    }
+  }
+
+  function streamSimple(
+    model: Model<string>,
+    context: TranscriptContext,
+    options?: SimpleStreamOptions,
+  ): AssistantMessageEventStream {
+    const stream = createAssistantMessageEventStream();
+    const message: AssistantMessage = {
+      role: "assistant",
+      content: [],
+      api: model.api,
+      provider: model.provider,
+      model: model.id,
+      usage: zeroUsage(),
+      stopReason: "stop",
+      timestamp: Date.now(),
+    };
+    const fail = (reason: "error" | "aborted", text: string) => {
+      message.stopReason = reason;
+      message.errorMessage = text;
+      stream.push({ type: "error", reason, error: message });
+      stream.end();
+    };
+
+    void (async () => {
+      const signal = options?.signal;
+      const key = options?.sessionId ?? "";
+      const messages = context.messages;
+      const lastAssistant = messages.findLastIndex(
+        (m) => m.role === "assistant",
+      );
+      const fresh = messages
+        .slice(lastAssistant + 1)
+        .filter((m) => m.role === "user");
+      const users = messages.filter((m) => m.role === "user");
+      const keys = users.map(keyOf);
+      const cwd = deps.cwd();
+
+      let a: Agent;
+      let image: boolean;
+      try {
+        a = start();
+        ({ image } = await a.ready);
+      } catch (err) {
+        agent?.acp.close();
+        const missing = err instanceof AcpError && /ENOENT/.test(err.message);
+        fail("error", missing ? AGY_MISSING : errorText(err));
+        return;
+      }
+      if (signal?.aborted) return fail("aborted", "aborted");
+
+      let thread = threads.get(key);
+      const continues =
+        thread &&
+        thread.cwd === cwd &&
+        thread.sent.length + fresh.length === keys.length &&
+        thread.sent.every((k, i) => k === keys[i]);
+      const prompt: unknown[] = [];
+      try {
+        if (!thread || !continues) {
+          thread = await newSession(a, cwd);
+          threads.set(key, thread);
+          const system = getCurrentSystemPrompt(messages);
+          const history = transcript(messages.slice(0, lastAssistant + 1));
+          let intro = "";
+          if (system)
+            intro += `<app_instructions>\nThe app's instructions follow. Tools they name that you do not have are not available here; use your own tools instead.\n\n${system}\n</app_instructions>\n\n`;
+          if (history)
+            intro += `<conversation_so_far>\n${history}\n</conversation_so_far>\n\n`;
+          if (intro) prompt.push({ type: "text", text: intro });
+        }
+        await applyThinking(a, thread, options?.reasoning);
+      } catch (err) {
+        fail("error", errorText(err));
+        return;
+      }
+      for (const m of fresh) {
+        prompt.push({ type: "text", text: textOf(m.content) });
+        if (image)
+          for (const img of imagesOf(m.content))
+            prompt.push({
+              type: "image",
+              mimeType: img.mimeType,
+              data: img.data,
+            });
+      }
+
+      // The block being streamed: agy's words, or its thinking and tool steps.
+      let open: { kind: "text" | "thinking"; index: number } | null = null;
+      const closeBlock = () => {
+        if (!open) return;
+        const block = message.content[open.index]!;
+        if (open.kind === "text" && block.type === "text")
+          stream.push({
+            type: "text_end",
+            contentIndex: open.index,
+            content: block.text,
+            partial: message,
+          });
+        else if (block.type === "thinking")
+          stream.push({
+            type: "thinking_end",
+            contentIndex: open.index,
+            content: block.thinking,
+            partial: message,
+          });
+        open = null;
+      };
+      const append = (kind: "text" | "thinking", delta: string) => {
+        if (!delta) return;
+        if (open?.kind !== kind) {
+          closeBlock();
+          const index = message.content.length;
+          message.content.push(
+            kind === "text"
+              ? { type: "text", text: "" }
+              : { type: "thinking", thinking: "" },
+          );
+          open = { kind, index };
+          stream.push({
+            type: kind === "text" ? "text_start" : "thinking_start",
+            contentIndex: index,
+            partial: message,
+          });
+        }
+        const block = message.content[open.index]!;
+        if (block.type === "text") block.text += delta;
+        else if (block.type === "thinking") block.thinking += delta;
+        stream.push({
+          type: kind === "text" ? "text_delta" : "thinking_delta",
+          contentIndex: open.index,
+          delta,
+          partial: message,
+        });
+      };
+
+      const session = thread.acpSession;
+      a.listeners.set(session, (update) => {
+        const content = isObj(update.content) ? update.content : null;
+        const text =
+          content?.type === "text" && typeof content.text === "string"
+            ? content.text
+            : "";
+        const kind = update.sessionUpdate;
+        if (kind === "agent_message_chunk") append("text", text);
+        else if (kind === "agent_thought_chunk") append("thinking", text);
+        else if (kind === "tool_call" && typeof update.title === "string")
+          append("thinking", `\n▸ ${update.title}\n`);
+      });
+      const cancel = () =>
+        a.acp.notify("session/cancel", { sessionId: session });
+      signal?.addEventListener("abort", cancel, { once: true });
+
+      stream.push({ type: "start", partial: message });
+      try {
+        const result = await a.acp.request<{ stopReason?: string }>(
+          "session/prompt",
+          { sessionId: session, prompt },
+        );
+        closeBlock();
+        if (result?.stopReason === "cancelled" || signal?.aborted) {
+          fail("aborted", "aborted");
+          return;
+        }
+        thread.sent = keys;
+        message.stopReason =
+          result?.stopReason === "max_tokens" ? "length" : "stop";
+        stream.push({
+          type: "done",
+          reason: message.stopReason === "length" ? "length" : "stop",
+          message,
+        });
+        stream.end();
+      } catch (err) {
+        closeBlock();
+        // What agy has of this conversation is unknown now; the next call starts afresh.
+        threads.delete(key);
+        if (signal?.aborted) fail("aborted", "aborted");
+        else fail("error", errorText(err));
+      } finally {
+        signal?.removeEventListener("abort", cancel);
+        if (a.listeners.get(session)) a.listeners.delete(session);
+      }
+    })();
+    return stream;
+  }
+
+  return {
+    config: {
+      name: "Antigravity",
+      api: ANTIGRAVITY_API,
+      baseUrl: "acp://agy",
+      apiKey: "antigravity",
+      streamSimple,
+      models: [
+        {
+          type: "chat",
+          id: ANTIGRAVITY_MODEL,
+          name: "Antigravity",
+          api: ANTIGRAVITY_API,
+          reasoning: true,
+          input: ["text", "image"],
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+          contextWindow: 1_000_000,
+          maxTokens: 65_536,
+        },
+      ],
+    },
+    close: () => {
+      agent?.acp.close();
+      agent = null;
+      threads.clear();
+    },
+  };
+}
+
+function errorText(err: unknown): string {
+  if (err instanceof AcpError && err.code === -32000)
+    return "Antigravity 需要登入 Google 帳號，請在跳出的瀏覽器完成登入後再試一次";
+  return err instanceof Error ? err.message : String(err);
+}
