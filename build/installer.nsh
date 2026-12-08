@@ -7,7 +7,9 @@
     SetShellVarContext current
     RMDir /r "$APPDATA\AI日曆"
     ${If} ${FileExists} "$DOCUMENTS\AI日曆\*.*"
-      nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory('$DOCUMENTS\AI日曆', 'OnlyErrorDialogs', 'SendToRecycleBin')"`
+      ; The folder comes in through the environment, so a ' in its path cannot break the command.
+      System::Call 'Kernel32::SetEnvironmentVariable(t "AIC_DIR", t "$DOCUMENTS\AI日曆")'
+      nsExec::Exec `powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -Command "Add-Type -AssemblyName Microsoft.VisualBasic; [Microsoft.VisualBasic.FileIO.FileSystem]::DeleteDirectory($$env:AIC_DIR, 'OnlyErrorDialogs', 'SendToRecycleBin')"`
       Pop $0
     ${EndIf}
   ${endIf}
