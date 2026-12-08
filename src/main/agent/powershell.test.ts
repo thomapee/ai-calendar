@@ -35,6 +35,8 @@ describe("helpers", () => {
       "Get-ChildItem *.pdf; cat 講義.pptx",
       "python -c \"t = open(r'教材\\書.html', encoding='utf-8').read()\"",
       "python -c \"import fitz; d = fitz.open('04.pdf')\"",
+      "python -c \"print(open('書.htm').read())\"",
+      "python -c \"from pathlib import Path; t = Path('書.html').read_text('utf-8')\"",
     ])
       expect(documentRefusal(command), command).toBe(READ_INSTEAD);
     for (const command of [
@@ -43,6 +45,9 @@ describe("helpers", () => {
       'Copy-Item a.docx "產出\\a.docx"',
       "python make_poster.py",
       "python -c \"import fitz; d = fitz.open(); d.new_page(); d.save('out.pdf')\"",
+      // Writing the HTML page export_pdf prints.
+      "python -c \"open(r'產出\\海報.html', 'w', encoding='utf-8').write(page)\"",
+      "Set-Content 海報.html $page",
     ])
       expect(documentRefusal(command), command).toBeNull();
   });

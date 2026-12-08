@@ -393,7 +393,7 @@ export function createAgent(deps: AgentDeps) {
       const tools = [
         brief(
           withDocuments(read!, document!),
-          'Read a file: text, an image, or a PDF, docx, pptx, xlsx or html page (as plain text, its code left out; pages with pictures or little text come with images). Text: offset (first line, from 1), limit (lines). A long document comes as its headings first; then section (a heading, e.g. "3.2" or "重點回顧") reads those parts, find ("A|B") the lines around each hit, pages ("3", "5-12") those pages or 段. pageImages: every PDF page as an image.',
+          'Read a file: text, an image, or a PDF, docx, pptx, xlsx or html page (as plain text, its code left out; pages with pictures or little text come with images). Text, or the source of an html page: offset (first line, from 1), limit (lines). A document too long for one call comes as its headings; then section (a heading, e.g. "3.2" or "重點回顧") reads those parts, find ("A|B") the lines around each hit, pages ("3", "5-12") those pages or 段. pageImages: every PDF page as an image.',
         ),
         brief(write!, "Write a file, creating its folders; overwrites."),
         brief(

@@ -213,7 +213,7 @@ from docx import Document
 d = Document()
 for ch in range(1, 4):
     d.add_heading("第 %d 章 標題" % ch, 1)
-    for _ in range(5): d.add_paragraph("壹" * 1000)
+    for _ in range(6): d.add_paragraph("壹" * 1000)
     d.add_heading("重點回顧", 2)
     d.add_paragraph("回顧內容 %d" % ch)
 d.add_paragraph("\`\`\`"); d.add_paragraph("# 程式裡的註解"); d.add_paragraph("\`\`\`")
@@ -222,7 +222,7 @@ d.save("${docx}")
     const outline = await s.text({ path: "課本.docx" });
     expect(outline).toContain("太長不一次給全文");
     expect(outline).toMatch(
-      /\n第 1 章 標題（5\.\d 千字）\n {2}重點回顧（\d+ 字）/,
+      /\n第 1 章 標題（6\.\d 千字）\n {2}重點回顧（\d+ 字）/,
     );
     expect(outline).not.toContain("壹");
     expect(outline).not.toContain("程式裡的註解");
@@ -368,9 +368,14 @@ describe("withDocuments", () => {
       read.execute("1", params, undefined, undefined, undefined as never);
     await run({ path: "報告.PDF", pages: "2", offset: 5 });
     await run({ path: "筆記.txt", offset: 5, pages: "2" });
+    await run({ path: "海報.html", find: "標題" });
+    await run({ path: "海報.html", offset: 1, limit: 80 });
     expect(calls).toEqual([
       ["pages", { path: "報告.PDF", pages: "2" }],
       ["offset", { path: "筆記.txt", offset: 5 }],
+      ["pages", { path: "海報.html", find: "標題" }],
+      // Its source, to edit a page the AI wrote.
+      ["offset", { path: "海報.html", offset: 1, limit: 80 }],
     ]);
   });
 });

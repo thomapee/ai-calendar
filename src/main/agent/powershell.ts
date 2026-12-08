@@ -262,15 +262,24 @@ export function powershellTool(
 }
 
 export const READ_INSTEAD =
-  "PDF、Office 和 HTML 檔請用 read 讀：長文件會先給標題，section 讀指定章節，find 搜尋關鍵字，pages 指定頁。";
+  "PDF、Office 和 HTML 檔請用 read 讀：長文件會先給標題，section 讀指定章節，find 搜尋關鍵字，pages 指定頁；要改自己寫的 HTML，用 read 加 offset 或 limit 看原始碼。";
 
 const DOCUMENT_FILE = /\.(?:pdf|docx|pptx|xlsx|html?)\b/i;
 /** Reading a file as plain text: Get-Content, Select-String and their aliases. */
 const AS_TEXT =
   /\b(?:Get-Content|Select-String)\b|(?:^|[|;(&{]\s*)(?:gc|cat|type|sls)\s/im;
-/** Opening an existing HTML or PDF from Python, to pick its text out with code. */
-const PYTHON_OPEN =
-  /\b(?:open|fitz\.open|pymupdf\.open)\(\s*r?["'][^"']*\.(?:html?|pdf)["']/i;
+/**
+ * Reading an HTML or PDF from Python, to pick its text out with code: open() with no mode or a
+ * read one, a PDF opened with PyMuPDF, read_text() or read_bytes(). Writing one is let through.
+ */
+const PYTHON_READ = new RegExp(
+  [
+    String.raw`\bopen\(\s*r?["'][^"']*\.(?:html?|pdf)["']\s*(?:\)|,\s*(?:["']r[bt]?["']|encoding\s*=|errors\s*=))`,
+    String.raw`\b(?:fitz|pymupdf)\.open\(\s*r?["'][^"']*\.pdf["']`,
+    String.raw`["'][^"']*\.(?:html?|pdf)["']\s*\)\s*\.read_(?:text|bytes)\(`,
+  ].join("|"),
+  "i",
+);
 
 /**
  * Why `command` is not run: it reads a PDF, Office or HTML file as text or picks it apart with
@@ -279,7 +288,7 @@ const PYTHON_OPEN =
  */
 export function documentRefusal(command: string): string | null {
   if (!DOCUMENT_FILE.test(command)) return null;
-  return AS_TEXT.test(command) || PYTHON_OPEN.test(command)
+  return AS_TEXT.test(command) || PYTHON_READ.test(command)
     ? READ_INSTEAD
     : null;
 }

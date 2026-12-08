@@ -150,7 +150,11 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
                 find,
                 section,
                 // Asked for nothing in particular: a long one comes as its outline first.
-                outline: args.pages === undefined && !find && !section,
+                outline:
+                  args.pages === undefined &&
+                  !args.pageImages &&
+                  !find &&
+                  !section,
               }),
             ],
             ctx?.signal,
@@ -275,6 +279,7 @@ function outlineAfter(
 
 /** Files `read` hands to the document reader; everything else goes to Pi's own read. */
 const DOCUMENT = /\.(?:pdf|docx|pptx|xlsx|html?)$/i;
+const HTML = /\.html?$/i;
 
 type Props = Record<string, unknown>;
 const propsOf = (t: ToolDefinition): Props =>
@@ -325,7 +330,13 @@ export function withDocuments(
         Object.fromEntries(
           Object.entries(o).filter(([, v]) => v !== undefined),
         );
-      return typeof file === "string" && DOCUMENT.test(file)
+      // An HTML page with offset or limit is read as its source: the AI edits the pages it
+      // writes (for export_pdf), and edit needs their exact text.
+      const source =
+        typeof file === "string" &&
+        HTML.test(file) &&
+        (offset !== undefined || limit !== undefined);
+      return typeof file === "string" && DOCUMENT.test(file) && !source
         ? document.execute(
             id,
             only({ path: file, pages, section, find, pageImages }),

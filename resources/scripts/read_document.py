@@ -4,7 +4,7 @@ python read_document.py <file.pdf|docx|pptx|xlsx|html> <image-dir> <options>
 
 <options> is JSON: {"first", "last", "images": "auto"|"all", "budget", "find", "section",
 "outline"}. With "find" it prints the lines around each hit; with "section", the parts under the
-headings (or the pages whose title) it names; with "outline" and a document longer than LONG, its
+headings (or the pages whose title) it names; with "outline" and more text than "budget" (more than one call shows), its
 headings (or page titles) with their lengths instead of its text. These print {"total", "unit",
 "text"}. Otherwise it prints {"total", "unit", "capped",
 "pages": [{"n", "text", "images": [{"path", "why"}]}], "outline": [[n, heading]]}:
@@ -384,8 +384,6 @@ def xlsx(path, first, last, budget):
     return {"total": total, "unit": "個工作表", "pages": pages}
 
 
-# A document with more text than this (UTF-8 bytes) is first shown as its outline.
-LONG = 24000
 # The outline is kept under this many UTF-8 bytes, dropping its deepest headings first.
 OUTLINE_MAX = 12000
 # Lines shown before and after a line that has what "find" looks for.
@@ -597,7 +595,7 @@ def main():
                 text = (
                     find(whole, query, budget) if query
                     else section(whole, part, budget) if part
-                    else outline_of(whole) if whole.size() > LONG
+                    else outline_of(whole) if whole.size() > budget.left
                     else None
                 )
                 if text is not None:
