@@ -1,5 +1,5 @@
 import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
-import { readdirSync } from "node:fs";
+import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
 import {
@@ -113,31 +113,52 @@ export function readCourses(data: Readonly<Data>): string {
   return lines.join("\n");
 }
 
-/** Files under a folder, as paths inside it; none when it is missing. */
-export type ListFiles = (dir: string) => string[];
+/** Files under a folder, as paths inside it (none when it is missing); `more` when cut short. */
+export type ListFiles = (
+  dir: string,
+) => Promise<{ files: string[]; more: boolean }>;
 
 /** Files Windows and Office leave in a folder: no one's work, only noise in a list. */
 const NOISE = /^(?:desktop\.ini|thumbs\.db|~\$.*)$/i;
+/**
+ * Folders a program fills (a Python environment the AI made in 產出, a project's packages):
+ * thousands of files no one wrote, listed as the folder alone and never walked.
+ */
+const TOOL_FOLDER =
+  /^(?:node_modules|\.venv|venv|env|\.git|__pycache__|\.ipynb_checkpoints|\.pytest_cache)$/i;
+/** Entries looked at under one folder: a course's files are fewer, and a list stays quick. */
+const MAX_SEEN = 2000;
 
-export const listFiles: ListFiles = (dir) => {
-  try {
-    return readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((e) => e.isFile() && !NOISE.test(e.name))
-      .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
-      .sort();
-  } catch {
-    return [];
+export const listFiles: ListFiles = async (dir) => {
+  const files: string[] = [];
+  const queue = [""];
+  let seen = 0;
+  while (queue.length > 0) {
+    const rel = queue.shift()!;
+    const entries = await readdir(path.join(dir, rel), {
+      withFileTypes: true,
+    }).catch(() => []);
+    for (const e of entries) {
+      if (++seen > MAX_SEEN) return { files: files.sort(), more: true };
+      const name = path.join(rel, e.name);
+      if (e.isDirectory())
+        if (TOOL_FOLDER.test(e.name)) files.push(`${name}${path.sep}…`);
+        else queue.push(name);
+      else if (e.isFile() && !NOISE.test(e.name)) files.push(name);
+    }
   }
+  return { files: files.sort(), more: false };
 };
 
 /** Files listed in one line before the rest are only counted. */
 const MAX_FILES = 30;
 
 /** "a.pdf、b.docx", or 沒有檔案, so the model needs no command to look. */
-function filesText(dir: string | null, list: ListFiles): string {
-  const files = dir ? list(dir) : [];
+async function filesText(dir: string | null, list: ListFiles): Promise<string> {
+  const { files, more } = dir ? await list(dir) : { files: [], more: false };
   if (files.length === 0) return "沒有檔案";
   const shown = files.slice(0, MAX_FILES).join("、");
+  if (more) return `${shown}…等超過 ${files.length} 個`;
   return files.length > MAX_FILES ? `${shown}…等 ${files.length} 個` : shown;
 }
 
@@ -145,18 +166,18 @@ function filesText(dir: string | null, list: ListFiles): string {
  * One 課程: its folder, the files in its 教材, its unfinished 作業 (title, id, due) and the
  * finished ones as titles; a 作業's own details are `readAssignment`.
  */
-export function readCourse(
+export async function readCourse(
   data: Readonly<Data>,
   defaultRoot: string,
   id: string,
   list: ListFiles = listFiles,
-): string {
+): Promise<string> {
   const c = data.courses.find((x) => x.id === id);
   if (!c) throw new ActionError("找不到這個課程");
   const materials = folderOf(data, defaultRoot, "教材", c.id);
   const lines = [
     `${oneLine(c.name)}（id: ${shortId(data, c.id)}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}）`,
-    `教材（${materials}）：${filesText(materials, list)}`,
+    `教材（${materials}）：${await filesText(materials, list)}`,
   ];
   const mine = data.assignments.filter((a) => a.courseId === c.id);
   const open = mine.filter((a) => a.status === "未完成");
@@ -177,12 +198,12 @@ export function readCourse(
  * One 作業: its course, due, make-up date, TronClass link, folder and description, the files in
  * its 附件 and 產出, and the files in its course's 教材, where what it asks for is often explained.
  */
-export function readAssignment(
+export async function readAssignment(
   data: Readonly<Data>,
   defaultRoot: string,
   id: string,
   list: ListFiles = listFiles,
-): string {
+): Promise<string> {
   const a = data.assignments.find((x) => x.id === id);
   const c = a && data.courses.find((x) => x.id === a.courseId);
   if (!a || !c) throw new ActionError("找不到這個作業");
@@ -196,9 +217,9 @@ export function readAssignment(
   if (a.description) lines.push(`說明：${a.description}`);
   for (const kind of ["附件", "產出"] as const)
     lines.push(
-      `${kind}：${filesText(folderOf(data, defaultRoot, kind, a.id), list)}`,
+      `${kind}：${await filesText(folderOf(data, defaultRoot, kind, a.id), list)}`,
     );
-  lines.push(`課程教材（${materials}）：${filesText(materials, list)}`);
+  lines.push(`課程教材（${materials}）：${await filesText(materials, list)}`);
   return lines.join("\n");
 }
 
@@ -229,11 +250,9 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
         const data = deps.store.data;
         if (!id) return Promise.resolve(readCourses(data));
         const found = fullId(data, id, ["course", "assignment"], true);
-        return Promise.resolve(
-          kindOf(data, found) === "assignment"
-            ? readAssignment(data, root(), found)
-            : readCourse(data, root(), found),
-        );
+        return kindOf(data, found) === "assignment"
+          ? readAssignment(data, root(), found)
+          : readCourse(data, root(), found);
       },
     }),
   ];
