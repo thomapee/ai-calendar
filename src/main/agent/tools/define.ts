@@ -73,9 +73,6 @@ export type AppToolSpec<S extends z.ZodType> = {
 
 /** The parameter of a tool with `ends`. */
 export const END = { final: z.boolean().optional() };
-/** What the model is told of `final`, once in each such tool's description. */
-export const END_NOTE =
-  "final: true if this finishes the request (no reply after).";
 
 /**
  * A Pi tool whose parameters are a zod schema, sent to the model as plain JSON Schema (Pi

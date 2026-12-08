@@ -24,7 +24,7 @@ import {
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import type { CalendarEvent, EventInput, Scope } from "../../../shared/types";
 import { fullId, shortId } from "./codes";
-import { aiChanges, appTool, END, END_NOTE } from "./define";
+import { aiChanges, appTool, END } from "./define";
 import type { AppToolDeps } from "./index";
 
 /*
@@ -104,7 +104,8 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   const short = (id: string) => shortId(data(), id);
   const full = (id: string) => fullId(data(), id);
 
-  // Every change can be the last step of a request: `final` then spares a reply about it.
+  // Every change can be the last step of a request: `final` (told once, in the rules) then
+  // spares a reply about it.
   const tool = <S extends z.ZodObject>(
     name: string,
     description: string,
@@ -114,7 +115,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
     appTool({
       name,
       label: APP_TOOL_LABELS[name]!,
-      description: `${description} ${END_NOTE}`,
+      description,
       params: params.extend(END),
       run: (args) => {
         // An action's patch must not get it.
