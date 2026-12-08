@@ -2,6 +2,7 @@ import type {
   AgentSession,
   AgentSessionEvent,
   SessionManager,
+  ToolDefinition,
 } from "@earendil-works/pi-coding-agent";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { mkdir, stat } from "node:fs/promises";
@@ -50,6 +51,7 @@ import {
 } from "./guard";
 import { googleToolsExtension } from "./google-tools";
 import type { Keys } from "./keys";
+import { startToolServer, type ToolServer } from "./mcp";
 import { loadPi, type ModelRuntime } from "./pi";
 import { powershellTool, isWindowsPowerShell } from "./powershell";
 import { materialDirs, systemPrompt } from "./prompt";
@@ -146,6 +148,9 @@ export function createAgent(deps: AgentDeps) {
   const onAgy = () => chosen().provider === ANTIGRAVITY_PROVIDER;
   /** The agy provider, registered with the runtime the first time it is picked. */
   let agy: ReturnType<typeof antigravityProvider> | null = null;
+  /** The app's tools agy gets over MCP: all but those it has its own of. */
+  let agyTools: ToolDefinition[] = [];
+  let toolServer: Promise<ToolServer> | null = null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   const checkpoints = createCheckpoints({
@@ -334,11 +339,25 @@ export function createAgent(deps: AgentDeps) {
     const settings = ai();
     const { provider, id } = chosen();
     const runtime = await deps.runtime();
-    if (onAgy())
-      await (agy ??= antigravityProvider({ cwd: root }).then((p) => {
+    if (onAgy()) {
+      const server = await (toolServer ??= startToolServer(() => agyTools));
+      const bridge = {
+        name: "ai-calendar",
+        command: process.execPath,
+        args: [path.join(deps.resourcesDir, "scripts", "mcp_bridge.mjs")],
+        env: [
+          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
+          { name: "AI_CALENDAR_MCP_URL", value: server.url },
+        ],
+      };
+      await (agy ??= antigravityProvider({
+        cwd: root,
+        mcpServers: () => [bridge],
+      }).then((p) => {
         runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
         return p;
       }));
+    }
     const key = onAgy() ? ANTIGRAVITY_PROVIDER : await keys.get();
     if (!key)
       throw new ActionError("請先到 設定 → AI 貼上 Google Gemini 的 API 金鑰");
@@ -406,6 +425,7 @@ export function createAgent(deps: AgentDeps) {
         python,
       });
       const [write, edit] = writers;
+      const shell = powershellTool(pi, cwd, sandbox);
       const tools = [
         brief(
           withDocuments(read!, document!),
@@ -417,7 +437,7 @@ export function createAgent(deps: AgentDeps) {
           "Replace exact text in a file. Each edits[].oldText must be unique in the file and not overlap another; merge nearby changes into one edit.",
         ),
         brief(
-          powershellTool(pi, cwd, sandbox),
+          shell,
           "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB. timeout in seconds, default 120, at most 600.",
         ),
         ...appTools({ store, disk: deps.disk }),
@@ -438,6 +458,8 @@ export function createAgent(deps: AgentDeps) {
             })
           : []),
       ];
+      const agyHas = new Set([write!.name, edit!.name, shell.name]);
+      agyTools = tools.filter((t) => !agyHas.has(t.name));
       const created = await pi.createAgentSession({
         cwd,
         agentDir: deps.agentDir,
@@ -682,6 +704,7 @@ export function createAgent(deps: AgentDeps) {
       }
       // Steering not yet delivered is dropped with the run.
       session?.clearQueue();
+      (await toolServer)?.abortAll();
       await session?.abort();
     },
 
@@ -698,6 +721,8 @@ export function createAgent(deps: AgentDeps) {
       if (running) await session?.abort();
       dropSession();
       (await agy)?.close();
+      (await toolServer)?.close();
+      agy = toolServer = null;
     },
 
     /** For tests: the conversation file, once written. */

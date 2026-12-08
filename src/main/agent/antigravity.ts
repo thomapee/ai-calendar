@@ -34,6 +34,8 @@ export type AntigravityDeps = {
   cwd: () => string;
   /** The agent process; `agy acp` by default. */
   command?: () => Command;
+  /** MCP servers each agy session gets, in ACP's form: the app's own tools. */
+  mcpServers?: () => unknown[];
 };
 
 /** Where the installer puts agy, else whatever `agy` the PATH finds. */
@@ -55,7 +57,8 @@ type ConfigOption = {
 
 type Thread = {
   acpSession: string;
-  cwd: string;
+  /** The 工作資料夾 and MCP servers it was made with. */
+  setup: string;
   /** The student messages agy has, by key, oldest first. */
   sent: string[];
   config: ConfigOption[];
@@ -175,10 +178,14 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   }
 
   /** A new agy session in `cwd`, signing in with Google first when agy has no account. */
-  async function newSession(a: Agent, cwd: string): Promise<Thread> {
+  async function newSession(
+    a: Agent,
+    cwd: string,
+    mcpServers: unknown[],
+  ): Promise<Thread> {
     type Created = { sessionId: string; configOptions?: ConfigOption[] };
     const create = () =>
-      a.acp.request<Created>("session/new", { cwd, mcpServers: [] });
+      a.acp.request<Created>("session/new", { cwd, mcpServers });
     let created: Created;
     try {
       created = await create();
@@ -189,7 +196,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     }
     return {
       acpSession: created.sessionId,
-      cwd,
+      setup: JSON.stringify([cwd, mcpServers]),
       sent: [],
       config: Array.isArray(created.configOptions) ? created.configOptions : [],
     };
@@ -255,6 +262,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       const users = messages.filter((m) => m.role === "user");
       const keys = users.map(keyOf);
       const cwd = deps.cwd();
+      const mcpServers = deps.mcpServers?.() ?? [];
 
       let a: Agent;
       let image: boolean;
@@ -272,19 +280,19 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       let thread = threads.get(key);
       const continues =
         thread &&
-        thread.cwd === cwd &&
+        thread.setup === JSON.stringify([cwd, mcpServers]) &&
         thread.sent.length + fresh.length === keys.length &&
         thread.sent.every((k, i) => k === keys[i]);
       const prompt: unknown[] = [];
       try {
         if (!thread || !continues) {
-          thread = await newSession(a, cwd);
+          thread = await newSession(a, cwd, mcpServers);
           threads.set(key, thread);
           const system = getCurrentSystemPrompt(messages);
           const history = transcript(messages.slice(0, lastAssistant + 1));
           let intro = "";
           if (system)
-            intro += `<app_instructions>\nThe app's instructions follow. Tools they name that you do not have are not available here; use your own tools instead.\n\n${system}\n</app_instructions>\n\n`;
+            intro += `<app_instructions>\nThe app's instructions follow. Its own tools reach you over MCP (server ai-calendar); for one they name that you do not have, use your own tools instead.\n\n${system}\n</app_instructions>\n\n`;
           if (history)
             intro += `<conversation_so_far>\n${history}\n</conversation_so_far>\n\n`;
           if (intro) prompt.push({ type: "text", text: intro });

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { z } from "zod";
 import {
   AGY_MISSING,
   ANTIGRAVITY_MODEL,
@@ -10,9 +11,15 @@ import {
   agyCommand,
   antigravityProvider,
 } from "./antigravity";
+import { startToolServer } from "./mcp";
 import { piEnvironment, piRuntime, type ModelRuntime } from "./pi";
+import { appTool } from "./tools/define";
 
 const script = path.join(__dirname, "test-fake-agy.mjs");
+const bridge = path.join(
+  __dirname,
+  "../../../resources/scripts/mcp_bridge.mjs",
+);
 
 describe("antigravity", () => {
   let dir: string;
@@ -21,7 +28,11 @@ describe("antigravity", () => {
   let close: () => void;
 
   /** A runtime whose agy is the fake one, with the given environment. */
-  async function setup(env: Record<string, string> = {}, exe?: string) {
+  async function setup(
+    env: Record<string, string> = {},
+    exe?: string,
+    mcpServers: unknown[] = [],
+  ) {
     dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
     log = path.join(dir, "log.jsonl");
     piEnvironment(path.join(dir, "pi"));
@@ -33,6 +44,7 @@ describe("antigravity", () => {
         command: exe ?? process.execPath,
         args: [script],
       }),
+      mcpServers: () => mcpServers,
     });
     runtime.registerProvider(ANTIGRAVITY_PROVIDER, provider.config);
     close = provider.close;
@@ -115,6 +127,45 @@ describe("antigravity", () => {
     expect(second!.sessionId).toBe("s2");
     expect(second!.prompt[0]!.text).toContain("<conversation_so_far>");
     expect(second!.prompt.at(-1)!.text).toBe("again");
+  });
+
+  it("gives agy the app's tools over MCP", async () => {
+    const server = await startToolServer(() => [
+      appTool({
+        name: "echo",
+        label: "回聲",
+        description: "Echo.",
+        params: z.object({ text: z.string() }),
+        run: ({ text }) => Promise.resolve(`echo ${text}`),
+      }),
+    ]);
+    try {
+      await setup({}, undefined, [
+        {
+          name: "ai-calendar",
+          command: process.execPath,
+          args: [bridge],
+          env: [
+            { name: "ELECTRON_RUN_AS_NODE", value: "1" },
+            { name: "AI_CALENDAR_MCP_URL", value: server.url },
+          ],
+        },
+      ]);
+      const reply = await ask([user('call echo {"text":"hi"}')]);
+      expect(reply.content).toEqual([
+        { type: "text", text: "tools: echo\nresult: echo hi" },
+      ]);
+      const wrong = await ask([
+        user('call echo {"text":"hi"}'),
+        reply,
+        user("call echo {}"),
+      ]);
+      expect(wrong.content).toEqual([
+        { type: "text", text: "tools: echo\nerror: 輸入有誤" },
+      ]);
+    } finally {
+      server.close();
+    }
   });
 
   it("signs in with Google when agy has no account", async () => {

@@ -1,0 +1,160 @@
+import type { ToolDefinition } from "@earendil-works/pi-coding-agent";
+import { randomBytes } from "node:crypto";
+import { createServer, type IncomingMessage } from "node:http";
+import type { AddressInfo } from "node:net";
+
+/**
+ * The app's own tools as an MCP server, for an agent that runs its own loop (agy): JSON-RPC posted
+ * to a local URL with a random path, one JSON reply per request. `resources/scripts/mcp_bridge.mjs`
+ * gives it to an agent as a stdio server.
+ */
+export type ToolServer = {
+  url: string;
+  /** Stops every call still running (停止). */
+  abortAll: () => void;
+  close: () => void;
+};
+
+type Rpc = { id?: unknown; method?: unknown; params?: unknown };
+
+const isObj = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+function body(req: IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (c: Buffer) => chunks.push(c));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+export async function startToolServer(
+  tools: () => readonly ToolDefinition[],
+): Promise<ToolServer> {
+  const secret = randomBytes(16).toString("hex");
+  const running = new Map<unknown, AbortController>();
+
+  async function call(params: unknown): Promise<unknown> {
+    const name = isObj(params) ? params.name : undefined;
+    const args =
+      isObj(params) && isObj(params.arguments) ? params.arguments : {};
+    const tool = tools().find((t) => t.name === name);
+    if (!tool)
+      return {
+        content: [{ type: "text", text: `沒有這個工具：${String(name)}` }],
+        isError: true,
+      };
+    const abort = new AbortController();
+    const key = Symbol(tool.name);
+    running.set(key, abort);
+    try {
+      const result = await tool.execute(
+        "mcp",
+        args,
+        abort.signal,
+        undefined,
+        {} as never,
+      );
+      return {
+        content: result.content.map((c) =>
+          c.type === "text"
+            ? { type: "text", text: c.text }
+            : { type: "image", data: c.data, mimeType: c.mimeType },
+        ),
+      };
+    } catch (err) {
+      return {
+        content: [
+          {
+            type: "text",
+            text: err instanceof Error ? err.message : String(err),
+          },
+        ],
+        isError: true,
+      };
+    } finally {
+      running.delete(key);
+    }
+  }
+
+  async function answer(rpc: Rpc): Promise<unknown> {
+    switch (rpc.method) {
+      case "initialize":
+        return {
+          protocolVersion:
+            isObj(rpc.params) && typeof rpc.params.protocolVersion === "string"
+              ? rpc.params.protocolVersion
+              : "2025-06-18",
+          capabilities: { tools: {} },
+          serverInfo: { name: "ai-calendar", version: "0.1.0" },
+        };
+      case "ping":
+        return {};
+      case "tools/list":
+        return {
+          tools: tools().map((t) => ({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.parameters,
+          })),
+        };
+      case "tools/call":
+        return call(rpc.params);
+      default:
+        throw Object.assign(new Error(`Unknown method ${String(rpc.method)}`), {
+          code: -32601,
+        });
+    }
+  }
+
+  const server = createServer((req, res) => {
+    void (async () => {
+      if (req.method !== "POST" || req.url !== `/${secret}`) {
+        res.writeHead(404).end();
+        return;
+      }
+      let rpc: Rpc;
+      try {
+        rpc = JSON.parse(await body(req)) as Rpc;
+      } catch {
+        res.writeHead(400).end();
+        return;
+      }
+      // A notification (no id) gets no reply.
+      if (rpc.id === undefined) {
+        res.writeHead(202).end();
+        return;
+      }
+      let reply: unknown;
+      try {
+        reply = { jsonrpc: "2.0", id: rpc.id, result: await answer(rpc) };
+      } catch (err) {
+        reply = {
+          jsonrpc: "2.0",
+          id: rpc.id,
+          error: {
+            code: (err as { code?: number }).code ?? -32603,
+            message: err instanceof Error ? err.message : String(err),
+          },
+        };
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify(reply));
+    })();
+  });
+  await new Promise<void>((resolve) =>
+    server.listen(0, "127.0.0.1", () => resolve()),
+  );
+  const { port } = server.address() as AddressInfo;
+  return {
+    url: `http://127.0.0.1:${port}/${secret}`,
+    abortAll: () => {
+      for (const abort of running.values()) abort.abort();
+    },
+    close: () => {
+      for (const abort of running.values()) abort.abort();
+      server.close();
+    },
+  };
+}
