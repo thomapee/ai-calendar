@@ -76,6 +76,7 @@ Remove-Item $env:OUTSIDE -Recurse -ErrorAction SilentlyContinue -ErrorVariable e
 $r.outside = @((Test-Path $env:OUTSIDE), "$e5")
 Set-Content u.txt '中文'
 Write-Progress -Activity 'x' -Status 'y'
+Get-Item u.txt | Format-Table
 $r | ConvertTo-Json -Compress`;
     const { stdout, stderr } = await run(
       shell,
@@ -103,6 +104,10 @@ $r | ConvertTo-Json -Compress`;
     expect(r.env).toBe(false);
     expect(stdout).toContain("Move to 垃圾桶");
     expect(stderr).not.toContain("CLIXML");
+    // A table is as wide as what is in it.
+    expect(
+      Math.max(...lines.slice(0, -1).map((line) => line.length)),
+    ).toBeLessThan(300);
     expect(r.stillThere).toBe(true);
     expect(r.moved).toEqual([
       expect.stringMatching(/^垃圾桶\\\d{4}-\d{2}-\d{2} \d{6}\\課\\d\\a\.txt$/),
@@ -135,9 +140,15 @@ describe("the tool in a Pi session", () => {
           command:
             "New-Item -ItemType File a.txt | Out-Null; Remove-Item a.txt; (Get-ChildItem -Recurse -File 垃圾桶).Name",
         }),
+        fauxToolCall("powershell", {
+          command:
+            "Set-Content long.txt ('hello ' + 'A' * 5000); Select-String -Path long.txt -Pattern hello",
+        }),
       ],
     );
-    const [timedOut, removed] = results;
+    const [timedOut, removed, found] = results;
+    expect(found?.text).toContain("這行共");
+    expect(found?.text.length).toBeLessThan(MAX_LINE + 200);
     expect(timedOut?.isError).toBe(true);
     expect(timedOut?.text).toContain("timed out after 1 seconds");
     expect(removed?.isError).toBe(false);

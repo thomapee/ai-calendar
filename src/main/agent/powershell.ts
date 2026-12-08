@@ -23,6 +23,9 @@ export const TRASH = "垃圾桶";
  * Runs before every command of the AI's. Progress bars are off: with its output redirected,
  * Windows PowerShell writes them to stderr as CLIXML, and Invoke-WebRequest crawls drawing them.
  * PowerShell 7 writes no colour codes: in the model's input they are tokens that say nothing.
+ * Nor does it fold long lines at 120 characters, so `shortLines` can cut one (a Select-String hit
+ * in a page that embeds a picture would otherwise be hundreds of short base64 lines); Windows
+ * PowerShell folds none, and widened it would pad every table to the full width.
  * In an MXC container TEMP goes back to the scratch folder (`AI_CALENDAR_TEMP`, see `sandboxEnv`),
  * so what one command leaves there the next one finds.
  * Text files are read and written as UTF-8 (Windows PowerShell 5.1 would use Big5 or UTF-16, and
@@ -39,7 +42,10 @@ export const TRASH = "垃圾桶";
  * Nothing here may use a backtick or a dollar sign before a brace: this is a template.
  */
 export const PRELUDE = String.raw`$ProgressPreference = 'SilentlyContinue'
-if ($PSStyle) { $PSStyle.OutputRendering = 'PlainText' }
+if ($PSStyle) {
+  $PSStyle.OutputRendering = 'PlainText'
+  try { $Host.UI.RawUI.BufferSize = [System.Management.Automation.Host.Size]::new(10000, 3000) } catch { }
+}
 if ($env:AI_CALENDAR_TEMP) { $env:TEMP = $env:AI_CALENDAR_TEMP; $env:TMP = $env:AI_CALENDAR_TEMP }
 $PSDefaultParameterValues['*:Encoding'] = 'utf8'
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)
