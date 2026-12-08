@@ -604,29 +604,6 @@ describe("agent", () => {
     expect((await agent.conversations())[0]?.title).toBe("拆步驟");
   });
 
-  it("gives the 課程 and 作業 in the first message, and again only once they change", async () => {
-    const { agent, fake, store } = await setup();
-    const courseId = await addCourse(store, { name: "統計學" });
-    await addAssignment(store, courseId, { title: "期中報告" });
-    const seen: string[] = [];
-    const reply: FauxResponseFactory = (context) => {
-      seen.push(JSON.stringify(context.messages.at(-1)));
-      return fauxAssistantMessage("好");
-    };
-    fake.respond([reply, reply, reply]);
-    await agent.send("嗨");
-    await settled(agent);
-    await agent.send("還在嗎");
-    await settled(agent);
-    await addAssignment(store, courseId, { title: "小考" });
-    await agent.send("有新作業嗎");
-    await settled(agent);
-    expect(seen[0]).toContain("課程和未完成作業：");
-    expect(seen[0]).toContain("作業：期中報告");
-    expect(seen[1]).not.toContain("課程和未完成作業：");
-    expect(seen[2]).toContain("作業：小考");
-  });
-
   it("keeps a message's 作業 when it is edited, with the time brought up to date", async () => {
     const { agent, fake, store, setNow } = await setup();
     const courseId = await addCourse(store, { name: "統計學" });

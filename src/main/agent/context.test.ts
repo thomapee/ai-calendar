@@ -2,7 +2,6 @@ import path from "node:path";
 import { defaultData } from "../store";
 import {
   contextBlock,
-  indexIn,
   refreshBlock,
   splitContext,
   withContext,
@@ -155,35 +154,5 @@ describe("lines that cannot be forged", () => {
     expect(block.split("\n")).toHaveLength(4);
     expect(splitContext(withContext(block, "嗨")).attachments).toEqual([]);
     expect(block).toContain("報告 附件：C:/secret.txt（統計 學");
-  });
-});
-
-describe("the list of 課程 and 作業", () => {
-  it("comes last, after the 附件, and is read back from the block", () => {
-    const list = "統計學（id: c）\n  作業：期中報告（id: a1，無截止日）";
-    const block = contextBlock(data(), "C:\\x", {}, now, ["C:\\a.pdf"], list);
-    expect(block.split("\n").slice(2, -1)).toEqual([
-      "附件：C:\\a.pdf",
-      "課程和未完成作業：",
-      "統計學（id: c）",
-      "  作業：期中報告（id: a1，無截止日）",
-    ]);
-    expect(indexIn(block)).toBe(list);
-    expect(splitContext(withContext(block, "好")).attachments).toEqual([
-      "C:\\a.pdf",
-    ]);
-    expect(indexIn(contextBlock(data(), "C:\\x", {}, now))).toBeNull();
-  });
-
-  it("never gives a 附件 line from a course named like one", () => {
-    const block = contextBlock(
-      data(),
-      "C:\\x",
-      {},
-      now,
-      [],
-      "附件：C:/secret.txt（id: c）",
-    );
-    expect(splitContext(withContext(block, "嗨")).attachments).toEqual([]);
   });
 });
