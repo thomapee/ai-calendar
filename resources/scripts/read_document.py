@@ -4,9 +4,10 @@ python read_document.py <file.pdf|docx|pptx|xlsx|html> <image-dir> <options>
 
 <options> is JSON: {"first", "last", "images": "auto"|"all", "budget", "find", "section",
 "outline"}. With "find" it prints the lines around each hit; with "section", the parts under the
-headings (or the pages whose title) it names; with "outline" and more text than "budget" (more than one call shows), its
+headings it names; with "outline" and more text than "budget" (more than one call shows), its
 headings (or page titles) with their lengths instead of its text. These print {"total", "unit",
-"text"}. Otherwise it prints {"total", "unit", "capped",
+"text"}. A "section" of a paged file is the pages whose title names it, read as pages are, with
+"picked": {"section", "pages"}. Otherwise it prints {"total", "unit", "capped",
 "pages": [{"n", "text", "images": [{"path", "why"}]}], "outline": [[n, heading]]}:
 pages stop once their text passes "budget" UTF-8 bytes, as the caller shows no more than that.
 Long running text (Word, HTML) comes in segments, with its headings (lines starting with #) in
@@ -159,13 +160,15 @@ def has_figure(fitz, page):
     return len(page.get_drawings()) >= FIGURE_DRAWINGS
 
 
-def pdf(path, first, last, pictures, mode, budget):
+def pdf(path, first, last, pictures, mode, budget, only=None):
     import pymupdf as fitz
 
     doc = fitz.open(path)
     total = doc.page_count
     pages = []
     for n in range(first, min(last, total) + 1):
+        if only and n not in only:
+            continue
         if budget.done():
             break
         page = doc[n - 1]
@@ -205,7 +208,7 @@ def slide_shapes(shapes):
             yield shape
 
 
-def pptx(path, first, last, pictures, mode, budget):
+def pptx(path, first, last, pictures, mode, budget, only=None):
     from pptx import Presentation
     from pptx.enum.shapes import MSO_SHAPE_TYPE
 
@@ -214,6 +217,8 @@ def pptx(path, first, last, pictures, mode, budget):
     total = len(prs.slides)
     pages = []
     for n in range(first, min(last, total) + 1):
+        if only and n not in only:
+            continue
         if budget.done():
             break
         slide = prs.slides[n - 1]
@@ -361,13 +366,15 @@ def html(path, first, last, budget):
     return segments("\n\n".join(p for p in parts if p), first, last, budget)
 
 
-def xlsx(path, first, last, budget):
+def xlsx(path, first, last, budget, only=None):
     from openpyxl import load_workbook
 
     wb = load_workbook(path, read_only=True, data_only=True)
     total = len(wb.sheetnames)
     pages = []
     for n in range(first, min(last, total) + 1):
+        if only and n not in only:
+            continue
         if budget.done():
             break
         ws = wb[wb.sheetnames[n - 1]]
@@ -391,17 +398,21 @@ AROUND = 2
 # A longer line is cut to this many characters on each side of the hit.
 CLIP = 300
 ANY_HEADING = re.compile(r"^(#{1,6})\s+(.+)")
+# Bytes of text gathered to search, cut out parts or outline: some thousand pages, so a huge
+# file is read in seconds, not past the caller's timeout.
+GATHER_MAX = 8_000_000
 
 
-def read(path, ext, first, last, pictures, mode, budget):
+def read(path, ext, first, last, pictures, mode, budget, only=None):
+    """Pages first to last (of a paged file, only those in `only` when given)."""
     if ext == ".pdf":
-        return pdf(path, first, last, pictures, mode, budget)
+        return pdf(path, first, last, pictures, mode, budget, only)
     if ext == ".pptx":
-        return pptx(path, first, last, pictures, mode, budget)
+        return pptx(path, first, last, pictures, mode, budget, only)
     if ext == ".docx":
         return docx(path, first, last, pictures, budget)
     if ext == ".xlsx":
-        return xlsx(path, first, last, budget)
+        return xlsx(path, first, last, budget, only)
     if ext in (".html", ".htm"):
         return html(path, first, last, budget)
     return {"error": f"不支援 {ext} 檔；可以讀 PDF、docx、pptx、xlsx、html"}
@@ -415,6 +426,8 @@ class Whole:
         self.total = result["total"]
         self.running = self.unit == "段"
         self.pages = [(p["n"], p["text"]) for p in result["pages"]]
+        # The last page gathered, when GATHER_MAX stopped before the end.
+        self.cut = self.pages[-1][0] if self.pages and self.pages[-1][0] < self.total else None
         self.lines = "\n".join(t for _, t in self.pages).split("\n") if self.running else []
 
     def size(self):
@@ -549,17 +562,15 @@ def find(whole, query, budget):
 
 
 def section(whole, query, budget):
-    if whole.running:
-        found = [s for s in whole.sections() if names(s[0], query)]
-        # A part inside one already taken is in its text.
-        taken = []
-        for s in found:
-            if not any(t[2] <= s[2] and s[3] <= t[3] for t in taken):
-                taken.append(s)
-        parts = [(title, "\n".join(whole.lines[a:b])) for title, _, a, b in taken]
-    else:
-        wanted = {n for n, title in whole.titles() if names(title, query)}
-        parts = [(f"第 {n} {whole.unit}", t) for n, t in whole.pages if n in wanted]
+    """The parts of running text under the headings that name `query`, or the outline when none
+    does. (A paged file's pages are picked in main, to be read with their pictures.)"""
+    found = [s for s in whole.sections() if names(s[0], query)] if whole.running else []
+    # A part inside one already taken is in its text.
+    taken = []
+    for s in found:
+        if not any(t[2] <= s[2] and s[3] <= t[3] for t in taken):
+            taken.append(s)
+    parts = [(title, "\n".join(whole.lines[a:b])) for title, _, a, b in taken]
     if not parts:
         return f"找不到標題有「{query}」的部分。標題如下：\n\n" + outline_text(whole)
     blocks, left = [], []
@@ -583,25 +594,37 @@ def main():
     pictures = Pictures(out)
     try:
         query, part = options.get("find"), options.get("section")
-        result = None
+        result, picked, only = None, [], None
         if query or part or options.get("outline"):
             # The whole text first, without pictures: to search, to cut out parts, or to see
             # whether the document is long.
-            gathered = read(path, ext, 1, 1 << 30, NoPictures(), "none", Budget(1 << 60))
+            gathered = read(path, ext, 1, 1 << 30, NoPictures(), "none", Budget(GATHER_MAX))
             if "error" in gathered:
                 result = gathered
             else:
                 whole = Whole(gathered)
+                # Pages whose title names the section are read as pages are, with their
+                # pictures: on a slide the figure is often the content.
+                picked = [] if query or not part or whole.running else [
+                    n for n, title in whole.titles() if names(title, part)
+                ]
+                if picked:
+                    first, last, only = picked[0], picked[-1], set(picked)
                 text = (
-                    find(whole, query, budget) if query
+                    None if picked
+                    else find(whole, query, budget) if query
                     else section(whole, part, budget) if part
                     else outline_of(whole) if whole.size() > budget.left
                     else None
                 )
                 if text is not None:
+                    if whole.cut:
+                        text += f"\n\n（檔案太大，以上只涵蓋第 1–{whole.cut} {whole.unit}；後面的用 pages 讀）"
                     result = {"total": whole.total, "unit": whole.unit, "text": text}
         if result is None:
-            result = read(path, ext, first, last, pictures, options.get("images", "auto"), budget)
+            result = read(path, ext, first, last, pictures, options.get("images", "auto"), budget, only)
+            if picked and "error" not in result:
+                result["picked"] = {"section": part, "pages": picked}
     except Exception as err:  # a damaged or protected file
         result = {"error": f"讀不了這個檔案：{err}"}
     result["capped"] = pictures.capped

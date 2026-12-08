@@ -125,6 +125,27 @@ d.save("${pdf}")
     ).rejects.toThrow("頁碼");
   });
 
+  it("reads a section of a PDF as its pages, with the picture of a page that is mostly figure", async () => {
+    const s = await setup();
+    const pdf = path.join(s.root, "講義.pdf").replace(/\\/g, "/");
+    s.make(`
+import pymupdf
+d = pymupdf.open()
+d.new_page().insert_text((72, 72), "Introduction to statistics, with enough text to count.")
+p = d.new_page(); p.insert_text((72, 72), "Regression"); p.draw_rect(pymupdf.Rect(100, 100, 400, 400), fill=(0, 0, 1))
+d.new_page().insert_text((72, 72), "Regression results: the slope tells how y moves with x.")
+d.new_page().insert_text((72, 72), "Summary of the course, with enough text to count as text.")
+d.save("${pdf}")
+`);
+    const out = await s.run({ path: "講義.pdf", section: "Regression" });
+    const text = out.content.map((c) => c.text ?? "").join("");
+    expect(text).toContain("--- 第 2 頁 ---");
+    expect(text).toContain("--- 第 3 頁 ---");
+    expect(text).not.toContain("Summary");
+    expect(text).toContain("標題有「Regression」的是第 2、3 頁）");
+    expect(out.content.filter((c) => c.type === "image")).toHaveLength(1);
+  });
+
   it("stops before the 50KB cap and names the last page it read", async () => {
     const s = await setup();
     const pdf = path.join(s.root, "厚.pdf").replace(/\\/g, "/");

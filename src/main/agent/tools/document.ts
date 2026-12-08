@@ -24,7 +24,9 @@ export type DocumentDeps = {
 const TO_END = 1_000_000;
 const TIMEOUT_MS = 120_000;
 export const NO_PYTHON = "這台電腦沒有可用的 Python，讀不了文件";
-const FAILED = "讀取文件失敗，請再試一次";
+// Neither asks for the same call again: it would fail the same way.
+const FAILED = "讀取文件失敗；用 pages 只讀需要的幾頁";
+const TIMED_OUT = "這個檔案 2 分鐘內沒讀完；用 pages 只讀需要的幾頁";
 
 /** Why a page comes with a picture: little text, a figure on it, or the model asked. */
 type Why = "sparse" | "figure" | "asked";
@@ -40,6 +42,8 @@ type Result = {
   outline?: [number, string][];
   /** What `find` or `section` found, or a long document's outline: given as it is. */
   text?: string;
+  /** The pages a `section` of a paged file stands for (those whose title names it). */
+  picked?: { section: string; pages: number[] };
 };
 
 const NOTES: Record<Why, string> = {
@@ -95,7 +99,8 @@ async function runPython(
   } catch (err) {
     if (signal?.aborted) throw new ActionError(STOPPED);
     console.error("read_document failed:", err);
-    throw new ActionError(FAILED);
+    const killed = (err as { cause?: { killed?: boolean } }).cause?.killed;
+    throw new ActionError(killed ? TIMED_OUT : FAILED);
   }
   try {
     return JSON.parse(stdout.toString("utf-8")) as Result;
@@ -197,6 +202,7 @@ async function compose(
   const images: ImageContent[] = [];
   let used = 0;
   let last = 0;
+  const read: number[] = [];
   let cutShort = false;
   for (const page of r.pages) {
     let text = page.text;
@@ -226,10 +232,16 @@ ${text}`
     parts.push(kept);
     used += bytes(kept);
     last = page.n;
+    read.push(page.n);
     images.push(...shown);
   }
-  // One segment of a plain file needs no note.
-  if (r.unit && !(r.total === 1 && r.unit === "段")) {
+  if (r.picked) {
+    const left = r.picked.pages.filter((n) => !read.includes(n));
+    parts.push(
+      `（共 ${r.total} ${r.unit}，標題有「${r.picked.section}」的是第 ${r.picked.pages.join("、")} ${r.unit}${left.length > 0 ? `；第 ${left.join("、")} ${r.unit}放不下，用 pages 讀` : ""}）`,
+    );
+  } else if (r.unit && !(r.total === 1 && r.unit === "段")) {
+    // One segment of a plain file needs no note.
     if (parts.length === 0) {
       parts.push(`共 ${r.total} ${r.unit}，沒有第 ${asked} 之後的內容`);
     } else {
