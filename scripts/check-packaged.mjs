@@ -206,7 +206,7 @@ async function main() {
         "import sys; from docx import Document; d = Document(); d.add_paragraph('封裝檢查'); d.save(sys.argv[1])",
         sample,
       ]);
-      const text = python([script, sample, "1", "20", dataDir]);
+      const text = python([script, sample, dataDir, "{}"]);
       if (!text.includes("封裝檢查"))
         throw new Error(`unexpected output: ${text}`);
       return "make-documents skill, read_document.py read a .docx";
