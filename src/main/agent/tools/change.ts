@@ -23,7 +23,7 @@ import {
 } from "../../../shared/calendar";
 import { APP_TOOL_LABELS } from "../../../shared/agent";
 import type { CalendarEvent, EventInput, Scope } from "../../../shared/types";
-import { fullId, shortId } from "./codes";
+import { fullId, type Kind, shortId } from "./codes";
 import { aiChanges, appTool, END } from "./define";
 import type { AppToolDeps } from "./index";
 
@@ -102,7 +102,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
   const course = (id: string) => data().courses.find((c) => c.id === id);
 
   const short = (id: string) => shortId(data(), id);
-  const full = (id: string) => fullId(data(), id);
+  const full = (id: string, kind: Kind) => fullId(data(), id, [kind]);
 
   // Every change can be the last step of a request: `final` (told once, in the rules) then
   // spares a reply about it.
@@ -142,7 +142,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           ids = await scheduleAssignments(
             ai,
             sessions.map((e) => ({
-              assignmentId: full(e.assignmentId!),
+              assignmentId: full(e.assignmentId!, "assignment"),
               date: e.date,
               start: e.start,
               ...(e.end && { end: e.end }),
@@ -181,7 +181,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           .optional(),
       }),
       async ({ id: given, scope, occurrenceDate, repeat, ...fields }) => {
-        const id = full(given);
+        const id = full(given, "event");
         const where = scopeOf(data().events, id, scope, occurrenceDate);
         const patch: Partial<EventInput> = patchOf({
           ...fields,
@@ -224,7 +224,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           const n = classTimes?.length ?? 0;
           return `已新增課程「${course(added)!.name}」${n ? `和 ${n} 個上課時間` : ""}（id: ${short(added)}）`;
         }
-        const id = full(given);
+        const id = full(given, "course");
         if (name === undefined && !classTimes?.length)
           throw new ActionError(BAD_INPUT);
         if (name !== undefined)
@@ -250,7 +250,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
             throw new ActionError(BAD_INPUT);
           const added = await addAssignment(
             ai,
-            full(courseId),
+            full(courseId, "course"),
             {
               title: fields.title,
               due: fields.due,
@@ -261,7 +261,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           const a = assignment(added)!;
           return `已新增作業「${a.title}」${a.due ? `，截止 ${a.due.replace("T", " ")}` : ""}（id: ${short(added)}）`;
         }
-        const id = full(given);
+        const id = full(given, "assignment");
         await updateAssignment(ai, id, patchOf(fields), disk);
         const a = assignment(id)!;
         return `已修改作業「${a.title}」（${a.status}，id: ${short(id)}）`;
@@ -280,7 +280,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
           .max(100),
       }),
       async ({ kind, items: given }) => {
-        const items = given.map((i) => ({ ...i, id: full(i.id) }));
+        const items = given.map((i) => ({ ...i, id: full(i.id, kind) }));
         if (kind === "event") {
           const titles = items.map((i) => eventById(i.id)?.title ?? "");
           await deleteEvents(

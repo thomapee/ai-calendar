@@ -14,7 +14,7 @@ import { dateSchema } from "../../../shared/schema";
 import type { Data } from "../../../shared/types";
 import { ActionError, parse } from "../../actions";
 import { folderOf } from "../../courses";
-import { fullId, shortId } from "./codes";
+import { fullId, kindOf, shortId } from "./codes";
 import { appTool } from "./define";
 import type { AppToolDeps } from "./index";
 
@@ -38,7 +38,6 @@ function dueText(due: string): string {
  */
 export function readCalendar(
   data: Readonly<Data>,
-  defaultRoot: string,
   range: { from: string; days: number },
 ): string {
   const last = addDays(range.from, range.days - 1);
@@ -70,12 +69,10 @@ export function readCalendar(
     const [date = "", time = ""] = a.due.split("T");
     if (date < range.from || date > last) continue;
     const course = data.courses.find((c) => c.id === a.courseId);
-    const folder = folderOf(data, defaultRoot, "作業", a.id);
     const info = [
       course?.name ?? "",
       a.status === "已繳交" ? "已繳交" : "",
       `id: ${shortId(data, a.id)}`,
-      folder ? `資料夾：${folder}` : "",
     ].filter(Boolean);
     rows.push({
       date,
@@ -119,10 +116,13 @@ export function readCourses(data: Readonly<Data>): string {
 /** Files under a folder, as paths inside it; none when it is missing. */
 export type ListFiles = (dir: string) => string[];
 
+/** Files Windows and Office leave in a folder: no one's work, only noise in a list. */
+const NOISE = /^(?:desktop\.ini|thumbs\.db|~\$.*)$/i;
+
 export const listFiles: ListFiles = (dir) => {
   try {
     return readdirSync(dir, { recursive: true, withFileTypes: true })
-      .filter((e) => e.isFile())
+      .filter((e) => e.isFile() && !NOISE.test(e.name))
       .map((e) => path.relative(dir, path.join(e.parentPath, e.name)))
       .sort();
   } catch {
@@ -142,9 +142,8 @@ function filesText(dir: string | null, list: ListFiles): string {
 }
 
 /**
- * One 課程: its folder and the files in its 教材 once, the unfinished 作業 with due, description,
- * folder (relative to the course) and the files in their 附件 and 產出, and the finished ones as
- * titles and ids.
+ * One 課程: its folder, the files in its 教材, its unfinished 作業 (title, id, due) and the
+ * finished ones as titles; a 作業's own details are `readAssignment`.
  */
 export function readCourse(
   data: Readonly<Data>,
@@ -156,30 +155,50 @@ export function readCourse(
   if (!c) throw new ActionError("找不到這個課程");
   const materials = folderOf(data, defaultRoot, "教材", c.id);
   const lines = [
-    `${c.name}（id: ${shortId(data, c.id)}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}）`,
+    `${oneLine(c.name)}（id: ${shortId(data, c.id)}，資料夾：${folderOf(data, defaultRoot, "課程", c.id)}）`,
     `教材（${materials}）：${filesText(materials, list)}`,
   ];
   const mine = data.assignments.filter((a) => a.courseId === c.id);
   const open = mine.filter((a) => a.status === "未完成");
   const done = mine.filter((a) => a.status !== "未完成");
   if (open.length === 0) lines.push("沒有未完成的作業。");
-  for (const a of open) {
-    const due = a.due ? `截止 ${dueText(a.due)}` : "無截止日";
-    const makeUp = a.makeUpUntil ? `，補繳到 ${dueText(a.makeUpUntil)}` : "";
-    const linked = a.tronclassId !== undefined ? "，已連 TronClass" : "";
+  for (const a of open)
     lines.push(
-      `作業：${a.title}（id: ${shortId(data, a.id)}，${due}${makeUp}${linked}，資料夾：${a.folder}）`,
+      `作業：${oneLine(a.title)}（id: ${shortId(data, a.id)}，${a.due ? `截止 ${dueText(a.due)}` : "無截止日"}）`,
     );
-    if (a.description) lines.push(`  說明：${a.description}`);
-    for (const kind of ["附件", "產出"] as const)
-      lines.push(
-        `  ${kind}：${filesText(folderOf(data, defaultRoot, kind, a.id), list)}`,
-      );
-  }
   if (done.length > 0)
     lines.push(
-      `已完成：${done.map((a) => `${a.title}（id: ${shortId(data, a.id)}）`).join("、")}`,
+      `已完成：${done.map((a) => `${oneLine(a.title)}（id: ${shortId(data, a.id)}）`).join("、")}`,
     );
+  return lines.join("\n");
+}
+
+/**
+ * One 作業: its course, due, make-up date, TronClass link, folder and description, the files in
+ * its 附件 and 產出, and the files in its course's 教材, where what it asks for is often explained.
+ */
+export function readAssignment(
+  data: Readonly<Data>,
+  defaultRoot: string,
+  id: string,
+  list: ListFiles = listFiles,
+): string {
+  const a = data.assignments.find((x) => x.id === id);
+  const c = a && data.courses.find((x) => x.id === a.courseId);
+  if (!a || !c) throw new ActionError("找不到這個作業");
+  const due = a.due ? `截止 ${dueText(a.due)}` : "無截止日";
+  const makeUp = a.makeUpUntil ? `，補繳到 ${dueText(a.makeUpUntil)}` : "";
+  const linked = a.tronclassId !== undefined ? "，已連 TronClass" : "";
+  const materials = folderOf(data, defaultRoot, "教材", c.id);
+  const lines = [
+    `作業：${oneLine(a.title)}（${oneLine(c.name)}，id: ${shortId(data, a.id)}，${a.status}，${due}${makeUp}${linked}，資料夾：${folderOf(data, defaultRoot, "作業", a.id)}）`,
+  ];
+  if (a.description) lines.push(`說明：${a.description}`);
+  for (const kind of ["附件", "產出"] as const)
+    lines.push(
+      `${kind}：${filesText(folderOf(data, defaultRoot, kind, a.id), list)}`,
+    );
+  lines.push(`課程教材（${materials}）：${filesText(materials, list)}`);
   return lines.join("\n");
 }
 
@@ -197,21 +216,25 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       }),
       run: (args) => {
         parse(dateSchema, args.from);
-        return Promise.resolve(readCalendar(deps.store.data, root(), args));
+        return Promise.resolve(readCalendar(deps.store.data, args));
       },
     }),
     appTool({
       name: "read_courses",
       label: APP_TOOL_LABELS.read_courses!,
       description:
-        "No id: every course and its unfinished assignments. id: that course's files in 教材, its unfinished assignments (due, description, files in 附件 and 產出) and finished ones.",
+        "No id: every course and its unfinished assignments. id of a course: its 教材 files and assignments. Of an assignment: its due, description, files in 附件 and 產出, and its course's 教材 files.",
       params: z.object({ id: z.string().optional() }),
-      run: ({ id }) =>
-        Promise.resolve(
-          id
-            ? readCourse(deps.store.data, root(), fullId(deps.store.data, id))
-            : readCourses(deps.store.data),
-        ),
+      run: ({ id }) => {
+        const data = deps.store.data;
+        if (!id) return Promise.resolve(readCourses(data));
+        const found = fullId(data, id, ["course", "assignment"]);
+        return Promise.resolve(
+          kindOf(data, found) === "assignment"
+            ? readAssignment(data, root(), found)
+            : readCourse(data, root(), found),
+        );
+      },
     }),
   ];
 }

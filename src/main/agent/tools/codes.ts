@@ -4,11 +4,14 @@ import { ActionError } from "../../actions";
 /*
  * The model sees every 課程, 作業 and 行程 by a short start of its id instead of the whole
  * UUID: a UUID is some twenty tokens, sent again in every list, and a long string the model
- * must copy back exactly. The tools take a short id, or the whole one, and look it up here.
+ * must copy back exactly. The tools take a short id, the whole one, or the item's name, so the
+ * model need not look an item up before changing it; they find it here.
  */
 
 /** The fewest characters a short id has. */
 const MIN = 4;
+/** Items named in a refusal that a name stands for several. */
+const MAX_NAMED = 10;
 
 const bare = (id: string) => id.replace(/-/g, "").toLowerCase();
 
@@ -49,25 +52,93 @@ export function shortId(data: Readonly<Data>, id: string): string {
   return shortIds(data).get(id) ?? id;
 }
 
+export type Kind = "course" | "assignment" | "event";
+const ALL: readonly Kind[] = ["course", "assignment", "event"];
+
+type Item = { id: string; kind: Kind; name: string; label: string };
+
+function itemsOf(data: Readonly<Data>, kinds: readonly Kind[]): Item[] {
+  const items: Item[] = [];
+  if (kinds.includes("course"))
+    for (const c of data.courses)
+      items.push({
+        id: c.id,
+        kind: "course",
+        name: c.name,
+        label: `課程「${c.name}」`,
+      });
+  if (kinds.includes("assignment"))
+    for (const a of data.assignments)
+      items.push({
+        id: a.id,
+        kind: "assignment",
+        name: a.title,
+        label: `作業「${a.title}」`,
+      });
+  if (kinds.includes("event"))
+    for (const e of data.events)
+      items.push({
+        id: e.id,
+        kind: "event",
+        name: e.title,
+        label: `行程「${e.title}」${e.date} ${e.start}`,
+      });
+  return items;
+}
+
 /**
- * The id a short id (or a whole one) the model gave stands for; one that stands for nothing
- * comes back as given, for the action to say what it did not find.
+ * The id of the item of `kinds` that `given` stands for: its id, its name, a start of its id, or a
+ * part of its name, tried in that order. Several items for one of them are refused with each
+ * one's short id, so the next call can name one; nothing comes back as given, for the action to
+ * say what it did not find.
  */
-export function fullId(data: Readonly<Data>, given: string): string {
-  const ids = allIds(data);
-  const exact = given.trim();
-  if (ids.includes(exact)) return exact;
-  const key = bare(exact);
-  const found = key ? ids.filter((id) => bare(id).startsWith(key)) : [];
-  if (found.length > 1)
-    throw new ActionError(`id「${given}」不只對到一個項目，請用較長的 id`);
-  return found[0] ?? exact;
+export function fullId(
+  data: Readonly<Data>,
+  given: string,
+  kinds: readonly Kind[] = ALL,
+): string {
+  const want = given.trim();
+  const items = itemsOf(data, kinds);
+  if (items.some((i) => i.id === want)) return want;
+  const low = want.toLowerCase();
+  const key = bare(want);
+  const tries: ((i: Item) => boolean)[] = [
+    (i) => i.name.trim().toLowerCase() === low,
+    (i) =>
+      key.length >= MIN &&
+      /^[0-9a-f]+$/.test(key) &&
+      bare(i.id).startsWith(key),
+    (i) => low !== "" && i.name.toLowerCase().includes(low),
+  ];
+  for (const test of tries) {
+    const found = items.filter(test);
+    if (found.length === 1) return found[0]!.id;
+    if (found.length > 1)
+      throw new ActionError(
+        `「${given}」對到不只一個：${found
+          .slice(0, MAX_NAMED)
+          .map((i) => `${i.label}（id: ${shortId(data, i.id)}）`)
+          .join(
+            "、",
+          )}${found.length > MAX_NAMED ? "…" : ""}。請用其中一個的 id`,
+      );
+  }
+  return want;
 }
 
 /** `fullId` for an optional id. */
 export function fullIdOf(
   data: Readonly<Data>,
   given: string | undefined,
+  kinds?: readonly Kind[],
 ): string | undefined {
-  return given === undefined ? undefined : fullId(data, given);
+  return given === undefined ? undefined : fullId(data, given, kinds);
+}
+
+/** Which kind an id is of, if any. */
+export function kindOf(data: Readonly<Data>, id: string): Kind | null {
+  if (data.courses.some((c) => c.id === id)) return "course";
+  if (data.assignments.some((a) => a.id === id)) return "assignment";
+  if (data.events.some((e) => e.id === id)) return "event";
+  return null;
 }

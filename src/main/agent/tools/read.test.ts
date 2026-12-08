@@ -1,3 +1,5 @@
+import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import {
@@ -10,7 +12,14 @@ import { openTempStore } from "../../actions/test-helpers";
 import { NO_DISK } from "../../courses";
 import type { Data } from "../../../shared/types";
 import { shortId } from "./codes";
-import { readCalendar, readCourse, readCourses, readTools } from "./read";
+import {
+  readAssignment,
+  readCalendar,
+  readCourse,
+  readCourses,
+  readTools,
+  listFiles,
+} from "./read";
 import { runTools } from "./test-run";
 
 const ROOT = path.resolve("/work");
@@ -31,7 +40,7 @@ async function sample() {
 describe("readCalendar", () => {
   it("lists a weekly class on both Mondays with the same id", async () => {
     const { store, eventId } = await sample();
-    const text = readCalendar(store.data, ROOT, {
+    const text = readCalendar(store.data, {
       from: "2026-11-16",
       days: 14,
     });
@@ -48,14 +57,14 @@ describe("readCalendar", () => {
     const { store, eventId } = await sample();
     const data: Data = structuredClone(store.data);
     data.events.find((e) => e.id === eventId)!.repeat!.skip = ["2026-11-23"];
-    const text = readCalendar(data, ROOT, { from: "2026-11-16", days: 14 });
+    const text = readCalendar(data, { from: "2026-11-16", days: 14 });
     expect(text).toContain("2026-11-16");
     expect(text).not.toContain("2026-11-23");
   });
 
   it("starts mid-week and stops after the days asked for", async () => {
     const { store } = await sample();
-    const text = readCalendar(store.data, ROOT, {
+    const text = readCalendar(store.data, {
       from: "2026-11-17",
       days: 7,
     });
@@ -69,7 +78,7 @@ describe("readCalendar", () => {
       title: "期中報告",
       due: "2026-11-20T23:59",
     });
-    const text = readCalendar(store.data, ROOT, {
+    const text = readCalendar(store.data, {
       from: "2026-11-16",
       days: 7,
     });
@@ -78,15 +87,15 @@ describe("readCalendar", () => {
     expect(text).toContain("期中報告");
     expect(text).toContain(`id: ${shortId(store.data, id)}`);
     expect(
-      readCalendar(store.data, ROOT, { from: "2026-12-01", days: 7 }),
+      readCalendar(store.data, { from: "2026-12-01", days: 7 }),
     ).not.toContain("期中報告");
   });
 
   it("says so when nothing is in range", async () => {
     const store = await openTempStore();
-    expect(
-      readCalendar(store.data, ROOT, { from: "2026-11-16", days: 7 }),
-    ).toContain("沒有");
+    expect(readCalendar(store.data, { from: "2026-11-16", days: 7 })).toContain(
+      "沒有",
+    );
   });
 });
 
@@ -118,7 +127,14 @@ describe("readCourses", () => {
 });
 
 describe("readCourse", () => {
-  it("gives the folders once, their files, unfinished 作業 in full and finished ones as titles", async () => {
+  const files = (dir: string) =>
+    dir.endsWith("教材")
+      ? ["講義.pdf", path.join("第一週", "例題.docx")]
+      : dir.endsWith("附件")
+        ? ["說明.docx"]
+        : [];
+
+  it("gives the course's folder and 教材 files, its unfinished 作業 in a line each, finished ones by title", async () => {
     const { store, courseId } = await sample();
     const aId = await addAssignment(store, courseId, {
       title: "期中報告",
@@ -128,30 +144,30 @@ describe("readCourse", () => {
     const doneId = await addAssignment(store, courseId, { title: "小考" });
     await updateAssignment(store, doneId, { status: "已繳交" });
     const data: Data = structuredClone(store.data);
-    const files = (dir: string) =>
-      dir.endsWith("教材")
-        ? ["講義.pdf", path.join("第一週", "例題.docx")]
-        : dir.endsWith("附件")
-          ? ["說明.docx"]
-          : [];
-    const text = readCourse(data, ROOT, courseId, files);
     const short = (id: string) => `id: ${shortId(data, id)}`;
-    expect(text).toContain(short(courseId));
-    expect(text).toContain(
+    expect(readCourse(data, ROOT, courseId, files).split("\n")).toEqual([
+      `統計學（${short(courseId)}，資料夾：${path.join(ROOT, "統計學")}）`,
       `教材（${path.join(ROOT, "統計學", "教材")}）：講義.pdf、${path.join("第一週", "例題.docx")}`,
-    );
-    expect(text).toContain("  附件：說明.docx");
-    expect(text).toContain("  產出：沒有檔案");
-    expect(text).toContain(path.join(ROOT, "統計學"));
-    expect(text).toContain(path.join(ROOT, "統計學", "教材"));
-    expect(text.split(ROOT).length - 1).toBe(2);
-    expect(text).toContain(short(aId));
-    expect(text).toContain("2026-11-28（六）23:59");
-    expect(text).toContain("寫三頁");
-    expect(text).toContain(path.join("作業", "期中報告"));
-    expect(text).toContain("小考");
-    expect(text).toContain(short(doneId));
-    expect(text).not.toMatch(/小考.*(截止|資料夾)/);
+      `作業：期中報告（${short(aId)}，截止 2026-11-28（六）23:59）`,
+      `已完成：小考（${short(doneId)}）`,
+    ]);
+  });
+
+  it("gives one 作業 in full, with its files and its course's 教材", async () => {
+    const { store, courseId } = await sample();
+    const aId = await addAssignment(store, courseId, {
+      title: "期中報告",
+      due: "2026-11-28T23:59",
+      description: "寫三頁",
+    });
+    const data: Data = structuredClone(store.data);
+    expect(readAssignment(data, ROOT, aId, files).split("\n")).toEqual([
+      `作業：期中報告（統計學，id: ${shortId(data, aId)}，未完成，截止 2026-11-28（六）23:59，資料夾：${path.join(ROOT, "統計學", "作業", "期中報告")}）`,
+      "說明：寫三頁",
+      "附件：說明.docx",
+      "產出：沒有檔案",
+      `課程教材（${path.join(ROOT, "統計學", "教材")}）：講義.pdf、${path.join("第一週", "例題.docx")}`,
+    ]);
   });
 
   it("refuses an unknown id", async () => {
@@ -163,6 +179,33 @@ describe("readCourse", () => {
 });
 
 describe("read tools", () => {
+  it("read_courses takes a name: a course, or an assignment in full", async () => {
+    const { store, courseId } = await sample();
+    await addAssignment(store, courseId, {
+      title: "期中報告",
+      description: "寫三頁",
+    });
+    await addAssignment(store, courseId, { title: "期末報告" });
+    const [, courses] = readTools({
+      store,
+      disk: { ...NO_DISK, defaultRoot: ROOT },
+    });
+    const [course, one, several] = await runTools(
+      [courses!],
+      [
+        fauxToolCall("read_courses", { id: "統計學" }),
+        fauxToolCall("read_courses", { id: "期中" }),
+        fauxToolCall("read_courses", { id: "報告" }),
+      ],
+    );
+    expect(course!.text).toMatch(/^統計學（id: /);
+    expect(one!.text).toContain("說明：寫三頁");
+    expect(several!.isError).toBe(true);
+    expect(several!.text).toMatch(
+      /「報告」對到不只一個：作業「期中報告」（id: \w+）、作業「期末報告」（id: \w+）/,
+    );
+  });
+
   it("rejects days above 31 and returns the week otherwise", async () => {
     const { store } = await sample();
     const [calendar] = readTools({
@@ -180,4 +223,22 @@ describe("read tools", () => {
     expect(results[1]!.isError).toBe(false);
     expect(results[1]!.text).toContain("2026-11-16（一）");
   });
+});
+
+test("listFiles gives the files under a folder, not those Windows and Office leave, and none for a missing one", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "files-"));
+  await mkdir(path.join(dir, "第一週"));
+  for (const name of [
+    "講義.pdf",
+    path.join("第一週", "例題.docx"),
+    "desktop.ini",
+    "Thumbs.db",
+    "~$例題.docx",
+  ])
+    await writeFile(path.join(dir, name), "");
+  expect(listFiles(dir)).toEqual([
+    path.join("第一週", "例題.docx"),
+    "講義.pdf",
+  ]);
+  expect(listFiles(path.join(dir, "沒有"))).toEqual([]);
 });
