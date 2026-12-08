@@ -1,10 +1,14 @@
 """Text (and pictures) of a document, for the read_document tool.
 
-python read_document.py <file.pdf|docx|pptx|xlsx|html> <first> <last> <image-dir> [auto|all] [budget]
+python read_document.py <file.pdf|docx|pptx|xlsx|html> <image-dir> <options>
 
-Prints one JSON object: {"total", "unit", "capped",
-"pages": [{"n", "text", "images": [{"path", "why"}]}], "outline": [[n, heading]]}.
-Pages stop once their text passes <budget> UTF-8 bytes: the caller shows no more than that.
+<options> is JSON: {"first", "last", "images": "auto"|"all", "budget", "find", "section",
+"outline"}. With "find" it prints the lines around each hit; with "section", the parts under the
+headings (or the pages whose title) it names; with "outline" and a document longer than LONG, its
+headings (or page titles) with their lengths instead of its text. These print {"total", "unit",
+"text"}. Otherwise it prints {"total", "unit", "capped",
+"pages": [{"n", "text", "images": [{"path", "why"}]}], "outline": [[n, heading]]}:
+pages stop once their text passes "budget" UTF-8 bytes, as the caller shows no more than that.
 Long running text (Word, HTML) comes in segments, with its headings (lines starting with #) in
 "outline" (the first two levels, for choosing what to read next).
 Pictures are saved in <image-dir>, at most MAX_IMAGES per call ("capped" says some were left
@@ -90,6 +94,16 @@ class Pictures:
         return file
 
 
+class NoPictures(Pictures):
+    """For reading the text alone: saves nothing, and no picture counts as left out."""
+
+    def __init__(self):
+        super().__init__(None)
+
+    def room(self):
+        return False
+
+
 def size(text):
     return len(text.encode("utf-8"))
 
@@ -157,7 +171,7 @@ def pdf(path, first, last, pictures, mode, budget):
         page = doc[n - 1]
         text = page.get_text().strip()
         budget.spend(text)
-        why = "asked" if mode == "all" else "sparse" if len(text) < MIN_TEXT else "figure" if has_figure(fitz, page) else None
+        why = None if mode == "none" else "asked" if mode == "all" else "sparse" if len(text) < MIN_TEXT else "figure" if has_figure(fitz, page) else None
         images = []
         if why:
             file = pictures.save_page(page, f"page-{n}", 150 if why == "asked" else 110)
@@ -277,6 +291,7 @@ HTML_BLOCKS = {
     "header", "footer", "table", "ul", "ol", "pre", "blockquote", "dt", "dd", "hr",
 }
 HTML_HIDDEN = {"style", "noscript", "template", "svg", "head"}
+HTML_HEADING = re.compile(r"^h[1-6]$")
 CJK = re.compile(r"[㐀-鿿]")
 # A double-quoted string in a script, long enough to be prose rather than a name.
 LITERAL = re.compile(r'"((?:[^"\\\n]|\\.){20,})"')
@@ -309,7 +324,8 @@ def html(path, first, last, budget):
             elif tag == "script":
                 self.script = True
             elif tag in HTML_BLOCKS:
-                self.out.append("\n")
+                # A heading as Word's are written: what the outline and section go by.
+                self.out.append("\n" + "#" * int(tag[1]) + " " if HTML_HEADING.match(tag) else "\n")
 
         def handle_endtag(self, tag):
             if tag in HTML_HIDDEN:
@@ -329,6 +345,8 @@ def html(path, first, last, budget):
         parser = Text()
         parser.feed(f.read())
     text = re.sub(r"[ \t]+", " ", "".join(parser.out))
+    # A heading whose text starts on a line of its own in the page.
+    text = re.sub(r"^(#{1,6}) *\n\s*", r"\1 ", text, flags=re.M)
     parts = [re.sub(r"\n\s*\n+", "\n\n", text).strip()]
     seen = set()
     for code in parser.scripts:
@@ -366,25 +384,226 @@ def xlsx(path, first, last, budget):
     return {"total": total, "unit": "個工作表", "pages": pages}
 
 
+# A document with more text than this (UTF-8 bytes) is first shown as its outline.
+LONG = 24000
+# The outline is kept under this many UTF-8 bytes, dropping its deepest headings first.
+OUTLINE_MAX = 12000
+# Lines shown before and after a line that has what "find" looks for.
+AROUND = 2
+# A longer line is cut to this many characters on each side of the hit.
+CLIP = 300
+ANY_HEADING = re.compile(r"^(#{1,6})\s+(.+)")
+
+
+def read(path, ext, first, last, pictures, mode, budget):
+    if ext == ".pdf":
+        return pdf(path, first, last, pictures, mode, budget)
+    if ext == ".pptx":
+        return pptx(path, first, last, pictures, mode, budget)
+    if ext == ".docx":
+        return docx(path, first, last, pictures, budget)
+    if ext == ".xlsx":
+        return xlsx(path, first, last, budget)
+    if ext in (".html", ".htm"):
+        return html(path, first, last, budget)
+    return {"error": f"不支援 {ext} 檔；可以讀 PDF、docx、pptx、xlsx、html"}
+
+
+class Whole:
+    """All of a document's text, no pictures: its pages, or its running text as lines."""
+
+    def __init__(self, result):
+        self.unit = result["unit"]
+        self.total = result["total"]
+        self.running = self.unit == "段"
+        self.pages = [(p["n"], p["text"]) for p in result["pages"]]
+        self.lines = "\n".join(t for _, t in self.pages).split("\n") if self.running else []
+
+    def size(self):
+        return sum(size(t) for _, t in self.pages)
+
+    def headings(self):
+        """(line, level, title) of each heading of running text, not the lines of code blocks."""
+        found, fenced = [], False
+        for i, line in enumerate(self.lines):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+            elif not fenced and (m := ANY_HEADING.match(line)):
+                found.append((i, len(m.group(1)), m.group(2).strip()))
+        return found
+
+    def sections(self):
+        """(title, level, first line, end line) of each heading's part, up to the next heading
+        of its level or above."""
+        heads = self.headings()
+        out = []
+        for k, (i, level, title) in enumerate(heads):
+            end = next((j for j, lv, _ in heads[k + 1:] if lv <= level), len(self.lines))
+            out.append((title, level, i, end))
+        return out
+
+    def titles(self):
+        """Each page's first line, as its title."""
+        return [(n, next((l.strip() for l in t.split("\n") if l.strip()), "")) for n, t in self.pages]
+
+
+def names(title, query):
+    """Whether a heading or page title names `query`: at its start or after a space or mark, and
+    a number not run on into a longer one (1.1 is not 11.1 or 1.10)."""
+    pattern = r"(?:^|[\s　|｜:：、,，(（\[【「])" + re.escape(query.strip())
+    if query.strip()[-1:].isdigit():
+        pattern += r"(?!\d)"
+    return re.search(pattern, title, re.IGNORECASE) is not None
+
+
+def length(text):
+    n = len(text)
+    return f"{n} 字" if n < 1000 else f"{n / 1000:.1f} 千字"
+
+
+def outline_text(whole):
+    """The headings (or page titles) with their lengths, deepest dropped first to fit."""
+    if whole.running:
+        sections = whole.sections()
+        if sections:
+            for deepest in (3, 2, 1):
+                lines = [
+                    "  " * (level - 1) + f"{title[:80]}（{length(chr(10).join(whole.lines[a:b]))}）"
+                    for title, level, a, b in sections
+                    if level <= deepest
+                ]
+                if size("\n".join(lines)) <= OUTLINE_MAX:
+                    break
+        else:
+            lines = [f"第 {n} 段：{t.split(chr(10))[0][:60]}" for n, t in whole.pages]
+    else:
+        lines, run = [], None
+        for n, title in whole.titles():
+            title = title[:60] or "（沒有文字）"
+            if run and run[2] == title:
+                run[1] = n
+            else:
+                run = [n, n, title]
+                lines.append(run)
+        lines = [f"第 {a} {whole.unit}：{t}" if a == b else f"第 {a}–{b} {whole.unit}：{t}" for a, b, t in lines]
+    text = "\n".join(lines)
+    if size(text) > OUTLINE_MAX:
+        text = text.encode("utf-8")[:OUTLINE_MAX].decode("utf-8", "ignore").rsplit("\n", 1)[0] + "\n（後面省略）"
+    return text
+
+
+def outline_of(whole):
+    how = "section 寫標題只讀那幾節" if whole.running else "pages 指定頁"
+    return (
+        f"（共 {whole.total} {whole.unit}，約 {length(''.join(t for _, t in whole.pages))}，"
+        f"太長不一次給全文。以下是{'標題' if whole.running else '各頁標題'}和長度。"
+        f"讀法：{how}；find 搜尋關鍵字；要全文用 pages 從 \"1\" 讀起。）\n\n" + outline_text(whole)
+    )
+
+
+def clip(line, terms):
+    """A long line cut to CLIP characters on each side of its first hit; one without a hit, to
+    its start."""
+    if len(line) <= 2 * CLIP:
+        return line
+    low = line.lower()
+    if not any(t in low for t in terms):
+        return line[:CLIP // 2] + "…"
+    at = min(low.find(t) for t in terms if t in low)
+    start = max(0, at - CLIP)
+    return ("…" if start else "") + line[start:at + CLIP] + "…"
+
+
+def find(whole, query, budget):
+    terms = [t.strip().lower() for t in query.split("|") if t.strip()]
+    if not terms:
+        return "find 要寫要找的字"
+    # Units to search: running text as one, under the heading each hit is in; or each page.
+    units = [(None, whole.lines)] if whole.running else [(n, t.split("\n")) for n, t in whole.pages]
+    heads = whole.headings() if whole.running else []
+    blocks, hits, skipped = [], 0, 0
+    for n, lines in units:
+        windows = []
+        for i, line in enumerate(lines):
+            if any(t in line.lower() for t in terms):
+                hits += 1
+                a, b = max(0, i - AROUND), min(len(lines), i + AROUND + 1)
+                if windows and a <= windows[-1][1]:
+                    windows[-1][1] = b
+                else:
+                    windows.append([a, b, i])
+        for a, b, hit in windows:
+            if budget.done():
+                skipped += 1
+                continue
+            if whole.running:
+                under = next((t for i, _, t in reversed(heads) if i <= hit), "開頭")
+                label = f"〔{under}〕"
+            else:
+                label = f"第 {n} {whole.unit}"
+            block = f"--- {label} ---\n" + "\n".join(clip(l, terms) for l in lines[a:b])
+            blocks.append(block)
+            budget.spend(block)
+    if hits == 0:
+        return f"找不到「{query}」。換個說法再找，或不帶 find 讀標題。"
+    more = f"，還有 {skipped} 處放不下；換更明確的字再找" if skipped else ""
+    return f"「{query}」出現 {hits} 次{more}：\n\n" + "\n\n".join(blocks)
+
+
+def section(whole, query, budget):
+    if whole.running:
+        found = [s for s in whole.sections() if names(s[0], query)]
+        # A part inside one already taken is in its text.
+        taken = []
+        for s in found:
+            if not any(t[2] <= s[2] and s[3] <= t[3] for t in taken):
+                taken.append(s)
+        parts = [(title, "\n".join(whole.lines[a:b])) for title, _, a, b in taken]
+    else:
+        wanted = {n for n, title in whole.titles() if names(title, query)}
+        parts = [(f"第 {n} {whole.unit}", t) for n, t in whole.pages if n in wanted]
+    if not parts:
+        return f"找不到標題有「{query}」的部分。標題如下：\n\n" + outline_text(whole)
+    blocks, left = [], []
+    for title, text in parts:
+        if budget.done():
+            left.append(title)
+            continue
+        if size(text) > budget.left:
+            text = text.encode("utf-8")[:max(budget.left, 0)].decode("utf-8", "ignore") + "\n（太長，後面省略；用 find 找需要的部分）"
+        blocks.append(f"--- {title} ---\n{text}")
+        budget.spend(text)
+    rest = f"\n\n（還有 {len(left)} 部分放不下：{'／'.join(t[:40] for t in left[:20])}；再用 section 指定）" if left else ""
+    return "\n\n".join(blocks) + rest
+
+
 def main():
-    path, first, last, out = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), sys.argv[4]
-    mode = sys.argv[5] if len(sys.argv) > 5 else "auto"
-    budget = Budget(int(sys.argv[6]) if len(sys.argv) > 6 else 1 << 30)
+    path, out, options = sys.argv[1], sys.argv[2], json.loads(sys.argv[3])
+    first, last = options.get("first", 1), options.get("last", 1 << 30)
+    budget = Budget(options.get("budget", 1 << 30))
     ext = os.path.splitext(path)[1].lower()
     pictures = Pictures(out)
     try:
-        if ext == ".pdf":
-            result = pdf(path, first, last, pictures, mode, budget)
-        elif ext == ".pptx":
-            result = pptx(path, first, last, pictures, mode, budget)
-        elif ext == ".docx":
-            result = docx(path, first, last, pictures, budget)
-        elif ext == ".xlsx":
-            result = xlsx(path, first, last, budget)
-        elif ext in (".html", ".htm"):
-            result = html(path, first, last, budget)
-        else:
-            result = {"error": f"不支援 {ext} 檔；可以讀 PDF、docx、pptx、xlsx、html"}
+        query, part = options.get("find"), options.get("section")
+        result = None
+        if query or part or options.get("outline"):
+            # The whole text first, without pictures: to search, to cut out parts, or to see
+            # whether the document is long.
+            gathered = read(path, ext, 1, 1 << 30, NoPictures(), "none", Budget(1 << 60))
+            if "error" in gathered:
+                result = gathered
+            else:
+                whole = Whole(gathered)
+                text = (
+                    find(whole, query, budget) if query
+                    else section(whole, part, budget) if part
+                    else outline_of(whole) if whole.size() > LONG
+                    else None
+                )
+                if text is not None:
+                    result = {"total": whole.total, "unit": whole.unit, "text": text}
+        if result is None:
+            result = read(path, ext, first, last, pictures, options.get("images", "auto"), budget)
     except Exception as err:  # a damaged or protected file
         result = {"error": f"讀不了這個檔案：{err}"}
     result["capped"] = pictures.capped

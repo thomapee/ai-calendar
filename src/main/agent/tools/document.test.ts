@@ -136,7 +136,13 @@ for i in range(30):
     p.insert_textbox(pymupdf.Rect(40, 40, 560, 800), ("Page %d " % (i + 1)) + "word " * 700, fontsize=4)
 d.save("${pdf}")
 `);
-    const text = await s.text({ path: "厚.pdf" });
+    const titles = await s.text({ path: "厚.pdf" });
+    expect(titles).toContain("各頁標題");
+    expect(titles).toMatch(/\n第 2 頁：Page 2 word/);
+    const page = await s.text({ path: "厚.pdf", section: "Page 3" });
+    expect(page).toContain("--- 第 3 頁 ---");
+    expect(page).not.toContain("第 30 頁");
+    const text = await s.text({ path: "厚.pdf", pages: "1-30" });
     expect(Buffer.byteLength(text)).toBeLessThanOrEqual(50 * 1024);
     const read = /這次讀了第 1–(\d+) 頁/.exec(text);
     expect(read).not.toBeNull();
@@ -163,7 +169,7 @@ d = Document()
 for _ in range(40): d.add_paragraph("壹" * 1000)
 d.save("${docx}")
 `);
-    const first = await s.text({ path: "長.docx" });
+    const first = await s.text({ path: "長.docx", pages: "1" });
     expect(Buffer.byteLength(first)).toBeLessThanOrEqual(50 * 1024);
     expect(first).toMatch(/共 \d+ 段/);
     const total = Number(/共 (\d+) 段/.exec(first)![1]);
@@ -191,12 +197,61 @@ for ch in range(1, 4):
 d.add_paragraph("\`\`\`"); d.add_paragraph("# 程式裡的註解"); d.add_paragraph("\`\`\`")
 d.save("${docx}")
 `);
-    const first = await s.text({ path: "書.docx" });
+    const first = await s.text({ path: "書.docx", pages: "1" });
     expect(first).toContain("# 第 1 章 標題");
     expect(first).toMatch(/後面各段的標題：\n第 \d+ 段：第 2 章 標題/);
     expect(first).toMatch(/第 \d+ 段：第 3 章 標題/);
     expect(first).not.toContain("程式裡的註解");
     expect(Buffer.byteLength(first)).toBeLessThanOrEqual(50 * 1024);
+  });
+
+  it("gives a long document's headings and lengths first, then the parts asked for", async () => {
+    const s = await setup();
+    const docx = path.join(s.root, "課本.docx").replace(/\\/g, "/");
+    s.make(`
+from docx import Document
+d = Document()
+for ch in range(1, 4):
+    d.add_heading("第 %d 章 標題" % ch, 1)
+    for _ in range(5): d.add_paragraph("壹" * 1000)
+    d.add_heading("重點回顧", 2)
+    d.add_paragraph("回顧內容 %d" % ch)
+d.add_paragraph("\`\`\`"); d.add_paragraph("# 程式裡的註解"); d.add_paragraph("\`\`\`")
+d.save("${docx}")
+`);
+    const outline = await s.text({ path: "課本.docx" });
+    expect(outline).toContain("太長不一次給全文");
+    expect(outline).toMatch(
+      /\n第 1 章 標題（5\.\d 千字）\n {2}重點回顧（\d+ 字）/,
+    );
+    expect(outline).not.toContain("壹");
+    expect(outline).not.toContain("程式裡的註解");
+
+    const recaps = await s.text({ path: "課本.docx", section: "重點回顧" });
+    expect(recaps.split("--- 重點回顧 ---")).toHaveLength(4);
+    expect(recaps).toContain("回顧內容 3");
+    expect(recaps).not.toContain("壹");
+
+    const chapter = await s.text({ path: "課本.docx", section: "第 2 章" });
+    expect(chapter).toContain("--- 第 2 章 標題 ---");
+    expect(chapter).toContain("回顧內容 2");
+    expect(chapter).not.toContain("回顧內容 1");
+    expect(chapter).not.toContain("--- 重點回顧 ---");
+
+    expect(await s.text({ path: "課本.docx", section: "第 9 章" })).toMatch(
+      /找不到標題有「第 9 章」的部分。標題如下：\n\n第 1 章 標題/,
+    );
+
+    const found = await s.text({
+      path: "課本.docx",
+      find: "回顧內容 2|沒有的字",
+    });
+    expect(found).toContain("出現 1 次");
+    expect(found).toContain("--- 〔重點回顧〕 ---\n");
+    expect(found).toContain("回顧內容 2");
+    expect(await s.text({ path: "課本.docx", find: "沒有的字" })).toContain(
+      "找不到「沒有的字」",
+    );
   });
 
   it("returns an image for a page with little text, and leaves 教材 untouched", async () => {

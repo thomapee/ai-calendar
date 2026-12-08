@@ -38,6 +38,8 @@ type Result = {
   pages: Page[];
   /** Long running text: its headings (lines starting with #), each with the 段 it is in. */
   outline?: [number, string][];
+  /** What `find` or `section` found, or a long document's outline: given as it is. */
+  text?: string;
 };
 
 const NOTES: Record<Why, string> = {
@@ -116,6 +118,8 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
       params: z.object({
         path: z.string(),
         pages: z.string().optional().describe('"3" or "5-12"'),
+        section: z.string().optional(),
+        find: z.string().optional(),
         pageImages: z
           .boolean()
           .optional()
@@ -129,21 +133,30 @@ export function documentTools(deps: DocumentDeps): ToolDefinition[] {
         if (!(await stat(file).catch(() => null))?.isFile())
           throw new ActionError(`找不到檔案：${path.basename(file)}`);
         const [first, last] = parsePages(args.pages);
+        const find = args.find?.trim() || undefined;
+        const section = args.section?.trim() || undefined;
         const temp = await mkdtemp(path.join(os.tmpdir(), "doc-"));
         try {
           const r = await runPython(
             deps.python,
             [
               file,
-              String(first),
-              String(last),
               temp,
-              args.pageImages ? "all" : "auto",
-              String(TEXT_BUDGET),
+              JSON.stringify({
+                first,
+                last,
+                images: args.pageImages ? "all" : "auto",
+                budget: TEXT_BUDGET,
+                find,
+                section,
+                // Asked for nothing in particular: a long one comes as its outline first.
+                outline: args.pages === undefined && !find && !section,
+              }),
             ],
             ctx?.signal,
           );
           if (r.error) throw new ActionError(r.error);
+          if (r.text !== undefined) return { text: r.text, images: [] };
           return await compose(r, first);
         } finally {
           await rm(temp, { recursive: true, force: true });
@@ -283,20 +296,27 @@ export function withDocuments(
       ...read.parameters,
       properties: {
         ...propsOf(read),
-        pages: doc.pages,
-        pageImages: doc.pageImages,
+        ...Object.fromEntries(
+          ["pages", "section", "find", "pageImages"].flatMap((key) =>
+            doc[key] === undefined ? [] : [[key, doc[key]]],
+          ),
+        ),
       },
     },
     execute: (id, params, ...rest) => {
       const {
         path: file,
         pages,
+        section,
+        find,
         pageImages,
         offset,
         limit,
       } = params as {
         path?: unknown;
         pages?: unknown;
+        section?: unknown;
+        find?: unknown;
         pageImages?: unknown;
         offset?: unknown;
         limit?: unknown;
@@ -306,7 +326,11 @@ export function withDocuments(
           Object.entries(o).filter(([, v]) => v !== undefined),
         );
       return typeof file === "string" && DOCUMENT.test(file)
-        ? document.execute(id, only({ path: file, pages, pageImages }), ...rest)
+        ? document.execute(
+            id,
+            only({ path: file, pages, section, find, pageImages }),
+            ...rest,
+          )
         : read.execute(id, only({ path: file, offset, limit }), ...rest);
     },
   };
