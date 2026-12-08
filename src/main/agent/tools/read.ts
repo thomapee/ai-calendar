@@ -228,7 +228,7 @@ export function readTools(deps: AppToolDeps): ToolDefinition[] {
       run: ({ id }) => {
         const data = deps.store.data;
         if (!id) return Promise.resolve(readCourses(data));
-        const found = fullId(data, id, ["course", "assignment"]);
+        const found = fullId(data, id, ["course", "assignment"], true);
         return Promise.resolve(
           kindOf(data, found) === "assignment"
             ? readAssignment(data, root(), found)

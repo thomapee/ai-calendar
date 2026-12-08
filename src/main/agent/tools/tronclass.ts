@@ -66,7 +66,14 @@ export function tronclassTools(deps: TronClassToolDeps): ToolDefinition[] {
         formatDownload(
           await deps.tronclass.download(
             courseId
-              ? { courseId: fullIdOf(deps.store.data, courseId, ["course"])! }
+              ? {
+                  courseId: fullIdOf(
+                    deps.store.data,
+                    courseId,
+                    ["course"],
+                    true,
+                  )!,
+                }
               : "all",
             ctx?.signal,
           ),
