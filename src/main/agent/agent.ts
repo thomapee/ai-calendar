@@ -341,18 +341,15 @@ export function createAgent(deps: AgentDeps) {
     const runtime = await deps.runtime();
     if (onAgy()) {
       const server = await (toolServer ??= startToolServer(() => agyTools));
-      const bridge = {
+      const tools = {
+        type: "http",
         name: "ai-calendar",
-        command: process.execPath,
-        args: [path.join(deps.resourcesDir, "scripts", "mcp_bridge.mjs")],
-        env: [
-          { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-          { name: "AI_CALENDAR_MCP_URL", value: server.url },
-        ],
+        url: server.url,
+        headers: [],
       };
       await (agy ??= antigravityProvider({
         cwd: root,
-        mcpServers: () => [bridge],
+        mcpServers: () => [tools],
       }).then((p) => {
         runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
         return p;

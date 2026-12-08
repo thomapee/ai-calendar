@@ -16,10 +16,6 @@ import { piEnvironment, piRuntime, type ModelRuntime } from "./pi";
 import { appTool } from "./tools/define";
 
 const script = path.join(__dirname, "test-fake-agy.mjs");
-const bridge = path.join(
-  __dirname,
-  "../../../resources/scripts/mcp_bridge.mjs",
-);
 
 describe("antigravity", () => {
   let dir: string;
@@ -141,15 +137,7 @@ describe("antigravity", () => {
     ]);
     try {
       await setup({}, undefined, [
-        {
-          name: "ai-calendar",
-          command: process.execPath,
-          args: [bridge],
-          env: [
-            { name: "ELECTRON_RUN_AS_NODE", value: "1" },
-            { name: "AI_CALENDAR_MCP_URL", value: server.url },
-          ],
-        },
+        { type: "http", name: "ai-calendar", url: server.url, headers: [] },
       ]);
       const reply = await ask([user('call echo {"text":"hi"}')]);
       expect(reply.content).toEqual([

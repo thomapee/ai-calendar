@@ -4,9 +4,8 @@ import { createServer, type IncomingMessage } from "node:http";
 import type { AddressInfo } from "node:net";
 
 /**
- * The app's own tools as an MCP server, for an agent that runs its own loop (agy): JSON-RPC posted
- * to a local URL with a random path, one JSON reply per request. `resources/scripts/mcp_bridge.mjs`
- * gives it to an agent as a stdio server.
+ * The app's own tools as an MCP server, for an agent that runs its own loop (agy): Streamable
+ * HTTP on a local URL with a random path, one JSON reply per request and no event stream.
  */
 export type ToolServer = {
   url: string;
@@ -110,8 +109,13 @@ export async function startToolServer(
 
   const server = createServer((req, res) => {
     void (async () => {
-      if (req.method !== "POST" || req.url !== `/${secret}`) {
+      if (req.url !== `/${secret}`) {
         res.writeHead(404).end();
+        return;
+      }
+      // GET would open an event stream for messages from the server, and it sends none.
+      if (req.method !== "POST") {
+        res.writeHead(405, { allow: "POST" }).end();
         return;
       }
       let rpc: Rpc;

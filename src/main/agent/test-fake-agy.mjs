@@ -3,7 +3,6 @@
 // cancelled; "call <tool> <json>" calls that tool on the session's first MCP server and answers
 // with the tools it lists and the call's text. FAKE_AGY_AUTH=1 refuses new sessions until
 // `authenticate`.
-import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -15,35 +14,24 @@ const waiting = new Map();
 let cancelPrompt = null;
 const mcpOf = new Map();
 
-/** Lists the tools of a stdio MCP server and calls one; resolves to what to answer. */
+/** Lists the tools of an HTTP MCP server and calls one; resolves to what to answer. */
 async function callTool(server, name, args) {
-  const child = spawn(server.command, server.args, {
-    env: {
-      ...process.env,
-      ...Object.fromEntries(server.env.map((e) => [e.name, e.value])),
-    },
-    stdio: ["pipe", "pipe", "inherit"],
-  });
-  const replies = new Map();
-  createInterface({ input: child.stdout }).on("line", (line) => {
-    const msg = JSON.parse(line);
-    replies.get(msg.id)?.(msg);
-  });
-  let id = 0;
-  const rpc = (method, params) =>
-    new Promise((resolve) => {
-      replies.set(++id, resolve);
-      child.stdin.write(
-        `${JSON.stringify({ jsonrpc: "2.0", id, method, params })}\n`,
-      );
+  const post = (message) =>
+    fetch(server.url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", ...message }),
     });
+  let id = 0;
+  const rpc = async (method, params) =>
+    (await post({ id: ++id, method, params })).json();
   await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {} });
-  child.stdin.write(
-    `${JSON.stringify({ jsonrpc: "2.0", method: "notifications/initialized" })}\n`,
-  );
+  await post({ method: "notifications/initialized" });
   const list = await rpc("tools/list", {});
   const call = await rpc("tools/call", { name, arguments: args });
-  child.kill();
   const names = list.result.tools.map((t) => t.name).join(",");
   const text = call.result.content.map((c) => c.text ?? `[${c.type}]`).join("");
   return `tools: ${names}\n${call.result.isError ? "error" : "result"}: ${text}`;
