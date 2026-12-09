@@ -219,7 +219,7 @@ describe("antigravity", () => {
     const onOptions = vi.fn();
     await setup({}, undefined, [], { onOptions });
     expect(provider.choices()).toEqual([]);
-    await provider.prepare();
+    await provider.prepare(true);
     expect(onOptions).toHaveBeenCalled();
     expect(provider.choices()).toEqual([
       {
@@ -241,7 +241,7 @@ describe("antigravity", () => {
       },
     ]);
     // Once known, no second spare session.
-    await provider.prepare();
+    await provider.prepare(true);
     await ask([user("hi")]);
     expect(requests().filter((r) => r.method === "session/new")).toHaveLength(
       1,
@@ -268,6 +268,39 @@ describe("antigravity", () => {
     expect(provider.choices().map((c) => c.value)).toEqual(["High", "auto"]);
     choices.mode = "turbo";
     expect(provider.choices()[1]!.value).toBe("auto");
+  });
+
+  it("signs in ahead of the first message only when told to", async () => {
+    await setup({ FAKE_AGY_AUTH: "1" });
+    await provider.prepare(false);
+    expect(requests().some((r) => r.method === "authenticate")).toBe(false);
+    expect(provider.choices()).toEqual([]);
+    await provider.prepare(true);
+    expect(requests().some((r) => r.method === "authenticate")).toBe(true);
+    expect(provider.choices()).toHaveLength(2);
+  });
+
+  it("allows the app's own tools without asking, and asks about any other", async () => {
+    await setup({}, undefined, [], {
+      askPermission: askWith("deny"),
+      ownTool: (server, tool) => server === "ai-calendar" && tool === "echo",
+    });
+    const own = await ask([user("ask mcp ai-calendar echo")]);
+    expect(own.content).toEqual([
+      {
+        type: "text",
+        text: JSON.stringify({ outcome: "selected", optionId: "allow" }),
+      },
+    ]);
+    expect(asked).toEqual([]);
+    for (const [server, tool] of [
+      ["ai-calendar", "rm"],
+      ["other", "echo"],
+    ]) {
+      await ask([user(`ask mcp ${server} ${tool}`)]);
+      expect(asked.at(-1)?.title).toBe(`MCP Tool ${tool}`);
+    }
+    expect(asked).toHaveLength(2);
   });
 
   it("cancels agy's turn on 停止", async () => {

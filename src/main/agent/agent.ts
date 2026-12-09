@@ -153,6 +153,8 @@ export function createAgent(deps: AgentDeps) {
   let agyReady: Awaited<ReturnType<typeof antigravityProvider>> | null = null;
   /** agy started with its first session ready, once Antigravity is picked (see `view`). */
   let agyWarm: Promise<void> | null = null;
+  /** Whether Antigravity was the model at the last `view`; unknown before the first. */
+  let wasAgy: boolean | null = null;
   /** agy's questions waiting for the student, oldest first; the card shows the first. */
   const agyQuestions: {
     request: AgyPermission;
@@ -220,10 +222,14 @@ export function createAgent(deps: AgentDeps) {
   }
 
   async function view(): Promise<AgentView> {
-    // agy lists its options only with a session: one is started as soon as it is picked.
+    // agy lists its options only with a session: one is started as soon as it is the model. It
+    // signs in with Google only when the student has just picked it, not each time the app opens.
+    const picked = onAgy() && wasAgy === false;
+    wasAgy = onAgy();
+    if (picked) agyWarm = null;
     if (onAgy())
       agyWarm ??= startAgy()
-        .then((p) => p.prepare())
+        .then((p) => p.prepare(picked))
         .catch((err: unknown) => console.error("Starting agy:", err));
     const first = manager
       ?.getBranch()
@@ -271,6 +277,8 @@ export function createAgent(deps: AgentDeps) {
       cwd: root,
       mcpServers: () => [tools],
       askPermission: askAgy,
+      ownTool: (server, tool) =>
+        server === tools.name && agyTools.some((t) => t.name === tool),
       choices: () => ai().agy,
       onOptions: () => void emitView(),
     }).then((p) => {

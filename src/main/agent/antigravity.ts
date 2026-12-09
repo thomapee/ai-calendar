@@ -60,6 +60,11 @@ export type AntigravityDeps = {
     request: PermissionRequest,
     signal?: AbortSignal,
   ) => Promise<string | null>;
+  /**
+   * Whether a tool of one of `mcpServers` is the app's own, which agy may call without asking
+   * the student: it is what the student does in the app, and can be undone.
+   */
+  ownTool?: (server: string, tool: string) => boolean;
   /** What the student picked among agy's options, by category; agy's own where none. */
   choices?: () => Record<string, string>;
   /** agy's options became known or changed. */
@@ -141,12 +146,12 @@ function transcript(messages: readonly Message[]): string {
 
 /**
  * The Pi provider; `close` ends the agy process. agy lists its options only with a session, so
- * `prepare` starts one ahead of the first message, which then goes to it; `choices` are those
- * options, empty until then.
+ * `prepare` starts one ahead of the first message, which then goes to it, signing in with Google
+ * only when `signIn` says so; `choices` are those options, empty until then.
  */
 export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   config: ProviderConfigInput;
-  prepare: () => Promise<void>;
+  prepare: (signIn: boolean) => Promise<void>;
   choices: () => Choice[];
   close: () => void;
 }> {
@@ -231,19 +236,30 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   }
 
   async function askStudent(params: Record<string, unknown>): Promise<unknown> {
-    const options = (Array.isArray(params.options) ? params.options : [])
-      .filter(isObj)
-      .flatMap((o) =>
-        typeof o.optionId === "string"
-          ? [
-              {
-                id: o.optionId,
-                name: typeof o.name === "string" ? o.name : o.optionId,
-              },
-            ]
-          : [],
-      );
+    const given = (Array.isArray(params.options) ? params.options : []).filter(
+      isObj,
+    );
+    const options = given.flatMap((o) =>
+      typeof o.optionId === "string"
+        ? [
+            {
+              id: o.optionId,
+              name: typeof o.name === "string" ? o.name : o.optionId,
+            },
+          ]
+        : [],
+    );
     const call = isObj(params.toolCall) ? params.toolCall : {};
+    // agy asks before every MCP tool, and offers no lasting allow for them.
+    const input = isObj(call.rawInput) ? call.rawInput : {};
+    const once = given.find((o) => o.kind === "allow_once")?.optionId;
+    if (
+      typeof once === "string" &&
+      typeof input.ServerName === "string" &&
+      typeof input.ToolName === "string" &&
+      deps.ownTool?.(input.ServerName, input.ToolName)
+    )
+      return { outcome: { outcome: "selected", optionId: once } };
     const session =
       typeof params.sessionId === "string" ? params.sessionId : "";
     const picked =
@@ -261,11 +277,15 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       : { outcome: { outcome: "cancelled" } };
   }
 
-  /** A new agy session in `cwd`, signing in with Google first when agy has no account. */
+  /**
+   * A new agy session in `cwd`. When agy has no account it signs in with Google first, or, with
+   * `signIn` false, fails.
+   */
   async function newSession(
     a: Agent,
     cwd: string,
     mcpServers: unknown[],
+    signIn = true,
   ): Promise<Thread> {
     type Created = { sessionId: string; configOptions?: ConfigOption[] };
     const create = () =>
@@ -274,7 +294,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     try {
       created = await create();
     } catch (err) {
-      if (!(err instanceof AcpError) || err.code !== -32000) throw err;
+      if (!signIn || !(err instanceof AcpError) || err.code !== -32000)
+        throw err;
       await a.acp.request("authenticate", { methodId: "oauth-personal" });
       created = await create();
     }
@@ -526,15 +547,16 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         },
       ],
     },
-    prepare: async () => {
+    prepare: async (signIn) => {
       if (listed.length > 0 || spare) return;
       const a = start();
       const made = a.ready.then(() =>
-        newSession(a, deps.cwd(), deps.mcpServers?.() ?? []),
+        newSession(a, deps.cwd(), deps.mcpServers?.() ?? [], signIn),
       );
       // A failure shows when the student sends a message, which starts afresh.
-      spare = made.catch(() => null);
-      await spare;
+      const mine = made.catch(() => null);
+      spare = mine;
+      if (!(await mine) && spare === mine) spare = null;
     },
     choices: () =>
       AGY_CHOICES.flatMap((category) => {
