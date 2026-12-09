@@ -427,6 +427,7 @@ export function createAgent(deps: AgentDeps) {
     const prompt = systemPrompt(settings, {
       python: deps.hasPython,
       windowsPowerShell: isWindowsPowerShell(pi),
+      agy: onAgy(),
     });
     const want = [key, prompt, cwd, hasTronClass].join("\n");
     try {

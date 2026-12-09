@@ -26,6 +26,23 @@ describe("systemPrompt", () => {
     expect(text).toContain("<context>");
     expect(text).toContain("Python 3.15");
     expect(text).toContain("PowerShell 是 5.1");
+    expect(text).toContain("final: true");
+    expect(text).toContain("讀檔一律用 read");
+  });
+
+  it("leaves out for Antigravity what only the app's own tools need", () => {
+    const text = systemPrompt(
+      { ...ai, systemPrompt: null },
+      { python: true, windowsPowerShell: true, agy: true },
+    );
+    expect(text).toContain("- 工作資料夾");
+    expect(text).toContain("PDF、Office、HTML 檔和學生附加的檔案用 read 讀");
+    expect(text).toContain("直接做，不用先問。");
+    expect(text).toContain("<context>");
+    expect(text).toContain("Python 3.15");
+    expect(text).not.toContain("final");
+    expect(text).not.toContain("讀檔一律");
+    expect(text).not.toContain("PowerShell 是 5.1");
   });
 });
 
