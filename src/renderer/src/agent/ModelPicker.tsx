@@ -4,11 +4,30 @@ import {
   type AgyOption,
 } from "../../../shared/agent";
 import type { AiSettings, ThinkingLevel } from "../../../shared/types";
-import { LockIcon, ShieldAlertIcon } from "../ui";
-import { AgyChoiceMenu } from "./AgyChoiceMenu";
+import type { ReactNode, SelectHTMLAttributes } from "react";
+import { ChevronDownIcon, LockIcon, ShieldAlertIcon } from "../ui";
+import { AgyChoiceMenu, PICKER_BUTTON } from "./AgyChoiceMenu";
 
-const selectClass =
-  "h-8 rounded-md border border-line bg-surface px-1.5 text-[13px] text-ink-soft outline-none hover:text-ink focus:border-ink disabled:opacity-50";
+/** A select that looks like the menus beside it: plain, with the same ⌄. */
+function PlainSelect({
+  children,
+  ...props
+}: SelectHTMLAttributes<HTMLSelectElement> & { children: ReactNode }) {
+  return (
+    <span className="relative flex">
+      <select
+        {...props}
+        className={`${PICKER_BUTTON} appearance-none bg-transparent pr-5 outline-none focus-visible:bg-ink/6`}
+      >
+        {children}
+      </select>
+      <ChevronDownIcon
+        size={12}
+        className="pointer-events-none absolute top-1/2 right-1.5 -translate-y-1/2 text-ink-faint"
+      />
+    </span>
+  );
+}
 
 /** The 權限's icons, as agy's own app shows them. */
 const PERMISSION_ICONS = {
@@ -39,10 +58,9 @@ export function ModelPicker({
 }) {
   const onAgy = settings.model === "antigravity";
   return (
-    <div className="flex flex-wrap gap-1.5 px-3 pb-1.5">
-      <select
+    <div className="flex flex-wrap items-center gap-0.5 px-2 pb-1">
+      <PlainSelect
         aria-label="模型"
-        className={selectClass}
         disabled={disabled}
         value={settings.model}
         onChange={(e) =>
@@ -54,7 +72,7 @@ export function ModelPicker({
             {name}
           </option>
         ))}
-      </select>
+      </PlainSelect>
       {onAgy ? (
         agyOptions.map((option) => (
           <AgyChoiceMenu
@@ -71,9 +89,8 @@ export function ModelPicker({
           />
         ))
       ) : (
-        <select
+        <PlainSelect
           aria-label="思考程度"
-          className={selectClass}
           disabled={disabled}
           value={settings.thinking}
           onChange={(e) =>
@@ -85,7 +102,7 @@ export function ModelPicker({
               {name}
             </option>
           ))}
-        </select>
+        </PlainSelect>
       )}
     </div>
   );
