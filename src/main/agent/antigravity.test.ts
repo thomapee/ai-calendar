@@ -267,7 +267,7 @@ describe("antigravity", () => {
     const choices: Record<string, string> = {
       model: "opus",
       thought_level: "High",
-      permission: "proceed-in-sandbox",
+      permission: "always-proceed",
     };
     await setup({}, undefined, [], { choices: () => choices });
     await ask([user("hi")]);
@@ -283,7 +283,7 @@ describe("antigravity", () => {
     expect(provider.choices().map((c) => c.value)).toEqual([
       "opus",
       "High",
-      "proceed-in-sandbox",
+      "always-proceed",
     ]);
     choices.thought_level = "Turbo";
     expect(provider.choices()[1]!.value).toBe("High");

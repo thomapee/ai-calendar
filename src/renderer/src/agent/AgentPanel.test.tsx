@@ -201,19 +201,14 @@ test("on Antigravity its own model, 思考程度 and 權限 replace the app's, e
         },
         {
           category: "permission",
-          value: "proceed-in-sandbox",
+          value: "always-proceed",
           options: [
             {
               value: "request-review",
               name: "請求審核",
               description: "先問你。",
             },
-            {
-              value: "proceed-in-sandbox",
-              name: "自動",
-              description: "自己判斷。",
-            },
-            { value: "always-proceed", name: "Turbo" },
+            { value: "always-proceed", name: "Turbo", description: "不問。" },
           ],
         },
       ],
@@ -234,12 +229,12 @@ test("on Antigravity its own model, 思考程度 and 權限 replace the app's, e
   });
 
   const permission = screen.getByRole("button", { name: "權限" });
-  expect(permission).toHaveTextContent("自動");
+  expect(permission).toHaveTextContent("Turbo");
   await userEvent.click(permission);
   const menu = screen.getByRole("menu", { name: "權限" });
   // Each choice with what it does, the current one checked.
   expect(
-    within(menu).getByRole("menuitemradio", { name: /自動/ }),
+    within(menu).getByRole("menuitemradio", { name: /Turbo/ }),
   ).toHaveAttribute("aria-checked", "true");
   expect(within(menu).getByText("先問你。")).toBeInTheDocument();
   await userEvent.click(

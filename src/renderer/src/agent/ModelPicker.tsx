@@ -4,10 +4,17 @@ import {
   type AgyOption,
 } from "../../../shared/agent";
 import type { AiSettings, ThinkingLevel } from "../../../shared/types";
+import { LockIcon, ShieldAlertIcon } from "../ui";
 import { AgyChoiceMenu } from "./AgyChoiceMenu";
 
 const selectClass =
   "h-8 rounded-md border border-line bg-surface px-1.5 text-[13px] text-ink-soft outline-none hover:text-ink focus:border-ink disabled:opacity-50";
+
+/** The 權限's icons, as agy's own app shows them. */
+const PERMISSION_ICONS = {
+  "request-review": LockIcon,
+  "always-proceed": ShieldAlertIcon,
+};
 
 const AGY_LABELS: Record<AgyOption["category"], string> = {
   model: "Antigravity 模型",
@@ -56,6 +63,11 @@ export function ModelPicker({
             option={option}
             disabled={disabled}
             onPick={(value) => onChange({ agy: { [option.category]: value } })}
+            {...(option.category === "permission" && {
+              icons: PERMISSION_ICONS,
+              // At the end of the row, as in agy's own app.
+              className: "ml-auto",
+            })}
           />
         ))
       ) : (

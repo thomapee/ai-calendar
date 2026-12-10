@@ -44,9 +44,10 @@ export type PermissionRequest = {
 export const AGY_CHOICES = ["model", "thought_level"] as const;
 
 /**
- * agy's 權限: the three permission presets of Antigravity's own app, as agy's `toolPermission`
- * setting names them (its changelog: `request-review`, `proceed-in-sandbox`, `always-proceed
- * (turbo)`). ACP has no way to set it; `agy acp` reads it from its settings file at start.
+ * agy's 權限: permission presets of Antigravity's own app, as agy's `toolPermission` setting
+ * names them (its changelog: `request-review`, `always-proceed (turbo)`). ACP has no way to set
+ * it; `agy acp` reads it from its settings file at start. Its Auto (`proceed-in-sandbox`) is left
+ * out: it needs agy's terminal sandbox, which on Windows also refused writes in the 工作資料夾.
  */
 export const PERMISSIONS = [
   {
@@ -55,14 +56,9 @@ export const PERMISSIONS = [
     description: "執行指令和修改檔案前先問你。",
   },
   {
-    value: "proceed-in-sandbox",
-    name: "自動",
-    description: "在沙盒裡執行的指令直接做，要離開沙盒時才問你。",
-  },
-  {
     value: "always-proceed",
     name: "Turbo",
-    description: "所有動作都直接執行，不再詢問。",
+    description: "所有動作都直接執行，不受限制。",
   },
 ] as const;
 

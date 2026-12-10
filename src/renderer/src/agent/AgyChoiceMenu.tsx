@@ -1,27 +1,37 @@
-import { useId, useRef } from "react";
+import { useId, useRef, type ComponentType } from "react";
 import type { AgyOption } from "../../../shared/agent";
+import { CheckIcon, ChevronDownIcon } from "../ui";
+
+type IconType = ComponentType<{ size?: number; className?: string }>;
 
 /**
- * One of Antigravity's options beside the chat, as agy's own app shows its choices: a button
- * with the current pick that opens, above it, a list of every choice with what it does and a
- * check by the current one. The list is a popover: the browser closes it on Esc or a click
- * elsewhere.
+ * One of Antigravity's options beside the chat, laid out as agy's own app shows its choices: a
+ * plain button with the current pick that opens, above it, a titled list of every choice with
+ * its icon, what it does, and a check by the current one. The list is a popover: the browser
+ * closes it on Esc or a click elsewhere.
  */
 export function AgyChoiceMenu({
   label,
   option,
   disabled,
   onPick,
+  icons = {},
+  className = "",
 }: {
   label: string;
   option: AgyOption;
   disabled: boolean;
   onPick: (value: string) => void;
+  /** An icon for each choice, by its value. */
+  icons?: Record<string, IconType>;
+  /** For the button, such as its place in the row. */
+  className?: string;
 }) {
   const id = useId();
   const menu = useRef<HTMLDivElement>(null);
   const anchor = `--agy-${option.category}`;
   const current = option.options.find((o) => o.value === option.value);
+  const CurrentIcon = icons[option.value];
 
   return (
     <>
@@ -32,14 +42,13 @@ export function AgyChoiceMenu({
         popoverTarget={id}
         disabled={disabled}
         style={{ anchorName: anchor }}
-        className="flex h-8 items-center gap-1 rounded-md border border-line bg-surface px-2 text-[13px] text-ink-soft hover:text-ink disabled:opacity-50 disabled:hover:text-ink-soft"
+        className={`flex h-8 items-center gap-1.5 rounded-md px-2 text-[13px] text-ink-soft hover:bg-ink/6 hover:text-ink disabled:opacity-50 disabled:hover:bg-transparent ${className}`}
       >
+        {CurrentIcon && <CurrentIcon size={15} />}
         <span className="max-w-40 truncate">
           {current?.name ?? option.value}
         </span>
-        <span aria-hidden className="text-ink-faint">
-          ▾
-        </span>
+        <ChevronDownIcon size={14} className="text-ink-faint" />
       </button>
       <div
         ref={menu}
@@ -48,11 +57,12 @@ export function AgyChoiceMenu({
         role="menu"
         aria-label={label}
         style={{ positionAnchor: anchor }}
-        className="[top:auto] [right:auto] [bottom:anchor(top)] [left:anchor(left)] m-0 mb-1 max-h-96 w-72 flex-col overflow-y-auto rounded-lg border border-line bg-surface p-1 text-ink shadow-[0_12px_40px_-12px_rgb(31_43_46/0.35)] [position-try-fallbacks:flip-inline] open:flex"
+        className="[top:auto] [right:auto] [bottom:anchor(top)] [left:anchor(left)] m-0 mb-1.5 max-h-96 w-80 flex-col overflow-y-auto rounded-xl border border-line bg-surface p-1.5 text-ink shadow-[0_12px_40px_-12px_rgb(31_43_46/0.35)] [position-try-fallbacks:flip-inline] open:flex"
       >
-        <p className="px-2.5 pt-1.5 pb-1 text-[12px] text-ink-soft">{label}</p>
+        <p className="px-3 pt-1.5 pb-1 text-[12px] text-ink-soft">{label}</p>
         {option.options.map((o) => {
           const checked = o.value === option.value;
+          const OptionIcon = icons[o.value];
           return (
             <button
               key={o.value}
@@ -63,19 +73,23 @@ export function AgyChoiceMenu({
                 menu.current?.hidePopover();
                 if (!checked) onPick(o.value);
               }}
-              className="flex items-start gap-2 rounded-md px-2.5 py-2 text-left hover:bg-ink/6"
+              className="flex items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-ink/5"
             >
+              {OptionIcon && (
+                <OptionIcon size={18} className="mt-0.5 shrink-0 self-start" />
+              )}
               <span className="min-w-0 flex-1">
                 <span className="block text-[14px]">{o.name}</span>
                 {o.description && (
-                  <span className="mt-0.5 block text-[12px] text-ink-soft">
+                  <span className="mt-0.5 block text-[12.5px] text-ink-soft">
                     {o.description}
                   </span>
                 )}
               </span>
-              <span aria-hidden className="w-4 pt-0.5 text-[13px]">
-                {checked ? "✓" : ""}
-              </span>
+              <CheckIcon
+                size={16}
+                className={`shrink-0 ${checked ? "" : "invisible"}`}
+              />
             </button>
           );
         })}
