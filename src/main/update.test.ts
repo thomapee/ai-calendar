@@ -249,6 +249,30 @@ test("gives up on a download that keeps breaking, keeping what came for the next
   );
 });
 
+test("asks again when GitHub is busy for a moment, and says so when it stays busy", async () => {
+  const busy = () => new Response("", { status: 503 });
+  const once = await withServer((n, init) =>
+    Promise.resolve(n === 0 ? busy() : served(init)),
+  );
+  await once.updater.update();
+  expect(await readFile(once.install.mock.calls[0]![0])).toEqual(installer);
+
+  const always = await withServer(() => Promise.resolve(busy()));
+  await expect(always.updater.update()).rejects.toThrow(
+    "GitHub 一直沒有給新版的安裝檔（HTTP 503）",
+  );
+  const gone = await withServer(() =>
+    Promise.resolve(new Response("", { status: 404 })),
+  );
+  await expect(gone.updater.update()).rejects.toThrow(
+    "無法下載新版（HTTP 404）",
+  );
+  // Not asked again: the release is not there.
+  expect(
+    gone.fetch.mock.calls.filter(([u]) => u.endsWith(".exe")),
+  ).toHaveLength(1);
+});
+
 test("uses an installer an earlier 更新 downloaded whole, and removes those of other versions", async () => {
   const { updater, install, fetch, dir } = await make(yml("0.3.0"));
   install.mockRejectedValueOnce(new Error("spawn EACCES"));

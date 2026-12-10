@@ -101,6 +101,13 @@ async function hashedSoFar(
 
 const FAILED = "無法連線到 GitHub，請確認網路後再試一次";
 
+/** GitHub answered the download with a status worth asking again for. */
+class HttpError extends Error {
+  constructor(readonly status: number) {
+    super(`HTTP ${status}`);
+  }
+}
+
 /** 檢查更新 and 更新, from the student's clicks in 設定. */
 export function createUpdater(deps: UpdaterDeps) {
   const get = deps.fetch ?? fetch;
@@ -208,7 +215,12 @@ export function createUpdater(deps: UpdaterDeps) {
             headers: { Range: `bytes=${received}-` },
           }),
         });
-        if (!res.ok || !res.body) return await fail("無法下載新版，請稍後再試");
+        if (!res.ok || !res.body) {
+          // GitHub busy for a moment (5xx, 429, 408): asked again like a broken download.
+          if (res.status >= 500 || res.status === 429 || res.status === 408)
+            throw new HttpError(res.status);
+          return await fail(`無法下載新版（HTTP ${res.status}），請稍後再試`);
+        }
         // A server that sends the whole file again: it is written from the start.
         if (received > 0 && res.status !== 206) {
           hash = createHash("sha512");
@@ -228,7 +240,11 @@ export function createUpdater(deps: UpdaterDeps) {
         if (isFileError(err)) return await fail(NOT_SAVED);
         // What came is kept: the next 更新 goes on from there.
         if (attempt >= RETRIES)
-          throw new ActionError("下載一直中斷，請確認網路穩定後再試一次");
+          throw new ActionError(
+            err instanceof HttpError
+              ? `GitHub 一直沒有給新版的安裝檔（HTTP ${err.status}），請稍後再試`
+              : "下載一直中斷，請確認網路穩定後再試一次",
+          );
       } finally {
         clearTimeout(idle);
       }
