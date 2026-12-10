@@ -53,6 +53,13 @@ export type AntigravityDeps = {
   /** MCP servers each agy session gets, in ACP's form: the app's own tools. */
   mcpServers?: () => unknown[];
   /**
+   * The names of the tools those servers serve now. A session made before they changed (the spare
+   * one, made before the first message builds them) is not used: agy may have listed them once.
+   */
+  toolNames?: () => readonly string[];
+  /** The app's version, told to agy. */
+  version?: string;
+  /**
    * Puts agy's question to the student; resolves to the option picked, or null when the turn
    * stops first. Without it every question is turned down.
    */
@@ -90,7 +97,7 @@ type ConfigOption = {
 
 type Thread = {
   acpSession: string;
-  /** The 工作資料夾 and MCP servers it was made with. */
+  /** The 工作資料夾, MCP servers and their tools it was made with (`setupOf`). */
   setup: string;
   /** The student messages agy has, by key, oldest first. */
   sent: string[];
@@ -180,6 +187,10 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     return option.options?.some((o) => o.value === want) ? want : undefined;
   }
 
+  /** What a session is made with; one made with other is not used. */
+  const setupOf = (cwd: string, mcpServers: unknown[]) =>
+    JSON.stringify([cwd, mcpServers, deps.toolNames?.() ?? []]);
+
   /** The spare session, when it was made for this 工作資料夾 and these MCP servers. */
   async function takeSpare(setup: string): Promise<Thread | null> {
     const taken = spare;
@@ -212,7 +223,11 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
           fs: { readTextFile: false, writeTextFile: false },
           terminal: false,
         },
-        clientInfo: { name: "ai-calendar", title: "AI日曆", version: "0.1.0" },
+        clientInfo: {
+          name: "ai-calendar",
+          title: "AI日曆",
+          version: deps.version ?? "0.0.0",
+        },
       })
       .then((result) => {
         const caps = isObj(result.agentCapabilities)
@@ -226,7 +241,9 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     const current: Agent = { acp, ready, listeners };
     agent = current;
     void acp.closed.then(() => {
-      if (agent === current) agent = null;
+      // A process closed and replaced since leaves its successor's sessions be.
+      if (agent !== current) return;
+      agent = null;
       threads.clear();
       spare = null;
     });
@@ -305,7 +322,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     sawConfig(config);
     return {
       acpSession: created.sessionId,
-      setup: JSON.stringify([cwd, mcpServers]),
+      setup: setupOf(cwd, mcpServers),
       sent: [],
       config,
     };
@@ -388,15 +405,15 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       let thread = threads.get(key);
       const continues =
         thread &&
-        thread.setup === JSON.stringify([cwd, mcpServers]) &&
+        thread.setup === setupOf(cwd, mcpServers) &&
         thread.sent.length + fresh.length === keys.length &&
         thread.sent.every((k, i) => k === keys[i]);
       const prompt: unknown[] = [];
       try {
         if (!thread || !continues) {
-          const setup = JSON.stringify([cwd, mcpServers]);
           thread =
-            (await takeSpare(setup)) ?? (await newSession(a, cwd, mcpServers));
+            (await takeSpare(setupOf(cwd, mcpServers))) ??
+            (await newSession(a, cwd, mcpServers));
           threads.set(key, thread);
           const system = getCurrentSystemPrompt(messages);
           const history = transcript(messages.slice(0, lastAssistant + 1));
@@ -473,6 +490,9 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         });
       };
 
+      // 停止 while the session was being made (a Google sign-in can take minutes) fires no
+      // listener added after it.
+      if (signal?.aborted) return fail("aborted", "aborted");
       const session = thread.acpSession;
       a.listeners.set(session, (update) => {
         const content = isObj(update.content) ? update.content : null;

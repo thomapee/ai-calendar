@@ -30,6 +30,7 @@ function body(req: IncomingMessage): Promise<string> {
 
 export async function startToolServer(
   tools: () => readonly ToolDefinition[],
+  version = "0.0.0",
 ): Promise<ToolServer> {
   const secret = randomBytes(16).toString("hex");
   const running = new Map<unknown, AbortController>();
@@ -86,7 +87,7 @@ export async function startToolServer(
               ? rpc.params.protocolVersion
               : "2025-06-18",
           capabilities: { tools: {} },
-          serverInfo: { name: "ai-calendar", version: "0.1.0" },
+          serverInfo: { name: "ai-calendar", version },
         };
       case "ping":
         return {};

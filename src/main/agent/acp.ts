@@ -79,6 +79,9 @@ export function connect(child: ChildProcess): AcpConnection {
     child.once("exit", () => finish(stderr.trim().split("\n").at(-1) ?? ""));
   });
 
+  // Writing to an agent that just died fails with EPIPE, which unheard would crash the app; its
+  // exit rejects what is pending.
+  child.stdin?.on("error", () => undefined);
   child.stderr?.setEncoding("utf8");
   child.stderr?.on("data", (chunk: string) => {
     stderr = (stderr + chunk).slice(-4000);

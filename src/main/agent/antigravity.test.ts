@@ -313,6 +313,38 @@ describe("antigravity", () => {
     expect(requests().some((r) => r.method === "session/cancel")).toBe(true);
   });
 
+  it("sends no prompt when 停止 comes while the session is being made", async () => {
+    const controller = new AbortController();
+    await setup({}, undefined, [], {
+      choices: () => {
+        controller.abort();
+        return {};
+      },
+    });
+    const reply = await ask([user("hi")], { signal: controller.signal });
+    expect(reply.stopReason).toBe("aborted");
+    expect(prompts()).toEqual([]);
+  });
+
+  it("does not take a spare session made before the app's tools changed", async () => {
+    let names: string[] = [];
+    await setup({}, undefined, [], { toolNames: () => names });
+    await provider.prepare(true);
+    names = ["echo"];
+    await ask([user("hi")]);
+    expect(requests().filter((r) => r.method === "session/new")).toHaveLength(
+      2,
+    );
+    expect(prompts()[0]!.sessionId).toBe("s2");
+  });
+
+  it("tells agy the app's version", async () => {
+    await setup({}, undefined, [], { version: "9.8.7" });
+    await ask([user("hi")]);
+    const init = requests().find((r) => r.method === "initialize");
+    expect(init?.params?.clientInfo).toMatchObject({ version: "9.8.7" });
+  });
+
   it("says how to install agy when it is not there", async () => {
     await setup({}, path.join(os.tmpdir(), "no-such-agy.exe"));
     const reply = await ask([user("hi")]);

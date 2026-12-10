@@ -95,6 +95,8 @@ export type AgentDeps = {
   pythonDir: string;
   /** The app's `resources` folder: `skills` (Agent Skills) and `scripts` live in it. */
   resourcesDir: string;
+  /** The app's version, told to agy. */
+  version?: string;
   /** For the AI's 課程 and 作業 changes, which name and rename folders. */
   disk: Disk;
   keys: Keys;
@@ -266,7 +268,10 @@ export function createAgent(deps: AgentDeps) {
     Awaited<ReturnType<typeof antigravityProvider>>
   > {
     const runtime = await deps.runtime();
-    const server = await (toolServer ??= startToolServer(() => agyTools));
+    const server = await (toolServer ??= startToolServer(
+      () => agyTools,
+      deps.version,
+    ));
     const tools = {
       type: "http",
       name: "ai-calendar",
@@ -276,6 +281,8 @@ export function createAgent(deps: AgentDeps) {
     return (agy ??= antigravityProvider({
       cwd: root,
       mcpServers: () => [tools],
+      toolNames: () => agyTools.map((t) => t.name),
+      version: deps.version,
       askPermission: askAgy,
       ownTool: (server, tool) =>
         server === tools.name && agyTools.some((t) => t.name === tool),

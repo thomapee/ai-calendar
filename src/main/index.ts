@@ -193,6 +193,7 @@ async function start(): Promise<void> {
     hasPython,
     pythonDir,
     resourcesDir,
+    version: app.getVersion(),
     disk,
     keys,
     browser: { printToPdf },
