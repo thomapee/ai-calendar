@@ -45,6 +45,17 @@ async function callTool(server, name, args) {
 }
 const config = () => [
   {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue: "neon",
+    options: [
+      { value: "neon", name: "Gemini 4 Neon" },
+      { value: "opus", name: "Claude Opus 5.5" },
+    ],
+  },
+  {
     id: "thought",
     name: "Thinking",
     category: "thought_level",

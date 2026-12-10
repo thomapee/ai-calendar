@@ -37,8 +37,11 @@ export type PermissionRequest = {
   options: { id: string; name: string }[];
 };
 
-/** The categories of agy's own options the student picks from: its thinking level. */
-export const AGY_CHOICES = ["thought_level"] as const;
+/**
+ * The categories of agy's own options the student picks from, in the order they are set: its
+ * model first, as the thinking levels offered may depend on it.
+ */
+export const AGY_CHOICES = ["model", "thought_level"] as const;
 
 /**
  * agy's 權限: the three permission presets of Antigravity's own app, as agy's `toolPermission`

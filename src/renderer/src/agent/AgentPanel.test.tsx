@@ -4,6 +4,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { AgentEvent, AgentView } from "../../../shared/agent";
@@ -168,20 +169,28 @@ test("Antigravity's question shows as a card answered with its own options", asy
   expect(agentAnswerAgy).toHaveBeenLastCalledWith("q1", "deny");
 });
 
-test("on Antigravity its own 思考程度 and 權限 replace the app's, and the pick is saved", async () => {
+test("on Antigravity its own model, 思考程度 and 權限 replace the app's, each a menu with what every choice does, and the pick is saved", async () => {
   const updateAiSettings = vi.fn(() => Promise.resolve(ok));
   const { emit } = setup({ updateAiSettings });
   const data = testState().data;
   data.settings.ai = { ...data.settings.ai, model: "antigravity", agy: {} };
   render(<AgentPanel onOpenSettings={vi.fn()} {...idle} data={data} />);
   await screen.findByLabelText("模型");
-  // Until agy lists them, neither shows.
-  expect(screen.queryByLabelText("思考程度")).toBeNull();
-  expect(screen.queryByLabelText("權限")).toBeNull();
+  // Until agy lists them, none shows.
+  expect(screen.queryByRole("button", { name: "思考程度" })).toBeNull();
+  expect(screen.queryByRole("button", { name: "權限" })).toBeNull();
   emit({
     type: "view",
     view: view({
       agyOptions: [
+        {
+          category: "model",
+          value: "neon",
+          options: [
+            { value: "neon", name: "Gemini 4 Neon" },
+            { value: "opus", name: "Claude Opus 5.5" },
+          ],
+        },
         {
           category: "thought_level",
           value: "high",
@@ -192,35 +201,54 @@ test("on Antigravity its own 思考程度 and 權限 replace the app's, and the 
         },
         {
           category: "permission",
-          value: "auto",
+          value: "proceed-in-sandbox",
           options: [
             {
-              value: "request_review",
+              value: "request-review",
               name: "請求審核",
               description: "先問你。",
             },
-            { value: "auto", name: "自動", description: "自己判斷。" },
-            { value: "turbo", name: "Turbo" },
+            {
+              value: "proceed-in-sandbox",
+              name: "自動",
+              description: "自己判斷。",
+            },
+            { value: "always-proceed", name: "Turbo" },
           ],
         },
       ],
     }),
   });
-  const thinking = screen.getByLabelText("思考程度");
-  expect(
-    [...thinking.querySelectorAll("option")].map((o) => o.textContent),
-  ).toEqual(["High", "Extra"]);
-  await userEvent.selectOptions(thinking, "Extra");
+  const model = screen.getByRole("button", { name: "Antigravity 模型" });
+  expect(model).toHaveTextContent("Gemini 4 Neon");
+  await userEvent.click(model);
+  await userEvent.click(
+    screen.getByRole("menuitemradio", { name: "Claude Opus 5.5" }),
+  );
+  expect(updateAiSettings).toHaveBeenLastCalledWith({ agy: { model: "opus" } });
+
+  await userEvent.click(screen.getByRole("button", { name: "思考程度" }));
+  await userEvent.click(screen.getByRole("menuitemradio", { name: "Extra" }));
   expect(updateAiSettings).toHaveBeenLastCalledWith({
     agy: { thought_level: "xhigh" },
   });
-  const permission = screen.getByLabelText("權限");
-  expect(permission).toHaveValue("auto");
-  expect(permission).toHaveAttribute("title", "自己判斷。");
-  await userEvent.selectOptions(permission, "請求審核");
+
+  const permission = screen.getByRole("button", { name: "權限" });
+  expect(permission).toHaveTextContent("自動");
+  await userEvent.click(permission);
+  const menu = screen.getByRole("menu", { name: "權限" });
+  // Each choice with what it does, the current one checked.
+  expect(
+    within(menu).getByRole("menuitemradio", { name: /自動/ }),
+  ).toHaveAttribute("aria-checked", "true");
+  expect(within(menu).getByText("先問你。")).toBeInTheDocument();
+  await userEvent.click(
+    within(menu).getByRole("menuitemradio", { name: /請求審核/ }),
+  );
   expect(updateAiSettings).toHaveBeenLastCalledWith({
-    agy: { permission: "request_review" },
+    agy: { permission: "request-review" },
   });
+  expect(menu).not.toBeVisible();
 });
 
 test("a view event re-renders the panel", async () => {

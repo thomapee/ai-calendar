@@ -4,18 +4,20 @@ import {
   type AgyOption,
 } from "../../../shared/agent";
 import type { AiSettings, ThinkingLevel } from "../../../shared/types";
+import { AgyChoiceMenu } from "./AgyChoiceMenu";
 
 const selectClass =
-  "h-7 rounded-md border border-line bg-surface px-1.5 text-[12px] text-ink-soft outline-none hover:text-ink focus:border-ink disabled:opacity-50";
+  "h-8 rounded-md border border-line bg-surface px-1.5 text-[13px] text-ink-soft outline-none hover:text-ink focus:border-ink disabled:opacity-50";
 
 const AGY_LABELS: Record<AgyOption["category"], string> = {
+  model: "Antigravity 模型",
   thought_level: "思考程度",
   permission: "權限",
 };
 
 /**
- * The model and 思考程度 beside the chat. On Antigravity the 思考程度 and 權限 are agy's own,
- * as it lists them. A change applies from the next message, so it is locked while the AI works.
+ * The model and 思考程度 beside the chat. On Antigravity its own model, 思考程度 and 權限
+ * follow, as it lists them, each a menu with what every choice does. A change applies from the next message, so it is locked while the AI works.
  */
 export function ModelPicker({
   settings,
@@ -48,25 +50,13 @@ export function ModelPicker({
       </select>
       {onAgy ? (
         agyOptions.map((option) => (
-          <select
+          <AgyChoiceMenu
             key={option.category}
-            aria-label={AGY_LABELS[option.category]}
-            className={selectClass}
+            label={AGY_LABELS[option.category]}
+            option={option}
             disabled={disabled}
-            value={option.value}
-            title={
-              option.options.find((o) => o.value === option.value)?.description
-            }
-            onChange={(e) =>
-              onChange({ agy: { [option.category]: e.target.value } })
-            }
-          >
-            {option.options.map((o) => (
-              <option key={o.value} value={o.value} title={o.description}>
-                {o.name}
-              </option>
-            ))}
-          </select>
+            onPick={(value) => onChange({ agy: { [option.category]: value } })}
+          />
         ))
       ) : (
         <select

@@ -227,6 +227,14 @@ describe("antigravity", () => {
     expect(onOptions).toHaveBeenCalled();
     expect(provider.choices()).toEqual([
       {
+        category: "model",
+        value: "neon",
+        options: [
+          { value: "neon", name: "Gemini 4 Neon" },
+          { value: "opus", name: "Claude Opus 5.5" },
+        ],
+      },
+      {
         category: "thought_level",
         value: "Medium",
         options: [
@@ -257,6 +265,7 @@ describe("antigravity", () => {
 
   it("applies the student's picks among agy's options, and leaves agy's own for one it no longer offers", async () => {
     const choices: Record<string, string> = {
+      model: "opus",
       thought_level: "High",
       permission: "proceed-in-sandbox",
     };
@@ -266,15 +275,18 @@ describe("antigravity", () => {
       requests()
         .filter((r) => r.method === "session/set_config_option")
         .map((r) => r.params);
+    // The model first: the thinking levels offered may depend on it.
     expect(set()).toEqual([
+      { sessionId: "s1", configId: "model", value: "opus" },
       { sessionId: "s1", configId: "thought", value: "High" },
     ]);
     expect(provider.choices().map((c) => c.value)).toEqual([
+      "opus",
       "High",
       "proceed-in-sandbox",
     ]);
     choices.thought_level = "Turbo";
-    expect(provider.choices()[0]!.value).toBe("High");
+    expect(provider.choices()[1]!.value).toBe("High");
   });
 
   it("signs in ahead of the first message only when told to", async () => {
@@ -284,7 +296,7 @@ describe("antigravity", () => {
     expect(provider.choices().map((c) => c.category)).toEqual(["permission"]);
     await provider.prepare(true);
     expect(requests().some((r) => r.method === "authenticate")).toBe(true);
-    expect(provider.choices()).toHaveLength(2);
+    expect(provider.choices()).toHaveLength(3);
   });
 
   it("allows the app's own tools without asking, and asks about any other", async () => {
