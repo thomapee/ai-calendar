@@ -35,12 +35,12 @@
       "Edit(./pnpm-lock.yaml)",
       "Edit(./.git/**)",
       "Edit(./node_modules/**)",
-      "Bash(git push)",
-      "Bash(git push *)",
       "Bash(git reset --hard *)",
       "Bash(rm -rf *)"
     ],
     "ask": [
+      "Bash(git push)",
+      "Bash(git push *)",
       "Bash(pnpm add *)",
       "Bash(pnpm remove *)",
       "Bash(pnpm update *)",
