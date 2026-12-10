@@ -1,6 +1,6 @@
 import { createHash, type Hash } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
-import { mkdir, rm } from "node:fs/promises";
+import { mkdir, readdir, rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import type { UpdateCheck, UpdateProgress } from "../shared/update";
@@ -71,6 +71,8 @@ export type UpdaterDeps = {
 
 /** How many times a broken download is taken up again where it stopped. */
 const RETRIES = 5;
+/** How many times latest.yml is asked for: just after a release GitHub may not serve it yet. */
+const LATEST_TRIES = 3;
 const NOT_SAVED =
   "無法存下新版的安裝檔，請確認硬碟還有空間，或防毒軟體沒有擋住它，再試一次";
 const INCOMPLETE = "下載的檔案不完整，請再試一次";
@@ -102,45 +104,76 @@ const FAILED = "無法連線到 GitHub，請確認網路後再試一次";
 /** 檢查更新 and 更新, from the student's clicks in 設定. */
 export function createUpdater(deps: UpdaterDeps) {
   const get = deps.fetch ?? fetch;
+  const retryMs = deps.retryMs ?? 2000;
+  const pause = (attempt: number) =>
+    new Promise((resolve) => setTimeout(resolve, retryMs * attempt));
   let busy = false;
 
+  /** The newest release's latest.yml, asked for again when GitHub has none or the network fails. */
   async function latest(): Promise<Release> {
-    let res: Response;
-    try {
-      res = await get(`${RELEASES}/latest/download/latest.yml`);
-    } catch {
-      throw new ActionError(FAILED);
+    let problem = FAILED;
+    for (let attempt = 0; attempt < LATEST_TRIES; attempt++) {
+      if (attempt > 0) await pause(attempt);
+      let res: Response;
+      try {
+        res = await get(`${RELEASES}/latest/download/latest.yml`);
+      } catch {
+        problem = FAILED;
+        continue;
+      }
+      if (!res.ok) {
+        problem = `GitHub 沒有給新版的資訊（HTTP ${res.status}），請稍後再試`;
+        continue;
+      }
+      const release = parseLatest(await res.text());
+      if (release) return release;
+      // A page in its place: a network that wants a sign-in first, such as a school's Wi-Fi.
+      problem =
+        "收到的不是新版的資訊，網路可能要先登入（例如學校的 Wi-Fi），請確認後再試";
     }
-    const release = res.ok ? parseLatest(await res.text()) : null;
-    if (!release) throw new ActionError("找不到最新版的資訊，請稍後再試");
-    return release;
+    throw new ActionError(problem);
   }
 
   /**
    * Downloads the installer to `deps.dir`, checking its size and SHA-512. A school network drops
-   * a download of 180 MB now and then, or stalls it: it is taken up again where it stopped.
+   * a download of 180 MB now and then, or stalls it: it is taken up again where it stopped. What
+   * an earlier 更新 left is kept: a whole installer is used as it is, a part goes on from its end.
    */
   async function download(release: Release): Promise<string> {
     const url = `${RELEASES}/download/v${release.version}/${release.file}`;
     const file = path.join(deps.dir, release.file);
     try {
-      await rm(deps.dir, { recursive: true, force: true });
       await mkdir(deps.dir, { recursive: true });
+      // Installers of other versions are of no more use.
+      for (const name of await readdir(deps.dir))
+        if (name !== release.file)
+          await rm(path.join(deps.dir, name), { recursive: true, force: true });
     } catch {
       throw new ActionError(NOT_SAVED);
     }
     const stallMs = deps.stallMs ?? 30_000;
-    const retryMs = deps.retryMs ?? 2000;
-    let hash = createHash("sha512");
-    let received = 0;
+    let { hash, received } = await hashedSoFar(file);
     let shown = -1;
+    if (received >= release.size) {
+      if (
+        received === release.size &&
+        hash.copy().digest("base64") === release.sha512
+      ) {
+        deps.onProgress({ received, total: release.size });
+        return file;
+      }
+      // Not this installer: it is downloaded again.
+      await rm(file, { force: true });
+      hash = createHash("sha512");
+      received = 0;
+    }
     const fail = async (message: string): Promise<never> => {
       await rm(file, { force: true });
       throw new ActionError(message);
     };
     for (let attempt = 0; ; attempt++) {
       if (attempt > 0) {
-        await new Promise((resolve) => setTimeout(resolve, retryMs * attempt));
+        await pause(attempt);
         // What reached the file, read again: some of what came may not have been written.
         ({ hash, received } = await hashedSoFar(file));
       }
@@ -193,8 +226,9 @@ export function createUpdater(deps: UpdaterDeps) {
         if (err instanceof ActionError) throw err;
         if (received > release.size) return await fail(INCOMPLETE);
         if (isFileError(err)) return await fail(NOT_SAVED);
+        // What came is kept: the next 更新 goes on from there.
         if (attempt >= RETRIES)
-          return await fail("下載一直中斷，請確認網路穩定後再試一次");
+          throw new ActionError("下載一直中斷，請確認網路穩定後再試一次");
       } finally {
         clearTimeout(idle);
       }

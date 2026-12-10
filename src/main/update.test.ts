@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createUpdater, isNewer, parseLatest, RELEASES } from "./update";
@@ -40,8 +40,9 @@ async function make(latest: string) {
     install,
     onProgress,
     fetch,
+    retryMs: 1,
   });
-  return { updater, install, onProgress, fetch };
+  return { updater, install, onProgress, fetch, dir };
 }
 
 test("reads the version, installer, hash and size from latest.yml", () => {
@@ -234,13 +235,81 @@ test("takes up a download that went quiet, and starts over when the server sends
   expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
 });
 
-test("gives up on a download that keeps breaking, and leaves no file", async () => {
-  const { updater, install, dir } = await withServer(() =>
-    Promise.resolve(broken(4)),
+test("gives up on a download that keeps breaking, keeping what came for the next 更新", async () => {
+  const { updater, install, fetch } = await withServer((n, init) =>
+    // Six tries break after 4 bytes; the next 更新 finds GitHub well again.
+    Promise.resolve(n < 6 ? broken(4) : served(init)),
   );
   await expect(updater.update()).rejects.toThrow("下載一直中斷");
   expect(install).not.toHaveBeenCalled();
-  expect(await readdir(dir)).toEqual([]);
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+  expect(new Headers(fetch.mock.calls.at(-1)![1]?.headers).get("Range")).toBe(
+    "bytes=4-",
+  );
+});
+
+test("uses an installer an earlier 更新 downloaded whole, and removes those of other versions", async () => {
+  const { updater, install, fetch, dir } = await make(yml("0.3.0"));
+  install.mockRejectedValueOnce(new Error("spawn EACCES"));
+  await expect(updater.update()).rejects.toThrow("無法執行新版安裝檔");
+  await writeFile(path.join(dir, "ai-calendar-setup-0.2.5.exe"), "old");
+  await updater.update();
+  const downloads = fetch.mock.calls.filter(([u]) => u.endsWith(".exe"));
+  expect(downloads).toHaveLength(1);
+  expect(await readdir(dir)).toEqual(["ai-calendar-setup-0.3.0.exe"]);
+  expect(install).toHaveBeenCalledTimes(2);
+});
+
+test("downloads again an installer left whole but not the one latest.yml names", async () => {
+  const { updater, install, dir } = await make(yml("0.3.0"));
+  await mkdir(dir, { recursive: true });
+  await writeFile(
+    path.join(dir, "ai-calendar-setup-0.3.0.exe"),
+    Buffer.alloc(installer.length, 7),
+  );
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0] as string)).toEqual(
+    installer,
+  );
+});
+
+test("asks GitHub again when it has no latest.yml yet, and says why when it never does", async () => {
+  let calls = 0;
+  const late = createUpdater({
+    version: "0.2.0",
+    dir: os.tmpdir(),
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    retryMs: 1,
+    fetch: () =>
+      Promise.resolve(
+        ++calls === 1
+          ? new Response("", { status: 404 })
+          : new Response(yml("0.3.0")),
+      ),
+  });
+  expect((await late.check()).latest).toBe("0.3.0");
+
+  const missing = createUpdater({
+    version: "0.2.0",
+    dir: os.tmpdir(),
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    retryMs: 1,
+    fetch: () => Promise.resolve(new Response("", { status: 404 })),
+  });
+  await expect(missing.check()).rejects.toThrow("HTTP 404");
+
+  const wifi = createUpdater({
+    version: "0.2.0",
+    dir: os.tmpdir(),
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    retryMs: 1,
+    fetch: () => Promise.resolve(new Response("<html>請先登入校園網路</html>")),
+  });
+  await expect(wifi.check()).rejects.toThrow("網路可能要先登入");
 });
 
 test("says the installer could not be saved when its folder cannot be made", async () => {
@@ -275,9 +344,10 @@ test("says when GitHub cannot be reached or has no latest.yml", async () => {
     install: vi.fn(),
     onProgress: vi.fn(),
     fetch: () => Promise.reject(new TypeError("fetch failed")),
+    retryMs: 1,
   });
   await expect(offline.check()).rejects.toThrow("無法連線到 GitHub");
   await expect((await make("not yaml")).updater.check()).rejects.toThrow(
-    "找不到最新版的資訊",
+    "收到的不是新版的資訊",
   );
 });
