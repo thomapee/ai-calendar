@@ -191,14 +191,44 @@ describe("antigravity", () => {
     }
   });
 
-  it("signs in with Google when agy has no account", async () => {
-    await setup({ FAKE_AGY_AUTH: "1" });
-    expect((await ask([user("hi")])).stopReason).toBe("stop");
-    expect(requests().find((r) => r.method === "authenticate")?.params).toEqual(
-      {
-        methodId: "oauth-personal",
-      },
+  it("signs in with Google only on 登入 Google, letting its page come in front first", async () => {
+    const beforeSignIn = vi.fn();
+    await setup({ FAKE_AGY_AUTH: "1" }, undefined, [], { beforeSignIn });
+    expect(provider.signedOut()).toBe(false);
+    const refused = await ask([user("hi")]);
+    expect(refused.stopReason).toBe("error");
+    expect(refused.errorMessage).toBe(
+      "Antigravity 還沒登入，請按「登入 Google」",
     );
+    expect(provider.signedOut()).toBe(true);
+    expect(requests().some((r) => r.method === "authenticate")).toBe(false);
+
+    await provider.signIn();
+    expect(beforeSignIn).toHaveBeenCalledTimes(1);
+    expect(requests().find((r) => r.method === "authenticate")?.params).toEqual(
+      { methodId: "oauth-personal" },
+    );
+    expect(provider.signedOut()).toBe(false);
+    expect((await ask([user("hi")])).stopReason).toBe("stop");
+  });
+
+  it("opens a new sign-in page when 登入 Google is pressed again while one waits", async () => {
+    await setup({ FAKE_AGY_AUTH: "hang" });
+    const first = provider.signIn();
+    await vi.waitFor(() =>
+      expect(requests().some((r) => r.method === "authenticate")).toBe(true),
+    );
+    expect(provider.signingIn()).toBe(true);
+    const second = provider.signIn();
+    second.catch(() => undefined);
+    // The first waits no more, and says nothing: the second is the one under way.
+    await expect(first).resolves.toBeUndefined();
+    await vi.waitFor(() =>
+      expect(
+        requests().filter((r) => r.method === "authenticate"),
+      ).toHaveLength(2),
+    );
+    expect(provider.signingIn()).toBe(true);
   });
 
   it("turns agy's question down when no one answers it", async () => {
@@ -230,7 +260,7 @@ describe("antigravity", () => {
     await setup({}, undefined, [], { onOptions });
     // Only the 權限, the app's own, before agy lists its options.
     expect(provider.choices().map((c) => c.category)).toEqual(["permission"]);
-    await provider.prepare(true);
+    await provider.prepare();
     expect(onOptions).toHaveBeenCalled();
     expect(provider.choices()).toEqual([
       {
@@ -261,7 +291,7 @@ describe("antigravity", () => {
       },
     ]);
     // Once known, no second spare session.
-    await provider.prepare(true);
+    await provider.prepare();
     await ask([user("hi")]);
     expect(requests().filter((r) => r.method === "session/new")).toHaveLength(
       1,
@@ -296,13 +326,14 @@ describe("antigravity", () => {
     expect(provider.choices()[1]!.value).toBe("High");
   });
 
-  it("signs in ahead of the first message only when told to", async () => {
+  it("never signs in ahead of the first message, and says agy is signed out", async () => {
     await setup({ FAKE_AGY_AUTH: "1" });
-    await provider.prepare(false);
+    await provider.prepare();
     expect(requests().some((r) => r.method === "authenticate")).toBe(false);
+    expect(provider.signedOut()).toBe(true);
     expect(provider.choices().map((c) => c.category)).toEqual(["permission"]);
-    await provider.prepare(true);
-    expect(requests().some((r) => r.method === "authenticate")).toBe(true);
+    await provider.signIn();
+    await provider.prepare();
     expect(provider.choices()).toHaveLength(3);
   });
 
@@ -362,18 +393,6 @@ describe("antigravity", () => {
     expect(prompts()).toEqual([]);
   });
 
-  it("ends the reply on 停止 while the student is signing in with Google", async () => {
-    await setup({ FAKE_AGY_AUTH: "hang" });
-    const controller = new AbortController();
-    const reply = ask([user("hi")], { signal: controller.signal });
-    await vi.waitFor(() =>
-      expect(requests().some((r) => r.method === "authenticate")).toBe(true),
-    );
-    controller.abort();
-    expect((await reply).stopReason).toBe("aborted");
-    expect(prompts()).toEqual([]);
-  });
-
   it("starts over after a turn agy cancelled", async () => {
     await setup();
     const controller = new AbortController();
@@ -390,7 +409,7 @@ describe("antigravity", () => {
   it("starts agy again when the app's tools changed since it started", async () => {
     let names: string[] = [];
     await setup({}, undefined, [], { toolNames: () => names });
-    await provider.prepare(true);
+    await provider.prepare();
     names = ["echo"];
     await ask([user("hi")]);
     // A second process, whose first session the message goes to with the app's instructions.

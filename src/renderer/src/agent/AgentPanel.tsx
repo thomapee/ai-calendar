@@ -146,8 +146,7 @@ export function AgentPanel({
             <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
               <p className="text-[15px]">這台電腦還沒安裝 Antigravity</p>
               <p className="text-[13px] text-ink-soft">
-                會從 Google 官方下載安裝 Antigravity CLI，裝好後開瀏覽器登入你的
-                Google 帳號。
+                會從 Google 官方下載安裝 Antigravity CLI。
               </p>
               <Button
                 variant="primary"
@@ -155,6 +154,21 @@ export function AgentPanel({
                 onClick={() => void run(window.api.agentInstallAgy())}
               >
                 {view.agyInstalling ? "安裝中…" : "安裝 Antigravity"}
+              </Button>
+            </div>
+          ) : view.agySignedOut ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-[15px]">Antigravity 還沒登入</p>
+              <p className="text-[13px] text-ink-soft">
+                {view.agySigningIn
+                  ? "請在瀏覽器完成登入；找不到登入頁時再按一次。"
+                  : "在瀏覽器登入你的 Google 帳號。"}
+              </p>
+              <Button
+                variant="primary"
+                onClick={() => void run(window.api.agentSignInAgy())}
+              >
+                登入 Google
               </Button>
             </div>
           ) : view.items.length === 0 && !live ? (
@@ -214,7 +228,7 @@ export function AgentPanel({
             onChange={(patch) => void run(window.api.updateAiSettings(patch))}
             agyOptions={view.agyOptions}
           />
-          {!view.agyMissing && (
+          {!view.agyMissing && !view.agySignedOut && (
             <Composer
               running={view.running}
               focusKey={focusKey}

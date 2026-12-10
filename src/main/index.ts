@@ -33,6 +33,7 @@ import {
 import { folderGuard } from "./actions";
 import { printToPdf } from "./browser";
 import { createFiles, recycleOnly } from "./files";
+import { allowForeground } from "./foreground";
 import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
 import { removeAfterExit, resetApp } from "./reset";
@@ -209,6 +210,7 @@ async function start(): Promise<void> {
     openPath: (p) => shell.openPath(p),
     reveal: (p) => shell.showItemInFolder(p),
     runtime: getRuntime,
+    beforeSignIn: allowForeground,
     emit: (event) => {
       send(EVENT_CHANNELS.agent, event);
     },

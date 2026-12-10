@@ -108,8 +108,10 @@ export type AntigravityDeps = {
   ownTool?: (server: string, tool: string) => boolean;
   /** What the student picked among agy's options and 權限, by category; agy's own where none. */
   choices?: () => Record<string, string>;
-  /** agy's options became known or changed. */
+  /** agy's options became known or changed, or whether it is signed in did. */
   onOptions?: () => void;
+  /** Called just before agy opens Google's sign-in page in the browser. */
+  beforeSignIn?: () => void;
 };
 
 /**
@@ -293,13 +295,17 @@ function transcript(messages: readonly Message[]): string {
 
 /**
  * The Pi provider; `close` ends the agy process. agy lists its options only with a session, so
- * `prepare` starts one ahead of the first message, which then goes to it, signing in with Google
- * only when `signIn` says so; `choices` are those options, empty until then.
+ * `prepare` starts one ahead of the first message, which then goes to it; `choices` are those
+ * options, empty until then. agy signs in with Google only on `signIn` (登入 Google); until then
+ * `signedOut` says so once agy has refused a session for it.
  */
 export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   config: ProviderConfigInput;
-  prepare: (signIn: boolean) => Promise<void>;
+  prepare: () => Promise<void>;
   choices: () => Choice[];
+  signedOut: () => boolean;
+  signingIn: () => boolean;
+  signIn: () => Promise<void>;
   close: () => Promise<void>;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
@@ -314,6 +320,17 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   let listed: ConfigOption[] = [];
   /** A session started ahead of the first message (`prepare`), for it to go to. */
   let spare: Promise<Thread | null> | null = null;
+  /** agy refused a session for want of a Google account, and has not signed in since. */
+  let signedOut = false;
+  /** Which press of 登入 Google is under way; 0 when none. */
+  let signingIn = 0;
+  let signIns = 0;
+
+  function setSignedOut(value: boolean): void {
+    if (signedOut === value) return;
+    signedOut = value;
+    deps.onOptions?.();
+  }
 
   function sawConfig(config: ConfigOption[]): void {
     if (config.length === 0) return;
@@ -462,28 +479,24 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       : { outcome: { outcome: "cancelled" } };
   }
 
-  /**
-   * A new agy session in `cwd`. When agy has no account it signs in with Google first, or, with
-   * `signIn` false, fails.
-   */
+  /** A new agy session in `cwd`; when agy has no Google account, fails and says it is signed out. */
   async function newSession(
     a: Agent,
     cwd: string,
     mcpServers: unknown[],
-    signIn = true,
   ): Promise<Thread> {
     type Created = { sessionId: string; configOptions?: ConfigOption[] };
-    const create = () =>
-      a.acp.request<Created>("session/new", { cwd, mcpServers });
     let created: Created;
     try {
-      created = await create();
+      created = await a.acp.request<Created>("session/new", {
+        cwd,
+        mcpServers,
+      });
     } catch (err) {
-      if (!signIn || !(err instanceof AcpError) || err.code !== -32000)
-        throw err;
-      await a.acp.request("authenticate", { methodId: "oauth-personal" });
-      created = await create();
+      if (err instanceof AcpError && err.code === -32000) setSignedOut(true);
+      throw err;
     }
+    setSignedOut(false);
     const config = Array.isArray(created.configOptions)
       ? created.configOptions
       : [];
@@ -752,16 +765,43 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         },
       ],
     },
-    prepare: async (signIn) => {
+    prepare: async () => {
       if (listed.length > 0 || spare) return;
       const a = start();
       const made = a.ready.then(() =>
-        newSession(a, deps.cwd(), deps.mcpServers?.() ?? [], signIn),
+        newSession(a, deps.cwd(), deps.mcpServers?.() ?? []),
       );
       // A failure shows when the student sends a message, which starts afresh.
       const mine = made.catch(() => null);
       spare = mine;
       if (!(await mine) && spare === mine) spare = null;
+    },
+    signedOut: () => signedOut,
+    signingIn: () => signingIn !== 0,
+    /**
+     * 登入 Google: agy opens Google's sign-in page and resolves once the student has signed in.
+     * Pressed again while one waits (its page closed or lost), that agy is ended, its call resolves
+     * with nothing, and a new page opens.
+     */
+    signIn: async () => {
+      const mine = ++signIns;
+      const waiting = signingIn !== 0;
+      // Set first, so the call that waited, its process ended, knows it was replaced.
+      signingIn = mine;
+      if (waiting) await closeAgent();
+      try {
+        const a = start();
+        await a.ready;
+        deps.beforeSignIn?.();
+        await a.acp.request("authenticate", { methodId: "oauth-personal" });
+      } catch (err) {
+        if (signingIn !== mine) return;
+        throw err;
+      } finally {
+        if (signingIn === mine) signingIn = 0;
+      }
+      if (signIns !== mine) return;
+      setSignedOut(false);
     },
     choices: () => [
       ...AGY_CHOICES.flatMap((category) => {
@@ -818,6 +858,6 @@ function mcpToolOf(
 
 function errorText(err: unknown): string {
   if (err instanceof AcpError && err.code === -32000)
-    return "Antigravity 需要登入 Google 帳號，請在跳出的瀏覽器完成登入後再試一次";
+    return "Antigravity 還沒登入，請按「登入 Google」";
   return err instanceof Error ? err.message : String(err);
 }

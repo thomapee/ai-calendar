@@ -49,7 +49,8 @@ AI 用 Google Gemini，模型有 Gemini 4 Hydrogen（便宜，預設）和 Gemin
 
 第三個模型是 Antigravity，用學生自己的 Google 帳號，不需要 API 金鑰：
 
-- 電腦沒有 Antigravity CLI（agy）時，AI 面板顯示「安裝 Antigravity」，按下用 Google 官方的安裝程式安裝，裝好後開瀏覽器登入 Google。
+- 電腦沒有 Antigravity CLI（agy）時，AI 面板顯示「安裝 Antigravity」，按下用 Google 官方的安裝程式安裝。
+- agy 還沒登入時，AI 面板顯示「登入 Google」，按下開瀏覽器登入，瀏覽器出現在最前面。
 - agy 要動作前的提問，出現在對話裡的卡片上，由學生選。
 - 選 Antigravity 時，模型旁顯示 agy 自己的模型、「思考程度」和「權限」（請求審核、Turbo，即 agy 的權限設定），每個選項附說明，選了會保存。
 

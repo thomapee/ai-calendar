@@ -125,6 +125,8 @@ export type AgentDeps = {
     installed: () => boolean | Promise<boolean>;
     install: () => Promise<void>;
   };
+  /** Lets the sign-in page agy opens come in front of the app (`allowForeground`). */
+  beforeSignIn?: () => void;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -162,8 +164,6 @@ export function createAgent(deps: AgentDeps) {
   let agyReady: Awaited<ReturnType<typeof antigravityProvider>> | null = null;
   /** agy started with its first session ready, once Antigravity is picked (see `view`). */
   let agyWarm: Promise<void> | null = null;
-  /** Whether Antigravity was the model at the last `view`; unknown before the first. */
-  let wasAgy: boolean | null = null;
   /** agy's questions waiting for the student, oldest first; the card shows the first. */
   const agyQuestions: {
     request: AgyPermission;
@@ -234,16 +234,10 @@ export function createAgent(deps: AgentDeps) {
   }
 
   async function view(): Promise<AgentView> {
-    // agy lists its options only with a session: one is started as soon as it is the model. It
-    // signs in with Google only when the student has just picked it, not each time the app opens.
+    // agy lists its options only with a session: one is started as soon as it is the model, which
+    // also tells whether it is signed in.
     const missing = onAgy() && !(await agyCli.installed());
-    const picked = onAgy() && wasAgy === false;
-    wasAgy = onAgy();
-    if (picked) agyWarm = null;
-    if (onAgy() && !missing)
-      agyWarm ??= startAgy()
-        .then((p) => p.prepare(picked))
-        .catch((err: unknown) => console.error("Starting agy:", err));
+    if (onAgy() && !missing) warmAgy();
     const first = manager
       ?.getBranch()
       .find((e) => e.type === "message" && e.message.role === "user");
@@ -270,13 +264,20 @@ export function createAgent(deps: AgentDeps) {
       agyOptions: onAgy() ? (agyReady?.choices() ?? []) : [],
       agyMissing: missing,
       agyInstalling: installing !== null,
+      agySignedOut: onAgy() && !missing && (agyReady?.signedOut() ?? false),
+      agySigningIn: agyReady?.signingIn() ?? false,
     };
   }
 
-  /**
-   * Starts agy and its tool server, registering it with Pi; agy signs in with Google here if it
-   * has no account.
-   */
+  /** Starts agy with its first session, once; `again` once more, after it signed in. */
+  function warmAgy(again = false): void {
+    if (again) agyWarm = null;
+    agyWarm ??= startAgy()
+      .then((p) => p.prepare())
+      .catch((err: unknown) => console.error("Starting agy:", err));
+  }
+
+  /** Starts agy and its tool server, registering it with Pi. */
   async function startAgy(): Promise<
     Awaited<ReturnType<typeof antigravityProvider>>
   > {
@@ -301,6 +302,7 @@ export function createAgent(deps: AgentDeps) {
         server === tools.name && agyTools.some((t) => t.name === tool),
       choices: () => ai().agy,
       onOptions: () => void emitView(),
+      beforeSignIn: deps.beforeSignIn,
     }).then((p) => {
       runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
       agyReady = p;
@@ -774,10 +776,7 @@ export function createAgent(deps: AgentDeps) {
       submitRequest.answer(yes);
     },
 
-    /**
-     * 安裝 Antigravity: runs agy's own installer, then starts agy, which opens Google's sign-in
-     * when it has no account.
-     */
+    /** 安裝 Antigravity: runs agy's own installer, then starts agy, which tells whether it is signed in. */
     async installAgy(): Promise<void> {
       if (installing) return installing;
       installing = agyCli.install();
@@ -791,9 +790,25 @@ export function createAgent(deps: AgentDeps) {
         installing = null;
         void emitView();
       }
-      agyWarm = startAgy()
-        .then((p) => p.prepare(true))
-        .catch((err: unknown) => console.error("Starting agy:", err));
+      warmAgy(true);
+    },
+
+    /** 登入 Google: agy opens Google's sign-in page in front of the app; then its options load. */
+    async signInAgy(): Promise<void> {
+      const provider = await startAgy();
+      const signing = provider.signIn();
+      void emitView();
+      try {
+        await signing;
+      } catch (err) {
+        console.error("Signing in to agy:", err);
+        throw new ActionError(
+          "登入 Google 沒有完成，請再按一次「登入 Google」",
+        );
+      } finally {
+        void emitView();
+      }
+      if (!provider.signedOut()) warmAgy(true);
     },
 
     /** The option the student picked on agy's question, or null to turn it down. */
