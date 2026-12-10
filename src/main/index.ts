@@ -239,7 +239,7 @@ async function start(): Promise<void> {
     updater: createUpdater({
       version: app.getVersion(),
       dir: path.join(app.getPath("temp"), "ai-calendar-update"),
-      fetch: (url) => net.fetch(url),
+      fetch: (url, init) => net.fetch(url, init),
       onProgress: (progress) => send(EVENT_CHANNELS.update, progress),
       // As electron-updater runs it: silent, as an update (the student's data stays), and
       // reopening the app when done. It waits for this app to close.

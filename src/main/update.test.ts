@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdtemp, readFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createUpdater, isNewer, parseLatest, RELEASES } from "./update";
@@ -81,6 +81,7 @@ test("downloads the newer version's installer, with its progress, and runs it", 
   await updater.update();
   expect(fetch).toHaveBeenCalledWith(
     `${RELEASES}/download/v0.3.0/ai-calendar-setup-0.3.0.exe`,
+    expect.anything(),
   );
   expect(onProgress).toHaveBeenLastCalledWith({
     received: installer.length,
@@ -140,6 +141,119 @@ test("stops a download larger than latest.yml says, and tells progress once a pe
     received: many.length,
     total: many.length,
   });
+});
+
+/** The installer's bytes from `start`, as a server sends them for a Range request or without one. */
+function served(init: RequestInit | undefined, body = installer): Response {
+  const range = /bytes=(\d+)-/.exec(
+    new Headers(init?.headers).get("Range") ?? "",
+  );
+  return range
+    ? new Response(body.subarray(Number(range[1])), { status: 206 })
+    : new Response(body);
+}
+
+/**
+ * A body that sends the installer's first `n` bytes, then breaks or, with `stall`, goes quiet
+ * until the fetch is aborted, as net.fetch's body then fails.
+ */
+function broken(
+  n: number,
+  stall = false,
+  signal?: AbortSignal | null,
+): Response {
+  let sent = false;
+  return new Response(
+    new ReadableStream({
+      pull(c) {
+        if (!sent) {
+          sent = true;
+          c.enqueue(installer.subarray(0, n));
+        } else if (stall)
+          return new Promise<void>((resolve) =>
+            signal?.addEventListener("abort", () => {
+              c.error(new DOMException("aborted", "AbortError"));
+              resolve();
+            }),
+          );
+        // Breaking a moment later, as a network does, once the first bytes are written.
+        else
+          return new Promise<void>((resolve) =>
+            setTimeout(() => {
+              c.error(new TypeError("net::ERR_CONNECTION_RESET"));
+              resolve();
+            }, 50),
+          );
+      },
+    }),
+  );
+}
+
+async function withServer(
+  installerFetch: (n: number, init?: RequestInit) => Promise<Response>,
+) {
+  const dir = path.join(await mkdtemp(path.join(os.tmpdir(), "upd-")), "dl");
+  const install = vi.fn<(installer: string) => Promise<void>>(() =>
+    Promise.resolve(),
+  );
+  let n = 0;
+  const fetch = vi.fn((u: string, init?: RequestInit) =>
+    u.endsWith("latest.yml")
+      ? Promise.resolve(new Response(yml("0.3.0")))
+      : installerFetch(n++, init),
+  );
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir,
+    install,
+    onProgress: vi.fn(),
+    fetch,
+    stallMs: 100,
+    retryMs: 1,
+  });
+  return { updater, install, fetch, dir };
+}
+
+test("takes a broken download up again where it stopped", async () => {
+  const { updater, install, fetch } = await withServer((n, init) =>
+    Promise.resolve(n === 0 ? broken(8) : served(init)),
+  );
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+  const again = fetch.mock.calls.at(-1)![1];
+  expect(new Headers(again?.headers).get("Range")).toBe("bytes=8-");
+});
+
+test("takes up a download that went quiet, and starts over when the server sends it whole", async () => {
+  const { updater, install } = await withServer((n, init) =>
+    Promise.resolve(
+      n === 0 ? broken(8, true, init?.signal) : new Response(installer),
+    ),
+  );
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+});
+
+test("gives up on a download that keeps breaking, and leaves no file", async () => {
+  const { updater, install, dir } = await withServer(() =>
+    Promise.resolve(broken(4)),
+  );
+  await expect(updater.update()).rejects.toThrow("下載一直中斷");
+  expect(install).not.toHaveBeenCalled();
+  expect(await readdir(dir)).toEqual([]);
+});
+
+test("says the installer could not be saved when its folder cannot be made", async () => {
+  const base = await mkdtemp(path.join(os.tmpdir(), "upd-"));
+  await writeFile(path.join(base, "file"), "");
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir: path.join(base, "file", "dl"),
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    fetch: github(yml("0.3.0")),
+  });
+  await expect(updater.update()).rejects.toThrow("無法存下新版的安裝檔");
 });
 
 test("says so when the installer cannot be started", async () => {

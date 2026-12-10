@@ -1,5 +1,5 @@
-import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createHash, type Hash } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { pipeline } from "node:stream/promises";
 import path from "node:path";
@@ -62,8 +62,40 @@ export type UpdaterDeps = {
   install: (installer: string) => Promise<void>;
   onProgress: (progress: UpdateProgress) => void;
   /** Electron's net.fetch in the app, which goes through the system's proxy. */
-  fetch?: (url: string) => Promise<Response>;
+  fetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  /** How long the download may go without data before it is taken up again (tests). */
+  stallMs?: number;
+  /** The wait before the first retry, longer before each next (tests). */
+  retryMs?: number;
 };
+
+/** How many times a broken download is taken up again where it stopped. */
+const RETRIES = 5;
+const NOT_SAVED =
+  "無法存下新版的安裝檔，請確認硬碟還有空間，或防毒軟體沒有擋住它，再試一次";
+const INCOMPLETE = "下載的檔案不完整，請再試一次";
+
+/** An error of the file system (a full disk, a file an antivirus holds), not of the network. */
+const isFileError = (err: unknown): boolean =>
+  typeof (err as NodeJS.ErrnoException | null)?.syscall === "string";
+
+/** What `file` holds so far, hashed, as a broken download resumes after it. */
+async function hashedSoFar(
+  file: string,
+): Promise<{ hash: Hash; received: number }> {
+  const hash = createHash("sha512");
+  let received = 0;
+  try {
+    for await (const chunk of createReadStream(file) as AsyncIterable<Buffer>) {
+      hash.update(chunk);
+      received += chunk.length;
+    }
+  } catch {
+    // Nothing written yet.
+    return { hash: createHash("sha512"), received: 0 };
+  }
+  return { hash, received };
+}
 
 const FAILED = "無法連線到 GitHub，請確認網路後再試一次";
 
@@ -84,57 +116,91 @@ export function createUpdater(deps: UpdaterDeps) {
     return release;
   }
 
-  /** Downloads the installer to `deps.dir`, checking its size and SHA-512. */
+  /**
+   * Downloads the installer to `deps.dir`, checking its size and SHA-512. A school network drops
+   * a download of 180 MB now and then, or stalls it: it is taken up again where it stopped.
+   */
   async function download(release: Release): Promise<string> {
-    let res: Response;
-    try {
-      res = await get(
-        `${RELEASES}/download/v${release.version}/${release.file}`,
-      );
-    } catch {
-      throw new ActionError(FAILED);
-    }
-    if (!res.ok || !res.body) throw new ActionError("無法下載新版，請稍後再試");
-    await rm(deps.dir, { recursive: true, force: true });
-    await mkdir(deps.dir, { recursive: true });
+    const url = `${RELEASES}/download/v${release.version}/${release.file}`;
     const file = path.join(deps.dir, release.file);
-    const hash = createHash("sha512");
+    try {
+      await rm(deps.dir, { recursive: true, force: true });
+      await mkdir(deps.dir, { recursive: true });
+    } catch {
+      throw new ActionError(NOT_SAVED);
+    }
+    const stallMs = deps.stallMs ?? 30_000;
+    const retryMs = deps.retryMs ?? 2000;
+    let hash = createHash("sha512");
     let received = 0;
     let shown = -1;
-    // Counted and hashed on the way to the file; more than latest.yml gave stops at once.
-    async function* checked(body: AsyncIterable<Uint8Array>) {
-      for await (const chunk of body) {
-        received += chunk.length;
-        if (received > release.size) throw new Error("larger than latest.yml");
-        hash.update(chunk);
-        // One event a percent, not one a chunk: an installer of 180 MB comes in thousands.
-        const percent = Math.floor((received / release.size) * 100);
-        if (percent !== shown) {
-          shown = percent;
-          deps.onProgress({ received, total: release.size });
+    const fail = async (message: string): Promise<never> => {
+      await rm(file, { force: true });
+      throw new ActionError(message);
+    };
+    for (let attempt = 0; ; attempt++) {
+      if (attempt > 0) {
+        await new Promise((resolve) => setTimeout(resolve, retryMs * attempt));
+        // What reached the file, read again: some of what came may not have been written.
+        ({ hash, received } = await hashedSoFar(file));
+      }
+      const abort = new AbortController();
+      let idle: ReturnType<typeof setTimeout> | undefined;
+      const awake = () => {
+        clearTimeout(idle);
+        idle = setTimeout(() => abort.abort(), stallMs);
+      };
+      // Counted and hashed on the way to the file; more than latest.yml gave stops at once.
+      async function* checked(body: AsyncIterable<Uint8Array>) {
+        for await (const chunk of body) {
+          awake();
+          received += chunk.length;
+          if (received > release.size)
+            throw new Error("larger than latest.yml");
+          hash.update(chunk);
+          // One event a percent, not one a chunk: an installer of 180 MB comes in thousands.
+          const percent = Math.floor((received / release.size) * 100);
+          if (percent !== shown) {
+            shown = percent;
+            deps.onProgress({ received, total: release.size });
+          }
+          yield chunk;
         }
-        yield chunk;
+      }
+      try {
+        awake();
+        const res = await get(url, {
+          signal: abort.signal,
+          ...(received > 0 && {
+            headers: { Range: `bytes=${received}-` },
+          }),
+        });
+        if (!res.ok || !res.body) return await fail("無法下載新版，請稍後再試");
+        // A server that sends the whole file again: it is written from the start.
+        if (received > 0 && res.status !== 206) {
+          hash = createHash("sha512");
+          received = 0;
+        }
+        await pipeline(
+          res.body as unknown as AsyncIterable<Uint8Array>,
+          checked,
+          createWriteStream(file, { flags: received > 0 ? "a" : "w" }),
+          // A stall ends the download even where the body does not heed the fetch's signal.
+          { signal: abort.signal },
+        );
+        break;
+      } catch (err) {
+        if (err instanceof ActionError) throw err;
+        if (received > release.size) return await fail(INCOMPLETE);
+        if (isFileError(err)) return await fail(NOT_SAVED);
+        if (attempt >= RETRIES)
+          return await fail("下載一直中斷，請確認網路穩定後再試一次");
+      } finally {
+        clearTimeout(idle);
       }
     }
-    try {
-      await pipeline(
-        res.body as unknown as AsyncIterable<Uint8Array>,
-        checked,
-        createWriteStream(file),
-      );
-    } catch {
-      // A full disk or a file held by an antivirus fails here too, and the app stays up.
-      await rm(file, { force: true });
-      throw new ActionError(
-        received > release.size
-          ? "下載的檔案不完整，請再試一次"
-          : "下載中斷，請再試一次",
-      );
-    }
-    if (received !== release.size || hash.digest("base64") !== release.sha512) {
-      await rm(file, { force: true });
-      throw new ActionError("下載的檔案不完整，請再試一次");
-    }
+    if (received !== release.size || hash.digest("base64") !== release.sha512)
+      await fail(INCOMPLETE);
     return file;
   }
 
