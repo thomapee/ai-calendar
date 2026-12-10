@@ -8,7 +8,7 @@ import type {
   TextContent,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -26,8 +26,7 @@ export const ANTIGRAVITY_PROVIDER = "antigravity";
 export const ANTIGRAVITY_API = "antigravity-acp";
 export const ANTIGRAVITY_MODEL = "antigravity";
 
-export const AGY_MISSING =
-  "找不到 Antigravity CLI（agy），請先安裝：在 PowerShell 執行 irm https://antigravity.google/cli/install.ps1 | iex";
+export const AGY_MISSING = "找不到 Antigravity CLI，請按「安裝 Antigravity」";
 
 /** How agy is started, and the settings file it reads at start (`settings.json`). */
 type Command = { command: string; args: string[]; settings?: string };
@@ -149,6 +148,46 @@ export function agyInstalled(env: NodeJS.ProcessEnv = process.env): boolean {
   return (
     spawnSync("where.exe", ["agy"], { env, windowsHide: true }).status === 0
   );
+}
+
+/** agy's own installer, as its documentation gives it for Windows. */
+export const AGY_INSTALL =
+  "irm https://antigravity.google/cli/install.ps1 | iex";
+
+/**
+ * Runs agy's own installer (it downloads agy from Google, checks its SHA-512, puts it in
+ * %LOCALAPPDATA%\\agy\\bin and adds that to the PATH); resolves once agy is there.
+ */
+export function installAgy(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(
+      "powershell.exe",
+      [
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        AGY_INSTALL,
+      ],
+      { stdio: ["ignore", "ignore", "pipe"], windowsHide: true },
+    );
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk: string) => {
+      stderr = (stderr + chunk).slice(-2000);
+    });
+    child.once("error", reject);
+    child.once("exit", (code) => {
+      if (code === 0 && agyInstalled()) return resolve();
+      const reason =
+        stderr
+          .trim()
+          .split(/\r?\n/)
+          .find((l) => l.trim()) ?? "";
+      reject(new Error(reason || `the installer exited with ${code}`));
+    });
+  });
 }
 
 /** Sets `toolPermission` in agy's settings file, keeping its other settings. */

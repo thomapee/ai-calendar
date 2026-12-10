@@ -110,6 +110,7 @@ const agent: HandlerDeps["agent"] = {
   stop: () => Promise.resolve(),
   answerSubmit: (id, yes) => void sent.push(["answer", id, yes]),
   answerAgy: (id, optionId) => void sent.push(["agy", id, optionId]),
+  installAgy: () => Promise.resolve(),
   refresh: () => Promise.resolve(),
 };
 beforeEach(() => {

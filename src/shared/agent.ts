@@ -149,6 +149,10 @@ export type AgentView = {
   agyPermission: AgyPermission | null;
   /** Antigravity's own options, while it is the model and has listed them. */
   agyOptions: AgyOption[];
+  /** Antigravity is the model but this computer has no Antigravity CLI. */
+  agyMissing: boolean;
+  /** 安裝 Antigravity is running. */
+  agyInstalling: boolean;
 };
 
 export type ConversationSummary = {

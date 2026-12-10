@@ -142,7 +142,22 @@ export function AgentPanel({
         </div>
       ) : (
         <>
-          {view.items.length === 0 && !live ? (
+          {view.agyMissing ? (
+            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
+              <p className="text-[15px]">這台電腦還沒安裝 Antigravity</p>
+              <p className="text-[13px] text-ink-soft">
+                會從 Google 官方下載安裝 Antigravity CLI，裝好後開瀏覽器登入你的
+                Google 帳號。
+              </p>
+              <Button
+                variant="primary"
+                disabled={view.agyInstalling}
+                onClick={() => void run(window.api.agentInstallAgy())}
+              >
+                {view.agyInstalling ? "安裝中…" : "安裝 Antigravity"}
+              </Button>
+            </div>
+          ) : view.items.length === 0 && !live ? (
             <p className="flex-1 px-4 py-8 text-center text-[13px] text-ink-soft">
               交給 AI 的事，例如：讀第1章教材整理重點
             </p>
@@ -199,15 +214,17 @@ export function AgentPanel({
             onChange={(patch) => void run(window.api.updateAiSettings(patch))}
             agyOptions={view.agyOptions}
           />
-          <Composer
-            running={view.running}
-            focusKey={focusKey}
-            onSend={(text) => send(text, attachments.items)}
-            attachments={attachments.items}
-            onAttach={attachments.add}
-            onRemoveAttachment={(id) => attachments.remove([id])}
-            onStop={() => void run(window.api.agentStop())}
-          />
+          {!view.agyMissing && (
+            <Composer
+              running={view.running}
+              focusKey={focusKey}
+              onSend={(text) => send(text, attachments.items)}
+              attachments={attachments.items}
+              onAttach={attachments.add}
+              onRemoveAttachment={(id) => attachments.remove([id])}
+              onStop={() => void run(window.api.agentStop())}
+            />
+          )}
         </>
       )}
       {toast && (

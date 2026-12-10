@@ -88,6 +88,8 @@ export interface Api {
   agentAnswerSubmit(id: string, yes: boolean): Promise<Result>;
   /** The option picked on Antigravity's question; null turns it down. */
   agentAnswerAgy(id: string, optionId: string | null): Promise<Result>;
+  /** 安裝 Antigravity: runs its own installer, then signs in with Google. */
+  agentInstallAgy(): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
   setApiKey(key: string): Promise<Result>;
   removeApiKey(): Promise<Result>;
@@ -161,6 +163,7 @@ const methods = [
   "agentStop",
   "agentAnswerSubmit",
   "agentAnswerAgy",
+  "agentInstallAgy",
   "getAiOptions",
   "setApiKey",
   "removeApiKey",

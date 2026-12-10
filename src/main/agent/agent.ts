@@ -38,9 +38,11 @@ import {
   withContext,
 } from "./context";
 import {
+  agyInstalled,
   ANTIGRAVITY_MODEL,
   ANTIGRAVITY_PROVIDER,
   antigravityProvider,
+  installAgy,
 } from "./antigravity";
 import { createCheckpoints } from "./checkpoints";
 import {
@@ -118,6 +120,8 @@ export type AgentDeps = {
   reveal: (path: string) => void;
   /** Another provider in place of Google, with models under the same ids (tests). */
   provider?: string;
+  /** Whether the Antigravity CLI is installed, and its installer (`agyInstalled`, `installAgy`). */
+  agy?: { installed: () => boolean; install: () => Promise<void> };
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -164,6 +168,9 @@ export function createAgent(deps: AgentDeps) {
   }[] = [];
   /** The app's tools agy gets over MCP: all but those it has its own of. */
   let agyTools: ToolDefinition[] = [];
+  const agyCli = deps.agy ?? { installed: agyInstalled, install: installAgy };
+  /** 安裝 Antigravity, while it runs. */
+  let installing: Promise<void> | null = null;
   let toolServer: Promise<ToolServer> | null = null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
@@ -226,10 +233,11 @@ export function createAgent(deps: AgentDeps) {
   async function view(): Promise<AgentView> {
     // agy lists its options only with a session: one is started as soon as it is the model. It
     // signs in with Google only when the student has just picked it, not each time the app opens.
+    const missing = onAgy() && !agyCli.installed();
     const picked = onAgy() && wasAgy === false;
     wasAgy = onAgy();
     if (picked) agyWarm = null;
-    if (onAgy())
+    if (onAgy() && !missing)
       agyWarm ??= startAgy()
         .then((p) => p.prepare(picked))
         .catch((err: unknown) => console.error("Starting agy:", err));
@@ -257,6 +265,8 @@ export function createAgent(deps: AgentDeps) {
       submitRequest: submitRequest?.request ?? null,
       agyPermission: agyQuestions[0]?.request ?? null,
       agyOptions: onAgy() ? (agyReady?.choices() ?? []) : [],
+      agyMissing: missing,
+      agyInstalling: installing !== null,
     };
   }
 
@@ -759,6 +769,28 @@ export function createAgent(deps: AgentDeps) {
       if (submitRequest?.request.id !== id)
         throw new ActionError("這筆繳交已經結束");
       submitRequest.answer(yes);
+    },
+
+    /**
+     * 安裝 Antigravity: runs agy's own installer, then starts agy, which opens Google's sign-in
+     * when it has no account.
+     */
+    async installAgy(): Promise<void> {
+      if (installing) return installing;
+      installing = agyCli.install();
+      void emitView();
+      try {
+        await installing;
+      } catch (err) {
+        console.error("Installing agy:", err);
+        throw new ActionError("安裝 Antigravity 失敗，請確認網路後再試一次");
+      } finally {
+        installing = null;
+        void emitView();
+      }
+      agyWarm = startAgy()
+        .then((p) => p.prepare(true))
+        .catch((err: unknown) => console.error("Starting agy:", err));
     },
 
     /** The option the student picked on agy's question, or null to turn it down. */

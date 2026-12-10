@@ -484,3 +484,24 @@ describe("attachments", () => {
     expect(screen.queryByText("a.pdf")).toBeNull();
   });
 });
+
+test("without the Antigravity CLI the panel offers to install it, keeping the model picker", async () => {
+  const install = vi.fn(() => Promise.resolve(ok));
+  const { emit } = setup({ agentInstallAgy: install });
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
+  await screen.findByLabelText("模型");
+  emit({ type: "view", view: view({ agyMissing: true }) });
+  expect(screen.getByText("這台電腦還沒安裝 Antigravity")).toBeInTheDocument();
+  // Nothing to send to until it is installed, but another model can be picked.
+  expect(screen.queryByRole("textbox")).toBeNull();
+  expect(screen.getByLabelText("模型")).toBeEnabled();
+  await userEvent.click(
+    screen.getByRole("button", { name: "安裝 Antigravity" }),
+  );
+  expect(install).toHaveBeenCalledTimes(1);
+  emit({
+    type: "view",
+    view: view({ agyMissing: true, agyInstalling: true }),
+  });
+  expect(screen.getByRole("button", { name: "安裝中…" })).toBeDisabled();
+});

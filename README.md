@@ -7,7 +7,7 @@
 ### 系統需求
 
 - Windows 10 或 11（64 位元）
-- AI：Google Gemini API 金鑰，或用 Antigravity（自己的 Google 帳號）
+- AI：Google Gemini API 金鑰，或用 Antigravity（個人 Google 帳號；Google Workspace 帳號不能用）
 - 連接 TronClass：彰師大 TronClass 帳號
 
 ### 安裝
@@ -19,11 +19,7 @@
 ### 第一次使用
 
 1. 設定 → AI：貼上 Gemini API 金鑰（在 [Google AI Studio](https://aistudio.google.com/apikey) 取得）。
-2. 或在對話旁的模型選 Antigravity：先在 PowerShell 執行下面的指令安裝 Antigravity CLI，第一次使用時會開瀏覽器登入 Google。
-
-   ```powershell
-   irm https://antigravity.google/cli/install.ps1 | iex
-   ```
+2. 或在對話旁的模型選 Antigravity：電腦還沒有 Antigravity CLI 時，按 AI 面板的「安裝 Antigravity」，裝好後會開瀏覽器登入 Google。
 
 3. 設定 → TronClass：輸入帳號和密碼，登入後會自動抓進本學期的課程和作業。
 
