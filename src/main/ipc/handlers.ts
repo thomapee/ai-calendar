@@ -91,6 +91,7 @@ export type HandlerDeps = {
     | "answerAgy"
     | "installAgy"
     | "signInAgy"
+    | "finishSignInAgy"
     | "refresh"
   >;
   keys: Keys;
@@ -257,6 +258,8 @@ export function createHandlers(
       ),
     agentInstallAgy: () => run(() => agent.installAgy()),
     agentSignInAgy: () => run(() => agent.signInAgy()),
+    agentFinishSignInAgy: (code: string) =>
+      run(() => agent.finishSignInAgy(parse(z.string().max(4000), code))),
     getAiOptions: () =>
       run(async (): Promise<AiOptions> => ({
         hasKey: await keys.has(),

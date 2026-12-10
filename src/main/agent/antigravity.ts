@@ -110,8 +110,6 @@ export type AntigravityDeps = {
   choices?: () => Record<string, string>;
   /** agy's options became known or changed, or whether it is signed in did. */
   onOptions?: () => void;
-  /** Called just before agy opens Google's sign-in page in the browser. */
-  beforeSignIn?: () => void;
 };
 
 /**
@@ -294,18 +292,96 @@ function transcript(messages: readonly Message[]): string {
 }
 
 /**
+ * Whether `text` is what Google's sign-in page shows to copy (`4/0A…`), or that page's whole
+ * address: what the clipboard holds when the student comes back from it.
+ */
+export function isSignInCode(text: string): boolean {
+  return /^(?:4\/[\w-]{10,}|https:\/\/antigravity\.google\/oauth-callback\?\S*code=\S+)$/.test(
+    text.trim(),
+  );
+}
+
+/** agy's own sign-in, `agy acp --login`, waiting for the code Google's page shows. */
+export type Login = {
+  /** Google's sign-in link, once agy has printed it. */
+  url: string | null;
+  /** Resolves to the link; rejects when agy ends before printing it. */
+  ready: Promise<string>;
+  /** Gives agy the code (or the page's whole URL); resolves once agy has saved the account. */
+  finish: (code: string) => Promise<void>;
+  cancel: () => void;
+};
+
+/**
+ * Starts agy's own sign-in. Asked over ACP instead, agy opens the browser itself, which on some
+ * computers opens nothing and leaves agy waiting unseen; this way the app opens the link, and the
+ * page Google lands on shows a code for the app to hand back.
+ */
+export function startLogin({ command, args }: Command, cwd: string): Login {
+  const child = spawn(command, [...args, "--login"], {
+    cwd,
+    stdio: ["pipe", "pipe", "pipe"],
+    windowsHide: true,
+  });
+  let out = "";
+  const lastLine = () =>
+    out
+      .trim()
+      .split(/\r?\n/)
+      .filter((l) => l.trim())
+      .at(-1)
+      ?.trim() ?? "";
+  const exited = new Promise<number | null>((resolve) => {
+    child.once("exit", (code) => resolve(code));
+    child.once("error", () => resolve(null));
+  });
+  // agy may end before reading the code; writing to it then fails with EPIPE.
+  child.stdin.on("error", () => undefined);
+  child.stdout.setEncoding("utf8");
+  child.stderr.resume();
+  const login: Login = {
+    url: null,
+    ready: new Promise<string>((resolve, reject) => {
+      child.stdout.on("data", (chunk: string) => {
+        out += chunk;
+        const link = /https:\/\/accounts\.google\.com\/\S+/.exec(out)?.[0];
+        if (link && !login.url) {
+          login.url = link;
+          resolve(link);
+        }
+      });
+      void exited.then(() =>
+        reject(new Error(lastLine() || "agy ended before its sign-in link")),
+      );
+    }),
+    finish: async (code) => {
+      child.stdin.write(`${code.trim()}\n`);
+      if ((await exited) !== 0)
+        throw new Error(lastLine() || "agy did not sign in");
+    },
+    cancel: () => {
+      child.kill();
+    },
+  };
+  login.ready.catch(() => undefined);
+  return login;
+}
+
+/**
  * The Pi provider; `close` ends the agy process. agy lists its options only with a session, so
  * `prepare` starts one ahead of the first message, which then goes to it; `choices` are those
- * options, empty until then. agy signs in with Google only on `signIn` (登入 Google); until then
- * `signedOut` says so once agy has refused a session for it.
+ * options, empty until then. agy signs in with Google only on 登入 Google: `signIn` starts agy's
+ * own sign-in and gives Google's link to open, `finishSignIn` hands back the code the page shows.
+ * Until then `signedOut` says so once agy has refused a session for it.
  */
 export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   config: ProviderConfigInput;
   prepare: () => Promise<void>;
   choices: () => Choice[];
   signedOut: () => boolean;
-  signingIn: () => boolean;
-  signIn: () => Promise<void>;
+  signInUrl: () => string | null;
+  signIn: () => Promise<string>;
+  finishSignIn: (code: string) => Promise<void>;
   close: () => Promise<void>;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
@@ -322,9 +398,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   let spare: Promise<Thread | null> | null = null;
   /** agy refused a session for want of a Google account, and has not signed in since. */
   let signedOut = false;
-  /** Which press of 登入 Google is under way; 0 when none. */
-  let signingIn = 0;
-  let signIns = 0;
+  /** 登入 Google under way, waiting for the code. */
+  let login: Login | null = null;
 
   function setSignedOut(value: boolean): void {
     if (signedOut === value) return;
@@ -777,30 +852,37 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       if (!(await mine) && spare === mine) spare = null;
     },
     signedOut: () => signedOut,
-    signingIn: () => signingIn !== 0,
-    /**
-     * 登入 Google: agy opens Google's sign-in page and resolves once the student has signed in.
-     * Pressed again while one waits (its page closed or lost), that agy is ended, its call resolves
-     * with nothing, and a new page opens.
-     */
+    signInUrl: () => login?.url ?? null,
+    /** Starts agy's sign-in, ending one that waits (its page closed or lost); resolves to the link. */
     signIn: async () => {
-      const mine = ++signIns;
-      const waiting = signingIn !== 0;
-      // Set first, so the call that waited, its process ended, knows it was replaced.
-      signingIn = mine;
-      if (waiting) await closeAgent();
+      login?.cancel();
+      const mine = startLogin(command(), deps.cwd());
+      login = mine;
       try {
-        const a = start();
-        await a.ready;
-        deps.beforeSignIn?.();
-        await a.acp.request("authenticate", { methodId: "oauth-personal" });
+        await mine.ready;
       } catch (err) {
-        if (signingIn !== mine) return;
+        if (login === mine) login = null;
         throw err;
       } finally {
-        if (signingIn === mine) signingIn = 0;
+        deps.onOptions?.();
       }
-      if (signIns !== mine) return;
+      return mine.ready;
+    },
+    /**
+     * Hands agy the code from Google's page. Either way the sign-in is over: a wrong or old code
+     * needs a new one.
+     */
+    finishSignIn: async (code) => {
+      const mine = login;
+      if (!mine) throw new Error("no sign-in under way");
+      try {
+        await mine.finish(code);
+      } finally {
+        if (login === mine) login = null;
+        deps.onOptions?.();
+      }
+      // The agy that refused a session reads the account only when it starts again.
+      await closeAgent();
       setSignedOut(false);
     },
     choices: () => [
@@ -831,7 +913,11 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         })),
       },
     ],
-    close: closeAgent,
+    close: async () => {
+      login?.cancel();
+      login = null;
+      await closeAgent();
+    },
   };
 }
 

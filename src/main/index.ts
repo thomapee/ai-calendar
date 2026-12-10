@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   ipcMain,
   nativeImage,
@@ -211,6 +212,7 @@ async function start(): Promise<void> {
     reveal: (p) => shell.showItemInFolder(p),
     runtime: getRuntime,
     beforeSignIn: allowForeground,
+    openUrl: (url) => shell.openExternal(url),
     emit: (event) => {
       send(EVENT_CHANNELS.agent, event);
     },
@@ -218,6 +220,10 @@ async function start(): Promise<void> {
   // Set when the app quits for its installer, which waits for it: its window, still open then,
   // must not keep it running.
   let updating = false;
+  // Back from the browser, the code copied from Google's sign-in page finishes 登入 Google.
+  app.on("browser-window-focus", () => {
+    void agent.offerSignInCode(() => clipboard.readText());
+  });
   guard = quitGuard({
     needsCleanup: () => agent.active(),
     cleanup: () => agent.dispose(),

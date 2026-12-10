@@ -10,6 +10,7 @@ import {
   ANTIGRAVITY_PROVIDER,
   agyCommand,
   antigravityProvider,
+  isSignInCode,
   PERMISSIONS,
   type AntigravityDeps,
   type PermissionRequest,
@@ -191,9 +192,8 @@ describe("antigravity", () => {
     }
   });
 
-  it("signs in with Google only on 登入 Google, letting its page come in front first", async () => {
-    const beforeSignIn = vi.fn();
-    await setup({ FAKE_AGY_AUTH: "1" }, undefined, [], { beforeSignIn });
+  it("signs in with Google only on 登入 Google, through agy's own sign-in and the page's code", async () => {
+    await setup({ FAKE_AGY_AUTH: "1" });
     expect(provider.signedOut()).toBe(false);
     const refused = await ask([user("hi")]);
     expect(refused.stopReason).toBe("error");
@@ -203,32 +203,50 @@ describe("antigravity", () => {
     expect(provider.signedOut()).toBe(true);
     expect(requests().some((r) => r.method === "authenticate")).toBe(false);
 
-    await provider.signIn();
-    expect(beforeSignIn).toHaveBeenCalledTimes(1);
-    expect(requests().find((r) => r.method === "authenticate")?.params).toEqual(
-      { methodId: "oauth-personal" },
+    const url = await provider.signIn();
+    expect(url).toBe(
+      "https://accounts.google.com/o/oauth2/auth?client_id=fake&state=s",
     );
+    expect(provider.signInUrl()).toBe(url);
+    await provider.finishSignIn("4/good");
+    expect(provider.signInUrl()).toBeNull();
     expect(provider.signedOut()).toBe(false);
     expect((await ask([user("hi")])).stopReason).toBe("stop");
   });
 
-  it("opens a new sign-in page when 登入 Google is pressed again while one waits", async () => {
-    await setup({ FAKE_AGY_AUTH: "hang" });
-    const first = provider.signIn();
-    await vi.waitFor(() =>
-      expect(requests().some((r) => r.method === "authenticate")).toBe(true),
+  it("takes from the clipboard only the code Google's page shows, or that page's address", () => {
+    for (const text of [
+      "4/0AbCdEf_gh-IjKlMnOp",
+      " 4/0AbCdEf_gh-IjKlMnOp\n",
+      "https://antigravity.google/oauth-callback?state=s&code=4/0AbC",
+    ])
+      expect(isSignInCode(text), text).toBe(true);
+    for (const text of [
+      "",
+      "4/short",
+      "我的作業筆記",
+      "4/0AbCdEf_gh-IjKlMnOp 和別的字",
+      "https://example.com/?code=4/0AbC",
+    ])
+      expect(isSignInCode(text), text).toBe(false);
+  });
+
+  it("ends the sign-in on a wrong code, and 登入 Google pressed again starts a new one", async () => {
+    await setup({ FAKE_AGY_AUTH: "1" });
+    await ask([user("hi")]);
+    await provider.signIn();
+    await expect(provider.finishSignIn("4/old")).rejects.toThrow(
+      "invalid_grant",
     );
-    expect(provider.signingIn()).toBe(true);
-    const second = provider.signIn();
-    second.catch(() => undefined);
-    // The first waits no more, and says nothing: the second is the one under way.
-    await expect(first).resolves.toBeUndefined();
-    await vi.waitFor(() =>
-      expect(
-        requests().filter((r) => r.method === "authenticate"),
-      ).toHaveLength(2),
-    );
-    expect(provider.signingIn()).toBe(true);
+    expect(provider.signInUrl()).toBeNull();
+    expect(provider.signedOut()).toBe(true);
+    // Pressed twice: the first sign-in ends, the second takes the code.
+    await provider.signIn();
+    await provider.signIn();
+    await provider.finishSignIn("4/good");
+    const logins = requests().filter((r) => r.argv?.includes("--login"));
+    expect(logins).toHaveLength(3);
+    expect(provider.signedOut()).toBe(false);
   });
 
   it("turns agy's question down when no one answers it", async () => {
@@ -333,6 +351,7 @@ describe("antigravity", () => {
     expect(provider.signedOut()).toBe(true);
     expect(provider.choices().map((c) => c.category)).toEqual(["permission"]);
     await provider.signIn();
+    await provider.finishSignIn("4/good");
     await provider.prepare();
     expect(provider.choices()).toHaveLength(3);
   });

@@ -2,12 +2,14 @@
 // JSON line each, to the file in FAKE_AGY_LOG. A prompt containing "wait" answers only when
 // cancelled; "call <tool> <json>" calls that tool on the session's first MCP server and answers
 // with the tools it lists and the call's text. FAKE_AGY_AUTH=1 refuses new sessions until
-// `authenticate`.
-import { appendFileSync } from "node:fs";
+// `authenticate`, or until `--login` was given the code 4/good.
+import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const log = process.env.FAKE_AGY_LOG;
-let authed = !process.env.FAKE_AGY_AUTH;
+/** The account `--login` saves, as agy keeps it for every later process. */
+const account = `${log}.signed-in`;
+let authed = !process.env.FAKE_AGY_AUTH || existsSync(account);
 let sessions = 0;
 let nextId = 1000;
 const waiting = new Map();
@@ -20,6 +22,24 @@ if (log)
     `${JSON.stringify({ argv: process.argv.slice(2) })}
 `,
   );
+
+if (process.argv.includes("--login")) {
+  // As `agy acp --login`: Google's link, then the code from the page it lands on.
+  process.stdout.write(
+    "Open this link in a browser to log in with Google:\n\n  https://accounts.google.com/o/oauth2/auth?client_id=fake&state=s\n\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:\n",
+  );
+  createInterface({ input: process.stdin }).once("line", (line) => {
+    if (line.trim() !== "4/good") {
+      process.stdout.write(
+        '\ncouldn\'t log in: token exchange failed: oauth2: "invalid_grant"\n',
+      );
+      process.exit(1);
+    }
+    writeFileSync(account, "");
+    process.exit(0);
+  });
+  await new Promise(() => {});
+}
 
 /** Lists the tools of an HTTP MCP server and calls one; resolves to what to answer. */
 async function callTool(server, name, args) {
@@ -102,8 +122,6 @@ async function handle(msg) {
         authMethods: [{ id: "oauth-personal", name: "Log in with Google" }],
       });
     case "authenticate":
-      // The student never finishes signing in.
-      if (process.env.FAKE_AGY_AUTH === "hang") return;
       authed = true;
       return reply({});
     case "session/new":

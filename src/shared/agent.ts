@@ -156,8 +156,8 @@ export type AgentView = {
   agyInstalling: boolean;
   /** Antigravity is the model and installed, but not signed in to Google. */
   agySignedOut: boolean;
-  /** 登入 Google is waiting for the student to sign in in the browser. */
-  agySigningIn: boolean;
+  /** Google's sign-in link while 登入 Google waits for the code its page shows; else null. */
+  agySignInUrl: string | null;
 };
 
 export type ConversationSummary = {

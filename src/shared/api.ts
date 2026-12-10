@@ -91,6 +91,7 @@ export interface Api {
   /** 安裝 Antigravity: runs its own installer, then signs in with Google. */
   agentInstallAgy(): Promise<Result>;
   agentSignInAgy(): Promise<Result>;
+  agentFinishSignInAgy(code: string): Promise<Result>;
   getAiOptions(): Promise<Result<AiOptions>>;
   setApiKey(key: string): Promise<Result>;
   removeApiKey(): Promise<Result>;
@@ -166,6 +167,7 @@ const methods = [
   "agentAnswerAgy",
   "agentInstallAgy",
   "agentSignInAgy",
+  "agentFinishSignInAgy",
   "getAiOptions",
   "setApiKey",
   "removeApiKey",

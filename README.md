@@ -19,7 +19,7 @@
 ### 第一次使用
 
 1. 設定 → AI：貼上 Gemini API 金鑰（在 [Google AI Studio](https://aistudio.google.com/apikey) 取得）。
-2. 或在對話旁的模型選 Antigravity：電腦還沒有 Antigravity CLI 時，按 AI 面板的「安裝 Antigravity」；再按「登入 Google」，在瀏覽器登入。
+2. 或在對話旁的模型選 Antigravity：電腦還沒有 Antigravity CLI 時，按 AI 面板的「安裝 Antigravity」；再按「登入 Google」，在瀏覽器登入後按頁面上的「Copy to clipboard」，回到 AI日曆 就完成了。
 
 3. 設定 → TronClass：輸入帳號和密碼，登入後會自動抓進本學期的課程和作業。
 

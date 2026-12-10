@@ -6,6 +6,7 @@ import { Composer } from "./Composer";
 import { ModelPicker } from "./ModelPicker";
 import { SubmitCard } from "./SubmitCard";
 import { AgyPermissionCard } from "./AgyPermissionCard";
+import { AgySignIn } from "./AgySignIn";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
@@ -157,20 +158,7 @@ export function AgentPanel({
               </Button>
             </div>
           ) : view.agySignedOut ? (
-            <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-              <p className="text-[15px]">Antigravity 還沒登入</p>
-              <p className="text-[13px] text-ink-soft">
-                {view.agySigningIn
-                  ? "請在瀏覽器完成登入；找不到登入頁時再按一次。"
-                  : "在瀏覽器登入你的 Google 帳號。"}
-              </p>
-              <Button
-                variant="primary"
-                onClick={() => void run(window.api.agentSignInAgy())}
-              >
-                登入 Google
-              </Button>
-            </div>
+            <AgySignIn url={view.agySignInUrl} run={run} />
           ) : view.items.length === 0 && !live ? (
             <p className="flex-1 px-4 py-8 text-center text-[13px] text-ink-soft">
               交給 AI 的事，例如：讀第1章教材整理重點

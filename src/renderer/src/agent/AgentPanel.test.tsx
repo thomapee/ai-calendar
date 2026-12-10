@@ -529,9 +529,15 @@ test("without the Antigravity CLI the panel offers to install it, keeping the mo
   expect(screen.getByRole("button", { name: "安裝中…" })).toBeDisabled();
 });
 
-test("when Antigravity is not signed in the panel offers 登入 Google, which can be pressed again", async () => {
+test("when Antigravity is not signed in the panel offers 登入 Google, then the page's link and a field for its code", async () => {
   const signIn = vi.fn(() => Promise.resolve(ok));
-  const { emit } = setup({ agentSignInAgy: signIn });
+  const finish = vi.fn<typeof window.api.agentFinishSignInAgy>(() =>
+    Promise.resolve(ok),
+  );
+  const { emit } = setup({
+    agentSignInAgy: signIn,
+    agentFinishSignInAgy: finish,
+  });
   render(<AgentPanel onOpenSettings={vi.fn()} {...idle} />);
   await screen.findByLabelText("模型");
   emit({ type: "view", view: view({ agySignedOut: true }) });
@@ -539,11 +545,15 @@ test("when Antigravity is not signed in the panel offers 登入 Google, which ca
   expect(screen.queryByRole("textbox")).toBeNull();
   await userEvent.click(screen.getByRole("button", { name: "登入 Google" }));
   expect(signIn).toHaveBeenCalledTimes(1);
-  emit({
-    type: "view",
-    view: view({ agySignedOut: true, agySigningIn: true }),
-  });
-  expect(screen.getByText(/請在瀏覽器完成登入/)).toBeInTheDocument();
-  await userEvent.click(screen.getByRole("button", { name: "登入 Google" }));
-  expect(signIn).toHaveBeenCalledTimes(2);
+
+  const url = "https://accounts.google.com/o/oauth2/auth?state=s";
+  emit({ type: "view", view: view({ agySignedOut: true, agySignInUrl: url }) });
+  expect(
+    screen.getByRole("link", { name: "瀏覽器沒有打開？按這裡開登入頁" }),
+  ).toHaveAttribute("href", url);
+  const done = screen.getByRole("button", { name: "完成" });
+  expect(done).toBeDisabled();
+  await userEvent.type(screen.getByLabelText("登入代碼"), "4/0Abc");
+  await userEvent.click(done);
+  expect(finish).toHaveBeenCalledWith("4/0Abc");
 });

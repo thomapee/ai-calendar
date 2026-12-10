@@ -7,9 +7,8 @@ let allow: ((processId: number) => boolean) | null = null;
 
 /**
  * Lets the next window another process opens come to the front, as the student's next click
- * would. agy opens Google's sign-in page from the background, and Windows keeps a background
- * process's window behind the app: the page opened unseen. Works only while the app is in front,
- * which it is when the student has just picked Antigravity or sent a message.
+ * would: the browser opening Google's sign-in page for 登入 Google, which Windows would otherwise
+ * keep behind the app. Works only while the app is in front, as it is on that click.
  */
 export function allowForeground(): void {
   if (process.platform !== "win32") return;

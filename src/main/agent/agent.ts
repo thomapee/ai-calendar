@@ -43,6 +43,7 @@ import {
   ANTIGRAVITY_PROVIDER,
   antigravityProvider,
   installAgy,
+  isSignInCode,
 } from "./antigravity";
 import { createCheckpoints } from "./checkpoints";
 import {
@@ -125,8 +126,10 @@ export type AgentDeps = {
     installed: () => boolean | Promise<boolean>;
     install: () => Promise<void>;
   };
-  /** Lets the sign-in page agy opens come in front of the app (`allowForeground`). */
+  /** Lets the browser the app opens next come in front of it (`allowForeground`). */
   beforeSignIn?: () => void;
+  /** Opens a web page in the default browser (`shell.openExternal`). */
+  openUrl?: (url: string) => Promise<void>;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -174,6 +177,9 @@ export function createAgent(deps: AgentDeps) {
   const agyCli = deps.agy ?? { installed: agyInstalled, install: installAgy };
   /** 安裝 Antigravity, while it runs. */
   let installing: Promise<void> | null = null;
+  /** Handing a code to agy's sign-in; the codes tried since the last 登入 Google. */
+  let finishing = false;
+  const tried = new Set<string>();
   let toolServer: Promise<ToolServer> | null = null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
@@ -265,7 +271,7 @@ export function createAgent(deps: AgentDeps) {
       agyMissing: missing,
       agyInstalling: installing !== null,
       agySignedOut: onAgy() && !missing && (agyReady?.signedOut() ?? false),
-      agySigningIn: agyReady?.signingIn() ?? false,
+      agySignInUrl: onAgy() ? (agyReady?.signInUrl() ?? null) : null,
     };
   }
 
@@ -302,7 +308,6 @@ export function createAgent(deps: AgentDeps) {
         server === tools.name && agyTools.some((t) => t.name === tool),
       choices: () => ai().agy,
       onOptions: () => void emitView(),
-      beforeSignIn: deps.beforeSignIn,
     }).then((p) => {
       runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
       agyReady = p;
@@ -793,22 +798,65 @@ export function createAgent(deps: AgentDeps) {
       warmAgy(true);
     },
 
-    /** 登入 Google: agy opens Google's sign-in page in front of the app; then its options load. */
+    /** 登入 Google: starts agy's sign-in and opens Google's page in the browser, in front of the app. */
     async signInAgy(): Promise<void> {
       const provider = await startAgy();
-      const signing = provider.signIn();
-      void emitView();
+      tried.clear();
+      let url: string;
       try {
-        await signing;
+        url = await provider.signIn();
       } catch (err) {
-        console.error("Signing in to agy:", err);
-        throw new ActionError(
-          "登入 Google 沒有完成，請再按一次「登入 Google」",
-        );
+        console.error("Starting agy's sign-in:", err);
+        throw new ActionError("無法開始登入 Google，請再試一次");
       } finally {
         void emitView();
       }
-      if (!provider.signedOut()) warmAgy(true);
+      deps.beforeSignIn?.();
+      try {
+        await deps.openUrl?.(url);
+      } catch (err) {
+        // The panel's link opens it too.
+        console.error("Opening Google's sign-in page:", err);
+      }
+    },
+
+    /** The code from Google's page, pasted or copied, finishes 登入 Google; then agy's options load. */
+    async finishSignInAgy(code: string): Promise<void> {
+      const provider = agyReady;
+      if (!provider?.signInUrl())
+        throw new ActionError("請先按「登入 Google」");
+      if (finishing || !code.trim()) return;
+      finishing = true;
+      tried.add(code.trim());
+      try {
+        await provider.finishSignIn(code);
+      } catch (err) {
+        console.error("Finishing agy's sign-in:", err);
+        throw new ActionError(
+          "登入沒有完成：代碼不對或已過期，請再按一次「登入 Google」",
+        );
+      } finally {
+        finishing = false;
+        void emitView();
+      }
+      warmAgy(true);
+    },
+
+    /**
+     * The window came back while 登入 Google waits: when the student copied the code from Google's
+     * page, it finishes the sign-in. `read` reads the clipboard, only then; anything but such a
+     * code is left alone.
+     */
+    async offerSignInCode(read: () => Promise<string>): Promise<void> {
+      if (!agyReady?.signInUrl() || finishing) return;
+      const text = (await read()).trim();
+      if (!isSignInCode(text) || tried.has(text)) return;
+      try {
+        await this.finishSignInAgy(text);
+      } catch (err) {
+        error = err instanceof Error ? err.message : String(err);
+        void emitView();
+      }
     },
 
     /** The option the student picked on agy's question, or null to turn it down. */

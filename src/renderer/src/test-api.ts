@@ -22,7 +22,7 @@ export const emptyAgentView: AgentView = {
   agyMissing: false,
   agyInstalling: false,
   agySignedOut: false,
-  agySigningIn: false,
+  agySignInUrl: null,
 };
 
 export const testAiOptions: AiOptions = {
@@ -79,6 +79,7 @@ export function fakeApi(state: AppState, overrides: Partial<Api> = {}): Api {
     agentAnswerAgy: () => ok(undefined),
     agentInstallAgy: () => ok(undefined),
     agentSignInAgy: () => ok(undefined),
+    agentFinishSignInAgy: () => ok(undefined),
     getAiOptions: () => ok(testAiOptions),
     setApiKey: () => ok(undefined),
     removeApiKey: () => ok(undefined),
