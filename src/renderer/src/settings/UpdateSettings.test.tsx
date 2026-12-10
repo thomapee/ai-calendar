@@ -1,0 +1,62 @@
+import { act, render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import type { UpdateProgress } from "../../../shared/update";
+import { fakeApi } from "../test-api";
+import { testState } from "../test-state";
+import { UpdateSettings } from "./UpdateSettings";
+
+test("shows the version and says when it is the newest", async () => {
+  window.api = fakeApi(testState());
+  render(<UpdateSettings />);
+  expect(await screen.findByText("目前版本 1.0.0")).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "檢查更新" }));
+  expect(
+    await screen.findByText("目前版本 1.0.0，已是最新版。"),
+  ).toBeInTheDocument();
+});
+
+test("updates to a newer version, showing the download's progress", async () => {
+  let progress: (p: UpdateProgress) => void = () => {};
+  const updateApp = vi.fn(() => new Promise<never>(() => {}));
+  window.api = fakeApi(testState(), {
+    checkUpdate: () =>
+      Promise.resolve({
+        ok: true,
+        value: { current: "1.0.0", latest: "1.1.0" },
+      }),
+    updateApp,
+    onUpdateProgress: (cb) => {
+      progress = cb;
+      return () => {};
+    },
+  });
+  render(<UpdateSettings />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "檢查更新" }),
+  );
+  expect(
+    await screen.findByText("目前版本 1.0.0，有新版 1.1.0。"),
+  ).toBeInTheDocument();
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  expect(updateApp).toHaveBeenCalled();
+  act(() => progress({ received: 50, total: 200 }));
+  expect(screen.getByRole("status")).toHaveTextContent("下載中 25%");
+});
+
+test("shows why checking failed", async () => {
+  window.api = fakeApi(testState(), {
+    checkUpdate: () =>
+      Promise.resolve({
+        ok: false,
+        error: "無法連線到 GitHub，請確認網路後再試一次",
+      }),
+  });
+  render(<UpdateSettings />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "檢查更新" }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "無法連線到 GitHub",
+  );
+  expect(screen.getByRole("button", { name: "檢查更新" })).toBeEnabled();
+});

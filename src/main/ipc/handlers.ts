@@ -56,6 +56,7 @@ import type {
   TronClassDownload,
   TronClassSubmit,
 } from "../tronclass";
+import type { Updater } from "../update";
 
 const UNEXPECTED = "發生錯誤，請再試一次";
 
@@ -104,6 +105,10 @@ export type HandlerDeps = {
   downloadTronClass: TronClassDownload;
   /** 繳交到 TronClass: only from the student's click, never the AI. */
   submitToTronClass: TronClassSubmit;
+  /** 檢查更新 and 更新. */
+  updater: Pick<Updater, "check" | "update">;
+  /** The app's version. */
+  version: string;
   /** 清空所有資料: deletes everything the app keeps and starts it again. */
   clearAllData: () => Promise<void>;
   /** Sends the window a new state, when there is a window. */
@@ -124,6 +129,8 @@ export function createHandlers(
     checkTronClass,
     downloadTronClass,
     submitToTronClass,
+    updater,
+    version,
     clearAllData,
     push,
   }: HandlerDeps,
@@ -281,6 +288,10 @@ export function createHandlers(
       run(() => downloadTronClass(parse(tronClassDownloadSchema, input))),
     submitToTronClass: (input: TronClassSubmitInput) =>
       run(() => submitToTronClass(parse(tronClassSubmitSchema, input))),
+
+    appVersion: () => run(() => Promise.resolve(version)),
+    checkUpdate: () => run(() => updater.check()),
+    updateApp: () => run(() => updater.update()),
 
     clearAllData: () => run(() => clearAllData()),
 

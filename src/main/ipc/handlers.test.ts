@@ -42,6 +42,11 @@ function make(notice: string | null) {
     checkTronClass,
     downloadTronClass: () => Promise.reject(new Error("unused")),
     submitToTronClass: () => Promise.reject(new Error("unused")),
+    updater: {
+      check: () => Promise.resolve({ current: "1.0.0", latest: null }),
+      update: () => Promise.reject(new ActionError("已是最新版")),
+    },
+    version: "1.0.0",
     clearAllData: () => Promise.resolve(),
     push: (s) => void pushed.push(s.notice),
   });

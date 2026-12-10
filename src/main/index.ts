@@ -5,6 +5,7 @@ import {
   dialog,
   ipcMain,
   nativeImage,
+  net,
   safeStorage,
   session,
   shell,
@@ -37,6 +38,7 @@ import { quitGuard, startFailureMessage } from "./lifecycle";
 import { removeAfterExit, resetApp } from "./reset";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
+import { createUpdater } from "./update";
 import {
   createCredentialStore,
   createElectronTransport,
@@ -229,6 +231,22 @@ async function start(): Promise<void> {
     checkTronClass,
     downloadTronClass,
     submitToTronClass: createTronClassSubmit({ tronclass, store, defaultRoot }),
+    updater: createUpdater({
+      version: app.getVersion(),
+      dir: path.join(app.getPath("temp"), "ai-calendar-update"),
+      fetch: (url) => net.fetch(url),
+      onProgress: (progress) => send(EVENT_CHANNELS.update, progress),
+      // As electron-updater runs it: silent, as an update (the student's data stays), and
+      // reopening the app when done. It waits for this app to close.
+      install: (installer) => {
+        spawn(installer, ["--updated", "/S", "--force-run"], {
+          detached: true,
+          stdio: "ignore",
+        }).unref();
+        app.quit();
+      },
+    }),
+    version: app.getVersion(),
     clearAllData: () =>
       resetApp({
         userData,

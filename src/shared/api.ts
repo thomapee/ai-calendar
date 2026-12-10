@@ -26,6 +26,7 @@ import type {
   Scope,
   WeekSettingsPatch,
 } from "./types";
+import type { UpdateCheck, UpdateProgress } from "./update";
 
 export type Result<T = void> =
   { ok: true; value: T } | { ok: false; error: string };
@@ -105,6 +106,13 @@ export interface Api {
   /** 繳交到 TronClass: hands in files from a linked 作業's 產出; resolves to a short summary. */
   submitToTronClass(input: TronClassSubmitInput): Promise<Result<string>>;
 
+  /** The app's version. */
+  appVersion(): Promise<Result<string>>;
+  /** 檢查更新: asks GitHub for the newest release. */
+  checkUpdate(): Promise<Result<UpdateCheck>>;
+  /** 更新: downloads the newest version and installs it; the app then closes and reopens. */
+  updateApp(): Promise<Result>;
+
   /** 清空所有資料: the folders go to the Recycle Bin, the rest is deleted, the app restarts. */
   clearAllData(): Promise<Result>;
   undo(): Promise<Result<string | null>>;
@@ -115,13 +123,19 @@ export interface Api {
   onDownloadProgress(
     cb: (progress: TronClassDownloadProgress) => void,
   ): () => void;
+  /** How much of the new version 更新 has downloaded. */
+  onUpdateProgress(cb: (progress: UpdateProgress) => void): () => void;
   /** The disk path of a file dropped on the window. */
   pathForFile(file: File): string;
 }
 
 export type InvokeMethod = Exclude<
   keyof Api,
-  "onState" | "onAgent" | "onDownloadProgress" | "pathForFile"
+  | "onState"
+  | "onAgent"
+  | "onDownloadProgress"
+  | "onUpdateProgress"
+  | "pathForFile"
 >;
 
 const methods = [
@@ -158,6 +172,9 @@ const methods = [
   "checkTronClass",
   "downloadTronClass",
   "submitToTronClass",
+  "appVersion",
+  "checkUpdate",
+  "updateApp",
   "clearAllData",
   "undo",
   "redo",
@@ -177,4 +194,5 @@ export const EVENT_CHANNELS = {
   state: "app:state",
   agent: "agent:event",
   download: "tronclass:download",
+  update: "app:update-progress",
 };

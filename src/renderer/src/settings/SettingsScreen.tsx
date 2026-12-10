@@ -5,6 +5,7 @@ import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button, Field, inputClass, useInlineError } from "../ui";
 import { AiSettings } from "./AiSettings";
 import { TronClassSettings } from "./TronClassSettings";
+import { UpdateSettings } from "./UpdateSettings";
 
 /** The 工作資料夾 as the student knows it. */
 const displayRoot = (data: AppState["data"]) =>
@@ -112,6 +113,8 @@ export function SettingsScreen({
           <AiSettings settings={settings.ai} />
 
           <TronClassSettings />
+
+          <UpdateSettings />
 
           <section>
             <h2 className="mb-1 text-[15px] font-semibold">清空所有資料</h2>
