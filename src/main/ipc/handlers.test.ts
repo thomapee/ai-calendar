@@ -113,6 +113,8 @@ const agent: HandlerDeps["agent"] = {
   installAgy: () => Promise.resolve(),
   signInAgy: () => Promise.resolve(),
   finishSignInAgy: () => Promise.resolve(),
+  cancelSignInAgy: () => undefined,
+  agyQuota: () => Promise.resolve({ plan: null, groups: [] }),
   refresh: () => Promise.resolve(),
 };
 beforeEach(() => {

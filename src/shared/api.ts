@@ -1,6 +1,7 @@
 import type {
   AgentEvent,
   AgentView,
+  AgyQuota,
   AiContext,
   AiOptions,
   ConversationSummary,
@@ -92,6 +93,8 @@ export interface Api {
   agentInstallAgy(): Promise<Result>;
   agentSignInAgy(): Promise<Result>;
   agentFinishSignInAgy(code: string): Promise<Result>;
+  agentCancelSignInAgy(): Promise<Result>;
+  agentAgyQuota(): Promise<Result<AgyQuota>>;
   getAiOptions(): Promise<Result<AiOptions>>;
   setApiKey(key: string): Promise<Result>;
   removeApiKey(): Promise<Result>;
@@ -168,6 +171,8 @@ const methods = [
   "agentInstallAgy",
   "agentSignInAgy",
   "agentFinishSignInAgy",
+  "agentCancelSignInAgy",
+  "agentAgyQuota",
   "getAiOptions",
   "setApiKey",
   "removeApiKey",

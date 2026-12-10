@@ -12,6 +12,7 @@ import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import type { AgyQuota } from "../../shared/agent";
 import { AcpError, startAcp, type AcpConnection } from "./acp";
 import type { ModelRuntime } from "./pi";
 
@@ -29,7 +30,13 @@ export const ANTIGRAVITY_MODEL = "antigravity";
 export const AGY_MISSING = "找不到 Antigravity CLI，請按「安裝 Antigravity」";
 
 /** How agy is started, and the settings file it reads at start (`settings.json`). */
-type Command = { command: string; args: string[]; settings?: string };
+export type Command = {
+  command: string;
+  args: string[];
+  settings?: string;
+  /** The arguments that print the account's quota as JSON; `usage --json` by default. */
+  usage?: string[];
+};
 
 /** A question agy asks before it acts, with agy's own answers. */
 export type PermissionRequest = {
@@ -301,6 +308,35 @@ export function isSignInCode(text: string): boolean {
   );
 }
 
+/** How long `agy usage` may take; it asks Google, about three seconds. */
+const QUOTA_TIMEOUT_MS = 30_000;
+
+/** The groups and limits in what `agy usage --json` prints. */
+export function quotaOf(json: string, plan: string | null): AgyQuota {
+  const isObj = (v: unknown): v is Record<string, unknown> =>
+    typeof v === "object" && v !== null && !Array.isArray(v);
+  const parsed: unknown = JSON.parse(json);
+  const data =
+    isObj(parsed) && isObj(parsed.command) && isObj(parsed.command.data)
+      ? parsed.command.data
+      : {};
+  const groups = (Array.isArray(data.groups) ? data.groups : []).filter(isObj);
+  return {
+    plan,
+    groups: groups.map((g) => ({
+      name: typeof g.name === "string" ? g.name : "",
+      limits: (Array.isArray(g.buckets) ? g.buckets : [])
+        .filter(isObj)
+        .filter((b) => typeof b.remaining_fraction === "number")
+        .map((b) => ({
+          window: typeof b.window === "string" ? b.window : "",
+          remaining: b.remaining_fraction as number,
+          resetsAt: typeof b.reset_time === "string" ? b.reset_time : null,
+        })),
+    })),
+  };
+}
+
 /** agy's own sign-in, `agy acp --login`, waiting for the code Google's page shows. */
 export type Login = {
   /** Google's sign-in link, once agy has printed it. */
@@ -346,8 +382,11 @@ export function startLogin({ command, args }: Command, cwd: string): Login {
         out += chunk;
         const link = /https:\/\/accounts\.google\.com\/\S+/.exec(out)?.[0];
         if (link && !login.url) {
-          login.url = link;
-          resolve(link);
+          // Google asks which account first, so another one is as easy to pick.
+          const url = new URL(link);
+          url.searchParams.set("prompt", "select_account consent");
+          login.url = url.toString();
+          resolve(login.url);
         }
       });
       void exited.then(() =>
@@ -382,6 +421,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   signInUrl: () => string | null;
   signIn: () => Promise<string>;
   finishSignIn: (code: string) => Promise<void>;
+  cancelSignIn: () => void;
+  quota: () => Promise<AgyQuota>;
   close: () => Promise<void>;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
@@ -400,6 +441,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   let signedOut = false;
   /** 登入 Google under way, waiting for the code. */
   let login: Login | null = null;
+  /** The account's plan, as the last session told. */
+  let plan: string | null = null;
 
   function setSignedOut(value: boolean): void {
     if (signedOut === value) return;
@@ -560,7 +603,11 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     cwd: string,
     mcpServers: unknown[],
   ): Promise<Thread> {
-    type Created = { sessionId: string; configOptions?: ConfigOption[] };
+    type Created = {
+      sessionId: string;
+      configOptions?: ConfigOption[];
+      _meta?: { antigravity?: { tier?: { name?: unknown } } };
+    };
     let created: Created;
     try {
       created = await a.acp.request<Created>("session/new", {
@@ -572,6 +619,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       throw err;
     }
     setSignedOut(false);
+    const tier = created._meta?.antigravity?.tier?.name;
+    if (typeof tier === "string") plan = tier;
     const config = Array.isArray(created.configOptions)
       ? created.configOptions
       : [];
@@ -881,9 +930,38 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         if (login === mine) login = null;
         deps.onOptions?.();
       }
-      // The agy that refused a session reads the account only when it starts again.
+      // The agy that refused a session, or has the other account, reads it only when it starts
+      // again.
       await closeAgent();
+      plan = null;
       setSignedOut(false);
+    },
+    /** Ends a sign-in that waits, such as 切換 Google 帳號 thought better of. */
+    cancelSignIn: () => {
+      login?.cancel();
+      login = null;
+      deps.onOptions?.();
+    },
+    /** The account's quota, as `agy usage` tells it. */
+    quota: async () => {
+      const { command: exe, usage = ["usage", "--json"] } = command();
+      const out = await new Promise<string>((resolve, reject) => {
+        execFile(
+          exe,
+          usage,
+          {
+            cwd: deps.cwd(),
+            windowsHide: true,
+            timeout: QUOTA_TIMEOUT_MS,
+            maxBuffer: 1 << 20,
+          },
+          (err, stdout) => {
+            if (err) reject(new Error(err.message));
+            else resolve(stdout);
+          },
+        );
+      });
+      return quotaOf(out, plan);
     },
     choices: () => [
       ...AGY_CHOICES.flatMap((category) => {

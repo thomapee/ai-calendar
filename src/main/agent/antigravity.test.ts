@@ -12,6 +12,7 @@ import {
   antigravityProvider,
   isSignInCode,
   PERMISSIONS,
+  quotaOf,
   type AntigravityDeps,
   type PermissionRequest,
 } from "./antigravity";
@@ -46,6 +47,7 @@ describe("antigravity", () => {
         command: exe ?? process.execPath,
         args: [script],
         settings: path.join(dir, "agy", "settings.json"),
+        usage: [script, "usage"],
       }),
       mcpServers: () => mcpServers,
       ...more,
@@ -204,14 +206,67 @@ describe("antigravity", () => {
     expect(requests().some((r) => r.method === "authenticate")).toBe(false);
 
     const url = await provider.signIn();
+    // Google asks which account first.
     expect(url).toBe(
-      "https://accounts.google.com/o/oauth2/auth?client_id=fake&state=s",
+      "https://accounts.google.com/o/oauth2/auth?client_id=fake&state=s&prompt=select_account+consent",
     );
     expect(provider.signInUrl()).toBe(url);
     await provider.finishSignIn("4/good");
     expect(provider.signInUrl()).toBeNull();
     expect(provider.signedOut()).toBe(false);
     expect((await ask([user("hi")])).stopReason).toBe("stop");
+  });
+
+  it("switches to another account while signed in, or gives the switch up", async () => {
+    await setup();
+    await provider.prepare();
+    await provider.signIn();
+    provider.cancelSignIn();
+    expect(provider.signInUrl()).toBeNull();
+    await expect(provider.finishSignIn("4/good")).rejects.toThrow(
+      "no sign-in under way",
+    );
+
+    await provider.signIn();
+    await provider.finishSignIn("4/good");
+    // agy starts again, with the other account.
+    expect((await ask([user("hi")])).stopReason).toBe("stop");
+    const agents = requests().filter(
+      (r) => r.argv && !r.argv.includes("--login"),
+    );
+    expect(agents).toHaveLength(2);
+  });
+
+  it("reads the quota with agy usage, and the plan from agy's session", async () => {
+    await setup();
+    await provider.prepare();
+    expect(await provider.quota()).toEqual({
+      plan: "Google AI Pro",
+      groups: [
+        {
+          name: "Gemini Models",
+          limits: [
+            {
+              window: "weekly",
+              remaining: 0.55,
+              resetsAt: "2026-12-14T16:17:29Z",
+            },
+            { window: "5h", remaining: 0.1, resetsAt: "2026-12-10T16:38:04Z" },
+          ],
+        },
+      ],
+    });
+    // What it cannot read is left out.
+    expect(
+      quotaOf(
+        JSON.stringify({
+          command: {
+            data: { groups: [{ name: "X", buckets: [{ window: "5h" }] }, 3] },
+          },
+        }),
+        null,
+      ),
+    ).toEqual({ plan: null, groups: [{ name: "X", limits: [] }] });
   });
 
   it("takes from the clipboard only the code Google's page shows, or that page's address", () => {

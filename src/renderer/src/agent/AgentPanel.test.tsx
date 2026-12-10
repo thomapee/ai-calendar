@@ -557,3 +557,74 @@ test("when Antigravity is not signed in the panel offers 登入 Google, then the
   await userEvent.click(done);
   expect(finish).toHaveBeenCalledWith("4/0Abc");
 });
+
+test("on Antigravity 額度 shows the plan and what is left of each limit, and 切換 Google 帳號 signs in again, which 取消 gives up", async () => {
+  const signIn = vi.fn(() => Promise.resolve(ok));
+  const cancel = vi.fn(() => Promise.resolve(ok));
+  const { emit } = setup({
+    agentSignInAgy: signIn,
+    agentCancelSignInAgy: cancel,
+    agentAgyQuota: () =>
+      Promise.resolve({
+        ok: true as const,
+        value: {
+          plan: "Google AI Pro",
+          groups: [
+            {
+              name: "Gemini Models",
+              limits: [
+                {
+                  window: "weekly",
+                  remaining: 0.554,
+                  resetsAt: "2026-12-14T16:17:29Z",
+                },
+                { window: "5h", remaining: 0.1, resetsAt: null },
+              ],
+            },
+          ],
+        },
+      }),
+  });
+  const data = testState().data;
+  data.settings.ai = { ...data.settings.ai, model: "antigravity", agy: {} };
+  render(<AgentPanel onOpenSettings={vi.fn()} {...idle} data={data} />);
+  await screen.findByLabelText("模型");
+  // Until agy, signed in, lists its options, there is none.
+  expect(screen.queryByRole("button", { name: "額度" })).toBeNull();
+  emit({
+    type: "view",
+    view: view({
+      agyOptions: [
+        {
+          category: "model",
+          value: "neon",
+          options: [{ value: "neon", name: "Gemini 4 Neon" }],
+        },
+      ],
+    }),
+  });
+  await userEvent.click(screen.getByRole("button", { name: "額度" }));
+  const quota = screen.getByRole("dialog", { name: "Antigravity 額度" });
+  expect(await within(quota).findByText("方案：Google AI Pro")).toBeVisible();
+  expect(within(quota).getByText("Gemini 模型")).toBeInTheDocument();
+  expect(within(quota).getByText("本週剩 55%")).toBeInTheDocument();
+  expect(
+    within(quota).getByRole("meter", { name: "Gemini 模型5 小時內剩下的額度" }),
+  ).toHaveAttribute("aria-valuenow", "10");
+
+  await userEvent.click(
+    within(quota).getByRole("button", { name: "切換 Google 帳號" }),
+  );
+  expect(signIn).toHaveBeenCalledTimes(1);
+  emit({
+    type: "view",
+    view: view({
+      agyOptions: [],
+      agySignInUrl: "https://accounts.google.com/o/oauth2/auth?state=s",
+    }),
+  });
+  expect(screen.getByText("切換 Google 帳號")).toBeInTheDocument();
+  expect(screen.queryByLabelText("給 AI 的訊息")).toBeNull();
+  await userEvent.click(screen.getByRole("button", { name: "取消" }));
+  expect(cancel).toHaveBeenCalledTimes(1);
+});

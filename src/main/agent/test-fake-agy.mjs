@@ -2,7 +2,7 @@
 // JSON line each, to the file in FAKE_AGY_LOG. A prompt containing "wait" answers only when
 // cancelled; "call <tool> <json>" calls that tool on the session's first MCP server and answers
 // with the tools it lists and the call's text. FAKE_AGY_AUTH=1 refuses new sessions until
-// `authenticate`, or until `--login` was given the code 4/good.
+// `authenticate`, or until `--login` was given a code that starts 4/good.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -23,13 +23,47 @@ if (log)
 `,
   );
 
+if (process.argv.includes("usage")) {
+  // As `agy usage --json`, trimmed to what the app reads.
+  process.stdout.write(
+    JSON.stringify({
+      status: "SUCCESS",
+      command: {
+        name: "usage",
+        data: {
+          groups: [
+            {
+              name: "Gemini Models",
+              buckets: [
+                {
+                  id: "gemini-weekly",
+                  window: "weekly",
+                  remaining_fraction: 0.55,
+                  reset_time: "2026-12-14T16:17:29Z",
+                },
+                {
+                  id: "gemini-5h",
+                  window: "5h",
+                  remaining_fraction: 0.1,
+                  reset_time: "2026-12-10T16:38:04Z",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    }),
+  );
+  process.exit(0);
+}
+
 if (process.argv.includes("--login")) {
   // As `agy acp --login`: Google's link, then the code from the page it lands on.
   process.stdout.write(
     "Open this link in a browser to log in with Google:\n\n  https://accounts.google.com/o/oauth2/auth?client_id=fake&state=s\n\nThen paste the authorization code, or the full URL of the page you land on, and press Enter:\n",
   );
   createInterface({ input: process.stdin }).once("line", (line) => {
-    if (line.trim() !== "4/good") {
+    if (!line.trim().startsWith("4/good")) {
       process.stdout.write(
         '\ncouldn\'t log in: token exchange failed: oauth2: "invalid_grant"\n',
       );
@@ -132,7 +166,11 @@ async function handle(msg) {
           error: { code: -32000, message: "Authentication required" },
         });
       mcpOf.set(`s${++sessions}`, p.mcpServers ?? []);
-      return reply({ sessionId: `s${sessions}`, configOptions: config() });
+      return reply({
+        sessionId: `s${sessions}`,
+        configOptions: config(),
+        _meta: { antigravity: { tier: { name: "Google AI Pro" } } },
+      });
     case "session/set_config_option":
       return reply({
         configOptions: config().map((o) =>

@@ -43,7 +43,8 @@ const AGY_LABELS: Record<AgyOption["category"], string> = {
 
 /**
  * The model and 思考程度 beside the chat. On Antigravity its own model, 思考程度 and 權限
- * follow, as it lists them, each a menu with what every choice does. A change applies from the next message, so it is locked while the AI works.
+ * follow, as it lists them, each a menu with what every choice does. A change applies from the
+ * next message, so it is locked while the AI works.
  */
 export function ModelPicker({
   settings,
@@ -57,6 +58,20 @@ export function ModelPicker({
   agyOptions: readonly AgyOption[];
 }) {
   const onAgy = settings.model === "antigravity";
+  const agyMenu = (option: AgyOption) => (
+    <AgyChoiceMenu
+      key={option.category}
+      label={AGY_LABELS[option.category]}
+      option={option}
+      disabled={disabled}
+      onPick={(value) => onChange({ agy: { [option.category]: value } })}
+      {...(option.category === "permission" && {
+        icons: PERMISSION_ICONS,
+        // At the end of the row, as in agy's own app.
+        className: "ml-auto",
+      })}
+    />
+  );
   return (
     <div className="flex flex-wrap items-center gap-0.5 px-2 pb-1">
       <PlainSelect
@@ -74,20 +89,7 @@ export function ModelPicker({
         ))}
       </PlainSelect>
       {onAgy ? (
-        agyOptions.map((option) => (
-          <AgyChoiceMenu
-            key={option.category}
-            label={AGY_LABELS[option.category]}
-            option={option}
-            disabled={disabled}
-            onPick={(value) => onChange({ agy: { [option.category]: value } })}
-            {...(option.category === "permission" && {
-              icons: PERMISSION_ICONS,
-              // At the end of the row, as in agy's own app.
-              className: "ml-auto",
-            })}
-          />
-        ))
+        agyOptions.map(agyMenu)
       ) : (
         <PlainSelect
           aria-label="思考程度"

@@ -3,23 +3,29 @@ import type { Result } from "../../../shared/api";
 import { Button, inputClass } from "../ui";
 
 /**
- * Antigravity not signed in: 登入 Google opens Google's page in the browser. When it is signed in
+ * Antigravity not signed in, or 切換 Google 帳號 under way: 登入 Google opens Google's page in
+ * the browser, which asks which account first. When it is signed in
  * there, the page shows a code: copied, the app takes it as the student comes back; it can also
  * be pasted here. The link opens the page again when the browser did not.
  */
 export function AgySignIn({
   url,
+  switching,
   run,
 }: {
   /** Google's sign-in link while the sign-in waits for its code. */
   url: string | null;
+  /** Signed in already: another account is being picked, which 取消 gives up. */
+  switching: boolean;
   run: (call: Promise<Result<unknown>>) => Promise<boolean>;
 }) {
   const [code, setCode] = useState("");
 
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-3 px-6 text-center">
-      <p className="text-[15px]">Antigravity 還沒登入</p>
+      <p className="text-[15px]">
+        {switching ? "切換 Google 帳號" : "Antigravity 還沒登入"}
+      </p>
       {url === null ? (
         <>
           <p className="text-[13px] text-ink-soft">
@@ -65,6 +71,11 @@ export function AgySignIn({
               完成
             </Button>
           </form>
+          {switching && (
+            <Button onClick={() => void run(window.api.agentCancelSignInAgy())}>
+              取消
+            </Button>
+          )}
         </>
       )}
     </div>

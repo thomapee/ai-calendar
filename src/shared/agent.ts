@@ -133,6 +133,24 @@ export type AgyOption = {
   options: { value: string; name: string; description?: string }[];
 };
 
+/** Antigravity's quota: how much of each limit is left, for each group of models. */
+export type AgyQuota = {
+  /** The account's plan, such as Google AI Pro, once agy has said. */
+  plan: string | null;
+  groups: {
+    /** agy's name for the group, such as Gemini Models. */
+    name: string;
+    limits: {
+      /** weekly, or 5h. */
+      window: string;
+      /** The part left, 0 to 1. */
+      remaining: number;
+      /** When it is full again (ISO 8601). */
+      resetsAt: string | null;
+    }[];
+  }[];
+};
+
 export type AgentView = {
   conversationId: string | null;
   title: string;

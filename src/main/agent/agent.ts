@@ -15,6 +15,7 @@ import type {
   FileRestoreSummary,
   SubmitRequest,
   AgyPermission,
+  AgyQuota,
 } from "../../shared/agent";
 import { runsWhenOpened } from "../../shared/attachments";
 import { ActionError } from "../actions";
@@ -44,6 +45,7 @@ import {
   antigravityProvider,
   installAgy,
   isSignInCode,
+  type Command,
 } from "./antigravity";
 import { createCheckpoints } from "./checkpoints";
 import {
@@ -125,11 +127,15 @@ export type AgentDeps = {
   agy?: {
     installed: () => boolean | Promise<boolean>;
     install: () => Promise<void>;
+    /** The agy to run; `agyCommand()` by default (tests). */
+    command?: () => Command;
   };
   /** Lets the browser the app opens next come in front of it (`allowForeground`). */
   beforeSignIn?: () => void;
   /** Opens a web page in the default browser (`shell.openExternal`). */
   openUrl?: (url: string) => Promise<void>;
+  /** Reads the clipboard's text, for the code Google's sign-in page copies there. */
+  readClipboard?: () => Promise<string>;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -299,6 +305,7 @@ export function createAgent(deps: AgentDeps) {
       headers: [],
     };
     return (agy ??= antigravityProvider({
+      ...(deps.agy?.command && { command: deps.agy.command }),
       cwd: root,
       mcpServers: () => [tools],
       toolNames: () => agyTools.map((t) => t.name),
@@ -802,6 +809,9 @@ export function createAgent(deps: AgentDeps) {
     async signInAgy(): Promise<void> {
       const provider = await startAgy();
       tried.clear();
+      // A code from an earlier sign-in, still on the clipboard, is not this one's.
+      const before = (await deps.readClipboard?.())?.trim() ?? "";
+      if (isSignInCode(before)) tried.add(before);
       let url: string;
       try {
         url = await provider.signIn();
@@ -842,14 +852,30 @@ export function createAgent(deps: AgentDeps) {
       warmAgy(true);
     },
 
+    /** Ends a sign-in that waits, such as 切換 Google 帳號 thought better of. */
+    cancelSignInAgy(): void {
+      agyReady?.cancelSignIn();
+      void emitView();
+    },
+
+    /** Antigravity's quota for the 額度 menu: the account's plan and what is left of each limit. */
+    async agyQuota(): Promise<AgyQuota> {
+      try {
+        return await (await startAgy()).quota();
+      } catch (err) {
+        console.error("Reading agy's quota:", err);
+        throw new ActionError("讀不到 Antigravity 的額度，請稍後再試");
+      }
+    },
+
     /**
      * The window came back while 登入 Google waits: when the student copied the code from Google's
-     * page, it finishes the sign-in. `read` reads the clipboard, only then; anything but such a
-     * code is left alone.
+     * page since 登入 Google, it finishes the sign-in. The clipboard is read only then; anything
+     * but such a code is left alone.
      */
-    async offerSignInCode(read: () => Promise<string>): Promise<void> {
-      if (!agyReady?.signInUrl() || finishing) return;
-      const text = (await read()).trim();
+    async offerSignInCode(): Promise<void> {
+      if (!agyReady?.signInUrl() || finishing || !deps.readClipboard) return;
+      const text = (await deps.readClipboard()).trim();
       if (!isSignInCode(text) || tried.has(text)) return;
       try {
         await this.finishSignInAgy(text);

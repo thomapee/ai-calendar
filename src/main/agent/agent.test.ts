@@ -63,6 +63,8 @@ async function setup(
     tronclass?: boolean;
     /** What 繳交到 TronClass does. */
     submitHomework?: () => Promise<void>;
+    /** agy, the clipboard and the browser, for Antigravity (with `provider` left out). */
+    agy?: Pick<AgentDeps, "agy" | "readClipboard" | "openUrl" | "provider">;
   } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
@@ -120,6 +122,7 @@ async function setup(
       },
       liveInterval: 0,
       now: () => clock,
+      ...options.agy,
     });
   const setNow = (d: Date) => {
     clock = d;
@@ -1018,5 +1021,70 @@ describe("attachments", () => {
       ).rejects.toThrow("檔案已不在");
       expect(s.opened).toEqual([]);
     });
+  });
+});
+
+describe("Antigravity's sign-in", () => {
+  afterEach(() => {
+    delete process.env.FAKE_AGY_AUTH;
+    delete process.env.FAKE_AGY_LOG;
+  });
+
+  it("takes the code copied from Google's page as the student comes back, not one copied before 登入 Google", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
+    Object.assign(process.env, {
+      FAKE_AGY_AUTH: "1",
+      FAKE_AGY_LOG: path.join(dir, "log.jsonl"),
+    });
+    let clipboard = "4/0Aold-code-from-an-earlier-sign-in";
+    const opened: string[] = [];
+    const s = await setup({
+      agy: {
+        // Antigravity runs on agy, not on the faux provider of the other tests.
+        provider: undefined,
+        agy: {
+          installed: () => true,
+          install: () => Promise.resolve(),
+          command: () => ({
+            command: process.execPath,
+            args: [path.join(__dirname, "test-fake-agy.mjs")],
+            settings: path.join(dir, "settings.json"),
+          }),
+        },
+        readClipboard: () => Promise.resolve(clipboard),
+        openUrl: (url) => {
+          opened.push(url);
+          return Promise.resolve();
+        },
+      },
+    });
+    try {
+      await updateAiSettings(s.store, { model: "antigravity" });
+      // agy runs in the 工作資料夾, which the app has made by then.
+      await mkdir(s.root, { recursive: true });
+      await vi.waitFor(
+        async () => expect((await s.agent.view()).agySignedOut).toBe(true),
+        { timeout: 10_000 },
+      );
+      await s.agent.signInAgy();
+      expect(opened).toEqual([
+        expect.stringMatching(/^https:\/\/accounts\.google\.com\//),
+      ]);
+      // Back from the browser with the old code still on the clipboard: it is not tried.
+      await s.agent.offerSignInCode();
+      expect((await s.agent.view()).agySignInUrl).toBe(opened[0]);
+      // Something else copied meanwhile is left alone too.
+      clipboard = "期末報告第二段";
+      await s.agent.offerSignInCode();
+      expect((await s.agent.view()).agySignInUrl).toBe(opened[0]);
+
+      clipboard = "4/good-code-copied-from-the-page";
+      await s.agent.offerSignInCode();
+      const view = await s.agent.view();
+      expect(view.agySignInUrl).toBeNull();
+      expect(view.agySignedOut).toBe(false);
+    } finally {
+      await s.agent.dispose();
+    }
   });
 });

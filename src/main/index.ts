@@ -213,6 +213,7 @@ async function start(): Promise<void> {
     runtime: getRuntime,
     beforeSignIn: allowForeground,
     openUrl: (url) => shell.openExternal(url),
+    readClipboard: () => clipboard.readText(),
     emit: (event) => {
       send(EVENT_CHANNELS.agent, event);
     },
@@ -222,7 +223,7 @@ async function start(): Promise<void> {
   let updating = false;
   // Back from the browser, the code copied from Google's sign-in page finishes 登入 Google.
   app.on("browser-window-focus", () => {
-    void agent.offerSignInCode(() => clipboard.readText());
+    void agent.offerSignInCode();
   });
   guard = quitGuard({
     needsCleanup: () => agent.active(),

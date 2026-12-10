@@ -7,6 +7,7 @@ import { ModelPicker } from "./ModelPicker";
 import { SubmitCard } from "./SubmitCard";
 import { AgyPermissionCard } from "./AgyPermissionCard";
 import { AgySignIn } from "./AgySignIn";
+import { AgyQuotaMenu } from "./AgyQuotaMenu";
 import { ConversationMenu } from "./ConversationMenu";
 import { Transcript } from "./Transcript";
 import { useAgent } from "./use-agent";
@@ -124,6 +125,15 @@ export function AgentPanel({
           onOpen={(id) => void run(window.api.agentOpen(id)).then(afterSwitch)}
           onNew={() => void run(window.api.agentNew()).then(afterSwitch)}
         />
+        {/* On Antigravity, once agy, signed in, has listed its own options. */}
+        {view.agyOptions.some((o) => o.category === "model") && (
+          <span className="ml-auto">
+            <AgyQuotaMenu
+              disabled={view.running}
+              onSwitchAccount={() => void run(window.api.agentSignInAgy())}
+            />
+          </span>
+        )}
       </div>
 
       {!view.hasKey ? (
@@ -157,8 +167,12 @@ export function AgentPanel({
                 {view.agyInstalling ? "安裝中…" : "安裝 Antigravity"}
               </Button>
             </div>
-          ) : view.agySignedOut ? (
-            <AgySignIn url={view.agySignInUrl} run={run} />
+          ) : view.agySignedOut || view.agySignInUrl !== null ? (
+            <AgySignIn
+              url={view.agySignInUrl}
+              switching={!view.agySignedOut}
+              run={run}
+            />
           ) : view.items.length === 0 && !live ? (
             <p className="flex-1 px-4 py-8 text-center text-[13px] text-ink-soft">
               交給 AI 的事，例如：讀第1章教材整理重點
@@ -216,17 +230,19 @@ export function AgentPanel({
             onChange={(patch) => void run(window.api.updateAiSettings(patch))}
             agyOptions={view.agyOptions}
           />
-          {!view.agyMissing && !view.agySignedOut && (
-            <Composer
-              running={view.running}
-              focusKey={focusKey}
-              onSend={(text) => send(text, attachments.items)}
-              attachments={attachments.items}
-              onAttach={attachments.add}
-              onRemoveAttachment={(id) => attachments.remove([id])}
-              onStop={() => void run(window.api.agentStop())}
-            />
-          )}
+          {!view.agyMissing &&
+            !view.agySignedOut &&
+            view.agySignInUrl === null && (
+              <Composer
+                running={view.running}
+                focusKey={focusKey}
+                onSend={(text) => send(text, attachments.items)}
+                attachments={attachments.items}
+                onAttach={attachments.add}
+                onRemoveAttachment={(id) => attachments.remove([id])}
+                onStop={() => void run(window.api.agentStop())}
+              />
+            )}
         </>
       )}
       {toast && (
