@@ -1,5 +1,5 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -24,7 +24,7 @@ describe("antigravity", () => {
   let dir: string;
   let log: string;
   let runtime: ModelRuntime;
-  let close: () => void;
+  let close: () => Promise<void>;
   let provider: Awaited<ReturnType<typeof antigravityProvider>>;
 
   /** A runtime whose agy is the fake one, with the given environment. */
@@ -53,8 +53,8 @@ describe("antigravity", () => {
     close = provider.close;
   }
 
-  afterEach(() => {
-    close?.();
+  afterEach(async () => {
+    await close?.();
     delete process.env.FAKE_AGY_AUTH;
   });
 
@@ -81,9 +81,10 @@ describe("antigravity", () => {
   }
 
   const requests = () =>
-    readFileSync(log, "utf8")
+    (existsSync(log) ? readFileSync(log, "utf8") : "")
       .trim()
       .split("\n")
+      .filter(Boolean)
       .map(
         (l) =>
           JSON.parse(l) as {
@@ -176,8 +177,14 @@ describe("antigravity", () => {
         reply,
         user("call echo {}"),
       ]);
+      // Checked as Pi checks its own model's calls.
       expect(wrong.content).toEqual([
-        { type: "text", text: "tools: echo\nerror: 輸入有誤" },
+        {
+          type: "text",
+          text: expect.stringMatching(
+            /^tools: echo\nerror: Validation failed for tool "echo":\n\s+- text: missing/,
+          ) as string,
+        },
       ]);
     } finally {
       server.close();
@@ -326,7 +333,10 @@ describe("antigravity", () => {
     }
     await ask([user("ask eager other read_courses")]);
     expect(asked.at(-1)?.title).toBe("Run mcp_other_read_courses");
-    expect(asked).toHaveLength(3);
+    // Another tool is asked about, whatever its input says.
+    await ask([user("ask shell ai-calendar echo")]);
+    expect(asked.at(-1)?.title).toBe("Run rm -rf C:\\Users");
+    expect(asked).toHaveLength(4);
   });
 
   it("cancels agy's turn on 停止", async () => {
@@ -350,6 +360,31 @@ describe("antigravity", () => {
     const reply = await ask([user("hi")], { signal: controller.signal });
     expect(reply.stopReason).toBe("aborted");
     expect(prompts()).toEqual([]);
+  });
+
+  it("ends the reply on 停止 while the student is signing in with Google", async () => {
+    await setup({ FAKE_AGY_AUTH: "hang" });
+    const controller = new AbortController();
+    const reply = ask([user("hi")], { signal: controller.signal });
+    await vi.waitFor(() =>
+      expect(requests().some((r) => r.method === "authenticate")).toBe(true),
+    );
+    controller.abort();
+    expect((await reply).stopReason).toBe("aborted");
+    expect(prompts()).toEqual([]);
+  });
+
+  it("starts over after a turn agy cancelled", async () => {
+    await setup();
+    const controller = new AbortController();
+    const reply = ask([user("please wait")], { signal: controller.signal });
+    await vi.waitFor(() => expect(prompts()).toHaveLength(1));
+    controller.abort();
+    await reply;
+    // As the conversation is when the stopped turn left nothing of its own.
+    await ask([user("hi")]);
+    const [one, two] = prompts();
+    expect(two!.sessionId).not.toBe(one!.sessionId);
   });
 
   it("starts agy again when the app's tools changed since it started", async () => {

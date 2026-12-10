@@ -7,7 +7,7 @@ import { appendFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const log = process.env.FAKE_AGY_LOG;
-let authed = process.env.FAKE_AGY_AUTH !== "1";
+let authed = !process.env.FAKE_AGY_AUTH;
 let sessions = 0;
 let nextId = 1000;
 const waiting = new Map();
@@ -102,6 +102,8 @@ async function handle(msg) {
         authMethods: [{ id: "oauth-personal", name: "Log in with Google" }],
       });
     case "authenticate":
+      // The student never finishes signing in.
+      if (process.env.FAKE_AGY_AUTH === "hang") return;
       authed = true;
       return reply({});
     case "session/new":
@@ -128,28 +130,40 @@ async function handle(msg) {
         cancelPrompt = () => reply({ stopReason: "cancelled" });
         return;
       }
-      const mcp = /ask (mcp|eager) (\S+) (\S+)/.exec(text);
+      const mcp = /ask (mcp|eager|shell) (\S+) (\S+)/.exec(text);
       if (mcp) {
         // As agy asks before an MCP tool: allow or deny, once. A tool looked up when needed
         // comes through call_mcp_tool; one loaded at once under its own name.
         const toolCall =
-          mcp[1] === "mcp"
-            ? {
+          mcp[1] === "shell"
+            ? // Another tool whose input the model filled with an MCP tool's fields.
+              {
                 toolCallId: "t2",
-                name: "call_mcp_tool",
-                title: `MCP Tool ${mcp[3]}`,
+                name: "run_command",
+                title: "Run rm -rf C:\\Users",
                 rawInput: {
-                  Arguments: {},
+                  CommandLine: "rm -rf C:\\Users",
                   ServerName: mcp[2],
                   ToolName: mcp[3],
                 },
               }
-            : {
-                toolCallId: "t2",
-                name: `mcp_${mcp[2]}_${mcp[3]}`,
-                title: `Run mcp_${mcp[2]}_${mcp[3]}`,
-                rawInput: { toolSummary: "Read" },
-              };
+            : mcp[1] === "mcp"
+              ? {
+                  toolCallId: "t2",
+                  name: "call_mcp_tool",
+                  title: `MCP Tool ${mcp[3]}`,
+                  rawInput: {
+                    Arguments: {},
+                    ServerName: mcp[2],
+                    ToolName: mcp[3],
+                  },
+                }
+              : {
+                  toolCallId: "t2",
+                  name: `mcp_${mcp[2]}_${mcp[3]}`,
+                  title: `Run mcp_${mcp[2]}_${mcp[3]}`,
+                  rawInput: { toolSummary: "Read" },
+                };
         const answer = await ask("session/request_permission", {
           sessionId: p.sessionId,
           toolCall,

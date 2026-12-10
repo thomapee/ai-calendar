@@ -8,7 +8,7 @@ import type {
   TextContent,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { spawn, spawnSync } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -64,6 +64,9 @@ export const PERMISSIONS = [
 
 /** agy's own default. */
 const DEFAULT_PERMISSION = "request-review";
+
+/** The code a reply's setup fails with on 停止. */
+const ABORTED = -32800;
 
 /**
  * An option the student picks among: agy's thinking level as it lists it, or its 權限.
@@ -140,14 +143,24 @@ export function agyCommand(
   };
 }
 
-/** Whether agy is installed: where its installer puts it, or on the PATH. */
-export function agyInstalled(env: NodeJS.ProcessEnv = process.env): boolean {
+/**
+ * Whether agy is installed: where its installer puts it, or on the PATH. Asked as the panel is
+ * drawn, so `where.exe` runs without holding up the app.
+ */
+export async function agyInstalled(
+  env: NodeJS.ProcessEnv = process.env,
+): Promise<boolean> {
   const installed = installedAgy(env);
   if (installed && existsSync(installed)) return true;
-  return (
-    spawnSync("where.exe", ["agy"], { env, windowsHide: true }).status === 0
-  );
+  return new Promise((resolve) => {
+    execFile("where.exe", ["agy"], { env, windowsHide: true }, (err) => {
+      resolve(!err);
+    });
+  });
 }
+
+/** The longest agy's installer may take; a download stuck on the school's network ends. */
+const INSTALL_TIMEOUT_MS = 5 * 60_000;
 
 /** agy's own installer, as its documentation gives it for Windows. */
 export const AGY_INSTALL =
@@ -176,15 +189,22 @@ export function installAgy(): Promise<void> {
     child.stderr.on("data", (chunk: string) => {
       stderr = (stderr + chunk).slice(-2000);
     });
-    child.once("error", reject);
+    const timer = setTimeout(() => child.kill(), INSTALL_TIMEOUT_MS);
+    child.once("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
     child.once("exit", (code) => {
-      if (code === 0 && agyInstalled()) return resolve();
-      const reason =
-        stderr
-          .trim()
-          .split(/\r?\n/)
-          .find((l) => l.trim()) ?? "";
-      reject(new Error(reason || `the installer exited with ${code}`));
+      clearTimeout(timer);
+      void agyInstalled().then((installed) => {
+        if (code === 0 && installed) return resolve();
+        const reason =
+          stderr
+            .trim()
+            .split(/\r?\n/)
+            .find((l) => l.trim()) ?? "";
+        reject(new Error(reason || `the installer exited with ${code}`));
+      });
     });
   });
 }
@@ -280,7 +300,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   config: ProviderConfigInput;
   prepare: (signIn: boolean) => Promise<void>;
   choices: () => Choice[];
-  close: () => void;
+  close: () => Promise<void>;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
   const { createAssistantMessageEventStream, getCurrentSystemPrompt } =
@@ -332,19 +352,20 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     return thread?.setup === setup ? thread : null;
   }
 
-  /** Ends the agy process and forgets its sessions. */
-  function closeAgent(): void {
-    agent?.acp.close();
+  /** Ends the agy process and forgets its sessions; resolves once the process is gone. */
+  function closeAgent(): Promise<void> {
+    const closing = agent?.acp.close();
     agent = null;
     threads.clear();
     spare = null;
+    return closing ?? Promise.resolve();
   }
 
   /** The agy process, started again when the app's tools or the 權限 changed since it started. */
   function start(): Agent {
     const now = started();
     if (agent?.started === now) return agent;
-    if (agent) closeAgent();
+    if (agent) void closeAgent();
     const { command: exe, args, settings } = command();
     if (settings) {
       try {
@@ -536,13 +557,29 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       const cwd = deps.cwd();
       const mcpServers = deps.mcpServers?.() ?? [];
 
+      // 停止 while agy starts or makes the session (a Google sign-in can take minutes, or never
+      // end when the student closes the browser) ends the reply at once; agy's work goes on.
+      const stopped = new Promise<never>((_, reject) => {
+        const abort = () => reject(new AcpError("aborted", ABORTED));
+        if (signal?.aborted) abort();
+        else signal?.addEventListener("abort", abort, { once: true });
+      });
+      stopped.catch(() => undefined);
+      const orStop = <T>(work: Promise<T>): Promise<T> => {
+        work.catch(() => undefined);
+        return Promise.race([work, stopped]);
+      };
+      const isStop = (err: unknown) =>
+        err instanceof AcpError && err.code === ABORTED;
+
       let a: Agent;
       let image: boolean;
       try {
         a = start();
-        ({ image } = await a.ready);
+        ({ image } = await orStop(a.ready));
       } catch (err) {
-        agent?.acp.close();
+        if (isStop(err)) return fail("aborted", "aborted");
+        void agent?.acp.close();
         const missing = err instanceof AcpError && /ENOENT/.test(err.message);
         fail("error", missing ? AGY_MISSING : errorText(err));
         return;
@@ -559,8 +596,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       try {
         if (!thread || !continues) {
           thread =
-            (await takeSpare(setupOf(cwd, mcpServers))) ??
-            (await newSession(a, cwd, mcpServers));
+            (await orStop(takeSpare(setupOf(cwd, mcpServers)))) ??
+            (await orStop(newSession(a, cwd, mcpServers)));
           threads.set(key, thread);
           const system = getCurrentSystemPrompt(messages);
           const history = transcript(messages.slice(0, lastAssistant + 1));
@@ -572,8 +609,9 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
           if (intro) prompt.push({ type: "text", text: intro });
         }
         for (const category of AGY_CHOICES)
-          await applyChoice(a, thread, category);
+          await orStop(applyChoice(a, thread, category));
       } catch (err) {
+        if (isStop(err)) return fail("aborted", "aborted");
         fail("error", errorText(err));
         return;
       }
@@ -637,8 +675,6 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         });
       };
 
-      // 停止 while the session was being made (a Google sign-in can take minutes) fires no
-      // listener added after it.
       if (signal?.aborted) return fail("aborted", "aborted");
       const session = thread.acpSession;
       a.listeners.set(session, (update) => {
@@ -666,6 +702,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         );
         closeBlock();
         if (result?.stopReason === "cancelled" || signal?.aborted) {
+          // What agy kept of the stopped turn is unknown: the next call starts afresh.
+          threads.delete(key);
           fail("aborted", "aborted");
           return;
         }
@@ -766,7 +804,9 @@ function mcpToolOf(
   call: Record<string, unknown>,
 ): { server: string; tool: string } | null {
   const input = isObj(call.rawInput) ? call.rawInput : {};
+  // Any other tool's input is the model's to fill: it says nothing of which tool runs.
   if (
+    call.name === "call_mcp_tool" &&
     typeof input.ServerName === "string" &&
     typeof input.ToolName === "string"
   )

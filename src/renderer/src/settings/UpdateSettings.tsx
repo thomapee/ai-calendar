@@ -9,13 +9,43 @@ type Step =
   | { kind: "updating"; percent: number | null };
 
 /**
+ * The 更新 under way, kept outside the page: a student who leaves 設定 and comes back meanwhile
+ * still sees how it ends.
+ */
+let pending: {
+  version: string;
+  result: ReturnType<typeof window.api.updateApp>;
+} | null = null;
+
+/** Waits for the 更新 `running`; when it fails, `failed` hears why. */
+function follow(
+  running: NonNullable<typeof pending>,
+  failed: (error: string, version: string) => void,
+): void {
+  void running.result.then((r) => {
+    if (pending === running) pending = null;
+    if (!r.ok) failed(r.error, running.version);
+  });
+}
+
+/**
  * 設定 → 更新: the app's version, 檢查更新, and 更新 when GitHub has a newer one. 更新 downloads
  * it with its progress, then the app closes, installs it and opens again.
  */
 export function UpdateSettings() {
   const [version, setVersion] = useState<string | null>(null);
-  const [step, setStep] = useState<Step>({ kind: "idle" });
+  const [step, setStep] = useState<Step>(
+    pending ? { kind: "updating", percent: null } : { kind: "idle" },
+  );
   const { error, setError } = useInlineError();
+
+  useEffect(() => {
+    if (pending)
+      follow(pending, (error, latest) => {
+        setError(error);
+        setStep({ kind: "available", version: latest });
+      });
+  }, [setError]);
 
   useEffect(() => {
     void window.api.appVersion().then((r) => {
@@ -48,14 +78,14 @@ export function UpdateSettings() {
     }
   }
 
-  async function update(latest: string) {
+  function update(latest: string) {
     setError(null);
     setStep({ kind: "updating", percent: null });
-    const r = await window.api.updateApp();
-    if (!r.ok) {
-      setError(r.error);
+    pending = { version: latest, result: window.api.updateApp() };
+    follow(pending, (error) => {
+      setError(error);
       setStep({ kind: "available", version: latest });
-    }
+    });
   }
 
   return (
@@ -67,7 +97,7 @@ export function UpdateSettings() {
         {step.kind === "available" && `，有新版 ${step.version}。`}
       </p>
       {step.kind === "available" ? (
-        <Button variant="primary" onClick={() => void update(step.version)}>
+        <Button variant="primary" onClick={() => update(step.version)}>
           更新
         </Button>
       ) : step.kind === "updating" ? (

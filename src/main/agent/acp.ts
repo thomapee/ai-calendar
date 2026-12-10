@@ -16,7 +16,8 @@ export type AcpConnection = {
   ): void;
   /** Resolves when the process exits, with what it wrote to stderr last. */
   closed: Promise<string>;
-  close(): void;
+  /** Ends the process and what it started; resolves once it is gone, or after a few seconds. */
+  close(): Promise<void>;
 };
 
 export class AcpError extends Error {
@@ -32,6 +33,9 @@ type Pending = {
   resolve: (value: unknown) => void;
   reject: (err: Error) => void;
 };
+
+/** The longest `close` waits for the process to be gone. */
+const CLOSE_WAIT_MS = 3000;
 
 /** Starts `command` with `args` and speaks ACP over its stdio. */
 export function startAcp(
@@ -165,8 +169,28 @@ export function connect(child: ChildProcess): AcpConnection {
       requestHandler = handler;
     },
     closed,
-    close: () => {
-      if (!exited) child.kill();
+    close: async () => {
+      if (exited) return;
+      // On Windows kill() ends the agent alone and leaves the processes it started running.
+      if (process.platform === "win32" && child.pid !== undefined)
+        spawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], {
+          stdio: "ignore",
+          windowsHide: true,
+        })
+          .once("error", () => child.kill())
+          .once("exit", (code) => {
+            if (code !== 0) child.kill();
+          });
+      else child.kill();
+      // Its working folder stays in use until it is gone (清空所有資料 moves that folder).
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      await Promise.race([
+        closed,
+        new Promise<void>((resolve) => {
+          timer = setTimeout(resolve, CLOSE_WAIT_MS);
+        }),
+      ]);
+      clearTimeout(timer);
     },
   };
 }

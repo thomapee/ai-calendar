@@ -15,9 +15,15 @@ test("shows the version and says when it is the newest", async () => {
   ).toBeInTheDocument();
 });
 
-test("updates to a newer version, showing the download's progress", async () => {
+test("updates to a newer version, showing the download's progress, also after leaving 設定", async () => {
   let progress: (p: UpdateProgress) => void = () => {};
-  const updateApp = vi.fn(() => new Promise<never>(() => {}));
+  let finish: (r: { ok: false; error: string }) => void = () => {};
+  const updateApp = vi.fn(
+    () =>
+      new Promise<{ ok: false; error: string }>((resolve) => {
+        finish = resolve;
+      }),
+  );
   window.api = fakeApi(testState(), {
     checkUpdate: () =>
       Promise.resolve({
@@ -30,7 +36,7 @@ test("updates to a newer version, showing the download's progress", async () => 
       return () => {};
     },
   });
-  render(<UpdateSettings />);
+  const first = render(<UpdateSettings />);
   await userEvent.click(
     await screen.findByRole("button", { name: "檢查更新" }),
   );
@@ -41,6 +47,15 @@ test("updates to a newer version, showing the download's progress", async () => 
   expect(updateApp).toHaveBeenCalled();
   act(() => progress({ received: 50, total: 200 }));
   expect(screen.getByRole("status")).toHaveTextContent("下載中 25%");
+
+  // The student leaves 設定 and comes back while it downloads; then it fails.
+  first.unmount();
+  render(<UpdateSettings />);
+  act(() => progress({ received: 100, total: 200 }));
+  expect(screen.getByRole("status")).toHaveTextContent("下載中 50%");
+  act(() => finish({ ok: false, error: "下載中斷，請再試一次" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("下載中斷");
+  expect(screen.getByRole("button", { name: "更新" })).toBeEnabled();
 });
 
 test("shows why checking failed", async () => {

@@ -121,7 +121,10 @@ export type AgentDeps = {
   /** Another provider in place of Google, with models under the same ids (tests). */
   provider?: string;
   /** Whether the Antigravity CLI is installed, and its installer (`agyInstalled`, `installAgy`). */
-  agy?: { installed: () => boolean; install: () => Promise<void> };
+  agy?: {
+    installed: () => boolean | Promise<boolean>;
+    install: () => Promise<void>;
+  };
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -233,7 +236,7 @@ export function createAgent(deps: AgentDeps) {
   async function view(): Promise<AgentView> {
     // agy lists its options only with a session: one is started as soon as it is the model. It
     // signs in with Google only when the student has just picked it, not each time the app opens.
-    const missing = onAgy() && !agyCli.installed();
+    const missing = onAgy() && !(await agyCli.installed());
     const picked = onAgy() && wasAgy === false;
     wasAgy = onAgy();
     if (picked) agyWarm = null;
@@ -815,8 +818,12 @@ export function createAgent(deps: AgentDeps) {
     /** Called when settings or keys change, so the panel shows whether a key is set. */
     refresh: emitView,
 
-    /** Whether a run or a session is alive, that is, whether `dispose` has work to do. */
-    active: () => running || session !== null,
+    /**
+     * Whether a run, a session, agy or its tool server is alive, that is, whether `dispose` has
+     * work to do. agy starts as soon as it is picked, before any message.
+     */
+    active: () =>
+      running || session !== null || agy !== null || toolServer !== null,
 
     /** Aborts a running run (Pi kills its PowerShell tree on abort) and drops the session. */
     async dispose(): Promise<void> {
@@ -824,7 +831,7 @@ export function createAgent(deps: AgentDeps) {
       stopRequested = true;
       if (running) await session?.abort();
       dropSession();
-      (await agy)?.close();
+      await (await agy)?.close();
       (await toolServer)?.close();
       agy = toolServer = null;
       agyReady = null;

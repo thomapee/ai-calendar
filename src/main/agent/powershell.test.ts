@@ -48,6 +48,10 @@ describe("helpers", () => {
       // Writing the HTML page export_pdf prints.
       "python -c \"open(r'產出\\海報.html', 'w', encoding='utf-8').write(page)\"",
       "Set-Content 海報.html $page",
+      // A text file read, and a document written, in another step.
+      "Get-Content notes.txt; python make_report.py report.docx",
+      "Get-Content template.txt | Set-Content out.html",
+      "cat data.csv > index.html",
     ])
       expect(documentRefusal(command), command).toBeNull();
   });
@@ -59,6 +63,9 @@ describe("helpers", () => {
       `${"A".repeat(MAX_LINE)}…（這行共 ${MAX_LINE + 500} 字，後面省略）`,
       "尾",
     ]);
+    // Never between the two halves of an emoji.
+    const emoji = `${"A".repeat(MAX_LINE - 1)}😀${"A".repeat(10)}`;
+    expect(shortLines(emoji)).toMatch(new RegExp(`^A{${MAX_LINE - 1}}…`));
   });
 });
 

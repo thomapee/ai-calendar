@@ -213,11 +213,14 @@ async function start(): Promise<void> {
       send(EVENT_CHANNELS.agent, event);
     },
   });
+  // Set when the app quits for its installer, which waits for it: its window, still open then,
+  // must not keep it running.
+  let updating = false;
   guard = quitGuard({
     needsCleanup: () => agent.active(),
     cleanup: () => agent.dispose(),
     quit: () => app.quit(),
-    keepRunning: () => win !== null && !win.isDestroyed(),
+    keepRunning: () => !updating && win !== null && !win.isDestroyed(),
     timeoutMs: 4000,
   });
   app.on("before-quit", guard);
@@ -238,13 +241,20 @@ async function start(): Promise<void> {
       onProgress: (progress) => send(EVENT_CHANNELS.update, progress),
       // As electron-updater runs it: silent, as an update (the student's data stays), and
       // reopening the app when done. It waits for this app to close.
-      install: (installer) => {
-        spawn(installer, ["--updated", "/S", "--force-run"], {
-          detached: true,
-          stdio: "ignore",
-        }).unref();
-        app.quit();
-      },
+      install: (installer) =>
+        new Promise<void>((resolve, reject) => {
+          const child = spawn(installer, ["--updated", "/S", "--force-run"], {
+            detached: true,
+            stdio: "ignore",
+          });
+          child.once("error", reject);
+          child.once("spawn", () => {
+            child.unref();
+            updating = true;
+            app.quit();
+            resolve();
+          });
+        }),
     }),
     version: app.getVersion(),
     clearAllData: () =>

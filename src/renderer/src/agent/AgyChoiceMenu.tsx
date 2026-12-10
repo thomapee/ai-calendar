@@ -73,6 +73,7 @@ export function AgyChoiceMenu({
               type="button"
               role="menuitemradio"
               aria-checked={checked}
+              disabled={disabled}
               onClick={() => {
                 menu.current?.hidePopover();
                 if (!checked) onPick(o.value);

@@ -32,6 +32,8 @@ export async function startToolServer(
   tools: () => readonly ToolDefinition[],
   version = "0.0.0",
 ): Promise<ToolServer> {
+  // ESM-only, and the main bundle is CommonJS (see loadPi).
+  const { validateToolArguments } = await import("@earendil-works/pi-ai");
   const secret = randomBytes(16).toString("hex");
   const running = new Map<unknown, AbortController>();
 
@@ -49,9 +51,17 @@ export async function startToolServer(
     const key = Symbol(tool.name);
     running.set(key, abort);
     try {
+      // As Pi checks its own model's calls (agy's come with no such check): a wrong argument is
+      // told to agy as such, not met as a JavaScript error deep in the tool.
+      const checked: unknown = validateToolArguments(tool, {
+        type: "toolCall",
+        id: "mcp",
+        name: tool.name,
+        arguments: (tool.prepareArguments?.(args) ?? args) as never,
+      });
       const result = await tool.execute(
         "mcp",
-        args,
+        checked,
         abort.signal,
         undefined,
         {} as never,

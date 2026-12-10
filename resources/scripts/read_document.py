@@ -276,7 +276,9 @@ def docx(path, first, last, pictures, budget):
                     figures.append(part)
                     text = f"{text} \ue000{len(figures)}\ue001".strip()
             if text.strip():
-                prefix = "#" * int(p.style.name[-1]) + " " if p.style.name.startswith("Heading ") and p.style.name[-1].isdigit() else ""
+                # A file with no style sheet (from Google Docs, LibreOffice or pandoc) has no style.
+                style = getattr(p.style, "name", None) or ""
+                prefix = "#" * int(style[-1]) + " " if style.startswith("Heading ") and style[-1].isdigit() else ""
                 lines.append(prefix + text)
         else:
             for row in block.rows:

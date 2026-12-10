@@ -288,9 +288,20 @@ const PYTHON_READ = new RegExp(
  */
 export function documentRefusal(command: string): string | null {
   if (!DOCUMENT_FILE.test(command)) return null;
-  return AS_TEXT.test(command) || PYTHON_READ.test(command)
-    ? READ_INSTEAD
-    : null;
+  if (PYTHON_READ.test(command)) return READ_INSTEAD;
+  // Only where the reading and the file are one step: not a file written by `>` or `Set-Content`
+  // after it, nor one a later command makes.
+  const reads = command
+    .split(/[;\n|]|&&/)
+    .map((step) => step.trim().replace(/\d?>>?\s*("[^"]*"|'[^']*'|\S+)/g, ""))
+    .some((step) => DOCUMENT_FILE.test(step) && AS_TEXT.test(step));
+  return reads ? READ_INSTEAD : null;
+}
+
+/** `text`'s first `n` UTF-16 units, one fewer when the last would split an emoji or rare word. */
+function cut(text: string, n: number): string {
+  const last = text.charCodeAt(n - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? n - 1 : n);
 }
 
 /** Characters of one output line the model sees. */
@@ -306,7 +317,7 @@ export function shortLines(text: string): string {
     .split("\n")
     .map((line) =>
       line.length > MAX_LINE
-        ? `${line.slice(0, MAX_LINE)}…（這行共 ${line.length} 字，後面省略）`
+        ? `${cut(line, MAX_LINE)}…（這行共 ${line.length} 字，後面省略）`
         : line,
     )
     .join("\n");

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
+import { pipeline } from "node:stream/promises";
 import path from "node:path";
 import type { UpdateCheck, UpdateProgress } from "../shared/update";
 import { ActionError } from "./actions";
@@ -54,8 +55,11 @@ export type UpdaterDeps = {
   version: string;
   /** Where the installer is downloaded to; emptied before each download. */
   dir: string;
-  /** Runs the downloaded installer, which updates and reopens the app, and quits this one. */
-  install: (installer: string) => void;
+  /**
+   * Runs the downloaded installer, which updates and reopens the app, and quits this one; rejects
+   * when the installer cannot be started.
+   */
+  install: (installer: string) => Promise<void>;
   onProgress: (progress: UpdateProgress) => void;
   /** Electron's net.fetch in the app, which goes through the system's proxy. */
   fetch?: (url: string) => Promise<Response>;
@@ -94,21 +98,38 @@ export function createUpdater(deps: UpdaterDeps) {
     await rm(deps.dir, { recursive: true, force: true });
     await mkdir(deps.dir, { recursive: true });
     const file = path.join(deps.dir, release.file);
-    const out = createWriteStream(file);
     const hash = createHash("sha512");
     let received = 0;
-    try {
-      for await (const chunk of res.body as unknown as AsyncIterable<Uint8Array>) {
-        hash.update(chunk);
+    let shown = -1;
+    // Counted and hashed on the way to the file; more than latest.yml gave stops at once.
+    async function* checked(body: AsyncIterable<Uint8Array>) {
+      for await (const chunk of body) {
         received += chunk.length;
-        if (!out.write(chunk))
-          await new Promise<void>((resolve) => out.once("drain", resolve));
-        deps.onProgress({ received, total: release.size });
+        if (received > release.size) throw new Error("larger than latest.yml");
+        hash.update(chunk);
+        // One event a percent, not one a chunk: an installer of 180 MB comes in thousands.
+        const percent = Math.floor((received / release.size) * 100);
+        if (percent !== shown) {
+          shown = percent;
+          deps.onProgress({ received, total: release.size });
+        }
+        yield chunk;
       }
+    }
+    try {
+      await pipeline(
+        res.body as unknown as AsyncIterable<Uint8Array>,
+        checked,
+        createWriteStream(file),
+      );
     } catch {
-      throw new ActionError("下載中斷，請再試一次");
-    } finally {
-      await new Promise<void>((resolve) => out.end(resolve));
+      // A full disk or a file held by an antivirus fails here too, and the app stays up.
+      await rm(file, { force: true });
+      throw new ActionError(
+        received > release.size
+          ? "下載的檔案不完整，請再試一次"
+          : "下載中斷，請再試一次",
+      );
     }
     if (received !== release.size || hash.digest("base64") !== release.sha512) {
       await rm(file, { force: true });
@@ -135,7 +156,12 @@ export function createUpdater(deps: UpdaterDeps) {
         const release = await latest();
         if (!isNewer(release.version, deps.version))
           throw new ActionError("已是最新版");
-        deps.install(await download(release));
+        const installer = await download(release);
+        try {
+          await deps.install(installer);
+        } catch {
+          throw new ActionError("無法執行新版安裝檔，請再試一次");
+        }
       } finally {
         busy = false;
       }

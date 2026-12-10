@@ -83,6 +83,23 @@ w = openpyxl.Workbook(); w.active.title = "成績"; w.active.append(["姓名", "
     expect(sheet).toContain("小明\t90");
   });
 
+  it("reads a docx whose paragraphs have no style, as Google Docs and pandoc make them", async () => {
+    const s = await setup();
+    const f = path.join(s.root, "無樣式.docx").replace(/\\/g, "/");
+    s.make(`
+import docx, zipfile, io
+buf = io.BytesIO(); d = docx.Document(); d.add_paragraph("沒有樣式的段落"); d.save(buf)
+src = zipfile.ZipFile(buf)
+with zipfile.ZipFile("${f}", "w") as out:
+    for item in src.infolist():
+        data = src.read(item.filename)
+        if item.filename == "word/styles.xml":
+            data = b'<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>'
+        out.writestr(item, data)
+`);
+    expect(await s.text({ path: "無樣式.docx" })).toContain("沒有樣式的段落");
+  });
+
   it("reads an html page's text and the prose its scripts hold, not their code", async () => {
     const s = await setup();
     await writeFile(

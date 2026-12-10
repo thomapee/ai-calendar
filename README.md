@@ -1,6 +1,6 @@
 # AI日曆
 
-給彰師大學生用的 Windows app：以日曆為主介面，內建能幫忙完成作業、並連接 TronClass 的 AI agent。需求見 [願景](docs/vision.md) 和 [規格](docs/spec.md)。absolute slop
+給彰師大學生用的 Windows app：以日曆為主介面，內建能幫忙完成作業、並連接 TronClass 的 AI agent。需求見 [願景](docs/vision.md) 和 [規格](docs/spec.md)。
 
 ## 下載與安裝
 

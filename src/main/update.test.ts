@@ -105,6 +105,55 @@ test("runs no installer whose hash or size differs, nor one that is not newer", 
   expect(same.install).not.toHaveBeenCalled();
 });
 
+test("stops a download larger than latest.yml says, and tells progress once a percent", async () => {
+  const big = await make(yml("0.3.0", sha512, 4));
+  await expect(big.updater.update()).rejects.toThrow("下載的檔案不完整");
+  expect(big.install).not.toHaveBeenCalled();
+
+  const many = Buffer.alloc(100_000, 1);
+  const hash = createHash("sha512").update(many).digest("base64");
+  const onProgress = vi.fn();
+  const chunked = createUpdater({
+    version: "0.2.0",
+    dir: path.join(await mkdtemp(path.join(os.tmpdir(), "upd-")), "dl"),
+    install: vi.fn(),
+    onProgress,
+    fetch: (u) =>
+      Promise.resolve(
+        u.endsWith("latest.yml")
+          ? new Response(yml("0.3.0", hash, many.length))
+          : new Response(
+              new ReadableStream({
+                start(c) {
+                  for (let i = 0; i < many.length; i += 100)
+                    c.enqueue(many.subarray(i, i + 100));
+                  c.close();
+                },
+              }),
+            ),
+      ),
+  });
+  await chunked.update();
+  // 1,000 chunks, one event for each percent from 0 to 100.
+  expect(onProgress).toHaveBeenCalledTimes(101);
+  expect(onProgress).toHaveBeenLastCalledWith({
+    received: many.length,
+    total: many.length,
+  });
+});
+
+test("says so when the installer cannot be started", async () => {
+  const dir = path.join(await mkdtemp(path.join(os.tmpdir(), "upd-")), "dl");
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir,
+    install: () => Promise.reject(new Error("spawn EACCES")),
+    onProgress: vi.fn(),
+    fetch: github(yml("0.3.0")),
+  });
+  await expect(updater.update()).rejects.toThrow("無法執行新版安裝檔");
+});
+
 test("says when GitHub cannot be reached or has no latest.yml", async () => {
   const offline = createUpdater({
     version: "0.2.0",
