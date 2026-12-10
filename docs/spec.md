@@ -47,6 +47,12 @@ app 內建一個 AI agent，能力接近 Claude Code：
 
 AI 用 Google Gemini，模型有 Gemini 4 Hydrogen（便宜，預設）和 Gemini 4 Neon（聰明），內建上網搜尋。
 
+第三個模型是 Antigravity，用學生自己的 Google 帳號，不需要 API 金鑰：
+
+- 第一次使用前要先安裝 Antigravity CLI（agy），並登入 Google。
+- agy 要動作前的提問，出現在對話裡的卡片上，由學生選。
+- 選 Antigravity 時，模型旁顯示 agy 自己的「思考程度」和「模式」，選了會保存。
+
 ## agent 能像使用者一樣操作 app
 
 學生在介面上能做的事，agent 都能用工具做到，例如新增或修改行程、課程、作業和讀書時段。
@@ -77,6 +83,12 @@ app 連接學校的 TronClass，把課程、作業和教材抓進 app，並把�
 - TronClass 帳號。
 
 「清空所有資料」按兩次確認後，工作資料夾移到資源回收筒，app 的資料全部刪除，然後 app 重新開啟。
+
+## 更新
+
+- 設定裡顯示目前版本和「檢查更新」，向 GitHub Releases 查最新版。
+- 有新版時顯示版本號和「更新」；按下後下載安裝檔並顯示進度，下載完自動安裝、重新開啟 app，資料保留。
+- 已是最新版或失敗時提示。
 
 ## 解除安裝
 
