@@ -13,6 +13,13 @@ let nextId = 1000;
 const waiting = new Map();
 let cancelPrompt = null;
 const mcpOf = new Map();
+// What it was started with (the 權限's flags).
+if (log)
+  appendFileSync(
+    log,
+    `${JSON.stringify({ argv: process.argv.slice(2) })}
+`,
+  );
 
 /** Lists the tools of an HTTP MCP server and calls one; resolves to what to answer. */
 async function callTool(server, name, args) {

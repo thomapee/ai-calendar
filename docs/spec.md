@@ -51,7 +51,7 @@ AI 用 Google Gemini，模型有 Gemini 4 Hydrogen（便宜，預設）和 Gemin
 
 - 第一次使用前要先安裝 Antigravity CLI（agy），並登入 Google。
 - agy 要動作前的提問，出現在對話裡的卡片上，由學生選。
-- 選 Antigravity 時，模型旁顯示 agy 自己的「思考程度」和「模式」，選了會保存。
+- 選 Antigravity 時，模型旁顯示 agy 自己的「思考程度」和「權限」（請求審核、自動、Turbo，和 agy 自己的一樣），選了會保存。
 
 ## agent 能像使用者一樣操作 app
 

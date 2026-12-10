@@ -10,6 +10,7 @@ import {
   ANTIGRAVITY_PROVIDER,
   agyCommand,
   antigravityProvider,
+  PERMISSIONS,
   type AntigravityDeps,
   type PermissionRequest,
 } from "./antigravity";
@@ -85,6 +86,7 @@ describe("antigravity", () => {
       .map(
         (l) =>
           JSON.parse(l) as {
+            argv?: string[];
             method?: string;
             params?: Record<string, unknown>;
             result?: Record<string, unknown>;
@@ -218,7 +220,8 @@ describe("antigravity", () => {
   it("lists agy's own options from a session started before the first message, which then goes to it", async () => {
     const onOptions = vi.fn();
     await setup({}, undefined, [], { onOptions });
-    expect(provider.choices()).toEqual([]);
+    // Only the 權限, the app's own, before agy lists its options.
+    expect(provider.choices().map((c) => c.category)).toEqual(["permission"]);
     await provider.prepare(true);
     expect(onOptions).toHaveBeenCalled();
     expect(provider.choices()).toEqual([
@@ -232,12 +235,13 @@ describe("antigravity", () => {
         ],
       },
       {
-        category: "mode",
-        value: "default",
-        options: [
-          { value: "default", name: "Default", description: "Ask first." },
-          { value: "auto", name: "Auto", description: "Ask less." },
-        ],
+        category: "permission",
+        value: "auto",
+        options: PERMISSIONS.map(({ value, name, description }) => ({
+          value,
+          name,
+          description,
+        })),
       },
     ]);
     // Once known, no second spare session.
@@ -253,7 +257,7 @@ describe("antigravity", () => {
   it("applies the student's picks among agy's options, and leaves agy's own for one it no longer offers", async () => {
     const choices: Record<string, string> = {
       thought_level: "High",
-      mode: "auto",
+      permission: "auto",
     };
     await setup({}, undefined, [], { choices: () => choices });
     await ask([user("hi")]);
@@ -266,15 +270,15 @@ describe("antigravity", () => {
       { sessionId: "s1", configId: "mode", value: "auto" },
     ]);
     expect(provider.choices().map((c) => c.value)).toEqual(["High", "auto"]);
-    choices.mode = "turbo";
-    expect(provider.choices()[1]!.value).toBe("auto");
+    choices.thought_level = "Turbo";
+    expect(provider.choices()[0]!.value).toBe("Medium");
   });
 
   it("signs in ahead of the first message only when told to", async () => {
     await setup({ FAKE_AGY_AUTH: "1" });
     await provider.prepare(false);
     expect(requests().some((r) => r.method === "authenticate")).toBe(false);
-    expect(provider.choices()).toEqual([]);
+    expect(provider.choices().map((c) => c.category)).toEqual(["permission"]);
     await provider.prepare(true);
     expect(requests().some((r) => r.method === "authenticate")).toBe(true);
     expect(provider.choices()).toHaveLength(2);
@@ -326,16 +330,46 @@ describe("antigravity", () => {
     expect(prompts()).toEqual([]);
   });
 
-  it("does not take a spare session made before the app's tools changed", async () => {
+  it("starts agy again when the app's tools changed since it started", async () => {
     let names: string[] = [];
     await setup({}, undefined, [], { toolNames: () => names });
     await provider.prepare(true);
     names = ["echo"];
     await ask([user("hi")]);
+    // A second process, whose first session the message goes to with the app's instructions.
+    expect(requests().filter((r) => r.method === "initialize")).toHaveLength(2);
     expect(requests().filter((r) => r.method === "session/new")).toHaveLength(
       2,
     );
-    expect(prompts()[0]!.sessionId).toBe("s2");
+    expect(prompts()[0]!.prompt[0]!.text).toContain("Be kind.");
+    // The same tools: the same process.
+    await ask([user("hi"), user("again")]);
+    expect(requests().filter((r) => r.method === "initialize")).toHaveLength(2);
+  });
+
+  it("starts agy for the 權限 picked, and again when it changes", async () => {
+    const choices: Record<string, string> = { permission: "request_review" };
+    await setup({}, undefined, [], { choices: () => choices });
+    await ask([user("hi")]);
+    const argv = () => requests().flatMap((r) => (r.argv ? [r.argv] : []));
+    expect(argv().at(-1)).toContain("--sandbox");
+    // Asking before it acts is agy's default mode.
+    expect(
+      requests().some((r) => r.method === "session/set_config_option"),
+    ).toBe(false);
+
+    choices.permission = "turbo";
+    await ask([user("hi"), user("more")]);
+    expect(argv()).toHaveLength(2);
+    expect(argv().at(-1)).toContain("--dangerously-skip-permissions");
+    expect(argv().at(-1)).not.toContain("--sandbox");
+
+    choices.permission = "auto";
+    await ask([user("again")]);
+    expect(argv().at(-1)).toEqual([]);
+    expect(
+      requests().find((r) => r.method === "session/set_config_option")?.params,
+    ).toMatchObject({ configId: "mode", value: "auto" });
   });
 
   it("tells agy the app's version", async () => {

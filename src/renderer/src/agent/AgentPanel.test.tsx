@@ -168,7 +168,7 @@ test("Antigravity's question shows as a card answered with its own options", asy
   expect(agentAnswerAgy).toHaveBeenLastCalledWith("q1", "deny");
 });
 
-test("on Antigravity its own 思考程度 and 模式 replace the app's, and the pick is saved", async () => {
+test("on Antigravity its own 思考程度 and 權限 replace the app's, and the pick is saved", async () => {
   const updateAiSettings = vi.fn(() => Promise.resolve(ok));
   const { emit } = setup({ updateAiSettings });
   const data = testState().data;
@@ -177,7 +177,7 @@ test("on Antigravity its own 思考程度 and 模式 replace the app's, and the 
   await screen.findByLabelText("模型");
   // Until agy lists them, neither shows.
   expect(screen.queryByLabelText("思考程度")).toBeNull();
-  expect(screen.queryByLabelText("模式")).toBeNull();
+  expect(screen.queryByLabelText("權限")).toBeNull();
   emit({
     type: "view",
     view: view({
@@ -191,11 +191,16 @@ test("on Antigravity its own 思考程度 and 模式 replace the app's, and the 
           ],
         },
         {
-          category: "mode",
-          value: "default",
+          category: "permission",
+          value: "auto",
           options: [
-            { value: "default", name: "Default", description: "Ask first." },
-            { value: "auto", name: "Auto" },
+            {
+              value: "request_review",
+              name: "請求審核",
+              description: "先問你。",
+            },
+            { value: "auto", name: "自動", description: "自己判斷。" },
+            { value: "turbo", name: "Turbo" },
           ],
         },
       ],
@@ -209,11 +214,13 @@ test("on Antigravity its own 思考程度 and 模式 replace the app's, and the 
   expect(updateAiSettings).toHaveBeenLastCalledWith({
     agy: { thought_level: "xhigh" },
   });
-  const modes = screen.getByLabelText("模式");
-  expect(modes).toHaveValue("default");
-  expect(modes).toHaveAttribute("title", "Ask first.");
-  await userEvent.selectOptions(modes, "Auto");
-  expect(updateAiSettings).toHaveBeenLastCalledWith({ agy: { mode: "auto" } });
+  const permission = screen.getByLabelText("權限");
+  expect(permission).toHaveValue("auto");
+  expect(permission).toHaveAttribute("title", "自己判斷。");
+  await userEvent.selectOptions(permission, "請求審核");
+  expect(updateAiSettings).toHaveBeenLastCalledWith({
+    agy: { permission: "request_review" },
+  });
 });
 
 test("a view event re-renders the panel", async () => {

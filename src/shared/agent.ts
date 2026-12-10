@@ -123,11 +123,11 @@ export type AgyPermission = {
 };
 
 /**
- * One of Antigravity's own options, as it lists it: its mode (how much it does before asking) or
- * its thinking level. `value` is the student's pick, else agy's own.
+ * An option of Antigravity's the student picks among: its thinking level, as it lists it, or its
+ * 權限 (how much it does before asking). `value` is the student's pick, else agy's own.
  */
 export type AgyOption = {
-  category: "mode" | "thought_level";
+  category: "thought_level" | "permission";
   value: string;
   options: { value: string; name: string; description?: string }[];
 };

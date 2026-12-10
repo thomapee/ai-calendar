@@ -35,12 +35,47 @@ export type PermissionRequest = {
   options: { id: string; name: string }[];
 };
 
-/** The categories of agy's own options the student picks from: its thinking level and mode. */
-export const AGY_CHOICES = ["thought_level", "mode"] as const;
+/** The categories of agy's own options the student picks from: its thinking level. */
+export const AGY_CHOICES = ["thought_level"] as const;
 
-/** One of agy's own options as it lists it; `value` is the student's pick, else agy's own. */
+/**
+ * agy's 權限, the three its own CLI offers: how much it does before asking. ACP has no setting for
+ * them, so each is a way of starting agy and the mode its sessions run in; agy's settings file
+ * has one, but `agy acp` ignores it.
+ */
+export const PERMISSIONS = [
+  {
+    value: "request_review",
+    name: "請求審核",
+    description: "指令在沙盒裡執行，重要的操作先問你。",
+    args: ["--sandbox"],
+    mode: "default",
+  },
+  {
+    value: "auto",
+    name: "自動",
+    description: "由 Antigravity 判斷指令能不能直接執行。",
+    args: [],
+    mode: "auto",
+  },
+  {
+    value: "turbo",
+    name: "Turbo",
+    description: "所有指令都直接執行，不受限制。",
+    args: ["--dangerously-skip-permissions"],
+    mode: "default",
+  },
+] as const;
+
+/** agy's own default, as its CLI shows it. */
+const DEFAULT_PERMISSION = "auto";
+
+/**
+ * An option the student picks among: agy's thinking level as it lists it, or its 權限.
+ * `value` is the student's pick, else agy's own.
+ */
 export type Choice = {
-  category: (typeof AGY_CHOICES)[number];
+  category: (typeof AGY_CHOICES)[number] | "permission";
   value: string;
   options: { value: string; name: string; description?: string }[];
 };
@@ -53,8 +88,9 @@ export type AntigravityDeps = {
   /** MCP servers each agy session gets, in ACP's form: the app's own tools. */
   mcpServers?: () => unknown[];
   /**
-   * The names of the tools those servers serve now. A session made before they changed (the spare
-   * one, made before the first message builds them) is not used: agy may have listed them once.
+   * The names of the tools those servers serve now. agy lists an MCP server's tools once a process
+   * and shows its model only those, so when they change (the first message builds them, after the
+   * spare session was made) agy is started again.
    */
   toolNames?: () => readonly string[];
   /** The app's version, told to agy. */
@@ -72,7 +108,7 @@ export type AntigravityDeps = {
    * the student: it is what the student does in the app, and can be undone.
    */
   ownTool?: (server: string, tool: string) => boolean;
-  /** What the student picked among agy's options, by category; agy's own where none. */
+  /** What the student picked among agy's options and 權限, by category; agy's own where none. */
   choices?: () => Record<string, string>;
   /** agy's options became known or changed. */
   onOptions?: () => void;
@@ -97,7 +133,7 @@ type ConfigOption = {
 
 type Thread = {
   acpSession: string;
-  /** The 工作資料夾, MCP servers and their tools it was made with (`setupOf`). */
+  /** The 工作資料夾 and MCP servers it was made with (`setupOf`). */
   setup: string;
   /** The student messages agy has, by key, oldest first. */
   sent: string[];
@@ -108,6 +144,8 @@ type Update = { sessionUpdate?: string; [key: string]: unknown };
 
 type Agent = {
   acp: AcpConnection;
+  /** The MCP tools and 權限 it was started with (`started`). */
+  started: string;
   ready: Promise<{ image: boolean }>;
   listeners: Map<string, (update: Update) => void>;
 };
@@ -189,7 +227,20 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
 
   /** What a session is made with; one made with other is not used. */
   const setupOf = (cwd: string, mcpServers: unknown[]) =>
-    JSON.stringify([cwd, mcpServers, deps.toolNames?.() ?? []]);
+    JSON.stringify([cwd, mcpServers]);
+
+  /** The 權限 the student picked, else agy's own. */
+  function permission(): (typeof PERMISSIONS)[number] {
+    const want = deps.choices?.().permission;
+    return (
+      PERMISSIONS.find((p) => p.value === want) ??
+      PERMISSIONS.find((p) => p.value === DEFAULT_PERMISSION)!
+    );
+  }
+
+  /** What an agy process starts with: the app's tools now and the 權限. */
+  const started = () =>
+    JSON.stringify([deps.toolNames?.() ?? [], permission().value]);
 
   /** The spare session, when it was made for this 工作資料夾 and these MCP servers. */
   async function takeSpare(setup: string): Promise<Thread | null> {
@@ -199,10 +250,23 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     return thread?.setup === setup ? thread : null;
   }
 
+  /** Ends the agy process and forgets its sessions. */
+  function closeAgent(): void {
+    agent?.acp.close();
+    agent = null;
+    threads.clear();
+    spare = null;
+  }
+
+  /** The agy process, started again when the app's tools or the 權限 changed since it started. */
   function start(): Agent {
-    if (agent) return agent;
+    const now = started();
+    if (agent?.started === now) return agent;
+    if (agent) closeAgent();
     const { command: exe, args } = command();
-    const acp = startAcp(exe, args, { cwd: deps.cwd() });
+    const acp = startAcp(exe, [...args, ...permission().args], {
+      cwd: deps.cwd(),
+    });
     const listeners = new Map<string, (update: Update) => void>();
     acp.onNotification((method, params) => {
       if (method !== "session/update" || !isObj(params)) return;
@@ -238,7 +302,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
           : {};
         return { image: prompt.image === true };
       });
-    const current: Agent = { acp, ready, listeners };
+    const current: Agent = { acp, started: now, ready, listeners };
     agent = current;
     void acp.closed.then(() => {
       // A process closed and replaced since leaves its successor's sessions be.
@@ -328,14 +392,24 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     };
   }
 
-  /** Sets one of agy's options to the student's pick; without one it stays agy's own. */
+  /**
+   * Sets one of agy's options of `category` to `value`, else to the student's pick; without one,
+   * or when agy does not offer it, it stays agy's own.
+   */
   async function applyChoice(
     a: Agent,
     thread: Thread,
     category: string,
+    want?: string,
   ): Promise<void> {
     const option = thread.config.find((o) => o.category === category);
-    const value = option && picked(option);
+    const value =
+      option &&
+      (want === undefined
+        ? picked(option)
+        : option.options?.some((o) => o.value === want)
+          ? want
+          : undefined);
     if (!option || !value || option.currentValue === value) return;
     try {
       const result = await a.acp.request<{ configOptions?: ConfigOption[] }>(
@@ -426,6 +500,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         }
         for (const category of AGY_CHOICES)
           await applyChoice(a, thread, category);
+        await applyChoice(a, thread, "mode", permission().mode);
       } catch (err) {
         fail("error", errorText(err));
         return;
@@ -578,8 +653,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       spare = mine;
       if (!(await mine) && spare === mine) spare = null;
     },
-    choices: () =>
-      AGY_CHOICES.flatMap((category) => {
+    choices: () => [
+      ...AGY_CHOICES.flatMap((category) => {
         const option = listed.find((o) => o.category === category);
         if (!option?.options) return [];
         const current =
@@ -596,12 +671,17 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
           },
         ];
       }),
-    close: () => {
-      agent?.acp.close();
-      agent = null;
-      threads.clear();
-      spare = null;
-    },
+      {
+        category: "permission",
+        value: permission().value,
+        options: PERMISSIONS.map(({ value, name, description }) => ({
+          value,
+          name,
+          description,
+        })),
+      },
+    ],
+    close: closeAgent,
   };
 }
 

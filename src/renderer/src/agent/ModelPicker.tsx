@@ -10,11 +10,11 @@ const selectClass =
 
 const AGY_LABELS: Record<AgyOption["category"], string> = {
   thought_level: "思考程度",
-  mode: "模式",
+  permission: "權限",
 };
 
 /**
- * The model and 思考程度 beside the chat. On Antigravity the 思考程度 and 模式 are agy's own,
+ * The model and 思考程度 beside the chat. On Antigravity the 思考程度 and 權限 are agy's own,
  * as it lists them. A change applies from the next message, so it is locked while the AI works.
  */
 export function ModelPicker({
