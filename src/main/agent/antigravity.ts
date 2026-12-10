@@ -8,7 +8,9 @@ import type {
   TextContent,
   TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { existsSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { AcpError, startAcp, type AcpConnection } from "./acp";
 import type { ModelRuntime } from "./pi";
@@ -27,7 +29,8 @@ export const ANTIGRAVITY_MODEL = "antigravity";
 export const AGY_MISSING =
   "找不到 Antigravity CLI（agy），請先安裝：在 PowerShell 執行 irm https://antigravity.google/cli/install.ps1 | iex";
 
-type Command = { command: string; args: string[] };
+/** How agy is started, and the settings file it reads at start (`settings.json`). */
+type Command = { command: string; args: string[]; settings?: string };
 
 /** A question agy asks before it acts, with agy's own answers. */
 export type PermissionRequest = {
@@ -39,36 +42,30 @@ export type PermissionRequest = {
 export const AGY_CHOICES = ["thought_level"] as const;
 
 /**
- * agy's 權限, the three its own CLI offers: how much it does before asking. ACP has no setting for
- * them, so each is a way of starting agy and the mode its sessions run in; agy's settings file
- * has one, but `agy acp` ignores it.
+ * agy's 權限: the three permission presets of Antigravity's own app, as agy's `toolPermission`
+ * setting names them (its changelog: `request-review`, `proceed-in-sandbox`, `always-proceed
+ * (turbo)`). ACP has no way to set it; `agy acp` reads it from its settings file at start.
  */
 export const PERMISSIONS = [
   {
-    value: "request_review",
+    value: "request-review",
     name: "請求審核",
-    description: "指令在沙盒裡執行，重要的操作先問你。",
-    args: ["--sandbox"],
-    mode: "default",
+    description: "執行指令和修改檔案前先問你。",
   },
   {
-    value: "auto",
+    value: "proceed-in-sandbox",
     name: "自動",
-    description: "由 Antigravity 判斷指令能不能直接執行。",
-    args: [],
-    mode: "auto",
+    description: "在沙盒裡執行的指令直接做，要離開沙盒時才問你。",
   },
   {
-    value: "turbo",
+    value: "always-proceed",
     name: "Turbo",
-    description: "所有指令都直接執行，不受限制。",
-    args: ["--dangerously-skip-permissions"],
-    mode: "default",
+    description: "所有動作都直接執行，不再詢問。",
   },
 ] as const;
 
-/** agy's own default, as its CLI shows it. */
-const DEFAULT_PERMISSION = "auto";
+/** agy's own default. */
+const DEFAULT_PERMISSION = "request-review";
 
 /**
  * An option the student picks among: agy's thinking level as it lists it, or its 權限.
@@ -114,14 +111,61 @@ export type AntigravityDeps = {
   onOptions?: () => void;
 };
 
-/** Where the installer puts agy, else whatever `agy` the PATH finds. */
-export function agyCommand(env: NodeJS.ProcessEnv = process.env): Command {
+/**
+ * agy's settings and logs for this app: a folder of its own under agy's (`--cli_dir_name`), so
+ * the 權限 picked here leave the student's own agy as it is. The Google sign-in is shared.
+ */
+const AGY_DIR = "ai-calendar";
+
+/** Where agy's installer puts it. */
+function installedAgy(env: NodeJS.ProcessEnv): string | null {
   const local = env.LOCALAPPDATA;
-  const installed = local ? path.join(local, "agy", "bin", "agy.exe") : null;
+  return local ? path.join(local, "agy", "bin", "agy.exe") : null;
+}
+
+/** The installed agy, else whatever `agy` the PATH finds, with this app's settings folder. */
+export function agyCommand(
+  env: NodeJS.ProcessEnv = process.env,
+  home = os.homedir(),
+): Command {
+  const installed = installedAgy(env);
   return {
     command: installed && existsSync(installed) ? installed : "agy",
-    args: ["acp"],
+    args: ["acp", "--cli_dir_name", AGY_DIR],
+    settings: path.join(
+      home,
+      ".gemini",
+      "antigravity-cli",
+      AGY_DIR,
+      "settings.json",
+    ),
   };
+}
+
+/** Whether agy is installed: where its installer puts it, or on the PATH. */
+export function agyInstalled(env: NodeJS.ProcessEnv = process.env): boolean {
+  const installed = installedAgy(env);
+  if (installed && existsSync(installed)) return true;
+  return (
+    spawnSync("where.exe", ["agy"], { env, windowsHide: true }).status === 0
+  );
+}
+
+/** Sets `toolPermission` in agy's settings file, keeping its other settings. */
+function writePermission(file: string, value: string): void {
+  let settings: Record<string, unknown> = {};
+  try {
+    const read: unknown = JSON.parse(readFileSync(file, "utf8"));
+    if (isObj(read)) settings = read;
+  } catch {
+    // None yet, or unreadable: agy's defaults and this.
+  }
+  if (settings.toolPermission === value) return;
+  mkdirSync(path.dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `${JSON.stringify({ ...settings, toolPermission: value }, null, 2)}\n`,
+  );
 }
 
 type ConfigOption = {
@@ -263,10 +307,16 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     const now = started();
     if (agent?.started === now) return agent;
     if (agent) closeAgent();
-    const { command: exe, args } = command();
-    const acp = startAcp(exe, [...args, ...permission().args], {
-      cwd: deps.cwd(),
-    });
+    const { command: exe, args, settings } = command();
+    if (settings) {
+      try {
+        writePermission(settings, permission().value);
+      } catch (err) {
+        // agy starts on its own settings; its questions still reach the student.
+        console.error("Writing agy's settings:", err);
+      }
+    }
+    const acp = startAcp(exe, args, { cwd: deps.cwd() });
     const listeners = new Map<string, (update: Update) => void>();
     acp.onNotification((method, params) => {
       if (method !== "session/update" || !isObj(params)) return;
@@ -332,14 +382,9 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     );
     const call = isObj(params.toolCall) ? params.toolCall : {};
     // agy asks before every MCP tool, and offers no lasting allow for them.
-    const input = isObj(call.rawInput) ? call.rawInput : {};
     const once = given.find((o) => o.kind === "allow_once")?.optionId;
-    if (
-      typeof once === "string" &&
-      typeof input.ServerName === "string" &&
-      typeof input.ToolName === "string" &&
-      deps.ownTool?.(input.ServerName, input.ToolName)
-    )
+    const mcp = mcpToolOf(call);
+    if (typeof once === "string" && mcp && deps.ownTool?.(mcp.server, mcp.tool))
       return { outcome: { outcome: "selected", optionId: once } };
     const session =
       typeof params.sessionId === "string" ? params.sessionId : "";
@@ -392,24 +437,14 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     };
   }
 
-  /**
-   * Sets one of agy's options of `category` to `value`, else to the student's pick; without one,
-   * or when agy does not offer it, it stays agy's own.
-   */
+  /** Sets one of agy's options to the student's pick; without one it stays agy's own. */
   async function applyChoice(
     a: Agent,
     thread: Thread,
     category: string,
-    want?: string,
   ): Promise<void> {
     const option = thread.config.find((o) => o.category === category);
-    const value =
-      option &&
-      (want === undefined
-        ? picked(option)
-        : option.options?.some((o) => o.value === want)
-          ? want
-          : undefined);
+    const value = option && picked(option);
     if (!option || !value || option.currentValue === value) return;
     try {
       const result = await a.acp.request<{ configOptions?: ConfigOption[] }>(
@@ -500,7 +535,6 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         }
         for (const category of AGY_CHOICES)
           await applyChoice(a, thread, category);
-        await applyChoice(a, thread, "mode", permission().mode);
       } catch (err) {
         fail("error", errorText(err));
         return;
@@ -683,6 +717,25 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     ],
     close: closeAgent,
   };
+}
+
+/**
+ * The MCP server and tool a call agy asks about is of: a tool looked up when needed comes as
+ * `call_mcp_tool` with them in its input, one loaded at once (`antigravity/alwaysLoad`) under its
+ * own name, `mcp_<server>_<tool>`.
+ */
+function mcpToolOf(
+  call: Record<string, unknown>,
+): { server: string; tool: string } | null {
+  const input = isObj(call.rawInput) ? call.rawInput : {};
+  if (
+    typeof input.ServerName === "string" &&
+    typeof input.ToolName === "string"
+  )
+    return { server: input.ServerName, tool: input.ToolName };
+  const named =
+    typeof call.name === "string" ? /^mcp_(.+?)_(.+)$/.exec(call.name) : null;
+  return named ? { server: named[1]!, tool: named[2]! } : null;
 }
 
 function errorText(err: unknown): string {

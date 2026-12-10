@@ -117,17 +117,31 @@ async function handle(msg) {
         cancelPrompt = () => reply({ stopReason: "cancelled" });
         return;
       }
-      const mcp = /ask mcp (\S+) (\S+)/.exec(text);
+      const mcp = /ask (mcp|eager) (\S+) (\S+)/.exec(text);
       if (mcp) {
-        // As agy asks before an MCP tool: allow or deny, once.
+        // As agy asks before an MCP tool: allow or deny, once. A tool looked up when needed
+        // comes through call_mcp_tool; one loaded at once under its own name.
+        const toolCall =
+          mcp[1] === "mcp"
+            ? {
+                toolCallId: "t2",
+                name: "call_mcp_tool",
+                title: `MCP Tool ${mcp[3]}`,
+                rawInput: {
+                  Arguments: {},
+                  ServerName: mcp[2],
+                  ToolName: mcp[3],
+                },
+              }
+            : {
+                toolCallId: "t2",
+                name: `mcp_${mcp[2]}_${mcp[3]}`,
+                title: `Run mcp_${mcp[2]}_${mcp[3]}`,
+                rawInput: { toolSummary: "Read" },
+              };
         const answer = await ask("session/request_permission", {
           sessionId: p.sessionId,
-          toolCall: {
-            toolCallId: "t2",
-            name: "call_mcp_tool",
-            title: `MCP Tool ${mcp[2]}`,
-            rawInput: { Arguments: {}, ServerName: mcp[1], ToolName: mcp[2] },
-          },
+          toolCall,
           options: [
             { optionId: "allow", name: "Allow", kind: "allow_once" },
             { optionId: "deny", name: "Deny", kind: "reject_once" },

@@ -97,6 +97,9 @@ export async function startToolServer(
             name: t.name,
             description: t.description,
             inputSchema: t.parameters,
+            // agy shows its model an editor's MCP tools only when it looks them up, unless they
+            // are marked to load at once: these are few, and the app's own.
+            _meta: { "antigravity/alwaysLoad": true },
           })),
         };
       case "tools/call":

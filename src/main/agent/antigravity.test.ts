@@ -1,5 +1,5 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -44,6 +44,7 @@ describe("antigravity", () => {
       command: () => ({
         command: exe ?? process.execPath,
         args: [script],
+        settings: path.join(dir, "agy", "settings.json"),
       }),
       mcpServers: () => mcpServers,
       ...more,
@@ -236,7 +237,7 @@ describe("antigravity", () => {
       },
       {
         category: "permission",
-        value: "auto",
+        value: "request-review",
         options: PERMISSIONS.map(({ value, name, description }) => ({
           value,
           name,
@@ -257,7 +258,7 @@ describe("antigravity", () => {
   it("applies the student's picks among agy's options, and leaves agy's own for one it no longer offers", async () => {
     const choices: Record<string, string> = {
       thought_level: "High",
-      permission: "auto",
+      permission: "proceed-in-sandbox",
     };
     await setup({}, undefined, [], { choices: () => choices });
     await ask([user("hi")]);
@@ -267,11 +268,13 @@ describe("antigravity", () => {
         .map((r) => r.params);
     expect(set()).toEqual([
       { sessionId: "s1", configId: "thought", value: "High" },
-      { sessionId: "s1", configId: "mode", value: "auto" },
     ]);
-    expect(provider.choices().map((c) => c.value)).toEqual(["High", "auto"]);
+    expect(provider.choices().map((c) => c.value)).toEqual([
+      "High",
+      "proceed-in-sandbox",
+    ]);
     choices.thought_level = "Turbo";
-    expect(provider.choices()[0]!.value).toBe("Medium");
+    expect(provider.choices()[0]!.value).toBe("High");
   });
 
   it("signs in ahead of the first message only when told to", async () => {
@@ -287,7 +290,8 @@ describe("antigravity", () => {
   it("allows the app's own tools without asking, and asks about any other", async () => {
     await setup({}, undefined, [], {
       askPermission: askWith("deny"),
-      ownTool: (server, tool) => server === "ai-calendar" && tool === "echo",
+      ownTool: (server, tool) =>
+        server === "ai-calendar" && ["echo", "read_courses"].includes(tool),
     });
     const own = await ask([user("ask mcp ai-calendar echo")]);
     expect(own.content).toEqual([
@@ -297,6 +301,10 @@ describe("antigravity", () => {
       },
     ]);
     expect(asked).toEqual([]);
+    // Loaded at once, it comes under its own name.
+    const eager = await ask([user("ask eager ai-calendar read_courses")]);
+    expect(eager.content).toEqual(own.content);
+    expect(asked).toEqual([]);
     for (const [server, tool] of [
       ["ai-calendar", "rm"],
       ["other", "echo"],
@@ -304,7 +312,9 @@ describe("antigravity", () => {
       await ask([user(`ask mcp ${server} ${tool}`)]);
       expect(asked.at(-1)?.title).toBe(`MCP Tool ${tool}`);
     }
-    expect(asked).toHaveLength(2);
+    await ask([user("ask eager other read_courses")]);
+    expect(asked.at(-1)?.title).toBe("Run mcp_other_read_courses");
+    expect(asked).toHaveLength(3);
   });
 
   it("cancels agy's turn on 停止", async () => {
@@ -347,29 +357,32 @@ describe("antigravity", () => {
     expect(requests().filter((r) => r.method === "initialize")).toHaveLength(2);
   });
 
-  it("starts agy for the 權限 picked, and again when it changes", async () => {
-    const choices: Record<string, string> = { permission: "request_review" };
+  it("writes the 權限 picked to agy's settings, keeping the others, and starts agy again when it changes", async () => {
+    const choices: Record<string, string> = {};
     await setup({}, undefined, [], { choices: () => choices });
+    const file = path.join(dir, "agy", "settings.json");
+    const settings = () =>
+      JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
     await ask([user("hi")]);
-    const argv = () => requests().flatMap((r) => (r.argv ? [r.argv] : []));
-    expect(argv().at(-1)).toContain("--sandbox");
-    // Asking before it acts is agy's default mode.
-    expect(
-      requests().some((r) => r.method === "session/set_config_option"),
-    ).toBe(false);
+    // agy's own default.
+    expect(settings()).toEqual({ toolPermission: "request-review" });
 
-    choices.permission = "turbo";
+    writeFileSync(file, JSON.stringify({ toolPermission: "x", theme: "dark" }));
+    choices.permission = "always-proceed";
     await ask([user("hi"), user("more")]);
-    expect(argv()).toHaveLength(2);
-    expect(argv().at(-1)).toContain("--dangerously-skip-permissions");
-    expect(argv().at(-1)).not.toContain("--sandbox");
+    expect(settings()).toEqual({
+      toolPermission: "always-proceed",
+      theme: "dark",
+    });
+    const started = () => requests().filter((r) => r.argv).length;
+    expect(started()).toBe(2);
 
-    choices.permission = "auto";
+    // The same pick: the same agy.
     await ask([user("again")]);
-    expect(argv().at(-1)).toEqual([]);
-    expect(
-      requests().find((r) => r.method === "session/set_config_option")?.params,
-    ).toMatchObject({ configId: "mode", value: "auto" });
+    expect(started()).toBe(2);
+    // One it does not have: agy's own default.
+    choices.permission = "strict";
+    expect(provider.choices().at(-1)!.value).toBe("request-review");
   });
 
   it("tells agy the app's version", async () => {
@@ -389,6 +402,17 @@ describe("antigravity", () => {
   it("runs the installed agy, else the one on the PATH", () => {
     expect(agyCommand({}).command).toBe("agy");
     expect(agyCommand({ LOCALAPPDATA: "Z:\\none" }).command).toBe("agy");
-    expect(agyCommand({}).args).toEqual(["acp"]);
+    // With settings of its own, apart from the student's own agy.
+    const own = agyCommand({}, "C:\\Users\\s");
+    expect(own.args).toEqual(["acp", "--cli_dir_name", "ai-calendar"]);
+    expect(own.settings).toBe(
+      path.join(
+        "C:\\Users\\s",
+        ".gemini",
+        "antigravity-cli",
+        "ai-calendar",
+        "settings.json",
+      ),
+    );
   });
 });
