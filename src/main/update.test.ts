@@ -371,6 +371,23 @@ test("says when GitHub cannot be reached or has no latest.yml", async () => {
     retryMs: 1,
   });
   await expect(offline.check()).rejects.toThrow("無法連線到 GitHub");
+  // The connection drops after the headers, while latest.yml is being read.
+  const dropped = createUpdater({
+    version: "0.2.0",
+    dir: os.tmpdir(),
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    fetch: () =>
+      Promise.resolve(
+        new Response(
+          new ReadableStream({
+            pull: (c) => c.error(new TypeError("terminated")),
+          }),
+        ),
+      ),
+    retryMs: 1,
+  });
+  await expect(dropped.check()).rejects.toThrow("無法連線到 GitHub");
   await expect((await make("not yaml")).updater.check()).rejects.toThrow(
     "收到的不是新版的資訊",
   );

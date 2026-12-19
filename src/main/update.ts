@@ -122,8 +122,10 @@ export function createUpdater(deps: UpdaterDeps) {
     for (let attempt = 0; attempt < LATEST_TRIES; attempt++) {
       if (attempt > 0) await pause(attempt);
       let res: Response;
+      let yml: string;
       try {
         res = await get(`${RELEASES}/latest/download/latest.yml`);
+        yml = await res.text();
       } catch {
         problem = FAILED;
         continue;
@@ -132,7 +134,7 @@ export function createUpdater(deps: UpdaterDeps) {
         problem = `GitHub 沒有給新版的資訊（HTTP ${res.status}），請稍後再試`;
         continue;
       }
-      const release = parseLatest(await res.text());
+      const release = parseLatest(yml);
       if (release) return release;
       // A page in its place: a network that wants a sign-in first, such as a school's Wi-Fi.
       problem =
