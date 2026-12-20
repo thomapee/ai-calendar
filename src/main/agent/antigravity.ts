@@ -216,15 +216,20 @@ export function installAgy(): Promise<void> {
   });
 }
 
-/** Sets `toolPermission` in agy's settings file, keeping its other settings. */
+/**
+ * Sets `toolPermission` in agy's settings file, keeping its other settings. A file it cannot read
+ * (locked, or JSON with comments) throws and stays as it is: the settings in it are the student's.
+ */
 function writePermission(file: string, value: string): void {
-  let settings: Record<string, unknown> = {};
+  let text = "";
   try {
-    const read: unknown = JSON.parse(readFileSync(file, "utf8"));
-    if (isObj(read)) settings = read;
-  } catch {
-    // None yet, or unreadable: agy's defaults and this.
+    // trim() also drops a BOM.
+    text = readFileSync(file, "utf8").trim();
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== "ENOENT") throw err;
   }
+  const settings: unknown = text ? JSON.parse(text) : {};
+  if (!isObj(settings)) throw new Error("agy's settings are not an object");
   if (settings.toolPermission === value) return;
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(

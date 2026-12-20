@@ -1,5 +1,5 @@
 import type { AssistantMessage, Message } from "@earendil-works/pi-ai";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -523,6 +523,32 @@ describe("antigravity", () => {
     // One it does not have: agy's own default.
     choices.permission = "strict";
     expect(provider.choices().at(-1)!.value).toBe("request-review");
+  });
+
+  it("leaves agy's settings alone when it cannot read them", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await setup();
+    const file = path.join(dir, "agy", "settings.json");
+    mkdirSync(path.dirname(file), { recursive: true });
+    const mine = '{\n  // mine\n  "theme": "dark"\n}\n';
+    writeFileSync(file, mine);
+    await ask([user("hi")]);
+    expect(prompts()).toHaveLength(1);
+    expect(readFileSync(file, "utf8")).toBe(mine);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("keeps agy's settings when their file starts with a BOM", async () => {
+    await setup();
+    const file = path.join(dir, "agy", "settings.json");
+    mkdirSync(path.dirname(file), { recursive: true });
+    writeFileSync(file, '\uFEFF{"theme":"dark"}');
+    await ask([user("hi")]);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+      theme: "dark",
+      toolPermission: "request-review",
+    });
   });
 
   it("tells agy the app's version", async () => {
