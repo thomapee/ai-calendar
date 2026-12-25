@@ -41,7 +41,7 @@ import { quitGuard, startFailureMessage } from "./lifecycle";
 import { once, removeAfterExit, resetApp } from "./reset";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
-import { createUpdater } from "./update";
+import { createUpdater, startInstaller } from "./update";
 import {
   createCredentialStore,
   createElectronTransport,
@@ -271,24 +271,13 @@ async function start(): Promise<void> {
     updater: createUpdater({
       version: app.getVersion(),
       dir: path.join(app.getPath("temp"), "ai-calendar-update"),
-      fetch: (url, init) => net.fetch(url, init),
+      fetches: [(url, init) => net.fetch(url, init), fetch],
       onProgress: (progress) => send(EVENT_CHANNELS.update, progress),
-      // As electron-updater runs it: silent, as an update (the student's data stays), and
-      // reopening the app when done. It waits for this app to close.
-      install: (installer) =>
-        new Promise<void>((resolve, reject) => {
-          const child = spawn(installer, ["--updated", "/S", "--force-run"], {
-            detached: true,
-            stdio: "ignore",
-          });
-          child.once("error", reject);
-          child.once("spawn", () => {
-            child.unref();
-            updating = true;
-            app.quit();
-            resolve();
-          });
-        }),
+      install: async (installer) => {
+        await startInstaller(installer, spawn);
+        updating = true;
+        app.quit();
+      },
     }),
     version: app.getVersion(),
     clearAllData: once(() =>

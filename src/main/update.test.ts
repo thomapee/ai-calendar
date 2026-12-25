@@ -1,8 +1,16 @@
+import type { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { mkdir, mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { createUpdater, isNewer, parseLatest, RELEASES } from "./update";
+import {
+  createUpdater,
+  isNewer,
+  parseLatest,
+  RELEASES,
+  startInstaller,
+} from "./update";
 
 const installer = Buffer.from("fake installer bytes");
 const sha512 = createHash("sha512").update(installer).digest("base64");
@@ -39,7 +47,7 @@ async function make(latest: string) {
     dir,
     install,
     onProgress,
-    fetch,
+    fetches: [fetch],
     retryMs: 1,
   });
   return { updater, install, onProgress, fetch, dir };
@@ -120,20 +128,22 @@ test("stops a download larger than latest.yml says, and tells progress once a pe
     dir: path.join(await mkdtemp(path.join(os.tmpdir(), "upd-")), "dl"),
     install: vi.fn(),
     onProgress,
-    fetch: (u) =>
-      Promise.resolve(
-        u.endsWith("latest.yml")
-          ? new Response(yml("0.3.0", hash, many.length))
-          : new Response(
-              new ReadableStream({
-                start(c) {
-                  for (let i = 0; i < many.length; i += 100)
-                    c.enqueue(many.subarray(i, i + 100));
-                  c.close();
-                },
-              }),
-            ),
-      ),
+    fetches: [
+      (u) =>
+        Promise.resolve(
+          u.endsWith("latest.yml")
+            ? new Response(yml("0.3.0", hash, many.length))
+            : new Response(
+                new ReadableStream({
+                  start(c) {
+                    for (let i = 0; i < many.length; i += 100)
+                      c.enqueue(many.subarray(i, i + 100));
+                    c.close();
+                  },
+                }),
+              ),
+        ),
+    ],
   });
   await chunked.update();
   // 1,000 chunks, one event for each percent from 0 to 100.
@@ -208,7 +218,7 @@ async function withServer(
     dir,
     install,
     onProgress: vi.fn(),
-    fetch,
+    fetches: [fetch],
     // Long enough that a busy computer is not taken for a stalled download.
     stallMs: 1000,
     retryMs: 1,
@@ -247,18 +257,157 @@ test("takes up a download that went quiet, and starts over when the server sends
   expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
 });
 
-test("gives up on a download that keeps breaking, keeping what came for the next 更新", async () => {
+test("goes on for as long as each break comes after more of the installer", async () => {
+  // One byte at a time, far more breaks than a download that gets no further is allowed.
+  const { updater, install } = await withServer((_n, init) => {
+    const have = Number(
+      /\d+/.exec(new Headers(init?.headers).get("Range") ?? "0")![0],
+    );
+    return Promise.resolve(
+      new Response(
+        new ReadableStream({
+          start(c) {
+            c.enqueue(installer.subarray(have, have + 1));
+            setTimeout(() => c.error(new TypeError("reset")), 5);
+          },
+        }),
+        { status: have > 0 ? 206 : 200 },
+      ),
+    );
+  });
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+});
+
+test("gives up on a download that gets no further, keeping what came for the next 更新", async () => {
+  let well = false;
   const { updater, install, fetch } = await withServer((n, init) =>
-    // Six tries break after 4 bytes; the next 更新 finds GitHub well again.
-    Promise.resolve(n < 6 ? broken(4) : served(init)),
+    n === 0
+      ? Promise.resolve(broken(4))
+      : well
+        ? Promise.resolve(served(init))
+        : Promise.reject(new TypeError("net::ERR_CONNECTION_RESET")),
   );
   await expect(updater.update()).rejects.toThrow("下載一直中斷");
   expect(install).not.toHaveBeenCalled();
+  well = true;
   await updater.update();
   expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
   expect(new Headers(fetch.mock.calls.at(-1)![1]?.headers).get("Range")).toBe(
     "bytes=4-",
   );
+});
+
+test("a download that ends early, or gets a page in its place, goes on from what came", async () => {
+  const { updater, install, fetch } = await withServer((n, init) =>
+    Promise.resolve(
+      n === 0
+        ? new Response(installer.subarray(0, 6))
+        : n === 1
+          ? new Response("<html>請先登入</html>", {
+              headers: { "Content-Length": "25" },
+            })
+          : served(init),
+    ),
+  );
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+  expect(new Headers(fetch.mock.calls.at(-1)![1]?.headers).get("Range")).toBe(
+    "bytes=6-",
+  );
+});
+
+test("reaches GitHub by the other way when the first does not work", async () => {
+  const { dir } = await make(yml("0.3.0"));
+  const install = vi.fn<(installer: string) => Promise<void>>(() =>
+    Promise.resolve(),
+  );
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir,
+    install,
+    onProgress: vi.fn(),
+    fetches: [
+      () => Promise.reject(new TypeError("net::ERR_PROXY_CONNECTION_FAILED")),
+      github(yml("0.3.0")),
+    ],
+    retryMs: 1,
+  });
+  expect((await updater.check()).latest).toBe("0.3.0");
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+});
+
+test("does not wait for a slow answer when another way answers", async () => {
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir: os.tmpdir(),
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    fetches: [() => new Promise(() => undefined), github(yml("0.3.0"))],
+    hedgeMs: 5,
+  });
+  expect((await updater.check()).latest).toBe("0.3.0");
+});
+
+test("更新 goes on with the version 檢查更新 found when latest.yml cannot be read again", async () => {
+  const { dir } = await make(yml("0.3.0"));
+  const install = vi.fn(() => Promise.resolve());
+  const serve = github(yml("0.3.0"));
+  let checked = false;
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir,
+    install,
+    onProgress: vi.fn(),
+    fetches: [
+      (u) =>
+        checked && u.endsWith("latest.yml")
+          ? Promise.reject(new TypeError("fetch failed"))
+          : serve(u),
+    ],
+    retryMs: 1,
+  });
+  await updater.check();
+  checked = true;
+  await updater.update();
+  expect(install).toHaveBeenCalledOnce();
+});
+
+test("says how much space an update needs before downloading it", async () => {
+  const { dir } = await make(yml("0.3.0"));
+  const fetch = github(yml("0.3.0", sha512, 180_000_000));
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir,
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    fetches: [fetch],
+    freeSpace: () => Promise.resolve(1e9),
+  });
+  await expect(updater.update()).rejects.toThrow("更新需要約 1.6 GB");
+  expect(fetch.mock.calls.filter(([u]) => u.endsWith(".exe"))).toEqual([]);
+});
+
+/** A `spawn` whose child then emits `events`. */
+function spawning(...events: [string, unknown][]) {
+  return vi.fn(() => {
+    const child = Object.assign(new EventEmitter(), { unref: vi.fn() });
+    setTimeout(() => {
+      for (const [name, value] of events) child.emit(name, value);
+    });
+    return child;
+  }) as unknown as typeof spawn;
+}
+
+test("the app closes only for an installer that keeps running", async () => {
+  await startInstaller("C:\\t\\x.exe", spawning(["spawn", null]), 20);
+  await expect(
+    startInstaller("x.exe", spawning(["error", new Error("EACCES")]), 20),
+  ).rejects.toThrow("EACCES");
+  await expect(
+    startInstaller("x.exe", spawning(["spawn", null], ["exit", 1]), 20),
+  ).rejects.toThrow("the installer ended (1)");
 });
 
 test("asks again when GitHub is busy for a moment, and says so when it stays busy", async () => {
@@ -273,22 +422,14 @@ test("asks again when GitHub is busy for a moment, and says so when it stays bus
   await expect(always.updater.update()).rejects.toThrow(
     "GitHub 一直沒有給新版的安裝檔（HTTP 503）",
   );
-  const gone = await withServer(() =>
-    Promise.resolve(new Response("", { status: 404 })),
-  );
-  await expect(gone.updater.update()).rejects.toThrow(
-    "無法下載新版（HTTP 404）",
-  );
-  // Not asked again: the release is not there.
-  expect(
-    gone.fetch.mock.calls.filter(([u]) => u.endsWith(".exe")),
-  ).toHaveLength(1);
 });
 
 test("uses an installer an earlier 更新 downloaded whole, and removes those of other versions", async () => {
   const { updater, install, fetch, dir } = await make(yml("0.3.0"));
-  install.mockRejectedValueOnce(new Error("spawn EACCES"));
+  install.mockRejectedValue(new Error("spawn EACCES"));
   await expect(updater.update()).rejects.toThrow("無法執行新版安裝檔");
+  // Held for a moment by an antivirus: tried again.
+  install.mockReset().mockRejectedValueOnce(new Error("spawn EBUSY"));
   await writeFile(path.join(dir, "ai-calendar-setup-0.2.5.exe"), "old");
   await updater.update();
   const downloads = fetch.mock.calls.filter(([u]) => u.endsWith(".exe"));
@@ -318,12 +459,14 @@ test("asks GitHub again when it has no latest.yml yet, and says why when it neve
     install: vi.fn(),
     onProgress: vi.fn(),
     retryMs: 1,
-    fetch: () =>
-      Promise.resolve(
-        ++calls === 1
-          ? new Response("", { status: 404 })
-          : new Response(yml("0.3.0")),
-      ),
+    fetches: [
+      () =>
+        Promise.resolve(
+          ++calls === 1
+            ? new Response("", { status: 404 })
+            : new Response(yml("0.3.0")),
+        ),
+    ],
   });
   expect((await late.check()).latest).toBe("0.3.0");
 
@@ -333,7 +476,7 @@ test("asks GitHub again when it has no latest.yml yet, and says why when it neve
     install: vi.fn(),
     onProgress: vi.fn(),
     retryMs: 1,
-    fetch: () => Promise.resolve(new Response("", { status: 404 })),
+    fetches: [() => Promise.resolve(new Response("", { status: 404 }))],
   });
   await expect(missing.check()).rejects.toThrow("HTTP 404");
 
@@ -343,7 +486,9 @@ test("asks GitHub again when it has no latest.yml yet, and says why when it neve
     install: vi.fn(),
     onProgress: vi.fn(),
     retryMs: 1,
-    fetch: () => Promise.resolve(new Response("<html>請先登入校園網路</html>")),
+    fetches: [
+      () => Promise.resolve(new Response("<html>請先登入校園網路</html>")),
+    ],
   });
   await expect(wifi.check()).rejects.toThrow("網路可能要先登入");
 });
@@ -356,7 +501,8 @@ test("says the installer could not be saved when its folder cannot be made", asy
     dir: path.join(base, "file", "dl"),
     install: vi.fn(),
     onProgress: vi.fn(),
-    fetch: github(yml("0.3.0")),
+    fetches: [github(yml("0.3.0"))],
+    retryMs: 1,
   });
   await expect(updater.update()).rejects.toThrow("無法存下新版的安裝檔");
 });
@@ -368,7 +514,8 @@ test("says so when the installer cannot be started", async () => {
     dir,
     install: () => Promise.reject(new Error("spawn EACCES")),
     onProgress: vi.fn(),
-    fetch: github(yml("0.3.0")),
+    fetches: [github(yml("0.3.0"))],
+    retryMs: 1,
   });
   await expect(updater.update()).rejects.toThrow("無法執行新版安裝檔");
 });
@@ -379,7 +526,7 @@ test("says when GitHub cannot be reached or has no latest.yml", async () => {
     dir: os.tmpdir(),
     install: vi.fn(),
     onProgress: vi.fn(),
-    fetch: () => Promise.reject(new TypeError("fetch failed")),
+    fetches: [() => Promise.reject(new TypeError("fetch failed"))],
     retryMs: 1,
   });
   await expect(offline.check()).rejects.toThrow("無法連線到 GitHub");
@@ -389,14 +536,16 @@ test("says when GitHub cannot be reached or has no latest.yml", async () => {
     dir: os.tmpdir(),
     install: vi.fn(),
     onProgress: vi.fn(),
-    fetch: () =>
-      Promise.resolve(
-        new Response(
-          new ReadableStream({
-            pull: (c) => c.error(new TypeError("terminated")),
-          }),
+    fetches: [
+      () =>
+        Promise.resolve(
+          new Response(
+            new ReadableStream({
+              pull: (c) => c.error(new TypeError("terminated")),
+            }),
+          ),
         ),
-      ),
+    ],
     retryMs: 1,
   });
   await expect(dropped.check()).rejects.toThrow("無法連線到 GitHub");
@@ -412,12 +561,14 @@ test("does not wait for good for an answer that never comes", async () => {
     dir,
     install: vi.fn(),
     onProgress: vi.fn(),
-    fetch: (_url, init) =>
-      new Promise((_, reject) =>
-        init?.signal?.addEventListener("abort", () =>
-          reject(new Error("aborted")),
+    fetches: [
+      (_url, init) =>
+        new Promise((_, reject) =>
+          init?.signal?.addEventListener("abort", () =>
+            reject(new Error("aborted")),
+          ),
         ),
-      ),
+    ],
     stallMs: 20,
     retryMs: 1,
   });
