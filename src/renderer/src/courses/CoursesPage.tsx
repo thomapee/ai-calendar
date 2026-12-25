@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { AiContext } from "../../../shared/agent";
 import type { AppState } from "../../../shared/api";
 import { Toast, type ToastMessage } from "../ui";
 import { AssignmentDetail } from "./AssignmentDetail";
@@ -12,13 +13,12 @@ type Props = {
   header: (controls?: ReactNode) => ReactNode;
   /** A message to show; a new `id` shows it again with a fresh timer. */
   toast: ToastMessage | null;
-  /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   courseId: string | null;
   assignmentId: string | null;
   onSelect: (courseId: string | null, assignmentId?: string | null) => void;
-  /** Opens the AI on a 作業 in a new conversation. */
-  onAskAi: (assignmentId: string) => void;
+  /** Opens the AI on a 作業 or a 教材 in a new conversation. */
+  onAskAi: (context: AiContext) => void;
 };
 
 /** The 課程 page: the course list, and the selected course or 作業. */
@@ -63,7 +63,7 @@ export function CoursesPage({
             assignmentId={assignment.id}
             onBack={() => onSelect(selected, null)}
             onMessage={onMessage}
-            onAskAi={onAskAi}
+            onAskAi={(assignmentId) => onAskAi({ assignmentId })}
           />
         ) : selected ? (
           <CourseDetail
@@ -72,6 +72,7 @@ export function CoursesPage({
             courseId={selected}
             onOpenAssignment={(id) => onSelect(selected, id)}
             onMessage={onMessage}
+            onAskAi={onAskAi}
           />
         ) : (
           <div className="flex flex-1 flex-col items-center justify-center gap-1 text-ink-soft">

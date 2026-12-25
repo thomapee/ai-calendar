@@ -1,4 +1,5 @@
 import { dueLabel, fromMinutes } from "../../../shared/calendar";
+import type { AiContext } from "../../../shared/agent";
 import type { Assignment, Data } from "../../../shared/types";
 import { Button, report } from "../ui";
 import { useClock } from "../week";
@@ -11,6 +12,8 @@ type Props = {
   courseId: string;
   onOpenAssignment: (assignmentId: string) => void;
   onMessage: (message: string) => void;
+  /** Opens the AI on one of its 教材 in a new conversation. */
+  onAskAi: (context: AiContext) => void;
 };
 
 /** One course: its 教材 and its 作業, split by where they stand. */
@@ -19,6 +22,7 @@ export function CourseDetail({
   courseId,
   onOpenAssignment,
   onMessage,
+  onAskAi,
 }: Props) {
   const course = data.courses.find((c) => c.id === courseId)!;
   const { today, minutes } = useClock();
@@ -57,7 +61,11 @@ export function CourseDetail({
           )}
         </div>
 
-        <Materials courseId={courseId} onMessage={onMessage} />
+        <Materials
+          courseId={courseId}
+          onAskAi={(name) => onAskAi({ material: { courseId, name } })}
+          onMessage={onMessage}
+        />
 
         <section className="flex flex-col gap-4">
           <h2 className="text-[15px] font-semibold">作業</h2>

@@ -284,6 +284,9 @@ describe("ai", () => {
     const h = make(null);
     await h.agentSend("排", { assignmentId: "a1" });
     expect(sent.at(-1)).toEqual(["排", { assignmentId: "a1" }]);
+    const material = { courseId: "c1", name: "第1章.pdf" };
+    await h.agentSend("整理", { material });
+    expect(sent.at(-1)).toEqual(["整理", { material }]);
     expect(await h.agentSend("排", { evil: 1 } as never)).toEqual({
       ok: false,
       error: "輸入有誤",

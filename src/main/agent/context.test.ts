@@ -44,6 +44,17 @@ describe("contextBlock", () => {
     expect(block).toBe("<context>\n現在：2026-11-22（日）15:30\n</context>");
   });
 
+  it("says which 教材 and where it is, and never a path outside 教材", () => {
+    const block = (name: string, courseId = "c") =>
+      contextBlock(data(), "C:\\x", { material: { courseId, name } }, now);
+    expect(block("第1章.pdf")).toContain(
+      `\n教材：第1章.pdf（統計學，路徑：${path.join("D:\\AI日曆", "統計學", "教材", "第1章.pdf")}）\n`,
+    );
+    for (const name of ["..", ".", "", "..\\..\\x", "a/b", "C:\\x"])
+      expect(block(name)).not.toContain("教材：");
+    expect(block("第1章.pdf", "gone")).not.toContain("教材：");
+  });
+
   it("says when a 作業 has no 截止", () => {
     const d = data();
     d.assignments[0]!.due = null;

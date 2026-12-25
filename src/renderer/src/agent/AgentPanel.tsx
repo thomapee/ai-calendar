@@ -69,8 +69,13 @@ export function AgentPanel({
   const assignment = context.assignmentId
     ? data.assignments.find((a) => a.id === context.assignmentId)
     : undefined;
+  const material =
+    context.material &&
+    data.courses.some((c) => c.id === context.material?.courseId)
+      ? context.material
+      : undefined;
 
-  /** Another conversation is about something else: the 作業 chip goes. */
+  /** Another conversation is about something else: the chip goes. */
   const afterSwitch = (switched: boolean) => {
     if (switched) onClearContext();
   };
@@ -99,7 +104,7 @@ export function AgentPanel({
     const sent = await run(
       window.api.agentSend(
         text,
-        assignment && { assignmentId: assignment.id },
+        assignment ? { assignmentId: assignment.id } : material && { material },
         paths,
       ),
     );
@@ -220,6 +225,15 @@ export function AgentPanel({
               <Chip
                 label={`作業：${assignment.title}`}
                 removeLabel="移除作業"
+                onRemove={onClearContext}
+              />
+            </div>
+          )}
+          {material && (
+            <div className="flex flex-wrap gap-1.5 px-3 pb-1">
+              <Chip
+                label={`教材：${material.name}`}
+                removeLabel="移除教材"
                 onRemove={onClearContext}
               />
             </div>

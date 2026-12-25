@@ -167,6 +167,12 @@ export const entryIdSchema = z.string().min(1).max(200);
 export const aiContextSchema = z
   .object({
     assignmentId: z.string().min(1).max(200),
+    material: z
+      .object({
+        courseId: z.string().min(1).max(200),
+        name: z.string().min(1).max(255),
+      })
+      .strict(),
   })
   .partial()
   .strict();

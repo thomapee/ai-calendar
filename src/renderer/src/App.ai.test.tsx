@@ -73,6 +73,42 @@ test("問 AI opens a new conversation with the 作業 chip", async () => {
   expect(agentSend).not.toHaveBeenCalled();
 });
 
+test("問 AI on a 教材 opens a new conversation with its chip, which goes with the message", async () => {
+  const { agentNew, agentSend } = setup({
+    listFiles: () =>
+      Promise.resolve({
+        ok: true,
+        value: {
+          folder: "C:\\f",
+          files: [
+            {
+              name: "第1章.pdf",
+              isFolder: false,
+              size: 1,
+              modified: "2026-12-01T00:00:00.000Z",
+            },
+          ],
+        },
+      }),
+  });
+  render(<App />);
+  await userEvent.click(await screen.findByRole("button", { name: "課程" }));
+  await userEvent.click(
+    await screen.findByRole("button", { name: "問 AI：第1章.pdf" }),
+  );
+  expect(await screen.findByText("教材：第1章.pdf")).toBeInTheDocument();
+  expect(agentNew).toHaveBeenCalledTimes(1);
+  const material = {
+    courseId: state.data.courses[0]!.id,
+    name: "第1章.pdf",
+  };
+  await userEvent.type(screen.getByLabelText("給 AI 的訊息"), "整理{Enter}");
+  expect(agentSend).toHaveBeenLastCalledWith("整理", { material }, []);
+  await userEvent.click(screen.getByRole("button", { name: "移除教材" }));
+  await userEvent.type(screen.getByLabelText("給 AI 的訊息"), "再來{Enter}");
+  expect(agentSend).toHaveBeenLastCalledWith("再來", undefined, []);
+});
+
 test("× removes a chip and the next send leaves it out", async () => {
   const { agentSend } = setup();
   await openAssignment();

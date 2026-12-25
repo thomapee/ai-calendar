@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import type { FileEntry } from "../../../shared/types";
 import { useAiRunning } from "../agent";
-import { report } from "../ui";
+import { Button, report } from "../ui";
 import { FILES_CHANGED } from "./download";
 
 /**
@@ -11,9 +11,12 @@ import { FILES_CHANGED } from "./download";
  */
 export function Materials({
   courseId,
+  onAskAi,
   onMessage,
 }: {
   courseId: string;
+  /** Opens the AI on this 教材 in a new conversation. */
+  onAskAi: (name: string) => void;
   onMessage: (message: string) => void;
 }) {
   const [files, setFiles] = useState<FileEntry[] | null>(null);
@@ -59,7 +62,10 @@ export function Materials({
       ) : (
         <ul className="divide-y divide-line rounded-lg border border-line">
           {files.map((f) => (
-            <li key={f.name}>
+            <li
+              key={f.name}
+              className="flex items-center pr-1.5 hover:bg-ink/4"
+            >
               <button
                 type="button"
                 onClick={() =>
@@ -68,10 +74,16 @@ export function Materials({
                     onMessage,
                   )
                 }
-                className="w-full truncate px-3 py-2 text-left text-[14px] hover:bg-ink/4"
+                className="min-w-0 flex-1 truncate px-3 py-2 text-left text-[14px]"
               >
                 {f.isFolder ? `${f.name}\\` : f.name}
               </button>
+              <Button
+                aria-label={`問 AI：${f.name}`}
+                onClick={() => onAskAi(f.name)}
+              >
+                問 AI
+              </Button>
             </li>
           ))}
         </ul>

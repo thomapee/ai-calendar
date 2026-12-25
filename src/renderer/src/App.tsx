@@ -53,7 +53,7 @@ export function App() {
   const aiRunning = useAiRunning();
   const aiOpening = useRef(false);
 
-  /** Puts a 作業 in the panel, in a new conversation; while the AI runs, only the chip changes. */
+  /** Puts a 作業 or a 教材 in the panel, in a new conversation; while the AI runs, only the chip changes. */
   async function askAi(context: AiContext) {
     // A second click while the first is still opening the conversation does nothing.
     if (aiOpening.current) return;
@@ -162,7 +162,7 @@ export function App() {
               header={header}
               courseId={screen.courseId}
               assignmentId={screen.assignmentId}
-              onAskAi={(assignmentId) => void askAi({ assignmentId })}
+              onAskAi={(context) => void askAi(context)}
               onSelect={(courseId, assignmentId = null) =>
                 go({ courseId, assignmentId })
               }

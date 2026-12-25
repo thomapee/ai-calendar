@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { AiContext } from "../../shared/agent";
 import {
   dayOfWeek,
@@ -7,7 +8,7 @@ import {
   WEEKDAYS,
 } from "../../shared/calendar";
 import type { Data } from "../../shared/types";
-import { assignmentDir, workspaceRoot } from "../courses";
+import { assignmentDir, folderOf, workspaceRoot } from "../courses";
 import { shortId } from "./tools/codes";
 
 /*
@@ -35,8 +36,8 @@ const ATTACHMENT = "附件：";
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
 
 /**
- * The block for a message: always the time, then the 作業 when given, then one line per attached
- * file (its absolute path). The AI looks 課程 up with its tools when it needs them.
+ * The block for a message: always the time, then the 作業 or the 教材 when given, then one line per
+ * attached file (its absolute path). The AI looks 課程 up with its tools when it needs them.
  */
 export function contextBlock(
   data: Readonly<Data>,
@@ -59,6 +60,19 @@ export function contextBlock(
       `作業：${oneLine(a.title)}（${oneLine(course.name)}，${due}，id: ${shortId(data, a.id)}${linked}，資料夾：${dir}）`,
     );
   }
+  const m = ctx.material;
+  const of = m && data.courses.find((c) => c.id === m.courseId);
+  const materials = m && folderOf(data, defaultRoot, "教材", m.courseId);
+  // Only a name directly inside 教材: never a path to elsewhere.
+  if (
+    m &&
+    of &&
+    materials &&
+    path.dirname(path.join(materials, m.name)) === materials
+  )
+    lines.push(
+      `教材：${oneLine(m.name)}（${oneLine(of.name)}，路徑：${path.join(materials, m.name)}）`,
+    );
   for (const file of attachments) lines.push(`${ATTACHMENT}${file}`);
   return `${OPEN}${lines.join("\n")}${CLOSE}`;
 }
@@ -88,7 +102,7 @@ export function splitContext(message: string): {
   };
 }
 
-/** The same block with the time brought up to date (for 編輯); the 作業 and 附件 lines stay. */
+/** The same block with the time brought up to date (for 編輯); the 作業, 教材 and 附件 lines stay. */
 export function refreshBlock(block: string, now: Date): string {
   const rest = block
     .split(NL)

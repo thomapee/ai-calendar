@@ -16,6 +16,8 @@ export type ToolStepView = {
 /** What the AI panel carries along with each message: what the student is looking at. */
 export type AiContext = {
   assignmentId?: string;
+  /** A file or folder directly inside a course's 教材. */
+  material?: { courseId: string; name: string };
 };
 
 /** What the picker beside the chat calls each model. */
