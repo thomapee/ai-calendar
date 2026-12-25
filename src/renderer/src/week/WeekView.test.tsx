@@ -129,3 +129,49 @@ test("a 讀書時段 of a 作業 already handed in shows a check", () => {
   );
   expect(screen.getByText(/✓ 報告/)).toBeInTheDocument();
 });
+
+test("a click on a 行程's bottom edge opens it and leaves an end that is off the grid; a drag changes it", () => {
+  const onOpen = vi.fn();
+  const onResize = vi.fn();
+  render(
+    <WeekView
+      data={{
+        ...data,
+        events: [
+          {
+            id: "e1",
+            title: "微積分",
+            notes: "",
+            date: "2026-11-18",
+            start: "09:05",
+            end: "09:55",
+            repeat: null,
+            courseId: null,
+            assignmentId: null,
+          },
+        ],
+      }}
+      weekStart="2026-11-16"
+      today="2026-11-18"
+      now={600}
+      onCreate={vi.fn()}
+      onOpen={onOpen}
+      onMove={vi.fn()}
+      onResize={onResize}
+      preview={null}
+    />,
+  );
+  const edge = screen
+    .getByTestId("day-2026-11-18")
+    .querySelector(".cursor-ns-resize")!;
+  fireEvent.pointerDown(edge, { button: 0, clientY: 100 });
+  fireEvent.pointerUp(window, { clientY: 100 });
+  expect(onResize).not.toHaveBeenCalled();
+  expect(onOpen).toHaveBeenCalledTimes(1);
+
+  fireEvent.pointerDown(edge, { button: 0, clientY: 100 });
+  fireEvent.pointerMove(window, { clientY: 160 });
+  fireEvent.pointerUp(window, { clientY: 160 });
+  expect(onResize).toHaveBeenCalledTimes(1);
+  expect(onOpen).toHaveBeenCalledTimes(1);
+});

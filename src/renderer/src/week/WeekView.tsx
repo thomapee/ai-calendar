@@ -160,6 +160,8 @@ export function WeekView({
       if (date !== d.occ.occurrenceDate || range.start !== d.occ.start)
         onMove(d.occ, date, range);
     } else {
+      // A click on the bottom edge is a click: snapping would move an end that is off the grid.
+      if (Math.abs(d.dy) < CLICK_PX) return onOpen(d.occ);
       const end = resizeEnd(d.occ.start, d.occ.end, d.dy, metrics);
       if (end !== d.occ.end) onResize(d.occ, end);
     }
@@ -219,7 +221,7 @@ export function WeekView({
     (Math.abs(drag.dx) >= CLICK_PX || Math.abs(drag.dy) >= CLICK_PX)
   ) {
     ghost = moveTarget(drag);
-  } else if (drag?.kind === "resize") {
+  } else if (drag?.kind === "resize" && Math.abs(drag.dy) >= CLICK_PX) {
     const day = dates.indexOf(drag.occ.occurrenceDate);
     ghost = {
       day,
