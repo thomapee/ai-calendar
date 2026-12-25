@@ -1085,6 +1085,48 @@ describe("Antigravity's sign-in", () => {
     }
   });
 
+  it("gives agy a message sent while it works at once, and brings agy up to date once", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
+    const log = path.join(dir, "log.jsonl");
+    process.env.FAKE_AGY_LOG = log;
+    const update = vi.fn(() => Promise.resolve());
+    const s = await setup({
+      agy: {
+        provider: undefined,
+        agy: {
+          installed: () => true,
+          install: () => Promise.resolve(),
+          update,
+          command: () => ({
+            command: process.execPath,
+            args: [path.join(__dirname, "test-fake-agy.mjs")],
+            settings: path.join(dir, "settings.json"),
+          }),
+        },
+      },
+    });
+    const prompts = async () =>
+      (await readFile(log, "utf8"))
+        .split("\n")
+        .filter((l) => l.includes('"session/prompt"')).length;
+    try {
+      await updateAiSettings(s.store, { model: "antigravity" });
+      // This one ends only when another message comes.
+      await s.agent.send("please wait");
+      await vi.waitFor(async () => expect(await prompts()).toBe(1), {
+        timeout: 10_000,
+      });
+      await s.agent.send("call read_courses {}");
+      const view = await settled(s.agent);
+      expect(await prompts()).toBe(2);
+      expect(view.error).toBeNull();
+      expect(texts(view.items.at(-1))).toContain("result: ");
+      expect(update).toHaveBeenCalledTimes(1);
+    } finally {
+      await s.agent.dispose();
+    }
+  });
+
   it("takes the code as soon as it is copied and brings the app to the front", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
     Object.assign(process.env, {

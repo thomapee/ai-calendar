@@ -44,9 +44,11 @@ import {
   ANTIGRAVITY_PROVIDER,
   antigravityProvider,
   installAgy,
+  updateAgy,
   isSignInCode,
   type Command,
 } from "./antigravity";
+import { agySessions } from "./agy-sessions";
 import { createCheckpoints } from "./checkpoints";
 import {
   guardedFileTools,
@@ -127,6 +129,8 @@ export type AgentDeps = {
   agy?: {
     installed: () => boolean | Promise<boolean>;
     install: () => Promise<void>;
+    /** Brings it up to date in the background (`updateAgy`). */
+    update?: () => Promise<void>;
     /** The agy to run; `agyCommand()` by default (tests). */
     command?: () => Command;
   };
@@ -188,7 +192,16 @@ export function createAgent(deps: AgentDeps) {
   }[] = [];
   /** The app's tools agy gets over MCP: all but those it has its own of. */
   let agyTools: ToolDefinition[] = [];
-  const agyCli = deps.agy ?? { installed: agyInstalled, install: installAgy };
+  const agyCli: NonNullable<AgentDeps["agy"]> = deps.agy ?? {
+    installed: agyInstalled,
+    install: installAgy,
+    update: updateAgy,
+  };
+  /** agy has been brought up to date since the app started. */
+  let agyUpdated = false;
+  const sessions = agySessions(
+    path.join(deps.conversationsDir, "agy-sessions.json"),
+  );
   /** 安裝 Antigravity, while it runs. */
   let installing: Promise<void> | null = null;
   /** Handing a code to agy's sign-in; the codes tried since the last 登入 Google. */
@@ -310,6 +323,11 @@ export function createAgent(deps: AgentDeps) {
         await toolsFor(cwd, hasTronClass);
         // Closed meanwhile (`dispose`), agy must not start again.
         if (!running && warmedWith === want) await provider.prepare();
+        if (agyUpdated) return;
+        agyUpdated = true;
+        agyCli
+          .update?.()
+          .catch((err: unknown) => console.error("Updating agy:", err));
       })
       .catch((err: unknown) => console.error("Starting agy:", err));
   }
@@ -321,10 +339,13 @@ export function createAgent(deps: AgentDeps) {
     const runtime = await deps.runtime();
     // agy runs in the 工作資料夾, which a new app has not made yet: without it, it cannot start.
     await mkdir(root(), { recursive: true });
-    const server = await (toolServer ??= startToolServer(
-      () => agyTools,
-      deps.version,
-    ));
+    toolServer ??= startToolServer(() => agyTools, deps.version);
+    const starting = toolServer;
+    const server = await starting.catch((err: unknown) => {
+      // Tried again next time.
+      if (toolServer === starting) toolServer = null;
+      throw err;
+    });
     const tools = {
       type: "http",
       name: "ai-calendar",
@@ -342,6 +363,7 @@ export function createAgent(deps: AgentDeps) {
         server === tools.name && agyTools.some((t) => t.name === tool),
       choices: () => ai().agy,
       onOptions: () => void emitView(),
+      sessions,
     }).then((p) => {
       runtime.registerProvider(ANTIGRAVITY_PROVIDER, p.config);
       agyReady = p;
@@ -719,6 +741,8 @@ export function createAgent(deps: AgentDeps) {
         error = friendlyError(err instanceof Error ? err.message : String(err));
       })
       .finally(() => {
+        // A message sent as the run ended or was stopped, which Pi did not deliver.
+        agyReady?.drop(s.sessionId);
         running = false;
         void emitView();
       });
@@ -808,7 +832,11 @@ export function createAgent(deps: AgentDeps) {
       }
       if (!started || !session) throw new ActionError(PREPARING);
       // Always behind a block of our own, so what the student typed is never read as one.
-      await session.steer(prompt(files, {}), images);
+      const steering = prompt(files, {});
+      await session.steer(steering, images);
+      // Pi delivers it when the model's turn ends, which on agy is the whole of its work: agy gets
+      // it now.
+      agyReady?.steer(session.sessionId, steering, images);
     },
 
     /** Saves pasted data that has no file (a screenshot); returns the path of the saved file. */

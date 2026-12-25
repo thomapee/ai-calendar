@@ -9,6 +9,7 @@ import type {
   TranscriptContext,
 } from "@earendil-works/pi-ai";
 import { execFile, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -21,7 +22,7 @@ type ProviderConfigInput = Parameters<ModelRuntime["registerProvider"]>[1];
 /**
  * Google's Antigravity CLI as a Pi model: each model call is one prompt to `agy acp`, which runs
  * its own tools and answers on the student's own Google account. Pi keeps the conversation; agy
- * keeps a session per conversation and only gets the new messages.
+ * keeps a session per conversation, taken up again after a restart, and only gets the new messages.
  */
 export const ANTIGRAVITY_PROVIDER = "antigravity";
 export const ANTIGRAVITY_API = "antigravity-acp";
@@ -117,6 +118,20 @@ export type AntigravityDeps = {
   choices?: () => Record<string, string>;
   /** agy's options became known or changed, or whether it is signed in did. */
   onOptions?: () => void;
+  /** Keeps which agy session each conversation is in, for the next time the app runs. */
+  sessions?: AgySessions;
+};
+
+/** The student messages an agy session has: how many, and a hash of them. */
+type Sent = { count: number; digest: string };
+
+/** A conversation's agy session and what it has of it. */
+export type SavedSession = { acpSession: string; sent: Sent };
+
+export type AgySessions = {
+  get: (conversation: string) => Promise<SavedSession | null>;
+  /** Null forgets it. */
+  set: (conversation: string, saved: SavedSession | null) => void;
 };
 
 /**
@@ -217,6 +232,27 @@ export function installAgy(): Promise<void> {
 }
 
 /**
+ * agy's own update, in the background: it checks for updates by itself only when its terminal app
+ * is opened, which a student who has it for this app never does. It goes on if the app closes, and
+ * the agy running stays as it is until it is next started.
+ */
+export function updateAgy(): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(agyCommand().command, ["update"], {
+      cwd: os.tmpdir(),
+      detached: true,
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    child.unref();
+    child.once("error", reject);
+    child.once("exit", (code) =>
+      code === 0 ? resolve() : reject(new Error(`agy update: ${code}`)),
+    );
+  });
+}
+
+/**
  * Sets `toolPermission` in agy's settings file, keeping its other settings. A file it cannot read
  * (locked, or JSON with comments) throws and stays as it is: the settings in it are the student's.
  */
@@ -249,12 +285,35 @@ type Thread = {
   acpSession: string;
   /** The 工作資料夾 and MCP servers it was made with (`setupOf`). */
   setup: string;
-  /** The student messages agy has, by key, oldest first. */
-  sent: string[];
+  sent: Sent;
   config: ConfigOption[];
 };
 
 type Update = { sessionUpdate?: string; [key: string]: unknown };
+
+/** One prompt agy is on, or was; what it says is kept until a reply takes it. */
+type Turn = {
+  /** The student message it is of (`keyOf`). */
+  key: string;
+  waiting: Update[];
+  take: ((update: Update) => void) | null;
+  done: boolean;
+  result: Promise<{ stopReason?: string }>;
+};
+
+/** What agy is doing in a conversation. */
+type Work = {
+  agent: Agent;
+  session: string;
+  /** Whether agy takes images. */
+  image: boolean;
+  /** The student messages agy has in it, by key. */
+  keys: string[];
+  /** The turn being shown, then those of messages sent meanwhile, which Pi has yet to deliver. */
+  turns: Turn[];
+  /** A message sent meanwhile was left to Pi: so are those after it, to keep their order. */
+  left: boolean;
+};
 
 type Agent = {
   acp: AcpConnection;
@@ -291,7 +350,33 @@ const imagesOf = (content: Message["content"]): ImageContent[] =>
 
 /** What identifies a student message across calls: its text and how many images it has. */
 const keyOf = (m: Message): string =>
-  `${textOf(m.content)}\u0000${imagesOf(m.content).length}`;
+  keyText(textOf(m.content), imagesOf(m.content).length);
+const keyText = (text: string, images: number): string =>
+  `${text}\u0000${images}`;
+
+/** A message as ACP's content blocks, with its images when agy takes them. */
+const blocksOf = (
+  text: string,
+  image: boolean,
+  images: readonly ImageContent[],
+): unknown[] => [
+  { type: "text", text },
+  ...(image ? images : []).map((img) => ({
+    type: "image",
+    mimeType: img.mimeType,
+    data: img.data,
+  })),
+];
+
+function sentOf(keys: readonly string[]): Sent {
+  const digest = createHash("sha256").update(JSON.stringify(keys));
+  return { count: keys.length, digest: digest.digest("hex") };
+}
+
+/** Whether the conversation with these student messages is the one agy has, and more. */
+const goesOn = (sent: Sent, keys: readonly string[]): boolean =>
+  keys.length > sent.count &&
+  sentOf(keys.slice(0, sent.count)).digest === sent.digest;
 
 function transcript(messages: readonly Message[]): string {
   return messages
@@ -428,6 +513,12 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   finishSignIn: (code: string) => Promise<void>;
   cancelSignIn: () => void;
   quota: () => Promise<AgyQuota>;
+  steer: (
+    conversation: string,
+    text: string,
+    images: readonly ImageContent[],
+  ) => void;
+  drop: (conversation: string) => void;
   close: () => Promise<void>;
 }> {
   // ESM-only, and the main bundle is CommonJS (see loadPi).
@@ -436,6 +527,8 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   const command = deps.command ?? (() => agyCommand());
   let agent: Agent | null = null;
   const threads = new Map<string, Thread>();
+  /** What agy is doing, by conversation. */
+  const works = new Map<string, Work>();
   /** The stop signal of the prompt running in each agy session. */
   const signals = new Map<string, AbortSignal | undefined>();
   /** agy's options as it last listed them. */
@@ -497,6 +590,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     const closing = agent?.acp.close();
     agent = null;
     threads.clear();
+    works.clear();
     spare = null;
     return closing ?? Promise.resolve();
   }
@@ -558,6 +652,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       if (agent !== current) return;
       agent = null;
       threads.clear();
+      works.clear();
       spare = null;
     });
     // An unhandled rejection here would crash the app; callers see the error themselves.
@@ -602,11 +697,15 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       : { outcome: { outcome: "cancelled" } };
   }
 
-  /** A new agy session in `cwd`; when agy has no Google account, fails and says it is signed out. */
+  /**
+   * A new agy session in `cwd`, or `resume`, one it has; when agy has no Google account, fails and
+   * says it is signed out.
+   */
   async function newSession(
     a: Agent,
     cwd: string,
     mcpServers: unknown[],
+    resume?: SavedSession,
   ): Promise<Thread> {
     type Created = {
       sessionId: string;
@@ -615,10 +714,13 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     };
     let created: Created;
     try {
-      created = await a.acp.request<Created>("session/new", {
-        cwd,
-        mcpServers,
-      });
+      created = resume
+        ? await a.acp.request<Created>("session/resume", {
+            sessionId: resume.acpSession,
+            cwd,
+            mcpServers,
+          })
+        : await a.acp.request<Created>("session/new", { cwd, mcpServers });
     } catch (err) {
       if (err instanceof AcpError && err.code === -32000) setSignedOut(true);
       throw err;
@@ -631,11 +733,90 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       : [];
     sawConfig(config);
     return {
-      acpSession: created.sessionId,
+      acpSession: resume?.acpSession ?? created.sessionId,
       setup: setupOf(cwd, mcpServers),
-      sent: [],
+      sent: resume?.sent ?? sentOf([]),
       config,
     };
+  }
+
+  /** The agy session a conversation was in before agy last started, when agy still has it. */
+  async function savedThread(
+    a: Agent,
+    conversation: string,
+    keys: readonly string[],
+    cwd: string,
+    mcpServers: unknown[],
+  ): Promise<Thread | null> {
+    const saved = await deps.sessions?.get(conversation);
+    if (!saved || !goesOn(saved.sent, keys)) return null;
+    try {
+      return await newSession(a, cwd, mcpServers, saved);
+    } catch (err) {
+      // Signed out, a new session fails as well; one agy no longer has is made anew.
+      if (signedOut) throw err;
+      return null;
+    }
+  }
+
+  /** What agy has of the conversation is unknown or not what Pi has: its next call starts afresh. */
+  function forget(conversation: string): void {
+    threads.delete(conversation);
+    deps.sessions?.set(conversation, null);
+  }
+
+  /** agy has these student messages of the conversation, and what it did for them. */
+  function remember(
+    conversation: string,
+    thread: Thread,
+    keys: readonly string[],
+  ): void {
+    thread.sent = sentOf(keys);
+    const { acpSession, sent } = thread;
+    deps.sessions?.set(conversation, { acpSession, sent });
+  }
+
+  /** Sends agy a prompt; what it says goes to the oldest turn not done. */
+  function send(work: Work, key: string, prompt: unknown[]): void {
+    const { agent: a, session, turns } = work;
+    const turn: Turn = {
+      key,
+      waiting: [],
+      take: null,
+      done: false,
+      result: a.acp
+        .request<{
+          stopReason?: string;
+        }>("session/prompt", { sessionId: session, prompt })
+        .finally(() => (turn.done = true)),
+    };
+    turn.result.catch(() => undefined);
+    turns.push(turn);
+    a.listeners.set(session, (update) => {
+      const to = turns.find((t) => !t.done) ?? turns.at(-1);
+      if (to?.take) to.take(update);
+      else to?.waiting.push(update);
+    });
+  }
+
+  /** The turn is over; without another, agy is done in the conversation. */
+  function finish(conversation: string, work: Work, turn: Turn): void {
+    work.turns.splice(work.turns.indexOf(turn), 1);
+    if (work.turns.length > 0) return;
+    if (works.get(conversation) === work) works.delete(conversation);
+    work.agent.listeners.delete(work.session);
+    signals.delete(work.session);
+  }
+
+  /** Stops agy on messages sent while it worked that Pi will not deliver. */
+  function drop(conversation: string): void {
+    const work = works.get(conversation);
+    if (!work) return;
+    works.delete(conversation);
+    work.agent.acp.notify("session/cancel", { sessionId: work.session });
+    work.agent.listeners.delete(work.session);
+    signals.delete(work.session);
+    forget(conversation);
   }
 
   /** Sets one of agy's options to the student's pick; without one it stays agy's own. */
@@ -691,9 +872,6 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       const lastAssistant = messages.findLastIndex(
         (m) => m.role === "assistant",
       );
-      const fresh = messages
-        .slice(lastAssistant + 1)
-        .filter((m) => m.role === "user");
       const users = messages.filter((m) => m.role === "user");
       const keys = users.map(keyOf);
       const cwd = deps.cwd();
@@ -729,18 +907,37 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       if (signal?.aborted) return fail("aborted", "aborted");
 
       let thread = threads.get(key);
-      const continues =
-        thread &&
-        thread.setup === setupOf(cwd, mcpServers) &&
-        thread.sent.length + fresh.length === keys.length &&
-        thread.sent.every((k, i) => k === keys[i]);
+      const setup = setupOf(cwd, mcpServers);
+      if (thread?.setup !== setup || !goesOn(thread.sent, keys))
+        thread = undefined;
+      /** The student messages agy does not have yet. */
+      let fresh = users.slice(thread?.sent.count);
+      // Messages agy got as it worked (`steer`) are under way in it: this shows what comes of them.
+      let work = works.get(key);
+      const under =
+        thread !== undefined &&
+        work !== undefined &&
+        fresh.every((m, i) => work?.turns[i]?.key === keyOf(m));
+      if (work && !under) {
+        drop(key);
+        work = undefined;
+        thread = undefined;
+      }
       const prompt: unknown[] = [];
       try {
-        if (!thread || !continues) {
+        if (!thread) {
           thread =
-            (await orStop(takeSpare(setupOf(cwd, mcpServers)))) ??
+            (await orStop(savedThread(a, key, keys, cwd, mcpServers))) ??
+            undefined;
+          if (thread) fresh = users.slice(thread.sent.count);
+        }
+        if (!thread) {
+          fresh = messages
+            .slice(lastAssistant + 1)
+            .filter((m) => m.role === "user");
+          thread =
+            (await orStop(takeSpare(setup))) ??
             (await orStop(newSession(a, cwd, mcpServers)));
-          threads.set(key, thread);
           const system = getCurrentSystemPrompt(messages);
           const history = transcript(messages.slice(0, lastAssistant + 1));
           let intro = "";
@@ -750,23 +947,17 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
             intro += `<conversation_so_far>\n${history}\n</conversation_so_far>\n\n`;
           if (intro) prompt.push({ type: "text", text: intro });
         }
-        for (const category of AGY_CHOICES)
-          await orStop(applyChoice(a, thread, category));
+        threads.set(key, thread);
+        if (!work)
+          for (const category of AGY_CHOICES)
+            await orStop(applyChoice(a, thread, category));
       } catch (err) {
         if (isStop(err)) return fail("aborted", "aborted");
         fail("error", errorText(err));
         return;
       }
-      for (const m of fresh) {
-        prompt.push({ type: "text", text: textOf(m.content) });
-        if (image)
-          for (const img of imagesOf(m.content))
-            prompt.push({
-              type: "image",
-              mimeType: img.mimeType,
-              data: img.data,
-            });
-      }
+      for (const m of fresh)
+        prompt.push(...blocksOf(textOf(m.content), image, imagesOf(m.content)));
 
       // The block being streamed: agy's words, or its thinking and tool steps.
       let open: { kind: "text" | "thinking"; index: number } | null = null;
@@ -819,7 +1010,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
 
       if (signal?.aborted) return fail("aborted", "aborted");
       const session = thread.acpSession;
-      a.listeners.set(session, (update) => {
+      const onUpdate = (update: Update) => {
         const content = isObj(update.content) ? update.content : null;
         const text =
           content?.type === "text" && typeof content.text === "string"
@@ -830,26 +1021,42 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         else if (kind === "agent_thought_chunk") append("thinking", text);
         else if (kind === "tool_call" && typeof update.title === "string")
           append("thinking", `\n▸ ${update.title}\n`);
-      });
+      };
       const cancel = () =>
         a.acp.notify("session/cancel", { sessionId: session });
       signal?.addEventListener("abort", cancel, { once: true });
       signals.set(session, signal);
 
       stream.push({ type: "start", partial: message });
+      if (!work) {
+        work = { agent: a, session, image, keys, turns: [], left: false };
+        works.set(key, work);
+        send(work, keys.at(-1) ?? "", prompt);
+      }
+      work.keys = keys;
+      const doing = work;
+      const shown = under ? doing.turns.slice(0, fresh.length) : doing.turns;
       try {
-        const result = await a.acp.request<{ stopReason?: string }>(
-          "session/prompt",
-          { sessionId: session, prompt },
-        );
+        let result: { stopReason?: string } = {};
+        for (const turn of [...shown]) {
+          turn.take = onUpdate;
+          for (const update of turn.waiting.splice(0)) onUpdate(update);
+          try {
+            result = await turn.result;
+          } finally {
+            finish(key, doing, turn);
+          }
+        }
         closeBlock();
         if (result?.stopReason === "cancelled" || signal?.aborted) {
-          // What agy kept of the stopped turn is unknown: the next call starts afresh.
-          threads.delete(key);
+          // agy keeps what it did of the stopped turn, so the next message goes on from there; not
+          // from messages sent meanwhile, which Pi drops.
+          if (doing.turns.length > 0) drop(key);
+          else remember(key, thread, keys);
           fail("aborted", "aborted");
           return;
         }
-        thread.sent = keys;
+        remember(key, thread, keys);
         message.stopReason =
           result?.stopReason === "max_tokens" ? "length" : "stop";
         stream.push({
@@ -860,14 +1067,12 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
         stream.end();
       } catch (err) {
         closeBlock();
-        // What agy has of this conversation is unknown now; the next call starts afresh.
-        threads.delete(key);
+        drop(key);
+        forget(key);
         if (signal?.aborted) fail("aborted", "aborted");
         else fail("error", errorText(err));
       } finally {
         signal?.removeEventListener("abort", cancel);
-        signals.delete(session);
-        if (a.listeners.get(session)) a.listeners.delete(session);
       }
     })();
     return stream;
@@ -907,6 +1112,23 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       spare = mine;
       if (!(await mine) && spare === mine) spare = null;
     },
+    /**
+     * A message sent while agy works in a conversation: agy takes it in at its next step, ending
+     * the turn it is on and going on with this one, as Pi then delivers the message.
+     */
+    steer: (conversation, text, images) => {
+      const work = works.get(conversation);
+      if (!work || work.left) return;
+      const key = keyText(text, images.length);
+      // The same words as an earlier message could be that one, delivered already.
+      if (work.keys.includes(key)) {
+        work.left = true;
+        return;
+      }
+      work.keys = [...work.keys, key];
+      send(work, key, blocksOf(text, work.image, images));
+    },
+    drop,
     signedOut: () => signedOut,
     signInUrl: () => login?.url ?? null,
     /** Starts agy's sign-in, ending one that waits (its page closed or lost); resolves to the link. */
@@ -1030,5 +1252,8 @@ function mcpToolOf(
 function errorText(err: unknown): string {
   if (err instanceof AcpError && err.code === -32000)
     return "Antigravity 還沒登入，請按「登入 Google」";
+  // Its process ended, closed by the app or on its own.
+  if (err instanceof AcpError && err.code === -32099)
+    return "Antigravity 意外結束，請再試一次";
   return err instanceof Error ? err.message : String(err);
 }

@@ -15,6 +15,7 @@ import {
   quotaOf,
   type AntigravityDeps,
   type PermissionRequest,
+  type SavedSession,
 } from "./antigravity";
 import { startToolServer } from "./mcp";
 import { piEnvironment, piRuntime, type ModelRuntime } from "./pi";
@@ -467,7 +468,95 @@ describe("antigravity", () => {
     expect(prompts()).toEqual([]);
   });
 
-  it("starts over after a turn agy cancelled", async () => {
+  it("goes on in agy's session after 停止", async () => {
+    await setup();
+    const controller = new AbortController();
+    const reply = ask([user("please wait")], { signal: controller.signal });
+    await vi.waitFor(() => expect(prompts()).toHaveLength(1));
+    controller.abort();
+    await ask([user("please wait"), await reply, user("go on")]);
+    const [one, two] = prompts();
+    expect(two!.sessionId).toBe(one!.sessionId);
+    expect(two!.prompt).toEqual([{ type: "text", text: "go on" }]);
+  });
+
+  it("takes a conversation up again in the session agy had for it, after agy started again", async () => {
+    const saved = new Map<string, SavedSession>();
+    const sessions = {
+      get: (id: string) => Promise.resolve(saved.get(id) ?? null),
+      set: (id: string, s: SavedSession | null) =>
+        void (s ? saved.set(id, s) : saved.delete(id)),
+    };
+    const choices: Record<string, string> = {};
+    await setup({}, undefined, [], { sessions, choices: () => choices });
+    const reply = await ask([user("hi")]);
+    choices.permission = "always-proceed";
+    await ask([user("hi"), reply, user("more")]);
+    expect(requests().filter((r) => r.argv)).toHaveLength(2);
+    expect(requests().filter((r) => r.method === "session/new")).toHaveLength(
+      1,
+    );
+    expect(prompts()[1]).toEqual({
+      sessionId: "s1",
+      prompt: [{ type: "text", text: "more" }],
+    });
+
+    // One agy no longer has, or a conversation that changed, starts afresh with what was said.
+    saved.set("conv-1", { ...saved.get("conv-1")!, acpSession: "gone" });
+    choices.permission = "request-review";
+    await ask([user("hi"), reply, user("more"), reply, user("again")]);
+    expect(prompts()[2]!.prompt[0]!.text).toContain("<conversation_so_far>");
+    choices.permission = "always-proceed";
+    await ask([user("hello"), reply, user("again")]);
+    expect(prompts()[3]!.prompt[0]!.text).toContain("<conversation_so_far>");
+    expect(prompts()[3]!.prompt.at(-1)!.text).toBe("again");
+  });
+
+  it("gives agy a message sent while it works at once, and shows what comes of it as its reply", async () => {
+    await setup({}, undefined, [], { askPermission: askWith("yes") });
+    const first = ask([user("please wait")]);
+    await vi.waitFor(() => expect(prompts()).toHaveLength(1));
+    provider.steer("conv-1", "hi", []);
+    // The turn it was on ends; Pi then delivers the message.
+    const reply = await first;
+    expect(reply.stopReason).toBe("stop");
+    const second = await ask([user("please wait"), reply, user("hi")]);
+    expect(second.content).toContainEqual({
+      type: "text",
+      text: "Hello there",
+    });
+    expect(prompts().map((p) => p.prompt.at(-1)!.text)).toEqual([
+      "please wait",
+      "hi",
+    ]);
+    // The conversation goes on in the same session.
+    await ask([user("please wait"), reply, user("hi"), second, user("more")]);
+    expect(prompts()[2]).toEqual({
+      sessionId: "s1",
+      prompt: [{ type: "text", text: "more" }],
+    });
+    // Nothing under way: Pi alone delivers it.
+    provider.steer("conv-1", "later", []);
+    expect(prompts()).toHaveLength(3);
+  });
+
+  it("stops agy on a message Pi will not deliver, and starts over", async () => {
+    await setup();
+    const first = ask([user("please wait")]);
+    await vi.waitFor(() => expect(prompts()).toHaveLength(1));
+    provider.steer("conv-1", "wait more", []);
+    const reply = await first;
+    provider.drop("conv-1");
+    await vi.waitFor(() =>
+      expect(requests().some((r) => r.method === "session/cancel")).toBe(true),
+    );
+    // The fake waits on it again: what was said before is in the prompt.
+    void ask([user("please wait"), reply, user("hi")]);
+    await vi.waitFor(() => expect(prompts()).toHaveLength(3));
+    expect(prompts()[2]!.sessionId).toBe("s2");
+  });
+
+  it("starts over after a turn agy cancelled in a conversation that changed", async () => {
     await setup();
     const controller = new AbortController();
     const reply = ask([user("please wait")], { signal: controller.signal });

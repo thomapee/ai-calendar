@@ -1,7 +1,8 @@
 // A stand-in for `agy acp` in tests: speaks ACP on stdio and logs every request it gets, one
 // JSON line each, to the file in FAKE_AGY_LOG. A prompt containing "wait" answers only when
 // cancelled; "call <tool> <json>" calls that tool on the session's first MCP server and answers
-// with the tools it lists and the call's text. FAKE_AGY_AUTH=1 refuses new sessions until
+// with the tools it lists and the call's text. A prompt sent while another waits ends that one, as
+// agy's steering does. session/resume takes any session but "gone". FAKE_AGY_AUTH=1 refuses new sessions until
 // `authenticate`, or until `--login` was given a code that starts 4/good.
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
@@ -14,6 +15,7 @@ let sessions = 0;
 let nextId = 1000;
 const waiting = new Map();
 let cancelPrompt = null;
+let endWaiting = null;
 const mcpOf = new Map();
 // What it was started with (the 權限's flags).
 if (log)
@@ -171,6 +173,19 @@ async function handle(msg) {
         configOptions: config(),
         _meta: { antigravity: { tier: { name: "Google AI Pro" } } },
       });
+    case "session/resume": {
+      if (!authed || p.sessionId === "gone")
+        return send({
+          jsonrpc: "2.0",
+          id: msg.id,
+          error: authed
+            ? { code: -32603, message: "Failed to read session" }
+            : { code: -32000, message: "Authentication required" },
+        });
+      sessions = Math.max(sessions, Number(p.sessionId.slice(1)));
+      mcpOf.set(p.sessionId, p.mcpServers ?? []);
+      return reply({ sessionId: p.sessionId, configOptions: config() });
+    }
     case "session/set_config_option":
       return reply({
         configOptions: config().map((o) =>
@@ -179,11 +194,15 @@ async function handle(msg) {
       });
     case "session/cancel":
       cancelPrompt?.();
+      cancelPrompt = endWaiting = null;
       return;
     case "session/prompt": {
       const text = p.prompt.map((b) => b.text ?? "").join("");
+      endWaiting?.();
+      endWaiting = null;
       if (text.includes("wait")) {
         cancelPrompt = () => reply({ stopReason: "cancelled" });
+        endWaiting = () => reply({ stopReason: "end_turn" });
         return;
       }
       const mcp = /ask (mcp|eager|shell) (\S+) (\S+)/.exec(text);
