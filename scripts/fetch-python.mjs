@@ -28,12 +28,12 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 
-const PY_VERSION = "3.15.2";
+const PY_VERSION = "3.15.3";
 const PY_MINOR = "3.15";
 const PY_ZIP = `python-${PY_VERSION}-embed-amd64.zip`;
 const PY_URL = `https://www.python.org/ftp/python/${PY_VERSION}/${PY_ZIP}`;
 const PY_SHA256 =
-  "d012f3aa29cf07436dae8aea1fec0fd195c2612a0b059b1f915ae0afb9ad1f62";
+  "7a81e95e5d28752c0a22b3eb6511738ce22749c78d58785bcd41678477b1be50";
 /** What the smoke test imports with the bundled python.exe (pymupdf, not the old name fitz). */
 const SMOKE_MODULES = [
   "docx",
