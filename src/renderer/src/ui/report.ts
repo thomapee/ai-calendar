@@ -15,8 +15,8 @@ export async function report(
  * An error shown in place (設定, the AI panel) rather than as a toast: a failed call shows its
  * message, the next call that works clears it. `run` resolves to whether the call worked.
  */
-export function useInlineError() {
-  const [error, setError] = useState<string | null>(null);
+export function useInlineError(initial: string | null = null) {
+  const [error, setError] = useState(initial);
   const run = useCallback(async (call: Promise<Result<unknown>>) => {
     const r = await call;
     setError(r.ok ? null : r.error);

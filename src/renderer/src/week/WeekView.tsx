@@ -142,8 +142,8 @@ export function WeekView({
     const { rect } = geometry();
     if (d.kind === "create") setDrag({ ...d, y1: e.clientY - rect.top });
     else if (d.kind === "move")
-      setDrag({ ...d, dx: e.clientX - d.x0, dy: e.clientY - d.y0 });
-    else setDrag({ ...d, dy: e.clientY - d.y0 });
+      setDrag({ ...d, dx: e.clientX - d.x0, dy: e.clientY - rect.top - d.y0 });
+    else setDrag({ ...d, dy: e.clientY - rect.top - d.y0 });
   });
   /** A pointerup finishes the drag; a pointercancel or a blur drops it. */
   const dragEnd = useEffectEvent((e: Event) => {
@@ -189,13 +189,15 @@ export function WeekView({
   function startMove(e: PointerEvent, occ: Occurrence, day: number) {
     if (e.button !== 0) return;
     e.stopPropagation();
+    const { rect, colWidth } = geometry();
     setDrag({
       kind: "move",
       occ,
       day,
       x0: e.clientX,
-      colWidth: geometry().colWidth,
-      y0: e.clientY,
+      colWidth,
+      // From the grid's top, as the week may be scrolled during the drag.
+      y0: e.clientY - rect.top,
       dx: 0,
       dy: 0,
     });
@@ -204,7 +206,8 @@ export function WeekView({
   function startResize(e: PointerEvent, occ: Occurrence) {
     if (e.button !== 0) return;
     e.stopPropagation();
-    setDrag({ kind: "resize", occ, y0: e.clientY, dy: 0 });
+    const y0 = e.clientY - geometry().rect.top;
+    setDrag({ kind: "resize", occ, y0, dy: 0 });
   }
 
   const top = (time: string) => (toMinutes(time) - dayStartMin) * PX_PER_MIN;
@@ -280,6 +283,7 @@ export function WeekView({
                 dues={markers.filter((m) => m.day === i)}
                 courses={data.courses}
                 onOpenAssignment={onOpenAssignment}
+                leftward={i > 3}
               />
             </div>
           );

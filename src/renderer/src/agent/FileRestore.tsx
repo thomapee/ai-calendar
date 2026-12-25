@@ -18,6 +18,7 @@ export function FileRestore({
 
   async function restore() {
     setBusy(true);
+    setSummary(null);
     try {
       setSummary(await onRestore());
     } finally {
@@ -27,7 +28,7 @@ export function FileRestore({
 
   return (
     <>
-      {available && summary === null && (
+      {available && (
         <button
           type="button"
           disabled={busy}

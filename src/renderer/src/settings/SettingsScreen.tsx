@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { AppState, Result } from "../../../shared/api";
+import type { AppState } from "../../../shared/api";
 import { fromMinutes } from "../../../shared/calendar";
 import type { WeekSettingsPatch } from "../../../shared/types";
 import { Button, Field, inputClass, useInlineError } from "../ui";
@@ -21,12 +21,14 @@ export function SettingsScreen({
   onBack: () => void;
 }) {
   const { settings } = state.data;
-  const { error, run } = useInlineError();
+  // Each shows in its own section: the page is longer than the window.
+  const week = useInlineError();
+  const folder = useInlineError();
+  const clear = useInlineError();
   const [clearing, setClearing] = useState(false);
 
   const update = (patch: WeekSettingsPatch) =>
-    void run(window.api.updateSettings(patch));
-  const report = (call: Promise<Result<unknown>>) => void run(call);
+    void week.run(window.api.updateSettings(patch));
 
   return (
     <div className="flex h-full flex-col">
@@ -90,6 +92,11 @@ export function SettingsScreen({
                 </select>
               </Field>
             </div>
+            {week.error && (
+              <p role="alert" className="mt-2 text-[13px] text-danger">
+                {week.error}
+              </p>
+            )}
           </section>
 
           <section>
@@ -101,13 +108,22 @@ export function SettingsScreen({
               <span className="min-w-0 flex-1 truncate rounded-md border border-line bg-paper px-2.5 py-2 text-[14px]">
                 {displayRoot(state.data)}
               </span>
-              <Button onClick={() => report(window.api.chooseWorkspaceRoot())}>
+              <Button
+                onClick={() =>
+                  void folder.run(window.api.chooseWorkspaceRoot())
+                }
+              >
                 變更
               </Button>
             </div>
             <p className="mt-2 text-[12px] text-ink-soft">
               變更位置不會搬移檔案，請先在檔案總管把資料夾搬過去。
             </p>
+            {folder.error && (
+              <p role="alert" className="mt-2 text-[13px] text-danger">
+                {folder.error}
+              </p>
+            )}
           </section>
 
           <AiSettings settings={settings.ai} />
@@ -128,7 +144,7 @@ export function SettingsScreen({
                 <Button onClick={() => setClearing(false)}>取消</Button>
                 <Button
                   variant="danger"
-                  onClick={() => report(window.api.clearAllData())}
+                  onClick={() => void clear.run(window.api.clearAllData())}
                 >
                   確定清空
                 </Button>
@@ -138,13 +154,12 @@ export function SettingsScreen({
                 清空所有資料
               </Button>
             )}
+            {clear.error && (
+              <p role="alert" className="mt-2 text-[13px] text-danger">
+                {clear.error}
+              </p>
+            )}
           </section>
-
-          {error && (
-            <p role="alert" className="text-[13px] text-danger">
-              {error}
-            </p>
-          )}
         </div>
       </div>
     </div>

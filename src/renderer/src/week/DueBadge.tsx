@@ -6,10 +6,17 @@ type Props = {
   dues: { assignment: Assignment; time: string }[];
   courses: Course[];
   onOpenAssignment?: (assignmentId: string) => void;
+  /** Near the right edge of the week, which cuts off what passes it: the list opens leftward. */
+  leftward?: boolean;
 };
 
 /** A day's 截止 under its date: how many, and a click lists them. */
-export function DueBadge({ dues, courses, onOpenAssignment }: Props) {
+export function DueBadge({
+  dues,
+  courses,
+  onOpenAssignment,
+  leftward = false,
+}: Props) {
   const [open, setOpen] = useState(false);
   const ref = useDismiss<HTMLDivElement>(open, () => setOpen(false));
   if (dues.length === 0) return null;
@@ -24,7 +31,9 @@ export function DueBadge({ dues, courses, onOpenAssignment }: Props) {
         {dues.length} 項截止
       </button>
       {open && (
-        <ul className="absolute top-full left-0 z-20 mt-1 w-64 rounded-lg border border-line bg-surface py-1 shadow-[0_4px_16px_rgb(31_43_46/0.16)]">
+        <ul
+          className={`absolute top-full z-20 mt-1 w-64 rounded-lg border border-line bg-surface py-1 shadow-[0_4px_16px_rgb(31_43_46/0.16)] ${leftward ? "right-0" : "left-0"}`}
+        >
           {dues.map(({ assignment: a, time }) => (
             <li key={a.id}>
               <button

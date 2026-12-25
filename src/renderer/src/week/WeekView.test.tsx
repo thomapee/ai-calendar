@@ -174,4 +174,15 @@ test("a click on a 行程's bottom edge opens it and leaves an end that is off t
   fireEvent.pointerUp(window, { clientY: 160 });
   expect(onResize).toHaveBeenCalledTimes(1);
   expect(onOpen).toHaveBeenCalledTimes(1);
+
+  // Scrolled by 60 px during the drag, the pointer is as much further down the week.
+  const by120 = onResize.mock.calls[0]![1] as string;
+  const box = vi.spyOn(Element.prototype, "getBoundingClientRect");
+  box.mockReturnValue({ top: 0, width: 700 } as DOMRect);
+  fireEvent.pointerDown(edge, { button: 0, clientY: 100 });
+  box.mockReturnValue({ top: -60, width: 700 } as DOMRect);
+  fireEvent.pointerMove(window, { clientY: 100 });
+  fireEvent.pointerUp(window, { clientY: 100 });
+  box.mockRestore();
+  expect(onResize.mock.calls[1]![1]).toBe(by120);
 });

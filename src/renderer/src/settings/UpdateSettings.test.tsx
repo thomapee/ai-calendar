@@ -15,6 +15,24 @@ test("shows the version and says when it is the newest", async () => {
   ).toBeInTheDocument();
 });
 
+test("shows why checking failed", async () => {
+  window.api = fakeApi(testState(), {
+    checkUpdate: () =>
+      Promise.resolve({
+        ok: false,
+        error: "無法連線到 GitHub，請確認網路後再試一次",
+      }),
+  });
+  render(<UpdateSettings />);
+  await userEvent.click(
+    await screen.findByRole("button", { name: "檢查更新" }),
+  );
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    "無法連線到 GitHub",
+  );
+  expect(screen.getByRole("button", { name: "檢查更新" })).toBeEnabled();
+});
+
 test("updates to a newer version, showing the download's progress, also after leaving 設定", async () => {
   let progress: (p: UpdateProgress) => void = () => {};
   let finish: (r: { ok: false; error: string }) => void = () => {};
@@ -58,20 +76,28 @@ test("updates to a newer version, showing the download's progress, also after le
   expect(screen.getByRole("button", { name: "更新" })).toBeEnabled();
 });
 
-test("shows why checking failed", async () => {
+test("a 更新 that fails while 設定 is closed is told when it opens again", async () => {
+  let finish: (r: { ok: false; error: string }) => void = () => {};
   window.api = fakeApi(testState(), {
     checkUpdate: () =>
       Promise.resolve({
-        ok: false,
-        error: "無法連線到 GitHub，請確認網路後再試一次",
+        ok: true,
+        value: { current: "1.0.0", latest: "1.1.0" },
       }),
+    updateApp: () => new Promise((resolve) => (finish = resolve)),
+  });
+  const first = render(<UpdateSettings />);
+  // What the tests before left: a failed 更新 offers it again.
+  if (screen.queryByRole("button", { name: "檢查更新" }))
+    await userEvent.click(screen.getByRole("button", { name: "檢查更新" }));
+  await userEvent.click(await screen.findByRole("button", { name: "更新" }));
+  first.unmount();
+  await act(async () => {
+    finish({ ok: false, error: "GitHub 忙線" });
+    await Promise.resolve();
   });
   render(<UpdateSettings />);
-  await userEvent.click(
-    await screen.findByRole("button", { name: "檢查更新" }),
-  );
-  expect(await screen.findByRole("alert")).toHaveTextContent(
-    "無法連線到 GitHub",
-  );
-  expect(screen.getByRole("button", { name: "檢查更新" })).toBeEnabled();
+  expect(await screen.findByRole("alert")).toHaveTextContent("GitHub 忙線");
+  await userEvent.click(screen.getByRole("button", { name: "更新" }));
+  expect(screen.queryByRole("alert")).toBeNull();
 });

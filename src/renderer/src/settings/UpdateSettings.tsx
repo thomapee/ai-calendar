@@ -17,6 +17,9 @@ let pending: {
   result: ReturnType<typeof window.api.updateApp>;
 } | null = null;
 
+/** Why the last 更新 failed, until another check or 更新: it may end while 設定 is closed. */
+let failure: { version: string; error: string } | null = null;
+
 /** Waits for the 更新 `running`; when it fails, `failed` hears why. */
 function follow(
   running: NonNullable<typeof pending>,
@@ -24,7 +27,9 @@ function follow(
 ): void {
   void running.result.then((r) => {
     if (pending === running) pending = null;
-    if (!r.ok) failed(r.error, running.version);
+    if (r.ok) return;
+    failure = { version: running.version, error: r.error };
+    failed(r.error, running.version);
   });
 }
 
@@ -35,9 +40,13 @@ function follow(
 export function UpdateSettings() {
   const [version, setVersion] = useState<string | null>(null);
   const [step, setStep] = useState<Step>(
-    pending ? { kind: "updating", percent: null } : { kind: "idle" },
+    pending
+      ? { kind: "updating", percent: null }
+      : failure
+        ? { kind: "available", version: failure.version }
+        : { kind: "idle" },
   );
-  const { error, setError } = useInlineError();
+  const { error, setError } = useInlineError(failure?.error);
 
   useEffect(() => {
     if (pending)
@@ -65,6 +74,7 @@ export function UpdateSettings() {
   );
 
   async function check() {
+    failure = null;
     setError(null);
     setStep({ kind: "checking" });
     const r = await window.api.checkUpdate();
@@ -79,6 +89,7 @@ export function UpdateSettings() {
   }
 
   function update(latest: string) {
+    failure = null;
     setError(null);
     setStep({ kind: "updating", percent: null });
     pending = { version: latest, result: window.api.updateApp() };

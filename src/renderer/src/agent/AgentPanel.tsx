@@ -178,12 +178,13 @@ export function AgentPanel({
               switching={!view.agySignedOut}
               run={run}
             />
-          ) : view.items.length === 0 && !live ? (
+          ) : view.items.length === 0 && !live && !view.running ? (
             <p className="flex-1 px-4 py-8 text-center text-[13px] text-ink-soft">
               交給 AI 的事，例如：讀第1章教材整理重點
             </p>
           ) : (
             <Transcript
+              key={view.conversationId}
               items={view.items}
               live={live}
               running={view.running}

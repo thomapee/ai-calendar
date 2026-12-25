@@ -90,6 +90,17 @@ test("Ctrl+Z also undoes on the course page", async () => {
   expect(undo).toHaveBeenCalledTimes(1);
 });
 
+test("Ctrl+Z does nothing in 設定, which hides what it would change", async () => {
+  const api = fakeApi({ ...state, notice: null, canUndo: true });
+  const undo = vi.spyOn(api, "undo");
+  window.api = api;
+  render(<App />);
+  await screen.findByText("便利商店打工");
+  fireEvent.click(screen.getByRole("button", { name: "設定" }));
+  fireEvent.keyDown(window, { key: "z", ctrlKey: true });
+  expect(undo).not.toHaveBeenCalled();
+});
+
 test("two undos with the same text: the second toast gets its own 4 seconds", async () => {
   window.api = fakeApi(
     { ...state, notice: null, canUndo: true },

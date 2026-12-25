@@ -79,7 +79,8 @@ export function App() {
 
   // Bound once at mount; always runs the latest undoRedo.
   const onUndoRedo = useEffectEvent((which: "undo" | "redo") => {
-    void undoRedo(which);
+    // 設定 hides what would change, and the toast that tells.
+    if (screen.page !== "settings") void undoRedo(which);
   });
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

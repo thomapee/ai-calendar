@@ -84,11 +84,15 @@ export function Transcript(p: Props) {
   const last = shown.at(-1);
   const answering = last?.role === "assistant" && last.parts.length > 0;
 
-  // Follow new text unless the student scrolled up to read.
+  // Follow new text unless the student scrolled up to read; a message of theirs is always shown.
+  const asked = p.items.findLast((i) => i.role === "user")?.id;
+  const lastAsked = useRef(asked);
   useEffect(() => {
     const el = scroller.current;
+    if (lastAsked.current !== asked) following.current = true;
+    lastAsked.current = asked;
     if (el && following.current) el.scrollTop = el.scrollHeight;
-  }, [shown, p.running]);
+  }, [shown, p.running, asked]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

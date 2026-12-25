@@ -176,7 +176,7 @@ export function TronClassSettings() {
             </Field>
           </div>
           <p className="text-[12px] text-ink-soft">
-            登入階段過期時會自動重新登入；若學校需要驗證碼或雙重驗證，會自動開啟視窗讓你完成。
+            登入階段過期時會自動重新登入；若學校需要驗證碼或雙重驗證，會提示你回到這裡按「立即登入」。
           </p>
           <div className="flex items-center gap-2">
             <Button type="submit" disabled={!canSubmit}>

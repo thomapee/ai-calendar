@@ -340,3 +340,20 @@ test("思考中… shows from the message until the reply's first words", () => 
   setup([asked]);
   expect(shown()).toBeNull();
 });
+
+test("a change that failed shows why, not the change", async () => {
+  setup([
+    assistant("a1", [
+      {
+        type: "tool",
+        step: step({
+          tool: "edit",
+          status: "error",
+          output: "找不到這段文字",
+        }),
+      },
+    ]),
+  ]);
+  await userEvent.click(screen.getByRole("button", { expanded: false }));
+  expect(screen.getByText("找不到這段文字")).toBeInTheDocument();
+});
