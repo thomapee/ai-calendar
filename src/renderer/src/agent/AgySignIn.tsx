@@ -4,9 +4,9 @@ import { Button, inputClass } from "../ui";
 
 /**
  * Antigravity not signed in, or 切換 Google 帳號 under way: 登入 Google opens Google's page in
- * the browser, which asks which account first. When it is signed in
- * there, the page shows a code: copied, the app takes it as the student comes back; it can also
- * be pasted here. The link opens the page again when the browser did not.
+ * the browser, which asks which account first. Signed in there, the page shows a code: once it is
+ * copied the app takes it and comes to the front; it can also be pasted here. The link opens the
+ * page again when the browser did not.
  */
 export function AgySignIn({
   url,
@@ -41,8 +41,7 @@ export function AgySignIn({
       ) : (
         <>
           <p className="text-[13px] text-ink-soft">
-            在瀏覽器登入後，按頁面上的「Copy to
-            clipboard」，再回到這裡就完成了。
+            在瀏覽器登入後，按頁面上的「Copy to clipboard」就完成了。
           </p>
           <a
             href={url}

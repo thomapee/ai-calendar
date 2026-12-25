@@ -214,6 +214,14 @@ async function start(): Promise<void> {
     beforeSignIn: allowForeground,
     openUrl: (url) => shell.openExternal(url),
     readClipboard: () => clipboard.readText(),
+    afterSignIn: () => {
+      if (!win || win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      // Windows lets no app take the front from the one in use; on top for a moment, it does.
+      win.setAlwaysOnTop(true);
+      win.focus();
+      win.setAlwaysOnTop(false);
+    },
     emit: (event) => {
       send(EVENT_CHANNELS.agent, event);
     },

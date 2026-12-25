@@ -895,8 +895,10 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       ],
     },
     prepare: async () => {
-      if (listed.length > 0 || spare) return;
+      const before = agent;
       const a = start();
+      // The same agy has its options listed, and makes a new session at once.
+      if (a === before && (listed.length > 0 || spare)) return;
       const made = a.ready.then(() =>
         newSession(a, deps.cwd(), deps.mcpServers?.() ?? []),
       );

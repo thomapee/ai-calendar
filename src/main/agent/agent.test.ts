@@ -64,7 +64,15 @@ async function setup(
     /** What 繳交到 TronClass does. */
     submitHomework?: () => Promise<void>;
     /** agy, the clipboard and the browser, for Antigravity (with `provider` left out). */
-    agy?: Pick<AgentDeps, "agy" | "readClipboard" | "openUrl" | "provider">;
+    agy?: Pick<
+      AgentDeps,
+      | "agy"
+      | "readClipboard"
+      | "openUrl"
+      | "provider"
+      | "afterSignIn"
+      | "clipboardInterval"
+    >;
   } = {},
 ): Promise<Setup> {
   const dir = await mkdtemp(path.join(os.tmpdir(), "agent-"));
@@ -1030,6 +1038,109 @@ describe("Antigravity's sign-in", () => {
     delete process.env.FAKE_AGY_LOG;
   });
 
+  it("has agy, its tools and a session ready before the first message, which then starts no other", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
+    const log = path.join(dir, "log.jsonl");
+    process.env.FAKE_AGY_LOG = log;
+    const s = await setup({
+      agy: {
+        provider: undefined,
+        agy: {
+          installed: () => true,
+          install: () => Promise.resolve(),
+          command: () => ({
+            command: process.execPath,
+            args: [path.join(__dirname, "test-fake-agy.mjs")],
+            settings: path.join(dir, "settings.json"),
+          }),
+        },
+      },
+    });
+    const logged = async (what: string) =>
+      (existsSync(log) ? await readFile(log, "utf8") : "")
+        .split("\n")
+        .filter((l) => l.includes(what)).length;
+    try {
+      await updateAiSettings(s.store, { model: "antigravity" });
+      const ready = async (sessions: number) => {
+        await s.agent.view();
+        await vi.waitFor(
+          async () => expect(await logged('"session/new"')).toBe(sessions),
+          { timeout: 10_000 },
+        );
+      };
+      await ready(1);
+      await s.agent.send("call read_courses {}");
+      await settled(s.agent);
+      expect(await logged('"argv"')).toBe(1);
+      expect(await logged('"session/new"')).toBe(1);
+      // Another 權限 is what agy starts with: it is started again now, not on the next message.
+      await updateAiSettings(s.store, {
+        agy: { permission: "always-proceed" },
+      });
+      await ready(2);
+      expect(await logged('"argv"')).toBe(2);
+    } finally {
+      await s.agent.dispose();
+    }
+  });
+
+  it("takes the code as soon as it is copied and brings the app to the front", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
+    Object.assign(process.env, {
+      FAKE_AGY_AUTH: "1",
+      FAKE_AGY_LOG: path.join(dir, "log.jsonl"),
+    });
+    let clipboard = "期末報告第二段";
+    let reads = 0;
+    const afterSignIn = vi.fn();
+    const s = await setup({
+      agy: {
+        provider: undefined,
+        agy: {
+          installed: () => true,
+          install: () => Promise.resolve(),
+          command: () => ({
+            command: process.execPath,
+            args: [path.join(__dirname, "test-fake-agy.mjs")],
+            settings: path.join(dir, "settings.json"),
+          }),
+        },
+        readClipboard: () => {
+          reads++;
+          return Promise.resolve(clipboard);
+        },
+        openUrl: () => Promise.resolve(),
+        afterSignIn,
+        clipboardInterval: 10,
+      },
+    });
+    try {
+      await updateAiSettings(s.store, { model: "antigravity" });
+      await vi.waitFor(
+        async () => expect((await s.agent.view()).agySignedOut).toBe(true),
+        { timeout: 10_000 },
+      );
+      // The clipboard is the student's until 登入 Google is pressed.
+      expect(reads).toBe(0);
+      await s.agent.signInAgy();
+      await vi.waitFor(() => expect(reads).toBeGreaterThan(3));
+      expect(afterSignIn).not.toHaveBeenCalled();
+      clipboard = "4/good-code-copied-from-the-page";
+      await vi.waitFor(() => expect(afterSignIn).toHaveBeenCalledTimes(1), {
+        timeout: 10_000,
+      });
+      expect((await s.agent.view()).agySignedOut).toBe(false);
+      // Signed in, it is left alone again.
+      await new Promise((r) => setTimeout(r, 50));
+      const after = reads;
+      await new Promise((r) => setTimeout(r, 100));
+      expect(reads).toBe(after);
+    } finally {
+      await s.agent.dispose();
+    }
+  });
+
   it("takes the code copied from Google's page as the student comes back, not one copied before 登入 Google", async () => {
     const dir = await mkdtemp(path.join(os.tmpdir(), "agy-"));
     Object.assign(process.env, {
@@ -1060,8 +1171,8 @@ describe("Antigravity's sign-in", () => {
     });
     try {
       await updateAiSettings(s.store, { model: "antigravity" });
-      // agy runs in the 工作資料夾, which the app has made by then.
-      await mkdir(s.root, { recursive: true });
+      // agy runs in the 工作資料夾, which a new app has not made: the app makes it for it.
+      expect(existsSync(s.root)).toBe(false);
       await vi.waitFor(
         async () => expect((await s.agent.view()).agySignedOut).toBe(true),
         { timeout: 10_000 },

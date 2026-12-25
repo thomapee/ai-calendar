@@ -136,6 +136,10 @@ export type AgentDeps = {
   openUrl?: (url: string) => Promise<void>;
   /** Reads the clipboard's text, for the code Google's sign-in page copies there. */
   readClipboard?: () => Promise<string>;
+  /** Brings the app in front of the browser, once that code has signed agy in. */
+  afterSignIn?: () => void;
+  /** Milliseconds between looks at the clipboard while 登入 Google waits. */
+  clipboardInterval?: number;
   /** Reads and resizes the images among the attached files (`attachedImages` by default). */
   loadImages?: typeof attachedImages;
   emit: (event: AgentEvent) => void;
@@ -149,6 +153,9 @@ export type Agent = ReturnType<typeof createAgent>;
 
 /** The AI runs on Google's Gemini models, which search the web. */
 export const AI_PROVIDER = "google";
+
+/** How long after 登入 Google the clipboard is still looked at; coming back to the app works later too. */
+const CLIPBOARD_WATCH_MS = 10 * 60_000;
 
 const BUSY = "AI 還在做事，請先停止";
 const PREPARING = "AI 還在準備，請稍候";
@@ -171,8 +178,9 @@ export function createAgent(deps: AgentDeps) {
   let agy: ReturnType<typeof antigravityProvider> | null = null;
   /** The same, once started: its options go in the view. */
   let agyReady: Awaited<ReturnType<typeof antigravityProvider>> | null = null;
-  /** agy started with its first session ready, once Antigravity is picked (see `view`). */
-  let agyWarm: Promise<void> | null = null;
+  /** Starting agy ahead of a message (`warmAgy`), one at a time, and what it last started with. */
+  let warming: Promise<void> = Promise.resolve();
+  let warmedWith = "";
   /** agy's questions waiting for the student, oldest first; the card shows the first. */
   const agyQuestions: {
     request: AgyPermission;
@@ -186,7 +194,10 @@ export function createAgent(deps: AgentDeps) {
   /** Handing a code to agy's sign-in; the codes tried since the last 登入 Google. */
   let finishing = false;
   const tried = new Set<string>();
+  let clipboardWatch: ReturnType<typeof setInterval> | null = null;
   let toolServer: Promise<ToolServer> | null = null;
+  /** Looked for once: finding the shell holds the whole app up for a tenth of a second. */
+  let windowsPowerShell: boolean | null = null;
   const attachmentCache = createAttachmentCache(deps.thumbnail);
   const loadImages = deps.loadImages ?? attachedImages;
   const checkpoints = createCheckpoints({
@@ -281,11 +292,25 @@ export function createAgent(deps: AgentDeps) {
     };
   }
 
-  /** Starts agy with its first session, once; `again` once more, after it signed in. */
+  /**
+   * Starts agy with its tools and a session, so the first message finds it ready; again when what
+   * it starts with has changed (the 權限, a TronClass account, the 工作資料夾), or on `again`, after
+   * it signed in. Never during a run, which has agy in use.
+   */
   function warmAgy(again = false): void {
-    if (again) agyWarm = null;
-    agyWarm ??= startAgy()
-      .then((p) => p.prepare())
+    if (again) warmedWith = "";
+    warming = warming
+      .then(async () => {
+        const cwd = root();
+        const hasTronClass = Boolean(await deps.tronclass?.configured());
+        const want = JSON.stringify([cwd, hasTronClass, ai().agy.permission]);
+        if (running || !onAgy() || want === warmedWith) return;
+        warmedWith = want;
+        const provider = await startAgy();
+        await toolsFor(cwd, hasTronClass);
+        // Closed meanwhile (`dispose`), agy must not start again.
+        if (!running && warmedWith === want) await provider.prepare();
+      })
       .catch((err: unknown) => console.error("Starting agy:", err));
   }
 
@@ -294,6 +319,8 @@ export function createAgent(deps: AgentDeps) {
     Awaited<ReturnType<typeof antigravityProvider>>
   > {
     const runtime = await deps.runtime();
+    // agy runs in the 工作資料夾, which a new app has not made yet: without it, it cannot start.
+    await mkdir(root(), { recursive: true });
     const server = await (toolServer ??= startToolServer(
       () => agyTools,
       deps.version,
@@ -320,6 +347,70 @@ export function createAgent(deps: AgentDeps) {
       agyReady = p;
       return p;
     }));
+  }
+
+  function stopClipboardWatch(): void {
+    if (clipboardWatch) clearInterval(clipboardWatch);
+    clipboardWatch = null;
+  }
+
+  /**
+   * While 登入 Google waits: the code the student copied from Google's page since finishes the
+   * sign-in. The clipboard is read only then; anything but such a code is left alone. Resolves to
+   * whether it signed agy in.
+   */
+  async function offerSignInCode(): Promise<boolean> {
+    if (!agyReady?.signInUrl() || finishing || !deps.readClipboard)
+      return false;
+    const text = (await deps.readClipboard()).trim();
+    // Two looks may read the clipboard at once; the first takes the code.
+    if (!isSignInCode(text) || tried.has(text) || finishing) return false;
+    try {
+      await finishSignIn(text);
+      return true;
+    } catch (err) {
+      error = err instanceof Error ? err.message : String(err);
+      void emitView();
+      return false;
+    }
+  }
+
+  /** Takes the code as soon as it is copied, so the student need not come back to the app first. */
+  function watchClipboard(): void {
+    stopClipboardWatch();
+    const until = Date.now() + CLIPBOARD_WATCH_MS;
+    clipboardWatch = setInterval(() => {
+      if (!agyReady?.signInUrl() || Date.now() > until)
+        return stopClipboardWatch();
+      offerSignInCode().then(
+        (signedIn) => {
+          if (signedIn) deps.afterSignIn?.();
+        },
+        (err: unknown) => console.error("Reading the clipboard:", err),
+      );
+    }, deps.clipboardInterval ?? 500);
+  }
+
+  /** Hands agy the code from Google's page, then loads its options. */
+  async function finishSignIn(code: string): Promise<void> {
+    const provider = agyReady;
+    if (!provider?.signInUrl()) throw new ActionError("請先按「登入 Google」");
+    if (finishing || !code.trim()) return;
+    finishing = true;
+    tried.add(code.trim());
+    try {
+      await provider.finishSignIn(code);
+      error = null;
+    } catch (err) {
+      console.error("Finishing agy's sign-in:", err);
+      throw new ActionError(
+        "登入沒有完成：代碼不對或已過期，請再按一次「登入 Google」",
+      );
+    } finally {
+      finishing = false;
+      void emitView();
+    }
+    warmAgy(true);
   }
 
   /** Puts agy's question on a card and waits for the student; 停止 counts as no answer. */
@@ -443,6 +534,80 @@ export function createAgent(deps: AgentDeps) {
     return manager;
   }
 
+  /**
+   * The AI's tools in `cwd`. agy's are among them, known before it starts: it lists them once a
+   * process, so tools that came later would mean starting it again, two seconds into a message.
+   */
+  async function toolsFor(
+    cwd: string,
+    hasTronClass: boolean,
+  ): Promise<ToolDefinition[]> {
+    const pi = await loadPi();
+    const python = deps.hasPython
+      ? {
+          exe: path.join(deps.pythonDir, "python.exe"),
+          script: path.join(deps.resourcesDir, "scripts", "read_document.py"),
+        }
+      : null;
+    const reach = reachOf(cwd);
+    const mxc = await loadMxc();
+    const sandbox = mxc
+      ? sandboxedOperations(mxc, () => pi.getPowerShellConfig(), {
+          root: cwd,
+          readonly: [deps.pythonDir, attachments],
+          denied: [deps.privateDir],
+          temp: path.join(deps.privateDir, "shell"),
+        })
+      : undefined;
+    const [read, ...writers] = guardedFileTools(pi, cwd, {
+      reach,
+      materialDirs: materials,
+      track,
+    });
+    const [document] = documentTools({
+      root: () => cwd,
+      reach,
+      python,
+    });
+    const [write, edit] = writers;
+    const shell = powershellTool(pi, cwd, sandbox);
+    const tools = [
+      brief(
+        withDocuments(read!, document!),
+        'Read a file: text, an image, or a PDF, docx, pptx, xlsx or html page (as plain text, its code left out; pages with pictures or little text come with images). Text, or the source of an html page: offset (first line, from 1), limit (lines). A document too long for one call comes as its headings; then section (a heading, e.g. "3.2" or "重點回顧") reads those parts, find ("A|B") the lines around each hit, pages ("3", "5-12") those pages or 段. pageImages: every PDF page as an image.',
+      ),
+      brief(write!, "Write a file, creating its folders; overwrites."),
+      brief(
+        edit!,
+        "Replace exact text in a file. Each edits[].oldText must be unique in the file and not overlap another; merge nearby changes into one edit.",
+      ),
+      brief(
+        shell,
+        "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB. timeout in seconds, default 120, at most 600.",
+      ),
+      ...appTools({ store, disk: deps.disk }),
+      ...pdfTools({
+        root: () => cwd,
+        reach,
+        materialDirs: materials,
+        printToPdf: (html, pdf, opts, signal) =>
+          track(pdf, () => deps.browser.printToPdf(html, pdf, opts, signal)),
+      }),
+      // Only with a saved account.
+      ...(deps.tronclass && hasTronClass
+        ? tronclassTools({
+            tronclass: deps.tronclass,
+            store,
+            defaultRoot: () => deps.defaultRoot,
+            confirmSubmit,
+          })
+        : []),
+    ];
+    const agyHas = new Set([write!.name, edit!.name, shell.name]);
+    agyTools = tools.filter((t) => !agyHas.has(t.name));
+    return tools;
+  }
+
   /** The session for the current settings, with the key and model applied. */
   async function ready(): Promise<AgentSession> {
     const settings = ai();
@@ -460,7 +625,8 @@ export function createAgent(deps: AgentDeps) {
     const pi = await loadPi();
     const prompt = systemPrompt(settings, {
       python: deps.hasPython,
-      windowsPowerShell: isWindowsPowerShell(pi),
+      windowsPowerShell:
+        !onAgy() && (windowsPowerShell ??= isWindowsPowerShell(pi)),
       agy: onAgy(),
     });
     const want = [key, prompt, cwd, hasTronClass].join("\n");
@@ -490,68 +656,7 @@ export function createAgent(deps: AgentDeps) {
         systemPrompt: prompt,
       });
       await resourceLoader.reload();
-      const python = deps.hasPython
-        ? {
-            exe: path.join(deps.pythonDir, "python.exe"),
-            script: path.join(deps.resourcesDir, "scripts", "read_document.py"),
-          }
-        : null;
-      const reach = reachOf(cwd);
-      const mxc = await loadMxc();
-      const sandbox = mxc
-        ? sandboxedOperations(mxc, () => pi.getPowerShellConfig(), {
-            root: cwd,
-            readonly: [deps.pythonDir, attachments],
-            denied: [deps.privateDir],
-            temp: path.join(deps.privateDir, "shell"),
-          })
-        : undefined;
-      const [read, ...writers] = guardedFileTools(pi, cwd, {
-        reach,
-        materialDirs: materials,
-        track,
-      });
-      const [document] = documentTools({
-        root: () => cwd,
-        reach,
-        python,
-      });
-      const [write, edit] = writers;
-      const shell = powershellTool(pi, cwd, sandbox);
-      const tools = [
-        brief(
-          withDocuments(read!, document!),
-          'Read a file: text, an image, or a PDF, docx, pptx, xlsx or html page (as plain text, its code left out; pages with pictures or little text come with images). Text, or the source of an html page: offset (first line, from 1), limit (lines). A document too long for one call comes as its headings; then section (a heading, e.g. "3.2" or "重點回顧") reads those parts, find ("A|B") the lines around each hit, pages ("3", "5-12") those pages or 段. pageImages: every PDF page as an image.',
-        ),
-        brief(write!, "Write a file, creating its folders; overwrites."),
-        brief(
-          edit!,
-          "Replace exact text in a file. Each edits[].oldText must be unique in the file and not overlap another; merge nearby changes into one edit.",
-        ),
-        brief(
-          shell,
-          "Run a PowerShell command in the 工作資料夾. Output keeps the last 2000 lines or 50KB. timeout in seconds, default 120, at most 600.",
-        ),
-        ...appTools({ store, disk: deps.disk }),
-        ...pdfTools({
-          root: () => cwd,
-          reach,
-          materialDirs: materials,
-          printToPdf: (html, pdf, opts, signal) =>
-            track(pdf, () => deps.browser.printToPdf(html, pdf, opts, signal)),
-        }),
-        // Only with a saved account; `want` holds whether there is one, so a change rebuilds this.
-        ...(deps.tronclass && hasTronClass
-          ? tronclassTools({
-              tronclass: deps.tronclass,
-              store,
-              defaultRoot: () => deps.defaultRoot,
-              confirmSubmit,
-            })
-          : []),
-      ];
-      const agyHas = new Set([write!.name, edit!.name, shell.name]);
-      agyTools = tools.filter((t) => !agyHas.has(t.name));
+      const tools = await toolsFor(cwd, hasTronClass);
       const created = await pi.createAgentSession({
         cwd,
         agentDir: deps.agentDir,
@@ -821,6 +926,7 @@ export function createAgent(deps: AgentDeps) {
       } finally {
         void emitView();
       }
+      watchClipboard();
       deps.beforeSignIn?.();
       try {
         await deps.openUrl?.(url);
@@ -830,27 +936,8 @@ export function createAgent(deps: AgentDeps) {
       }
     },
 
-    /** The code from Google's page, pasted or copied, finishes 登入 Google; then agy's options load. */
-    async finishSignInAgy(code: string): Promise<void> {
-      const provider = agyReady;
-      if (!provider?.signInUrl())
-        throw new ActionError("請先按「登入 Google」");
-      if (finishing || !code.trim()) return;
-      finishing = true;
-      tried.add(code.trim());
-      try {
-        await provider.finishSignIn(code);
-      } catch (err) {
-        console.error("Finishing agy's sign-in:", err);
-        throw new ActionError(
-          "登入沒有完成：代碼不對或已過期，請再按一次「登入 Google」",
-        );
-      } finally {
-        finishing = false;
-        void emitView();
-      }
-      warmAgy(true);
-    },
+    /** The code from Google's page, pasted, finishes 登入 Google; then agy's options load. */
+    finishSignInAgy: finishSignIn,
 
     /** Ends a sign-in that waits, such as 切換 Google 帳號 thought better of. */
     cancelSignInAgy(): void {
@@ -868,22 +955,8 @@ export function createAgent(deps: AgentDeps) {
       }
     },
 
-    /**
-     * The window came back while 登入 Google waits: when the student copied the code from Google's
-     * page since 登入 Google, it finishes the sign-in. The clipboard is read only then; anything
-     * but such a code is left alone.
-     */
-    async offerSignInCode(): Promise<void> {
-      if (!agyReady?.signInUrl() || finishing || !deps.readClipboard) return;
-      const text = (await deps.readClipboard()).trim();
-      if (!isSignInCode(text) || tried.has(text)) return;
-      try {
-        await this.finishSignInAgy(text);
-      } catch (err) {
-        error = err instanceof Error ? err.message : String(err);
-        void emitView();
-      }
-    },
+    /** The window came back, perhaps from Google's sign-in page. */
+    offerSignInCode,
 
     /** The option the student picked on agy's question, or null to turn it down. */
     answerAgy(id: string, optionId: string | null): void {
@@ -916,6 +989,7 @@ export function createAgent(deps: AgentDeps) {
 
     /** Aborts a running run (Pi kills its PowerShell tree on abort) and drops the session. */
     async dispose(): Promise<void> {
+      stopClipboardWatch();
       // A run still being prepared never reaches the model.
       stopRequested = true;
       if (running) await session?.abort();
@@ -924,7 +998,7 @@ export function createAgent(deps: AgentDeps) {
       (await toolServer)?.close();
       agy = toolServer = null;
       agyReady = null;
-      agyWarm = null;
+      warmedWith = "";
     },
 
     /** For tests: the conversation file, once written. */
