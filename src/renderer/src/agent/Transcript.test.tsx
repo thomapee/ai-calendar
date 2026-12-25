@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type {
   AssistantView,
@@ -319,4 +319,24 @@ describe("attachments", () => {
     await userEvent.clear(screen.getByLabelText("編輯訊息"));
     expect(screen.getByRole("button", { name: "送出" })).toBeDisabled();
   });
+});
+
+test("思考中… shows from the message until the reply's first words", () => {
+  const asked: ChatItem = {
+    role: "user",
+    id: "u1",
+    text: "嗨",
+    attachments: [],
+  };
+  const shown = () => screen.queryByRole("status");
+  setup([asked], { running: true });
+  expect(shown()).toHaveTextContent("思考中…");
+  cleanup();
+  setup([asked, assistant("a1", [{ type: "text", text: "好" }])], {
+    running: true,
+  });
+  expect(shown()).toBeNull();
+  cleanup();
+  setup([asked]);
+  expect(shown()).toBeNull();
 });

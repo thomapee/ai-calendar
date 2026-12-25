@@ -80,6 +80,10 @@ export function Transcript(p: Props) {
   const following = useRef(true);
   const shown = useMemo(() => withLive(p.items, p.live), [p.items, p.live]);
 
+  // Until the model's first words the reply is empty, which takes some seconds.
+  const last = shown.at(-1);
+  const answering = last?.role === "assistant" && last.parts.length > 0;
+
   // Follow new text unless the student scrolled up to read.
   useEffect(() => {
     const el = scroller.current;
@@ -114,6 +118,11 @@ export function Transcript(p: Props) {
               streaming={p.running && i === shown.length - 1}
             />
           ),
+        )}
+        {p.running && !answering && (
+          <p role="status" className="my-3 text-[13px] text-ink-soft">
+            思考中…
+          </p>
         )}
       </div>
       {p.costUsd > 0 && (
