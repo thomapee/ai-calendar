@@ -22,6 +22,7 @@ import {
   piEnvironment,
   piRuntime,
   pythonEnv,
+  cleanCheckpoints,
   cleanTrash,
   type ModelRuntime,
 } from "./agent";
@@ -119,6 +120,10 @@ async function start(): Promise<void> {
   cleanTrash(workspaceRoot(store.data, defaultRoot), new Date()).catch(
     (err: unknown) => console.error("Cleaning 垃圾桶 failed:", err),
   );
+  cleanCheckpoints(
+    path.join(app.getPath("userData"), "conversations", "checkpoints"),
+    new Date(),
+  ).catch((err: unknown) => console.error("Cleaning checkpoints:", err));
   const disk = realDisk(defaultRoot);
   const files = createFiles({
     store,
@@ -178,7 +183,14 @@ async function start(): Promise<void> {
     disk,
   });
   let runtime: Promise<ModelRuntime> | null = null;
-  const getRuntime = () => (runtime ??= piRuntime(agentDir));
+  const getRuntime = () => {
+    runtime ??= piRuntime(agentDir).catch((err: unknown) => {
+      // Tried again next time.
+      runtime = null;
+      throw err;
+    });
+    return runtime;
+  };
   // One 下載 for the buttons and the AI, so a file asked for by both is fetched once.
   const downloadTronClass = createTronClassDownload({
     tronclass,

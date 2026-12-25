@@ -28,11 +28,6 @@ async function follow(
   }
 }
 
-/**
- * Makes the disk follow a data change: a new 課程 or 作業 gets its folder, a changed folder path
- * is renamed on disk. Nothing is deleted and no file inside is touched, so undoing a rename
- * renames back and undoing a delete finds the folder still there.
- */
 type FolderChange = { from: string | null; to: string; subfolders: string[] };
 
 /** The folders a data change gives a new place: renamed from `from`, or new when it is null. */
@@ -75,6 +70,11 @@ function folderChanges(
   return out;
 }
 
+/**
+ * Makes the disk follow a data change: a new 課程 or 作業 gets its folder, a changed folder path
+ * is renamed on disk. Nothing is deleted and no file inside is touched, so undoing a rename
+ * renames back and undoing a delete finds the folder still there.
+ */
 export async function syncFolders(
   prev: Readonly<Data>,
   next: Readonly<Data>,

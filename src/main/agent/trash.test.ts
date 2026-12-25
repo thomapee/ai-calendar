@@ -1,8 +1,15 @@
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, symlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  mkdir,
+  mkdtemp,
+  symlink,
+  utimes,
+  writeFile,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { cleanTrash } from "./trash";
+import { cleanCheckpoints, cleanTrash } from "./trash";
 
 test("cleanTrash removes batches older than 30 days and nothing else", async () => {
   const root = await mkdtemp(path.join(os.tmpdir(), "trash-"));
@@ -46,4 +53,22 @@ test("cleanTrash removes a read-only file, as 教材 removed with -Force stays",
   await chmod(path.join(old, "講義.pdf"), 0o444);
   await cleanTrash(root, new Date(2026, 11, 4, 12));
   expect(existsSync(old)).toBe(false);
+});
+
+test("cleanCheckpoints removes the copies of conversations unchanged for 30 days", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "checkpoints-"));
+  for (const [name, date] of [
+    ["old", new Date(2026, 10, 1)],
+    ["recent", new Date(2026, 10, 20)],
+  ] as const) {
+    await mkdir(path.join(dir, name, "turn"), { recursive: true });
+    await writeFile(path.join(dir, name, "turn", "0.bin"), "x");
+    const manifest = path.join(dir, name, "manifest.json");
+    await writeFile(manifest, "{}");
+    await utimes(manifest, date, date);
+  }
+  await cleanCheckpoints(dir, new Date(2026, 11, 4, 12));
+  expect(existsSync(path.join(dir, "old"))).toBe(false);
+  expect(existsSync(path.join(dir, "recent", "turn", "0.bin"))).toBe(true);
+  await cleanCheckpoints(path.join(dir, "none"), new Date());
 });

@@ -134,10 +134,10 @@ export async function updateCourse(
 }
 
 /**
- * Removes a 課程 with its 作業 and every 行程 linked to it; its folder stays on disk. A TronClass
- * course is remembered, so 重新整理作業 does not bring it back.
+ * Deletes 課程 with their 作業 and 行程, all or none, as one undo entry; resolves to their names.
+ * Their folders stay on disk. A TronClass course is remembered, so 重新整理作業 does not bring it
+ * back.
  */
-/** Deletes 課程 with their 作業 and 行程, all or none, as one undo entry; resolves to their names. */
 export async function deleteCourses(
   store: Changes,
   ids: readonly string[],

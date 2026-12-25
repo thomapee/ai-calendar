@@ -114,6 +114,7 @@ export function createUpdater(deps: UpdaterDeps) {
   const retryMs = deps.retryMs ?? 2000;
   const pause = (attempt: number) =>
     new Promise((resolve) => setTimeout(resolve, retryMs * attempt));
+  const stallMs = deps.stallMs ?? 30_000;
   let busy = false;
 
   /** The newest release's latest.yml, asked for again when GitHub has none or the network fails. */
@@ -124,7 +125,10 @@ export function createUpdater(deps: UpdaterDeps) {
       let res: Response;
       let yml: string;
       try {
-        res = await get(`${RELEASES}/latest/download/latest.yml`);
+        // An answer that never comes would leave 更新 waiting for good.
+        res = await get(`${RELEASES}/latest/download/latest.yml`, {
+          signal: AbortSignal.timeout(stallMs),
+        });
         yml = await res.text();
       } catch {
         problem = FAILED;
@@ -160,7 +164,6 @@ export function createUpdater(deps: UpdaterDeps) {
     } catch {
       throw new ActionError(NOT_SAVED);
     }
-    const stallMs = deps.stallMs ?? 30_000;
     let { hash, received } = await hashedSoFar(file);
     let shown = -1;
     if (received >= release.size) {

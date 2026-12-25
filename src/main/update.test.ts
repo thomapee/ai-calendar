@@ -209,7 +209,8 @@ async function withServer(
     install,
     onProgress: vi.fn(),
     fetch,
-    stallMs: 100,
+    // Long enough that a busy computer is not taken for a stalled download.
+    stallMs: 1000,
     retryMs: 1,
   });
   return { updater, install, fetch, dir };
@@ -391,4 +392,23 @@ test("says when GitHub cannot be reached or has no latest.yml", async () => {
   await expect((await make("not yaml")).updater.check()).rejects.toThrow(
     "收到的不是新版的資訊",
   );
+});
+
+test("does not wait for good for an answer that never comes", async () => {
+  const dir = await mkdtemp(path.join(os.tmpdir(), "update-"));
+  const updater = createUpdater({
+    version: "0.2.0",
+    dir,
+    install: vi.fn(),
+    onProgress: vi.fn(),
+    fetch: (_url, init) =>
+      new Promise((_, reject) =>
+        init?.signal?.addEventListener("abort", () =>
+          reject(new Error("aborted")),
+        ),
+      ),
+    stallMs: 20,
+    retryMs: 1,
+  });
+  await expect(updater.check()).rejects.toThrow("無法連線到 GitHub");
 });

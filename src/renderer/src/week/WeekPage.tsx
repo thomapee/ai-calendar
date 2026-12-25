@@ -26,7 +26,6 @@ type Props = {
   header: (controls?: ReactNode) => ReactNode;
   /** A message to show; a new `id` shows it again with a fresh timer. */
   toast: ToastMessage | null;
-  /** Tells two toasts with the same text apart. */
   onMessage: (message: string | null) => void;
   onOpenAssignment: (assignmentId: string) => void;
 };

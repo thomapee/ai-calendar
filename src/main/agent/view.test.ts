@@ -368,6 +368,11 @@ describe("helpers", () => {
       "用量已達上限，請稍後再試",
     );
     expect(friendlyError("fetch failed")).toBe("連不上 AI 服務，請檢查網路");
+    for (const raw of [
+      "503 The model is overloaded",
+      '500: {"error":{"code":500,"status":"INTERNAL"}}',
+    ])
+      expect(friendlyError(raw)).toBe("AI 服務暫時忙不過來，請稍後再試");
     expect(friendlyError("boom")).toBe("AI 發生錯誤：boom");
   });
 });

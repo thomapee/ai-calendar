@@ -67,6 +67,8 @@ export function friendlyError(raw: string | undefined): string {
     return "這個金鑰沒有使用這項功能的權限，請到設定檢查";
   if (e.status === 429 || e.googleStatus === "RESOURCE_EXHAUSTED")
     return "用量已達上限，請稍後再試";
+  if ((e.status ?? 0) >= 500 || e.googleStatus === "UNAVAILABLE")
+    return "AI 服務暫時忙不過來，請稍後再試";
   // A failure before any answer has no status; Node names the network error in the text.
   if (
     e.status === null &&

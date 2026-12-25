@@ -114,10 +114,9 @@ export async function updateAssignment(
 }
 
 /**
- * Removes a 作業 and the 行程 planned for it; its folder stays on disk. A TronClass 作業 is
- * remembered, so 重新整理作業 does not bring it back.
+ * Deletes 作業 with their 讀書時段, all or none, as one undo entry; resolves to their titles. Their
+ * folders stay on disk. A TronClass 作業 is remembered, so 重新整理作業 does not bring it back.
  */
-/** Deletes 作業 with their 讀書時段, all or none, as one undo entry; resolves to their titles. */
 export async function deleteAssignments(
   store: Changes,
   ids: readonly string[],
