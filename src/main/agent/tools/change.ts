@@ -59,7 +59,7 @@ const newEvent = z.object({
   end: z.string().optional(),
   assignmentId: z.string().optional(),
   notes: z.string().optional(),
-  repeat: z.object({ until: z.string().optional() }).optional(),
+  repeat: z.object({ until: z.string().nullish() }).nullish(),
 });
 
 /** An event the model described, as the action takes it. */
@@ -175,10 +175,7 @@ export function changeTools(deps: AppToolDeps): ToolDefinition[] {
         start: z.string().optional(),
         end: z.string().optional(),
         notes: z.string().optional(),
-        repeat: z
-          .object({ until: z.string().optional() })
-          .nullable()
-          .optional(),
+        repeat: z.object({ until: z.string().nullish() }).nullish(),
       }),
       async ({ id: given, scope, occurrenceDate, repeat, ...fields }) => {
         const id = full(given, "event");

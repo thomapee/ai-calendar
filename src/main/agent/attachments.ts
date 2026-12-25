@@ -22,13 +22,13 @@ export function uniqueAttachments(files: readonly string[]): string[] {
 }
 
 /** Each inline image is at most this long and wide, in pixels. */
-const MAX_SIDE = 2048;
+const MAX_SIDE = 2000;
 /** Each inline image is at most this much base64. */
 const MAX_IMAGE_BASE64 = 1024 * 1024;
 /** All the inline images of one message together are at most this much base64. */
 const MAX_TOTAL_BASE64 = 8 * 1024 * 1024;
 
-/** One image for the model: resized to at most 2048 px and 1 MB of base64, or null if it cannot be decoded. */
+/** One image for the model: resized to at most 2000 px and 1 MB of base64, or null if it cannot be decoded. */
 export async function resizedImage(
   bytes: Buffer,
   mimeType: string,
@@ -46,7 +46,7 @@ export async function resizedImage(
 
 /**
  * The images the model sees with a message: every attached png, jpeg or webp up to 20 MB, resized
- * with Pi's `resizeImage` to at most 2048 px and 1 MB each. When the images of a message would
+ * with Pi's `resizeImage` to at most 2000 px and 1 MB each. When the images of a message would
  * pass `totalBytes` (8 MB), those that no longer fit go by path only, as do any other file, a
  * larger image and one that cannot be decoded. A file that is not there is refused.
  */

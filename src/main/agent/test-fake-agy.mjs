@@ -200,6 +200,24 @@ async function handle(msg) {
       const text = p.prompt.map((b) => b.text ?? "").join("");
       endWaiting?.();
       endWaiting = null;
+      if (text.endsWith("at once")) {
+        update(p.sessionId, {
+          sessionUpdate: "agent_message_chunk",
+          content: { type: "text", text: "Now" },
+        });
+        return reply({ stopReason: "end_turn" });
+      }
+      if (text.endsWith("ask then wait")) {
+        // As agy: a prompt sent meanwhile is taken in only once the question is answered.
+        const answered = ask("session/request_permission", {
+          sessionId: p.sessionId,
+          toolCall: { toolCallId: "t9", title: "Run it" },
+          options: [{ optionId: "yes", name: "Allow", kind: "allow_once" }],
+        });
+        endWaiting = () =>
+          void answered.then(() => reply({ stopReason: "end_turn" }));
+        return;
+      }
       if (text.includes("wait")) {
         cancelPrompt = () => reply({ stopReason: "cancelled" });
         endWaiting = () => reply({ stopReason: "end_turn" });

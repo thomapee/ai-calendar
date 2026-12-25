@@ -323,7 +323,7 @@ export function createAgent(deps: AgentDeps) {
         await toolsFor(cwd, hasTronClass);
         // Closed meanwhile (`dispose`), agy must not start again.
         if (!running && warmedWith === want) await provider.prepare();
-        if (agyUpdated) return;
+        if (agyUpdated || warmedWith !== want) return;
         agyUpdated = true;
         agyCli
           .update?.()
@@ -662,7 +662,11 @@ export function createAgent(deps: AgentDeps) {
     if (!session || builtWith !== want) {
       dropSession();
       const m = await conversationManager();
-      const settingsManager = pi.SettingsManager.inMemory({});
+      // Attached images are resized already (`resizedImage`). Pi would do it again and add a line
+      // to the message, which then is not the one agy got (`steer`).
+      const settingsManager = pi.SettingsManager.inMemory({
+        images: { autoResize: false },
+      });
       const resourceLoader = new pi.DefaultResourceLoader({
         cwd,
         agentDir: deps.agentDir,
@@ -832,7 +836,7 @@ export function createAgent(deps: AgentDeps) {
       }
       if (!started || !session) throw new ActionError(PREPARING);
       // Always behind a block of our own, so what the student typed is never read as one.
-      const steering = prompt(files, {});
+      const steering = prompt(files, ctx);
       await session.steer(steering, images);
       // Pi delivers it when the model's turn ends, which on agy is the whole of its work: agy gets
       // it now.
@@ -1020,7 +1024,11 @@ export function createAgent(deps: AgentDeps) {
       stopClipboardWatch();
       // A run still being prepared never reaches the model.
       stopRequested = true;
-      if (running) await session?.abort();
+      if (running) {
+        // agy ends only once the app's tool it waits on has answered (a 確認繳交 card).
+        (await toolServer)?.abortAll();
+        await session?.abort();
+      }
       dropSession();
       await (await agy)?.close();
       (await toolServer)?.close();

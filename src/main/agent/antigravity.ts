@@ -297,7 +297,8 @@ type Turn = {
   key: string;
   waiting: Update[];
   take: ((update: Update) => void) | null;
-  done: boolean;
+  /** Aborted once agy has ended it, or is told to: its questions go with it. */
+  over: AbortController;
   result: Promise<{ stopReason?: string }>;
 };
 
@@ -313,6 +314,8 @@ type Work = {
   turns: Turn[];
   /** A message sent meanwhile was left to Pi: so are those after it, to keep their order. */
   left: boolean;
+  /** Aborted, and made anew, when the student sends a message instead of answering agy. */
+  asking: AbortController;
 };
 
 type Agent = {
@@ -373,10 +376,22 @@ function sentOf(keys: readonly string[]): Sent {
   return { count: keys.length, digest: digest.digest("hex") };
 }
 
-/** Whether the conversation with these student messages is the one agy has, and more. */
-const goesOn = (sent: Sent, keys: readonly string[]): boolean =>
-  keys.length > sent.count &&
-  sentOf(keys.slice(0, sent.count)).digest === sent.digest;
+/**
+ * Whether the conversation is the one agy has, and more: the same student messages, and after
+ * the last of them no reply of another model's, which agy has not seen.
+ */
+function goesOn(sent: Sent, messages: readonly Message[]): boolean {
+  const users = messages.filter((m) => m.role === "user");
+  if (
+    users.length <= sent.count ||
+    sentOf(users.slice(0, sent.count).map(keyOf)).digest !== sent.digest
+  )
+    return false;
+  const last = users[sent.count - 1];
+  return !messages
+    .slice(last ? messages.indexOf(last) : 0)
+    .some((m) => m.role === "assistant" && m.provider !== ANTIGRAVITY_PROVIDER);
+}
 
 function transcript(messages: readonly Message[]): string {
   return messages
@@ -397,6 +412,9 @@ export function isSignInCode(text: string): boolean {
     text.trim(),
   );
 }
+
+/** How long agy may take to hand Google the code and save the account. */
+const SIGN_IN_TIMEOUT_MS = 60_000;
 
 /** How long `agy usage` may take; it asks Google, about three seconds. */
 const QUOTA_TIMEOUT_MS = 30_000;
@@ -470,7 +488,8 @@ export function startLogin({ command, args }: Command, cwd: string): Login {
     ready: new Promise<string>((resolve, reject) => {
       child.stdout.on("data", (chunk: string) => {
         out += chunk;
-        const link = /https:\/\/accounts\.google\.com\/\S+/.exec(out)?.[0];
+        // Whole only once something follows it: a chunk may end within it.
+        const link = /(https:\/\/accounts\.google\.com\/\S+)\s/.exec(out)?.[1];
         if (link && !login.url) {
           // Google asks which account first, so another one is as easy to pick.
           const url = new URL(link);
@@ -485,8 +504,11 @@ export function startLogin({ command, args }: Command, cwd: string): Login {
     }),
     finish: async (code) => {
       child.stdin.write(`${code.trim()}\n`);
-      if ((await exited) !== 0)
-        throw new Error(lastLine() || "agy did not sign in");
+      // On a network that hangs, agy would wait for good.
+      const timer = setTimeout(() => child.kill(), SIGN_IN_TIMEOUT_MS);
+      const ended = await exited;
+      clearTimeout(timer);
+      if (ended !== 0) throw new Error(lastLine() || "agy did not sign in");
     },
     cancel: () => {
       child.kill();
@@ -682,6 +704,14 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       return { outcome: { outcome: "selected", optionId: once } };
     const session =
       typeof params.sessionId === "string" ? params.sessionId : "";
+    // The question is over with the student's 停止, a message sent instead of an answer, and the
+    // turn it came in.
+    const work = [...works.values()].find((w) => w.session === session);
+    const ends = [
+      signals.get(session),
+      work?.asking.signal,
+      work && currentOf(work)?.over.signal,
+    ].filter((s) => s !== undefined);
     const picked =
       deps.askPermission && options.length > 0
         ? await deps.askPermission(
@@ -689,7 +719,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
               title: typeof call.title === "string" ? call.title : "",
               options,
             },
-            signals.get(session),
+            AbortSignal.any(ends),
           )
         : null;
     return picked !== null && options.some((o) => o.id === picked)
@@ -744,12 +774,12 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
   async function savedThread(
     a: Agent,
     conversation: string,
-    keys: readonly string[],
+    messages: readonly Message[],
     cwd: string,
     mcpServers: unknown[],
   ): Promise<Thread | null> {
     const saved = await deps.sessions?.get(conversation);
-    if (!saved || !goesOn(saved.sent, keys)) return null;
+    if (!saved || !goesOn(saved.sent, messages)) return null;
     try {
       return await newSession(a, cwd, mcpServers, saved);
     } catch (err) {
@@ -772,28 +802,34 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     keys: readonly string[],
   ): void {
     thread.sent = sentOf(keys);
+    threads.set(conversation, thread);
     const { acpSession, sent } = thread;
     deps.sessions?.set(conversation, { acpSession, sent });
   }
 
-  /** Sends agy a prompt; what it says goes to the oldest turn not done. */
+  /** The turn agy is on: the oldest it has not ended. */
+  const currentOf = (work: Work): Turn | undefined =>
+    work.turns.find((t) => !t.over.signal.aborted);
+
+  /** Sends agy a prompt; what it says goes to the turn it is on. */
   function send(work: Work, key: string, prompt: unknown[]): void {
     const { agent: a, session, turns } = work;
+    const over = new AbortController();
     const turn: Turn = {
       key,
       waiting: [],
       take: null,
-      done: false,
-      result: a.acp
-        .request<{
-          stopReason?: string;
-        }>("session/prompt", { sessionId: session, prompt })
-        .finally(() => (turn.done = true)),
+      over,
+      result: a.acp.request(
+        "session/prompt",
+        { sessionId: session, prompt },
+        () => over.abort(),
+      ),
     };
     turn.result.catch(() => undefined);
     turns.push(turn);
     a.listeners.set(session, (update) => {
-      const to = turns.find((t) => !t.done) ?? turns.at(-1);
+      const to = currentOf(work) ?? turns.at(-1);
       if (to?.take) to.take(update);
       else to?.waiting.push(update);
     });
@@ -814,6 +850,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
     if (!work) return;
     works.delete(conversation);
     work.agent.acp.notify("session/cancel", { sessionId: work.session });
+    for (const turn of work.turns) turn.over.abort();
     work.agent.listeners.delete(work.session);
     signals.delete(work.session);
     forget(conversation);
@@ -908,7 +945,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
 
       let thread = threads.get(key);
       const setup = setupOf(cwd, mcpServers);
-      if (thread?.setup !== setup || !goesOn(thread.sent, keys))
+      if (thread?.setup !== setup || !goesOn(thread.sent, messages))
         thread = undefined;
       /** The student messages agy does not have yet. */
       let fresh = users.slice(thread?.sent.count);
@@ -927,7 +964,7 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       try {
         if (!thread) {
           thread =
-            (await orStop(savedThread(a, key, keys, cwd, mcpServers))) ??
+            (await orStop(savedThread(a, key, messages, cwd, mcpServers))) ??
             undefined;
           if (thread) fresh = users.slice(thread.sent.count);
         }
@@ -947,7 +984,6 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
             intro += `<conversation_so_far>\n${history}\n</conversation_so_far>\n\n`;
           if (intro) prompt.push({ type: "text", text: intro });
         }
-        threads.set(key, thread);
         if (!work)
           for (const category of AGY_CHOICES)
             await orStop(applyChoice(a, thread, category));
@@ -1029,7 +1065,15 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
 
       stream.push({ type: "start", partial: message });
       if (!work) {
-        work = { agent: a, session, image, keys, turns: [], left: false };
+        work = {
+          agent: a,
+          session,
+          image,
+          keys,
+          turns: [],
+          left: false,
+          asking: new AbortController(),
+        };
         works.set(key, work);
         send(work, keys.at(-1) ?? "", prompt);
       }
@@ -1127,6 +1171,9 @@ export async function antigravityProvider(deps: AntigravityDeps): Promise<{
       }
       work.keys = [...work.keys, key];
       send(work, key, blocksOf(text, work.image, images));
+      // agy takes nothing in while it waits for an answer: the message is one, and not a yes.
+      work.asking.abort();
+      work.asking = new AbortController();
     },
     drop,
     signedOut: () => signedOut,

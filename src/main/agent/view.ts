@@ -95,8 +95,10 @@ function toolStep(
     : tool === "powershell"
       ? str(args.command)
       : str(args.path);
+  // A change that failed did not happen: opened, the step tells why instead.
   let change: ToolStepView["change"] = null;
-  if (tool === "edit" && Array.isArray(args.edits)) {
+  if (result?.isError) change = null;
+  else if (tool === "edit" && Array.isArray(args.edits)) {
     const edits = args.edits as { oldText?: unknown; newText?: unknown }[];
     change = {
       path: str(args.path),

@@ -316,17 +316,22 @@ describe("antigravity", () => {
     expect(outcome()).toEqual({ outcome: { outcome: "cancelled" } });
   });
 
-  it("gives the question the turn's stop signal", async () => {
-    let seen: AbortSignal | undefined;
-    await setup({}, undefined, [], {
-      askPermission: (_request, signal) => {
-        seen = signal;
-        return Promise.resolve("yes");
-      },
-    });
+  it("ends the question when the student stops the turn", async () => {
     const controller = new AbortController();
+    let ended = false;
+    await setup({}, undefined, [], {
+      askPermission: (_request, signal) =>
+        new Promise((resolve) => {
+          expect(signal!.aborted).toBe(false);
+          signal!.addEventListener("abort", () => {
+            ended = true;
+            resolve(null);
+          });
+          controller.abort();
+        }),
+    });
     await ask([user("hi")], { signal: controller.signal });
-    expect(seen).toBe(controller.signal);
+    expect(ended).toBe(true);
   });
 
   it("lists agy's own options from a session started before the first message, which then goes to it", async () => {
@@ -538,6 +543,64 @@ describe("antigravity", () => {
     // Nothing under way: Pi alone delivers it.
     provider.steer("conv-1", "later", []);
     expect(prompts()).toHaveLength(3);
+  });
+
+  it("turns agy's question down when the student sends a message instead", async () => {
+    let seen: AbortSignal | undefined;
+    await setup({}, undefined, [], {
+      askPermission: (_request, signal) =>
+        new Promise((resolve) => {
+          seen = signal;
+          signal?.addEventListener("abort", () => resolve(null));
+        }),
+    });
+    const first = ask([user("ask then wait")]);
+    await vi.waitFor(() => expect(seen).toBeDefined());
+    provider.steer("conv-1", "go on: echo", []);
+    await first;
+    expect(seen!.aborted).toBe(true);
+    await vi.waitFor(() =>
+      expect(outcome()).toEqual({ outcome: { outcome: "cancelled" } }),
+    );
+  });
+
+  it("shows what agy says right after it ends a turn as the next one's reply", async () => {
+    await setup();
+    const first = ask([user("please wait")]);
+    await vi.waitFor(() => expect(prompts()).toHaveLength(1));
+    // The fake answers it in the same breath as it ends the first.
+    provider.steer("conv-1", "at once", []);
+    const reply = await first;
+    expect(reply.content).toEqual([]);
+    const second = await ask([user("please wait"), reply, user("at once")]);
+    expect(second.content).toEqual([{ type: "text", text: "Now" }]);
+  });
+
+  it("gives agy the whole conversation again after another model answered in it", async () => {
+    await setup();
+    const reply = await ask([user("hi")]);
+    const other = { ...reply, provider: "google" };
+    await ask([user("hi"), reply, user("more"), other, user("again")]);
+    const last = prompts().at(-1)!;
+    expect(last.sessionId).toBe("s2");
+    expect(last.prompt[0]!.text).toContain("<conversation_so_far>");
+    expect(last.prompt.at(-1)!.text).toBe("again");
+  });
+
+  it("gives agy the app's instructions after a 停止 before the first message was sent", async () => {
+    const controller = new AbortController();
+    await setup({}, undefined, [], {
+      // Asked for as the session is there and its options are being set.
+      choices: () => {
+        if (requests().some((r) => r.method === "session/new"))
+          controller.abort();
+        return { model: "x" };
+      },
+    });
+    await ask([user("hi")], { signal: controller.signal });
+    expect(prompts()).toHaveLength(0);
+    await ask([user("hi"), user("again")]);
+    expect(prompts()[0]!.prompt[0]!.text).toContain("<app_instructions>");
   });
 
   it("stops agy on a message Pi will not deliver, and starts over", async () => {

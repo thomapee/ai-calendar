@@ -6,7 +6,12 @@ import { createInterface } from "node:readline";
  * stdio of an agent process (such as `agy acp`).
  */
 export type AcpConnection = {
-  request<T = unknown>(method: string, params: unknown): Promise<T>;
+  /** `settled` runs as the answer comes, before what the agent sent after it is handled. */
+  request<T = unknown>(
+    method: string,
+    params: unknown,
+    settled?: () => void,
+  ): Promise<T>;
   notify(method: string, params: unknown): void;
   /** `session/update` and other notifications from the agent. */
   onNotification(handler: (method: string, params: unknown) => void): void;
@@ -148,16 +153,23 @@ export function connect(child: ChildProcess): AcpConnection {
   }
 
   return {
-    request: <T>(method: string, params: unknown) =>
+    request: <T>(method: string, params: unknown, settled?: () => void) =>
       new Promise<T>((resolve, reject) => {
         if (exited) {
+          settled?.();
           reject(new AcpError("agent exited", -32099));
           return;
         }
         const id = nextId++;
         pending.set(id, {
-          resolve: resolve as (value: unknown) => void,
-          reject,
+          resolve: (value) => {
+            settled?.();
+            resolve(value as T);
+          },
+          reject: (err) => {
+            settled?.();
+            reject(err);
+          },
         });
         write({ jsonrpc: "2.0", id, method, params });
       }),

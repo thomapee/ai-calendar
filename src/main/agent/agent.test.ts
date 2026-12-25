@@ -511,7 +511,8 @@ describe("agent", () => {
   });
 
   it("steers a run with a message sent while it works", async () => {
-    const { agent, fake } = await setup({ tokensPerSecond: 50 });
+    const { agent, fake, store } = await setup({ tokensPerSecond: 50 });
+    const courseId = await addCourse(store, { name: "統計學" });
     let seen = "";
     const second: FauxResponseFactory = (context) => {
       seen = JSON.stringify(context.messages);
@@ -524,9 +525,13 @@ describe("agent", () => {
       second,
     ]);
     await agent.send("整理");
-    await agent.send("用表格");
+    await agent.send("用表格", {
+      material: { courseId, name: "第1章.pdf" },
+    });
     const view = await settled(agent);
     expect(seen).toContain("用表格");
+    // With what the student is looking at, as any message.
+    expect(seen).toContain("教材：第1章.pdf");
     expect(view.items.map((i) => i.role)).toContain("user");
     expect(texts(view.items.at(-1))).toContain("改成表格了");
   });

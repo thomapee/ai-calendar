@@ -23,7 +23,11 @@ export function agySessions(file: string): AgySessions {
       .catch(() => new Map<string, SavedSession>()));
   let writing: Promise<unknown> = Promise.resolve();
   return {
-    get: async (conversation) => (await load()).get(conversation) ?? null,
+    get: async (conversation) => {
+      // What was set or forgotten just before counts.
+      await writing;
+      return (await load()).get(conversation) ?? null;
+    },
     set: (conversation, session) => {
       writing = writing
         .then(async () => {

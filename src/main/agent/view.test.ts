@@ -261,7 +261,9 @@ describe("buildItems", () => {
       tool: "edit",
       summary: "a.md",
       status: "error",
-      change: { path: "a.md", before: "舊", after: "新" },
+      // It did not happen: opened, the step tells why.
+      output: "找不到",
+      change: null,
     });
   });
 
