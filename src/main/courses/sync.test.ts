@@ -1,5 +1,12 @@
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, open, readFile, writeFile } from "node:fs/promises";
+import {
+  mkdir,
+  mkdtemp,
+  open,
+  readFile,
+  writeFile,
+  readdir,
+} from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -20,8 +27,12 @@ beforeEach(async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), "sync-"));
   root = path.join(dir, "AI日曆");
   store = (await Store.open(path.join(dir, "data.json"))).store;
-  store.beforeSave(folderGuard(root));
   idle = followStore(store, root).idle;
+  const guard = folderGuard(root);
+  store.beforeSave(async (current, next) => {
+    await idle();
+    return guard(current, next);
+  });
 });
 
 test("a new course gets its folder with 教材", async () => {
@@ -102,18 +113,38 @@ test("deleting a course leaves its folder, and undo finds it again", async () =>
   expect(existsSync(file)).toBe(true);
 });
 
-test("renaming onto a folder that already exists removes neither folder", async () => {
+test("undoing a rename finds the name taken by an empty folder a new course left, and still gets its files back", async () => {
+  const c = await addCourse(store, { name: "微積分" });
+  // Not waited for: the folder is made before it is renamed, and not again after.
+  await updateCourse(store, c, { name: "數學" });
+  await idle();
+  expect(await readdir(root)).toEqual(["數學"]);
+  await writeFile(path.join(root, "數學", "教材", "a.txt"), "a");
+  await addCourse(store, { name: "微積分" });
+  await idle();
+  await store.undo();
+  await store.undo();
+  await idle();
+  expect(
+    await readFile(path.join(root, "微積分", "教材", "a.txt"), "utf8"),
+  ).toBe("a");
+  expect(await readdir(root)).toEqual(["微積分"]);
+});
+
+test("renaming onto a folder with files is refused, and both stay", async () => {
   const c = await addCourse(store, { name: "微積分" });
   await idle();
   await writeFile(path.join(root, "微積分", "教材", "a.txt"), "a");
   await mkdir(path.join(root, "數學"), { recursive: true });
   await writeFile(path.join(root, "數學", "b.txt"), "b");
 
-  await updateCourse(store, c, { name: "數學" });
+  await expect(updateCourse(store, c, { name: "數學" })).rejects.toThrow(
+    "已經有「數學」資料夾",
+  );
   await idle();
+  expect(store.data.courses[0]!.name).toBe("微積分");
   expect(existsSync(path.join(root, "微積分", "教材", "a.txt"))).toBe(true);
   expect(existsSync(path.join(root, "數學", "b.txt"))).toBe(true);
-  expect(existsSync(path.join(root, "數學", "教材"))).toBe(true);
 });
 
 test("a rename that only changes letter case renames the folder", async () => {
@@ -121,7 +152,6 @@ test("a rename that only changes letter case renames the folder", async () => {
   await idle();
   await updateCourse(store, c, { name: "Calc" });
   await idle();
-  const { readdir } = await import("node:fs/promises");
   expect(await readdir(root)).toEqual(["Calc"]);
 });
 

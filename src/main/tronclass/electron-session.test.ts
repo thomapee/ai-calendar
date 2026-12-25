@@ -183,6 +183,24 @@ test("a password that does not sign in stays marked so it is not sent again", as
   expect(onAutoFill.mock.calls).toEqual([[true]]);
 });
 
+test("signed in before the form was filled: the password is not marked as refused", async () => {
+  fake.state.load = (url: string) => {
+    if (url === `${NCUE}/login`) show(KEYCLOAK, keycloak(BROKER));
+    // The school still knows the student: its page goes on by itself, with no form.
+    if (url === BROKER) {
+      show(NAM, "");
+      setTimeout(() => {
+        fake.state.signedIn = true;
+        fake.state.url = `${NCUE}/user/index`;
+      }, 100);
+    }
+  };
+  const { login, onAutoFill } = signIn();
+  await expect(login).resolves.toBeUndefined();
+  expect(sent).toEqual([]);
+  expect(onAutoFill.mock.calls.at(-1)).toEqual([false]);
+});
+
 test("a sign-in the student did not ask for opens no window and sends them to 設定", async () => {
   const { login } = signIn();
   expect(await settle(login)).toHaveProperty("message", SIGN_IN_IN_SETTINGS);

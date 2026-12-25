@@ -2,7 +2,7 @@ import { mkdir } from "node:fs/promises";
 import path from "node:path";
 import type { Data } from "../../shared/types";
 import type { Store } from "../store";
-import { moveFolder } from "./disk";
+import { clearWay, moveFolder } from "./disk";
 import { assignmentDir, courseDir, workspaceRoot } from "./paths";
 
 const COURSE_SUBFOLDERS = ["教材"];
@@ -28,7 +28,13 @@ async function follow(
   }
 }
 
-type FolderChange = { from: string | null; to: string; subfolders: string[] };
+type FolderChange = {
+  from: string | null;
+  to: string;
+  subfolders: string[];
+  /** `to` is a folder the student chose elsewhere, which is as they left it. */
+  chosen: boolean;
+};
 
 /** The folders a data change gives a new place: renamed from `from`, or new when it is null. */
 function folderChanges(
@@ -49,6 +55,7 @@ function folderChanges(
       from,
       to: courseDir(root, course),
       subfolders: COURSE_SUBFOLDERS,
+      chosen: path.isAbsolute(course.folder),
     });
   }
   for (const a of next.assignments) {
@@ -65,6 +72,7 @@ function folderChanges(
       from,
       to: assignmentDir(root, course, a),
       subfolders: ASSIGNMENT_SUBFOLDERS,
+      chosen: path.isAbsolute(a.folder),
     });
   }
   return out;
@@ -86,7 +94,8 @@ export async function syncFolders(
 
 /**
  * Renames the folders a data change renames, before it is saved: all of them, or, when Windows
- * refuses one (a file inside is open), none, and then it throws. Returns what renames them back.
+ * refuses one (a file inside is open) or another folder with files has the name, none, and then it
+ * throws. Returns what renames them back.
  */
 export async function moveFoldersFirst(
   prev: Readonly<Data>,
@@ -98,9 +107,10 @@ export async function moveFoldersFirst(
     for (const { from, to } of done.reverse())
       await moveFolder(to, from).catch(() => false);
   };
-  for (const { from, to } of folderChanges(prev, next, defaultRoot)) {
+  for (const { from, to, chosen } of folderChanges(prev, next, defaultRoot)) {
     if (!from) continue;
     try {
+      if (!chosen) await clearWay(from, to);
       if (await moveFolder(from, to)) done.push({ from, to });
     } catch (err) {
       await back();

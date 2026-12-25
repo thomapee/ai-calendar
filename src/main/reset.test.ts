@@ -3,7 +3,13 @@ import { mkdir, mkdtemp, readdir, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { defaultData } from "./store/defaults";
-import { appFolders, removeAfterExit, resetApp, type ResetDeps } from "./reset";
+import {
+  appFolders,
+  once,
+  removeAfterExit,
+  resetApp,
+  type ResetDeps,
+} from "./reset";
 
 let dir: string;
 let userData: string;
@@ -71,9 +77,18 @@ test("if a folder cannot go to the Recycle Bin, nothing but the AI is touched", 
   await writeFile(path.join(userData, "data.json"), "{}");
   const { d, steps } = deps();
   d.trashItem = () => Promise.reject(new Error("in use"));
-  await expect(resetApp(d)).rejects.toThrow("in use");
+  await expect(resetApp(d)).rejects.toThrow("移不到資源回收筒");
   expect(steps).toEqual(["agent"]);
   expect(existsSync(path.join(userData, "data.json"))).toBe(true);
+});
+
+test("a call while one runs shares it; the next runs anew", async () => {
+  const fn = vi.fn(() => Promise.resolve(1));
+  const clear = once(fn);
+  await Promise.all([clear(), clear()]);
+  expect(fn).toHaveBeenCalledTimes(1);
+  await clear();
+  expect(fn).toHaveBeenCalledTimes(2);
 });
 
 test("in a 工作資料夾 the student chose, only the app's own folders go", async () => {

@@ -193,3 +193,23 @@ test("deleteEvents changes nothing when one id is unknown", async () => {
   ).rejects.toThrow("找不到這個行程");
   expect(store.data.events).toHaveLength(1);
 });
+
+test("a series moved to another day keeps all its weeks; a last date given with it is kept", async () => {
+  const store = await openTempStore();
+  const id = await addEvent(store, {
+    ...weekly,
+    repeat: { until: "2026-09-22" },
+  });
+  await updateEvent(store, id, { date: "2026-09-09" }, { mode: "all" });
+  expect(store.data.events[0]).toMatchObject({
+    date: "2026-09-09",
+    repeat: { until: "2026-09-23" },
+  });
+  await updateEvent(
+    store,
+    id,
+    { date: "2026-09-10", repeat: { until: "2026-12-31" } },
+    { mode: "all" },
+  );
+  expect(store.data.events[0]!.repeat!.until).toBe("2026-12-31");
+});

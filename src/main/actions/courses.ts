@@ -9,6 +9,7 @@ import {
 import type { CalendarEvent, Course, Data } from "../../shared/types";
 import {
   folderName,
+  FolderTaken,
   moveFoldersFirst,
   NO_DISK,
   uniqueName,
@@ -46,8 +47,12 @@ export function folderGuard(defaultRoot: string): BeforeSave {
   return async (current, next) => {
     try {
       return await moveFoldersFirst(current, next, defaultRoot);
-    } catch {
-      throw new ActionError(BUSY);
+    } catch (err) {
+      throw new ActionError(
+        err instanceof FolderTaken
+          ? `已經有「${path.basename(err.folder)}」資料夾，請先把它改名或移走再試`
+          : BUSY,
+      );
     }
   };
 }

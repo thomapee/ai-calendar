@@ -362,28 +362,33 @@ export function createElectronTransport(): TronClassTransport {
         let sent = false;
         let followed = false;
         const formDeadline = Date.now() + FORM_WAIT_MS;
-        while (!sent && live() && Date.now() < formDeadline) {
-          if (await probe(signal)) return;
-          const { entry } = login;
-          if (!followed) {
-            // The link leads on only within the entry page's own host.
-            const href = await runOn(entry.host, linkScript(entry));
-            if (isOn(href, entry.host)) {
-              followed = true;
-              await wc.loadURL(href).catch(() => undefined);
-              continue;
+        try {
+          while (!sent && live() && Date.now() < formDeadline) {
+            if (await probe(signal)) return;
+            const { entry } = login;
+            if (!followed) {
+              // The link leads on only within the entry page's own host.
+              const href = await runOn(entry.host, linkScript(entry));
+              if (isOn(href, entry.host)) {
+                followed = true;
+                await wc.loadURL(href).catch(() => undefined);
+                continue;
+              }
             }
+            if (!marked && isOn(wc.getURL(), login.host)) {
+              await mark(true);
+              marked = true;
+            }
+            sent =
+              (await runOn(
+                login.host,
+                fillScript(login, creds.username, creds.password),
+              )) === "submitted";
+            if (!sent) await delay(300, signal);
           }
-          if (!marked && isOn(wc.getURL(), login.host)) {
-            await mark(true);
-            marked = true;
-          }
-          sent =
-            (await runOn(
-              login.host,
-              fillScript(login, creds.username, creds.password),
-            )) === "submitted";
-          if (!sent) await delay(300, signal);
+        } finally {
+          // Signed in without it, or stopped: the password never left.
+          if (marked && !sent) await mark(false);
         }
 
         if (sent) {
@@ -401,7 +406,7 @@ export function createElectronTransport(): TronClassTransport {
           // password was taken, and the student finishes in the window.
           if ((await runOn(login.host, formScript(login))) !== "form")
             await mark(false);
-        } else if (marked) await mark(false);
+        }
       }
 
       // If auto-login did not sign in (2FA, wrong password), the student finishes.

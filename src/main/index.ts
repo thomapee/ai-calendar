@@ -38,7 +38,7 @@ import { createFiles, recycleOnly } from "./files";
 import { allowForeground } from "./foreground";
 import { createHandlers, registerHandlers } from "./ipc";
 import { quitGuard, startFailureMessage } from "./lifecycle";
-import { removeAfterExit, resetApp } from "./reset";
+import { once, removeAfterExit, resetApp } from "./reset";
 import { lockNavigation } from "./navigation";
 import { Store } from "./store";
 import { createUpdater } from "./update";
@@ -115,8 +115,13 @@ async function start(): Promise<void> {
     app.getPath("documents"),
     defaultRootName(app.isPackaged),
   );
-  store.beforeSave(folderGuard(defaultRoot));
   const { idle } = followStore(store, defaultRoot);
+  const renameFolders = folderGuard(defaultRoot);
+  store.beforeSave(async (current, next) => {
+    // The folders of the change before are made first: made later, one just renamed would be back.
+    await idle();
+    return renameFolders(current, next);
+  });
   cleanTrash(workspaceRoot(store.data, defaultRoot), new Date()).catch(
     (err: unknown) => console.error("Cleaning 垃圾桶 failed:", err),
   );
@@ -286,7 +291,7 @@ async function start(): Promise<void> {
         }),
     }),
     version: app.getVersion(),
-    clearAllData: () =>
+    clearAllData: once(() =>
       resetApp({
         userData,
         defaultRoot,
@@ -313,6 +318,7 @@ async function start(): Promise<void> {
           app.exit(0);
         },
       }),
+    ),
     push: (state) => {
       send(EVENT_CHANNELS.state, state);
     },

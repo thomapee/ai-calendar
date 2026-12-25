@@ -188,6 +188,8 @@ export function createUpdater(deps: UpdaterDeps) {
         await pause(attempt);
         // What reached the file, read again: some of what came may not have been written.
         ({ hash, received } = await hashedSoFar(file));
+        // It broke after the last byte: there is nothing left to ask for.
+        if (received >= release.size) break;
       }
       const abort = new AbortController();
       let idle: ReturnType<typeof setTimeout> | undefined;
@@ -230,6 +232,7 @@ export function createUpdater(deps: UpdaterDeps) {
         if (received > 0 && res.status !== 206) {
           hash = createHash("sha512");
           received = 0;
+          shown = -1;
         }
         await pipeline(
           res.body as unknown as AsyncIterable<Uint8Array>,

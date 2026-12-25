@@ -226,6 +226,17 @@ test("takes a broken download up again where it stopped", async () => {
   expect(new Headers(again?.headers).get("Range")).toBe("bytes=8-");
 });
 
+test("a download that breaks after its last byte is whole: nothing more is asked for", async () => {
+  const { updater, install, fetch } = await withServer((n) =>
+    Promise.resolve(
+      n === 0 ? broken(installer.length) : new Response("", { status: 416 }),
+    ),
+  );
+  await updater.update();
+  expect(await readFile(install.mock.calls[0]![0])).toEqual(installer);
+  expect(fetch.mock.calls.filter(([u]) => u.endsWith(".exe"))).toHaveLength(1);
+});
+
 test("takes up a download that went quiet, and starts over when the server sends it whole", async () => {
   const { updater, install } = await withServer((n, init) =>
     Promise.resolve(

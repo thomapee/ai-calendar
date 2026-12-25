@@ -333,6 +333,22 @@ test("uploads saved under another name (a second of the same name, characters Wi
   expect(requests.filter((r) => r.endsWith("/blob"))).toHaveLength(4);
 });
 
+test("a later upload under a name the folder already has is fetched beside it, 教材 or 附件", async () => {
+  const uploads = [{ id: 801, name: "ch1.pdf", size: 3 }];
+  const { check, download } = await setup(() => ({
+    "/api/courses/101/activities": () =>
+      json({ activities: [{ type: "material", uploads }] }),
+    "/api/uploads/803/blob": () => new Response("PDF2"),
+  }));
+  await check();
+  await download("all");
+  uploads.push({ id: 803, name: "ch1.pdf", size: 4 });
+  expect((await download("all")).files.map((f) => f.name)).toEqual([
+    "ch1 (2).pdf",
+  ]);
+  expect((await download("all")).files).toEqual([]);
+});
+
 test("courses are read four at a time and files fetched three at a time", async () => {
   const ids = [201, 202, 203, 204, 205, 206];
   type Kind = "activities" | "blob";

@@ -27,6 +27,13 @@ type Wanted = {
   course: string;
 };
 
+/**
+ * What a "stale" file means (`stateIn`): an older version, which the new one replaces; another
+ * upload of that name, beside which this one is saved; or, for an 附件, perhaps the student's own
+ * work in it, which is left alone.
+ */
+type OnStale = "replace" | "beside" | "leave";
+
 type Outcome = { name: string } | { error: string };
 
 /** Video, audio and files over the size limit stay on TronClass. */
@@ -85,14 +92,14 @@ export function createTronClassDownload({
   function fetchOne(
     w: Wanted,
     destDir: string,
-    replace: boolean,
+    onStale: OnStale,
     signal?: AbortSignal,
   ) {
     return shared(
       `${w.upload.id}\n${destDir}`,
       async (stop) => {
         const state = await stateIn(destDir, w.upload);
-        if (state === "there" || (state === "stale" && !replace))
+        if (state === "there" || (state === "stale" && onStale === "leave"))
           return { name: "" };
         try {
           const saved = await tronclass.downloadFile({
@@ -100,7 +107,7 @@ export function createTronClassDownload({
             destDir,
             fileName: w.upload.name,
             readOnly: w.kind === "教材",
-            replace: state === "stale",
+            replace: state === "stale" && onStale === "replace",
             signal: stop,
           });
           return { name: saved.name };
@@ -192,11 +199,16 @@ export function createTronClassDownload({
       await Promise.all(
         wantedHere.map(async (t) => {
           const state = await stateIn(t.destDir, t.w.upload);
-          const replace =
-            state === "stale" &&
-            t.w.kind === "教材" &&
-            named.get(nameKey(t)) === 1;
-          return state === "missing" || replace ? [{ ...t, replace }] : [];
+          const onStale: OnStale =
+            named.get(nameKey(t))! > 1
+              ? "beside"
+              : t.w.kind === "教材"
+                ? "replace"
+                : "leave";
+          return state === "missing" ||
+            (state === "stale" && onStale !== "leave")
+            ? [{ ...t, onStale }]
+            : [];
         }),
       )
     ).flat();
@@ -207,8 +219,8 @@ export function createTronClassDownload({
     const outcomes = await mapLimit(
       todo,
       3,
-      async ({ w, destDir, replace }) => {
-        const outcome = await fetchOne(w, destDir, replace, signal);
+      async ({ w, destDir, onStale }) => {
+        const outcome = await fetchOne(w, destDir, onStale, signal);
         onProgress?.({ key, done: ++done, total });
         return outcome;
       },

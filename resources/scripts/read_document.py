@@ -236,7 +236,11 @@ def pptx(path, first, last, pictures, mode, budget, only=None):
                     parts.append("圖表：讀不了資料")
             if shape.shape_type == MSO_SHAPE_TYPE.PICTURE:
                 share = (shape.width or 0) * (shape.height or 0) / slide_area
-                found.append((share, shape.image))
+                try:
+                    found.append((share, shape.image))
+                except Exception:
+                    # Linked, not embedded, or broken: the slide's text is still read.
+                    pass
         if slide.has_notes_slide and slide.notes_slide.notes_text_frame.text.strip():
             parts.append("備註：" + slide.notes_slide.notes_text_frame.text.strip())
         text = "\n".join(parts)

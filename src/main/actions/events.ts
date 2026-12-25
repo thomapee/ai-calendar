@@ -44,7 +44,8 @@ function mustOccur(e: CalendarEvent, date: string): void {
 
 /**
  * Applies an input patch to an event. A repeat keeps its skipped dates, and when the series
- * moves to another first date they move by the same number of days.
+ * moves to another first date they move by the same number of days, as does its last date unless
+ * the patch sets another: the series keeps all its weeks.
  */
 function apply(e: CalendarEvent, patch: Partial<EventInput>): CalendarEvent {
   const { repeat, title, ...rest } = patch;
@@ -57,8 +58,12 @@ function apply(e: CalendarEvent, patch: Partial<EventInput>): CalendarEvent {
         : { until: repeat.until, skip: e.repeat?.skip ?? [] };
   if (next.repeat && rest.date !== undefined && rest.date !== e.date) {
     const shift = daysBetween(e.date, rest.date);
+    const { until } = next.repeat;
     next.repeat = {
-      ...next.repeat,
+      until:
+        until !== null && until === e.repeat?.until
+          ? addDays(until, shift)
+          : until,
       skip: next.repeat.skip.map((d) => addDays(d, shift)),
     };
   }

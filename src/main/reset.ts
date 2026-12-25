@@ -3,6 +3,7 @@ import { existsSync } from "node:fs";
 import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import type { Data } from "../shared/types";
+import { ActionError } from "./actions";
 import { assignmentDir, courseDir, workspaceRoot } from "./courses";
 
 /**
@@ -74,7 +75,15 @@ export type ResetDeps = {
 export async function resetApp(deps: ResetDeps): Promise<void> {
   await deps.stopAgent();
   for (const folder of appFolders(deps.data(), deps.defaultRoot))
-    await deps.trashItem(folder);
+    try {
+      await deps.trashItem(folder);
+    } catch (err) {
+      if (err instanceof ActionError) throw err;
+      console.error("Recycling:", folder, err);
+      throw new ActionError(
+        `「${path.basename(folder)}」資料夾移不到資源回收筒，請關閉裡面開著的檔案再試`,
+      );
+    }
   await deps.closeStore();
   await deps.clearTronClass();
   await deps.clearBrowserData();
@@ -82,6 +91,12 @@ export async function resetApp(deps: ResetDeps): Promise<void> {
   for (const name of [...APP_FILES, ...broken])
     await rm(path.join(deps.userData, name), { recursive: true, force: true });
   deps.relaunch();
+}
+
+/** `fn`, but a call while one runs gets that one's result: 確定清空 pressed twice clears once. */
+export function once<T>(fn: () => Promise<T>): () => Promise<T> {
+  let running: Promise<T> | null = null;
+  return () => (running ??= fn().finally(() => (running = null)));
 }
 
 /** userData folder names `removeAfterExit` may delete: the installed app's and `pnpm dev`'s. */

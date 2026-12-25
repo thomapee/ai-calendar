@@ -70,6 +70,7 @@ function stampOf() {
         PY_VERSION,
         PY_SHA256,
         readFileSync(path.join(buildDir, "python-requirements.txt"), "utf8"),
+        readFileSync(path.join(buildDir, "matplotlibrc"), "utf8"),
         SITECUSTOMIZE,
         PIP_CMD,
       ].join("\n--\n"),

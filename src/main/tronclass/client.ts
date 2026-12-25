@@ -53,9 +53,10 @@ async function fetchWithin(
   fetchFn: (url: string, init?: RequestInit) => Promise<Response>,
   url: string,
   init: RequestInit,
+  ms = ANSWER_MS,
 ): Promise<Response> {
   const late = new AbortController();
-  const timer = setTimeout(() => late.abort(), ANSWER_MS);
+  const timer = setTimeout(() => late.abort(), ms);
   const signal = init.signal
     ? AbortSignal.any([init.signal, late.signal])
     : late.signal;
@@ -301,12 +302,13 @@ export function createTronClass({
     );
     let sent: Response;
     try {
-      sent = await upload(target.href, {
-        method: "PUT",
-        body: form,
-        redirect: "error",
-        signal,
-      });
+      // The answer comes once the whole file is there: longer for a larger one, at 50 KB a second.
+      sent = await fetchWithin(
+        (url, init) => upload(url, init!),
+        target.href,
+        { method: "PUT", body: form, redirect: "error", signal },
+        ANSWER_MS + file.size / 50,
+      );
     } catch {
       if (signal?.aborted) throw new ActionError(STOPPED);
       throw new ActionError(`上傳 ${file.name} 時連線失敗，請檢查網路`);
